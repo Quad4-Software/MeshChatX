@@ -1,5 +1,18 @@
 ## [4.13.0] - unreleased
 
+### Added
+
+- Android: you can now open MeshChatX from another device on your network. Settings, under Android, has a new "Local network access" card. It is off by default. When on, the app also listens on your Wi-Fi address (all addresses, or one you pick) and you open `https://<phone-ip>:<port>` from a laptop browser. It only works once you have set a password, it is HTTPS only, and by default only private network addresses (home and office ranges) can connect. The card shows the URLs, the certificate fingerprint to compare against the browser warning, and asks you to restart the app to apply a change. Turning off the password turns network access off too. The app itself still talks to the loopback address, so nothing changes for the in-app view.
+- Map: UTM, MGRS and Plus Code now work everywhere. If the geo WebAssembly module cannot load (as on some Android WebViews), the map uses a built-in JavaScript version that gives the same results. The map writes the reason the WebAssembly failed to the console.
+- Backend: new `--extra-listen-host` option to listen on additional addresses next to `--host`.
+
+### Fixed
+
+- Messages (Android): the Announces tab no longer goes stale. It used to load once and then rely on live updates, which are missed while the app is in the background. It now refreshes quietly when the connection comes back, when you return to the app, and on a timer, without clearing the list or interrupting a search. Previously you had to type in the search box and clear it to see new announces.
+- Messages: announce filters (direct, nearby, pinned, blocked, custom) keep loading more results when the filtered list is too short to scroll, instead of showing an empty or tiny list. A peer that announces again moves to the top of the list.
+- Map (mobile): the layout is built for phones. The drawing tools collapse into one round button that opens a slim strip and closes after you pick a tool. The top bar is a single compact row with icon-only online and offline switch, the coordinate readout is a one-line chip, and settings and map tools open as bottom sheets. The map takes about 89% of the screen height. Tablet and desktop are unchanged.
+- Tests: replaced an `expect(true).toBe(true)` placeholder in the map exchange tests with a real assertion, and added tests that fail on the old behaviour for announces refresh, announce filters, the geo fallback, the mobile map and network access.
+
 ## [4.12.2] - 2026-11-27 [released]
 
 ### Fixed
