@@ -85,14 +85,18 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import ToastUtils from "../../../js/ToastUtils";
 import GlobalEmitter from "../../../js/GlobalEmitter";
 import { onWsEvent, offWsEvent } from "../../../js/registries/wsEventRegistry";
 import { apiPath, EMITTER_EVENTS, WS_EVENTS } from "../../../js/constants";
 import * as mapApi from "../../../js/api/map.js";
+import { useTranslateUi } from "../../../js/localeLoader.js";
 
-function errorMessage(t, code) {
+defineOptions({ name: "MapDiscoverPanel" });
+
+function errorMessage(t: (key: string) => string, code: string | undefined) {
     if (code === "missing_path") {
         return t("map.data_missing_path");
     }
@@ -114,148 +118,181 @@ function errorMessage(t, code) {
     return t("map.remote_overlays_error");
 }
 
-export default {
-    name: "MapDiscoverPanel",
-    props: {
-        listenEnabled: { type: Boolean, default: false },
-    },
-    emits: ["overlays-changed", "enable-listen"],
-    data() {
-        return {
-            search: "",
-            announces: [],
-            catalogs: {},
-            loading: false,
-            error: "",
-            busyHash: "",
-            reloadTimer: null,
-        };
-    },
-    watch: {
-        listenEnabled: {
-            immediate: true,
-            handler(enabled) {
-                if (enabled) {
-                    this.reload();
-                } else {
-                    this.announces = [];
-                    this.catalogs = {};
-                    this.error = "";
-                }
-            },
-        },
-    },
-    mounted() {
-        this.onAnnounce = (payload) => {
-            if (!this.listenEnabled) {
-                return;
-            }
-            const aspect = payload?.announce?.aspect;
-            if (aspect === "map-data-v1") {
-                this.reload();
-            }
-        };
-        onWsEvent(WS_EVENTS.ANNOUNCE, this.onAnnounce);
-        GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-    },
-    beforeUnmount() {
-        offWsEvent(WS_EVENTS.ANNOUNCE, this.onAnnounce);
-        GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-        if (this.reloadTimer) {
-            clearTimeout(this.reloadTimer);
+interface HeardAnnounce {
+    destination_hash: string;
+    [key: string]: unknown;
+}
+
+interface CatalogMapEntry {
+    id: string;
+    name?: string;
+    format?: string;
+    size?: number;
+    [key: string]: unknown;
+}
+
+const props = withDefaults(
+    defineProps<{
+        listenEnabled?: boolean;
+    }>(),
+    {
+        listenEnabled: false,
+    }
+);
+
+const emit = defineEmits<{
+    "overlays-changed": [];
+    "enable-listen": [];
+}>();
+
+const t = useTranslateUi();
+
+const search = ref("");
+const announces = ref<HeardAnnounce[]>([]);
+const catalogs = ref<Record<string, CatalogMapEntry[]>>({});
+const loading = ref(false);
+const error = ref("");
+const busyHash = ref("");
+
+let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+
+watch(
+    () => props.listenEnabled,
+    (enabled) => {
+        if (enabled) {
+            reload();
+        } else {
+            announces.value = [];
+            catalogs.value = {};
+            error.value = "";
         }
     },
-    methods: {
-        onWebsocketReconnected() {
-            if (this.listenEnabled) {
-                this.reload();
-            }
-        },
-        catalogLoaded(hash) {
-            return Object.prototype.hasOwnProperty.call(this.catalogs, hash);
-        },
-        catalogToastKey(hash) {
-            return `map-catalog-${hash}`;
-        },
-        formatSize(n) {
-            const v = Number(n) || 0;
-            if (v < 1024) {
-                return `${v} B`;
-            }
-            return `${(v / 1024).toFixed(1)} KiB`;
-        },
-        reload() {
-            if (this.reloadTimer) {
-                clearTimeout(this.reloadTimer);
-            }
-            this.reloadTimer = setTimeout(() => this.loadHeard(), 200);
-        },
-        async loadHeard() {
-            if (!this.listenEnabled) {
-                this.announces = [];
-                this.loading = false;
-                return;
-            }
-            this.loading = true;
-            this.error = "";
-            try {
-                const response = await mapApi.getDataHeard({
-                    params: { search: this.search || undefined, limit: 250 },
-                });
-                this.announces = response.data.announces || [];
-            } catch (e) {
-                this.error = errorMessage(this.$t.bind(this), e.response?.data?.error);
-            } finally {
-                this.loading = false;
-            }
-        },
-        async openCatalog(item) {
-            const hash = item.destination_hash;
-            this.busyHash = hash;
-            this.error = "";
-            const toastKey = this.catalogToastKey(hash);
-            ToastUtils.loading(this.$t("map.data_catalog_loading"), 0, toastKey);
-            try {
-                const response = await window.api.post(apiPath("/map/data/catalog"), {
-                    destination_hash: hash,
-                });
-                const maps = response.data.maps || [];
-                this.catalogs = {
-                    ...this.catalogs,
-                    [hash]: maps,
-                };
-                ToastUtils.dismiss(toastKey);
-                if (maps.length) {
-                    ToastUtils.success(this.$t("map.data_catalog_ok", { count: maps.length }));
-                } else {
-                    ToastUtils.info(this.$t("map.data_catalog_empty"));
-                }
-            } catch (e) {
-                ToastUtils.dismiss(toastKey);
-                const code = e.response?.data?.error;
-                this.error = errorMessage(this.$t.bind(this), code);
-                ToastUtils.warning(this.error);
-            } finally {
-                this.busyHash = "";
-            }
-        },
-        async addOverlay(destinationHash, mapId) {
-            this.busyHash = destinationHash + mapId;
-            try {
-                await window.api.post(apiPath("/map/data/add-overlay"), {
-                    destination_hash: destinationHash,
-                    map_id: mapId,
-                });
-                ToastUtils.success(this.$t("map.remote_overlays_copied"));
-                this.$emit("overlays-changed");
-            } catch (e) {
-                const code = e.response?.data?.error;
-                const msg = errorMessage(this.$t.bind(this), code);
-                ToastUtils.error(msg);
-            } finally {
-                this.busyHash = "";
-            }
-        },
-    },
-};
+    { immediate: true }
+);
+
+function onWebsocketReconnected() {
+    if (props.listenEnabled) {
+        reload();
+    }
+}
+
+let onAnnounce: ((payload: any) => void) | null = null;
+
+onMounted(() => {
+    onAnnounce = (payload) => {
+        if (!props.listenEnabled) {
+            return;
+        }
+        const aspect = payload?.announce?.aspect;
+        if (aspect === "map-data-v1") {
+            reload();
+        }
+    };
+    onWsEvent(WS_EVENTS.ANNOUNCE, onAnnounce);
+    GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+});
+
+onBeforeUnmount(() => {
+    if (onAnnounce) {
+        offWsEvent(WS_EVENTS.ANNOUNCE, onAnnounce);
+    }
+    GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    if (reloadTimer) {
+        clearTimeout(reloadTimer);
+    }
+});
+
+function catalogLoaded(hash: string) {
+    return Object.prototype.hasOwnProperty.call(catalogs.value, hash);
+}
+
+function catalogToastKey(hash: string) {
+    return `map-catalog-${hash}`;
+}
+
+function formatSize(n: unknown) {
+    const v = Number(n) || 0;
+    if (v < 1024) {
+        return `${v} B`;
+    }
+    return `${(v / 1024).toFixed(1)} KiB`;
+}
+
+function reload() {
+    if (reloadTimer) {
+        clearTimeout(reloadTimer);
+    }
+    reloadTimer = setTimeout(() => loadHeard(), 200);
+}
+
+async function loadHeard() {
+    if (!props.listenEnabled) {
+        announces.value = [];
+        loading.value = false;
+        return;
+    }
+    loading.value = true;
+    error.value = "";
+    try {
+        const response = await mapApi.getDataHeard({
+            params: { search: search.value || undefined, limit: 250 },
+        });
+        announces.value = response.data.announces || [];
+    } catch (e: any) {
+        error.value = errorMessage(t, e.response?.data?.error);
+    } finally {
+        loading.value = false;
+    }
+}
+
+async function openCatalog(item: HeardAnnounce) {
+    const hash = item.destination_hash;
+    busyHash.value = hash;
+    error.value = "";
+    const toastKey = catalogToastKey(hash);
+    ToastUtils.loading(t("map.data_catalog_loading"), 0, toastKey);
+    try {
+        const response = await window.api.post(apiPath("/map/data/catalog"), {
+            destination_hash: hash,
+        });
+        const maps = response.data.maps || [];
+        catalogs.value = {
+            ...catalogs.value,
+            [hash]: maps,
+        };
+        ToastUtils.dismiss(toastKey);
+        if (maps.length) {
+            ToastUtils.success(t("map.data_catalog_ok", { count: maps.length }));
+        } else {
+            ToastUtils.info(t("map.data_catalog_empty"));
+        }
+    } catch (e: any) {
+        ToastUtils.dismiss(toastKey);
+        const code = e.response?.data?.error;
+        error.value = errorMessage(t, code);
+        ToastUtils.warning(error.value);
+    } finally {
+        busyHash.value = "";
+    }
+}
+
+async function addOverlay(destinationHash: string, mapId: string) {
+    busyHash.value = destinationHash + mapId;
+    try {
+        await window.api.post(apiPath("/map/data/add-overlay"), {
+            destination_hash: destinationHash,
+            map_id: mapId,
+        });
+        ToastUtils.success(t("map.remote_overlays_copied"));
+        emit("overlays-changed");
+    } catch (e: any) {
+        const code = e.response?.data?.error;
+        const msg = errorMessage(t, code);
+        ToastUtils.error(msg);
+    } finally {
+        busyHash.value = "";
+    }
+}
+
+defineExpose({ announces, catalogs, loading, error, reload, loadHeard, openCatalog, addOverlay });
 </script>

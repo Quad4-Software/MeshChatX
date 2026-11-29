@@ -23,8 +23,8 @@ pure delegation shims (`return self._identity_context.X`).
 ## 3. Migrate new and extracted frontend code to composition API + TypeScript
 
 No big-bang rewrite. Rule going forward: new components and anything extracted
-during item 2 use `<script setup>` and TS. Current state: 118 Options API
-components vs 16 `setup()` + 4 `<script setup>`, 20 `.ts` files total.
+during item 2 use `<script setup>` and TS. Current state: 65 Options API
+components vs 17 `setup()` + 132 `<script setup>`, 26 `.ts` files total.
 
 - [x] Document the rule in a contributor-facing doc
 - [ ] Apply it piecemeal as components are touched for other reasons

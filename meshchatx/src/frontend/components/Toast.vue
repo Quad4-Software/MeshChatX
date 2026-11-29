@@ -78,10 +78,14 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import GlobalEmitter from "../js/GlobalEmitter";
 import { EMITTER_EVENTS } from "../js/constants";
+import { getUiI18n, useTranslateUi } from "../js/localeLoader.js";
 import MaterialDesignIcon from "./MaterialDesignIcon.vue";
+
+defineOptions({ name: "Toast" });
 
 const MAX_TOASTS = 8;
 // When the user dismisses a keyed toast, suppress re-adding that key while
@@ -91,227 +95,281 @@ const MAX_TOASTS = 8;
 // the emitter goes quiet rather than blocking future uses of the key.
 const DISMISS_SUPPRESS_MS = 60000;
 
-export default {
-    name: "Toast",
-    components: {
-        MaterialDesignIcon,
-    },
-    data() {
-        return {
-            toasts: [],
-            counter: 0,
-            swipeThreshold: 100,
-            suppressedKeys: new Map(),
-        };
-    },
-    mounted() {
-        this.toastHandler = (toast) => {
-            this.add(toast);
-        };
-        this.dismissHandler = ({ key }) => {
-            if (key == null) {
-                return;
-            }
-            // An explicit dismiss means the emitter's episode ended, so the
-            // key is free to toast again.
-            this.suppressedKeys.delete(key);
-            const index = this.toasts.findIndex((t) => t.key === key);
-            if (index !== -1) {
-                this.remove(this.toasts[index].id);
-            }
-        };
-        GlobalEmitter.on(EMITTER_EVENTS.TOAST, this.toastHandler);
-        GlobalEmitter.on(EMITTER_EVENTS.TOAST_DISMISS, this.dismissHandler);
-        this.escapeHandler = (event) => {
-            if (event.key === "Escape" && this.toasts.length) {
-                this.dismissAll();
-            }
-        };
-        window.addEventListener("keydown", this.escapeHandler);
-    },
-    beforeUnmount() {
-        GlobalEmitter.off(EMITTER_EVENTS.TOAST, this.toastHandler);
-        GlobalEmitter.off(EMITTER_EVENTS.TOAST_DISMISS, this.dismissHandler);
-        window.removeEventListener("keydown", this.escapeHandler);
-    },
-    methods: {
-        toastMessage(message) {
-            if (message && typeof this.$te === "function" && this.$te(message)) {
-                return this.$t(message);
-            }
-            return message;
-        },
-        isMobileViewport() {
-            try {
-                return window.matchMedia("(max-width: 639px)").matches;
-            } catch {
-                return false;
-            }
-        },
-        runAction(toast) {
-            const handler = toast?.action?.handler;
-            this.remove(toast.id);
-            if (typeof handler === "function") {
-                try {
-                    handler();
-                } catch (e) {
-                    console.error("toast action failed", e);
-                }
-            }
-        },
-        add(toast) {
-            // Generate a stable key for unkeyed toasts so identical messages do not
-            // stack into a tower when a retry loop, poll, or watchdog fires repeatedly.
-            let toastKey = toast.key;
-            if (toastKey == null) {
-                toastKey = `__unkeyed:${String(toast.type || "info")}:${String(toast.message || "")}`;
-            }
+interface ToastAction {
+    label?: string;
+    handler?: () => void;
+}
 
-            // User dismissed this key: swallow re-emits while the emitter
-            // keeps firing, and refresh the window on each attempt.
-            const suppressedAt = this.suppressedKeys.get(toastKey);
-            if (suppressedAt != null) {
-                if (Date.now() - suppressedAt < DISMISS_SUPPRESS_MS) {
-                    this.suppressedKeys.set(toastKey, Date.now());
-                    return;
-                }
-                this.suppressedKeys.delete(toastKey);
-            }
+interface ToastInput {
+    key?: string | null;
+    message?: string;
+    details?: unknown;
+    type?: string;
+    duration?: number;
+    action?: ToastAction | null;
+}
 
-            // Check if a toast with the same key already exists
-            const existingIndex = this.toasts.findIndex((t) => t.key === toastKey);
-            if (existingIndex !== -1) {
-                const existingToast = this.toasts[existingIndex];
+interface ToastItem {
+    id: number;
+    key: string | null;
+    message?: string;
+    details: unknown[];
+    type: string;
+    duration: number;
+    timer: ReturnType<typeof setTimeout> | null;
+    action: ToastAction | null;
+    _swipeX: number;
+    _swiping: boolean;
+    _startX?: number;
+    swipeClass: string;
+}
 
-                // Clear existing timeout if it exists
-                if (existingToast.timer) {
-                    clearTimeout(existingToast.timer);
-                }
+const instance = getCurrentInstance();
+const t = useTranslateUi();
 
-                // Update existing toast
-                existingToast.message = toast.message;
-                existingToast.type = toast.type || "info";
-                existingToast.duration = toast.duration !== undefined ? toast.duration : 5000;
-                existingToast.details = Array.isArray(toast.details) ? toast.details : [];
-                existingToast.action = toast.action || null;
+function te(key: string): boolean {
+    const proxyTe = (instance?.proxy as any)?.$te;
+    if (typeof proxyTe === "function") {
+        return proxyTe(key);
+    }
+    const composer: any = getUiI18n();
+    return typeof composer?.te === "function" ? composer.te(key) : false;
+}
 
-                if (existingToast.duration > 0) {
-                    existingToast.timer = setTimeout(() => {
-                        this.remove(existingToast.id);
-                    }, existingToast.duration);
-                } else {
-                    existingToast.timer = null;
-                }
-                return;
-            }
+const toasts = ref<ToastItem[]>([]);
+const swipeThreshold = 100;
+const suppressedKeys = new Map<string, number>();
+let counter = 0;
 
-            const id = this.counter++;
-            const newToast = {
-                id,
-                key: toastKey,
-                message: toast.message,
-                details: Array.isArray(toast.details) ? toast.details : [],
-                type: toast.type || "info",
-                duration: toast.duration !== undefined ? toast.duration : 5000,
-                timer: null,
-                action: toast.action || null,
-                _swipeX: 0,
-                _swiping: false,
-                swipeClass: "",
-            };
+function toastMessage(message: string) {
+    if (message && te(message)) {
+        return t(message);
+    }
+    return message;
+}
 
-            if (newToast.duration > 0) {
-                newToast.timer = setTimeout(() => {
-                    this.remove(id);
-                }, newToast.duration);
-            }
+function isMobileViewport() {
+    try {
+        return window.matchMedia("(max-width: 639px)").matches;
+    } catch {
+        return false;
+    }
+}
 
-            // Mobile shows a single toast at a time. Evict older entries so the
-            // newest message replaces the current one instead of stacking.
-            if (this.isMobileViewport()) {
-                for (const existing of [...this.toasts]) {
-                    this.remove(existing.id);
-                }
+function remove(id: number, userInitiated = false) {
+    const index = toasts.value.findIndex((toast) => toast.id === id);
+    if (index !== -1) {
+        const toast = toasts.value[index];
+        if (toast.timer) {
+            clearTimeout(toast.timer);
+        }
+        toasts.value.splice(index, 1);
+        if (toast.key != null) {
+            if (userInitiated) {
+                suppressedKeys.set(toast.key, Date.now());
             }
+            GlobalEmitter.emit(EMITTER_EVENTS.TOAST_DISMISSED, { key: toast.key });
+        }
+    }
+}
 
-            this.toasts.push(newToast);
-            // Backstop cap: unkeyed zero-duration toasts otherwise persist
-            // forever when a dismiss call is skipped on an error path.
-            while (this.toasts.length > MAX_TOASTS) {
-                const evicted = this.toasts.shift();
-                if (evicted?.timer) {
-                    clearTimeout(evicted.timer);
-                }
-            }
-        },
-        remove(id, userInitiated = false) {
-            const index = this.toasts.findIndex((t) => t.id === id);
-            if (index !== -1) {
-                const toast = this.toasts[index];
-                if (toast.timer) {
-                    clearTimeout(toast.timer);
-                }
-                this.toasts.splice(index, 1);
-                if (toast.key != null) {
-                    if (userInitiated) {
-                        this.suppressedKeys.set(toast.key, Date.now());
-                    }
-                    GlobalEmitter.emit(EMITTER_EVENTS.TOAST_DISMISSED, { key: toast.key });
-                }
-            }
-        },
-        dismissAll() {
-            for (const toast of [...this.toasts]) {
-                this.remove(toast.id, true);
-            }
-        },
-        toastClass(type) {
-            switch (type) {
-                case "success":
-                    return "border-sem-success/30";
-                case "error":
-                    return "border-sem-danger/30";
-                case "warning":
-                    return "border-sem-warning/30";
-                default:
-                    return "border-sem-info/30";
-            }
-        },
-        toastSwipeStyle(toast) {
-            const x = toast._swipeX || 0;
-            if (x === 0) return {};
-            return {
-                transform: `translateX(${x}px)`,
-                transition: toast._swiping ? "none" : "transform 0.3s ease",
-                opacity: `${1 - Math.min(Math.abs(x) / this.swipeThreshold, 0.6)}`,
-            };
-        },
-        onTouchStart(event, toast) {
-            if (event.touches.length !== 1) return;
-            toast._startX = event.touches[0].clientX;
-            toast._swipeX = 0;
-            toast._swiping = true;
-            toast.swipeClass = "";
-        },
-        onTouchMove(event, toast) {
-            if (!toast._swiping || event.touches.length !== 1) return;
-            const deltaX = event.touches[0].clientX - toast._startX;
-            toast._swipeX = deltaX;
-        },
-        onTouchEnd(toast) {
-            if (!toast._swiping) return;
-            toast._swiping = false;
-            if (Math.abs(toast._swipeX) >= this.swipeThreshold) {
-                toast.swipeClass = toast._swipeX > 0 ? "toast-swipe-out-right" : "toast-swipe-out-left";
-                this.$nextTick(() => {
-                    setTimeout(() => this.remove(toast.id, true), 250);
-                });
-            } else {
-                toast._swipeX = 0;
-            }
-        },
-    },
-};
+function runAction(toast: ToastItem) {
+    const handler = toast?.action?.handler;
+    remove(toast.id);
+    if (typeof handler === "function") {
+        try {
+            handler();
+        } catch (e) {
+            console.error("toast action failed", e);
+        }
+    }
+}
+
+function add(toast: ToastInput) {
+    // Generate a stable key for unkeyed toasts so identical messages do not
+    // stack into a tower when a retry loop, poll, or watchdog fires repeatedly.
+    let toastKey = toast.key;
+    if (toastKey == null) {
+        toastKey = `__unkeyed:${String(toast.type || "info")}:${String(toast.message || "")}`;
+    }
+
+    // User dismissed this key: swallow re-emits while the emitter
+    // keeps firing, and refresh the window on each attempt.
+    const suppressedAt = suppressedKeys.get(toastKey);
+    if (suppressedAt != null) {
+        if (Date.now() - suppressedAt < DISMISS_SUPPRESS_MS) {
+            suppressedKeys.set(toastKey, Date.now());
+            return;
+        }
+        suppressedKeys.delete(toastKey);
+    }
+
+    // Check if a toast with the same key already exists
+    const existingIndex = toasts.value.findIndex((item) => item.key === toastKey);
+    if (existingIndex !== -1) {
+        const existingToast = toasts.value[existingIndex];
+
+        // Clear existing timeout if it exists
+        if (existingToast.timer) {
+            clearTimeout(existingToast.timer);
+        }
+
+        // Update existing toast
+        existingToast.message = toast.message;
+        existingToast.type = toast.type || "info";
+        existingToast.duration = toast.duration !== undefined ? toast.duration : 5000;
+        existingToast.details = Array.isArray(toast.details) ? toast.details : [];
+        existingToast.action = toast.action || null;
+
+        if (existingToast.duration > 0) {
+            existingToast.timer = setTimeout(() => {
+                remove(existingToast.id);
+            }, existingToast.duration);
+        } else {
+            existingToast.timer = null;
+        }
+        return;
+    }
+
+    const id = counter++;
+    const newToast: ToastItem = {
+        id,
+        key: toastKey,
+        message: toast.message,
+        details: Array.isArray(toast.details) ? toast.details : [],
+        type: toast.type || "info",
+        duration: toast.duration !== undefined ? toast.duration : 5000,
+        timer: null,
+        action: toast.action || null,
+        _swipeX: 0,
+        _swiping: false,
+        swipeClass: "",
+    };
+
+    if (newToast.duration > 0) {
+        newToast.timer = setTimeout(() => {
+            remove(id);
+        }, newToast.duration);
+    }
+
+    // Mobile shows a single toast at a time. Evict older entries so the
+    // newest message replaces the current one instead of stacking.
+    if (isMobileViewport()) {
+        for (const existing of [...toasts.value]) {
+            remove(existing.id);
+        }
+    }
+
+    toasts.value.push(newToast);
+    // Backstop cap: unkeyed zero-duration toasts otherwise persist
+    // forever when a dismiss call is skipped on an error path.
+    while (toasts.value.length > MAX_TOASTS) {
+        const evicted = toasts.value.shift();
+        if (evicted?.timer) {
+            clearTimeout(evicted.timer);
+        }
+    }
+}
+
+function dismissAll() {
+    for (const toast of [...toasts.value]) {
+        remove(toast.id, true);
+    }
+}
+
+function toastClass(type: string) {
+    switch (type) {
+        case "success":
+            return "border-sem-success/30";
+        case "error":
+            return "border-sem-danger/30";
+        case "warning":
+            return "border-sem-warning/30";
+        default:
+            return "border-sem-info/30";
+    }
+}
+
+function toastSwipeStyle(toast: ToastItem) {
+    const x = toast._swipeX || 0;
+    if (x === 0) return {};
+    return {
+        transform: `translateX(${x}px)`,
+        transition: toast._swiping ? "none" : "transform 0.3s ease",
+        opacity: `${1 - Math.min(Math.abs(x) / swipeThreshold, 0.6)}`,
+    };
+}
+
+function onTouchStart(event: TouchEvent, toast: ToastItem) {
+    if (event.touches.length !== 1) return;
+    toast._startX = event.touches[0].clientX;
+    toast._swipeX = 0;
+    toast._swiping = true;
+    toast.swipeClass = "";
+}
+
+function onTouchMove(event: TouchEvent, toast: ToastItem) {
+    if (!toast._swiping || event.touches.length !== 1 || toast._startX == null) return;
+    const deltaX = event.touches[0].clientX - toast._startX;
+    toast._swipeX = deltaX;
+}
+
+function onTouchEnd(toast: ToastItem) {
+    if (!toast._swiping) return;
+    toast._swiping = false;
+    if (Math.abs(toast._swipeX) >= swipeThreshold) {
+        toast.swipeClass = toast._swipeX > 0 ? "toast-swipe-out-right" : "toast-swipe-out-left";
+        nextTick(() => {
+            setTimeout(() => remove(toast.id, true), 250);
+        });
+    } else {
+        toast._swipeX = 0;
+    }
+}
+
+let toastHandler: ((toast: ToastInput) => void) | null = null;
+let dismissHandler: ((payload: { key?: string | null }) => void) | null = null;
+let escapeHandler: ((event: KeyboardEvent) => void) | null = null;
+
+onMounted(() => {
+    toastHandler = (toast) => {
+        add(toast);
+    };
+    dismissHandler = ({ key }) => {
+        if (key == null) {
+            return;
+        }
+        // An explicit dismiss means the emitter's episode ended, so the
+        // key is free to toast again.
+        suppressedKeys.delete(key);
+        const index = toasts.value.findIndex((toast) => toast.key === key);
+        if (index !== -1) {
+            remove(toasts.value[index].id);
+        }
+    };
+    GlobalEmitter.on(EMITTER_EVENTS.TOAST, toastHandler);
+    GlobalEmitter.on(EMITTER_EVENTS.TOAST_DISMISS, dismissHandler);
+    escapeHandler = (event) => {
+        if (event.key === "Escape" && toasts.value.length) {
+            dismissAll();
+        }
+    };
+    window.addEventListener("keydown", escapeHandler);
+});
+
+onBeforeUnmount(() => {
+    if (toastHandler) {
+        GlobalEmitter.off(EMITTER_EVENTS.TOAST, toastHandler);
+    }
+    if (dismissHandler) {
+        GlobalEmitter.off(EMITTER_EVENTS.TOAST_DISMISS, dismissHandler);
+    }
+    if (escapeHandler) {
+        window.removeEventListener("keydown", escapeHandler);
+    }
+});
+
+defineExpose({ toasts, add, remove, dismissAll, onTouchStart, onTouchMove, onTouchEnd });
 </script>
 
 <style scoped>

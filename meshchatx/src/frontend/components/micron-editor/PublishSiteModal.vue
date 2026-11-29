@@ -147,145 +147,183 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
+
+defineOptions({ name: "PublishSiteModal" });
 
 const ALLOWED_PAGE_EXTENSIONS = [".mu", ".md", ".txt", ".html"];
 const NEW_SERVER = "__new";
 
-export default {
-    name: "PublishSiteModal",
-    components: {
-        MaterialDesignIcon,
+interface EditorTab {
+    id: string;
+    name?: string;
+    content: string;
+}
+
+interface PageNode {
+    node_id: string;
+    name?: string;
+    running?: boolean;
+    [key: string]: unknown;
+}
+
+interface PublishEntry {
+    tabId: string;
+    tabName: string;
+    content: string;
+    include: boolean;
+    filename: string;
+}
+
+const props = withDefaults(
+    defineProps<{
+        show?: boolean;
+        tabs?: EditorTab[];
+        pageNodes?: PageNode[];
+        busy?: boolean;
+    }>(),
+    {
+        show: false,
+        tabs: () => [],
+        pageNodes: () => [],
+        busy: false,
+    }
+);
+
+const emit = defineEmits<{
+    close: [];
+    publish: [
+        payload: {
+            nodeId: string | null;
+            newServerName: string;
+            pages: { name: string; content: string; label: string; tabId: string }[];
+            generateIndex: boolean;
+        },
+    ];
+}>();
+
+const selectedNodeId = ref("");
+const newServerName = ref("");
+const entries = ref<PublishEntry[]>([]);
+const generateIndex = ref(true);
+const dragIndex = ref(-1);
+const dragOverIndex = ref(-1);
+
+const includedCount = computed(() => entries.value.filter((e) => e.include && e.filename.trim()).length);
+const canSubmit = computed(() => {
+    if (selectedNodeId.value === NEW_SERVER) {
+        return newServerName.value.trim().length > 0;
+    }
+    return Boolean(selectedNodeId.value);
+});
+
+function sanitizeFilename(value: string) {
+    return String(value || "")
+        .replace(/\s+/g, "_")
+        .replace(/[^\w.-]/g, "")
+        .replace(/\.{2,}/g, ".")
+        .replace(/^\.+/, "");
+}
+
+function defaultFilename(tab: EditorTab, index: number) {
+    const raw = String(tab?.name || "").trim();
+    const cleaned = sanitizeFilename(raw.replace(/\s+/g, "_"));
+    const lower = cleaned.toLowerCase();
+    for (const ext of ALLOWED_PAGE_EXTENSIONS) {
+        if (lower.endsWith(ext)) {
+            return cleaned;
+        }
+    }
+    const base = cleaned || `page_${index + 1}`;
+    return `${base}.mu`;
+}
+
+function reset() {
+    selectedNodeId.value = props.pageNodes[0]?.node_id || NEW_SERVER;
+    newServerName.value = "";
+    generateIndex.value = true;
+    dragIndex.value = -1;
+    dragOverIndex.value = -1;
+    entries.value = props.tabs.map((tab, index) => ({
+        tabId: tab.id,
+        tabName: tab.name || "",
+        content: tab.content,
+        include: true,
+        filename: defaultFilename(tab, index),
+    }));
+}
+
+watch(
+    () => props.show,
+    (visible) => {
+        if (visible) {
+            reset();
+        }
     },
-    props: {
-        show: {
-            type: Boolean,
-            default: false,
-        },
-        tabs: {
-            type: Array,
-            default: () => [],
-        },
-        pageNodes: {
-            type: Array,
-            default: () => [],
-        },
-        busy: {
-            type: Boolean,
-            default: false,
-        },
-    },
-    emits: ["close", "publish"],
-    data() {
-        return {
-            selectedNodeId: "",
-            newServerName: "",
-            entries: [],
-            generateIndex: true,
-            dragIndex: -1,
-            dragOverIndex: -1,
-        };
-    },
-    computed: {
-        includedCount() {
-            return this.entries.filter((e) => e.include && e.filename.trim()).length;
-        },
-        canSubmit() {
-            if (this.selectedNodeId === NEW_SERVER) {
-                return this.newServerName.trim().length > 0;
-            }
-            return Boolean(this.selectedNodeId);
-        },
-    },
-    watch: {
-        show: {
-            immediate: true,
-            handler(visible) {
-                if (visible) {
-                    this.reset();
-                }
-            },
-        },
-    },
-    methods: {
-        reset() {
-            this.selectedNodeId = this.pageNodes[0]?.node_id || NEW_SERVER;
-            this.newServerName = "";
-            this.generateIndex = true;
-            this.dragIndex = -1;
-            this.dragOverIndex = -1;
-            this.entries = this.tabs.map((tab, index) => ({
-                tabId: tab.id,
-                tabName: tab.name || "",
-                content: tab.content,
-                include: true,
-                filename: this.defaultFilename(tab, index),
-            }));
-        },
-        defaultFilename(tab, index) {
-            const raw = String(tab?.name || "").trim();
-            const cleaned = this.sanitizeFilename(raw.replace(/\s+/g, "_"));
-            const lower = cleaned.toLowerCase();
-            for (const ext of ALLOWED_PAGE_EXTENSIONS) {
-                if (lower.endsWith(ext)) {
-                    return cleaned;
-                }
-            }
-            const base = cleaned || `page_${index + 1}`;
-            return `${base}.mu`;
-        },
-        sanitizeFilename(value) {
-            return String(value || "")
-                .replace(/\s+/g, "_")
-                .replace(/[^\w.-]/g, "")
-                .replace(/\.{2,}/g, ".")
-                .replace(/^\.+/, "");
-        },
-        moveEntry(index, delta) {
-            const target = index + delta;
-            if (target < 0 || target >= this.entries.length) {
-                return;
-            }
-            const [item] = this.entries.splice(index, 1);
-            this.entries.splice(target, 0, item);
-        },
-        onDragStart(index) {
-            this.dragIndex = index;
-        },
-        onDrop(index) {
-            if (this.dragIndex < 0 || this.dragIndex === index) {
-                return;
-            }
-            const [item] = this.entries.splice(this.dragIndex, 1);
-            this.entries.splice(index, 0, item);
-            this.dragIndex = -1;
-        },
-        close() {
-            if (this.busy) {
-                return;
-            }
-            this.$emit("close");
-        },
-        submit() {
-            const pages = this.entries
-                .filter((e) => e.include && e.filename.trim())
-                .map((e) => ({
-                    name: e.filename.trim(),
-                    content: e.content,
-                    label: e.tabName,
-                    tabId: e.tabId,
-                }));
-            if (pages.length === 0 || !this.canSubmit) {
-                return;
-            }
-            this.$emit("publish", {
-                nodeId: this.selectedNodeId === NEW_SERVER ? null : this.selectedNodeId,
-                newServerName: this.selectedNodeId === NEW_SERVER ? this.newServerName.trim() : "",
-                pages,
-                generateIndex: this.generateIndex,
-            });
-        },
-    },
-};
+    { immediate: true }
+);
+
+function moveEntry(index: number, delta: number) {
+    const target = index + delta;
+    if (target < 0 || target >= entries.value.length) {
+        return;
+    }
+    const [item] = entries.value.splice(index, 1);
+    entries.value.splice(target, 0, item);
+}
+
+function onDragStart(index: number) {
+    dragIndex.value = index;
+}
+
+function onDrop(index: number) {
+    if (dragIndex.value < 0 || dragIndex.value === index) {
+        return;
+    }
+    const [item] = entries.value.splice(dragIndex.value, 1);
+    entries.value.splice(index, 0, item);
+    dragIndex.value = -1;
+}
+
+function close() {
+    if (props.busy) {
+        return;
+    }
+    emit("close");
+}
+
+function submit() {
+    const pages = entries.value
+        .filter((e) => e.include && e.filename.trim())
+        .map((e) => ({
+            name: e.filename.trim(),
+            content: e.content,
+            label: e.tabName,
+            tabId: e.tabId,
+        }));
+    if (pages.length === 0 || !canSubmit.value) {
+        return;
+    }
+    emit("publish", {
+        nodeId: selectedNodeId.value === NEW_SERVER ? null : selectedNodeId.value,
+        newServerName: selectedNodeId.value === NEW_SERVER ? newServerName.value.trim() : "",
+        pages,
+        generateIndex: generateIndex.value,
+    });
+}
+
+defineExpose({
+    selectedNodeId,
+    newServerName,
+    entries,
+    canSubmit,
+    sanitizeFilename,
+    moveEntry,
+    onDragStart,
+    onDrop,
+    submit,
+    reset,
+});
 </script>

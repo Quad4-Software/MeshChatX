@@ -26,9 +26,7 @@
                     <div class="w-full lg:max-w-md xl:max-w-sm shrink-0">
                         <SearchInput
                             v-model="searchQuery"
-                            type="search"
-                            enterkeyhint="search"
-                            autocomplete="off"
+                            v-bind="{ type: 'search', enterkeyhint: 'search', autocomplete: 'off' }"
                             :placeholder="$t('licenses.search_placeholder')"
                             class="min-h-[44px] sm:min-h-0"
                             clear-title="Clear search"
@@ -208,64 +206,64 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SearchInput from "../SearchInput.vue";
 import { apiPath } from "../../js/constants";
 
-export default {
-    name: "LicensesPage",
-    components: { MaterialDesignIcon, SearchInput },
-    data() {
-        return {
-            loading: true,
-            loadError: null,
-            searchQuery: "",
-            backend: [],
-            frontend: [],
-            meta: null,
-        };
-    },
-    computed: {
-        q() {
-            return this.searchQuery.trim().toLowerCase();
-        },
-        filteredBackend() {
-            return this.filterRows(this.backend);
-        },
-        filteredFrontend() {
-            return this.filterRows(this.frontend);
-        },
-    },
-    async mounted() {
-        await this.load();
-    },
-    methods: {
-        filterRows(rows) {
-            if (!this.q) {
-                return rows;
-            }
-            return rows.filter((r) => {
-                const blob = `${r.name} ${r.version} ${r.author} ${r.license}`.toLowerCase();
-                return blob.includes(this.q);
-            });
-        },
-        async load() {
-            this.loading = true;
-            this.loadError = null;
-            try {
-                const res = await window.api.get(apiPath("/licenses"));
-                this.backend = res.data.backend || [];
-                this.frontend = res.data.frontend || [];
-                this.meta = res.data.meta || null;
-            } catch (e) {
-                this.loadError = e.response?.data?.error || e.message || "Failed to load licenses";
-            } finally {
-                this.loading = false;
-            }
-        },
-    },
-};
+defineOptions({ name: "LicensesPage" });
+
+interface LicenseRow {
+    name?: string;
+    version?: string;
+    author?: string;
+    license?: string;
+    [key: string]: unknown;
+}
+
+const loading = ref(true);
+const loadError = ref<string | null>(null);
+const searchQuery = ref("");
+const backend = ref<LicenseRow[]>([]);
+const frontend = ref<LicenseRow[]>([]);
+const meta = ref<Record<string, unknown> | null>(null);
+
+const q = computed(() => searchQuery.value.trim().toLowerCase());
+
+function filterRows(rows: LicenseRow[]) {
+    if (!q.value) {
+        return rows;
+    }
+    return rows.filter((r) => {
+        const blob = `${r.name} ${r.version} ${r.author} ${r.license}`.toLowerCase();
+        return blob.includes(q.value);
+    });
+}
+
+const filteredBackend = computed(() => filterRows(backend.value));
+const filteredFrontend = computed(() => filterRows(frontend.value));
+
+async function load() {
+    loading.value = true;
+    loadError.value = null;
+    try {
+        const res = await window.api.get(apiPath("/licenses"));
+        backend.value = res.data.backend || [];
+        frontend.value = res.data.frontend || [];
+        meta.value = res.data.meta || null;
+    } catch (e: any) {
+        loadError.value = e.response?.data?.error || e.message || "Failed to load licenses";
+    } finally {
+        loading.value = false;
+    }
+}
+
+onMounted(async () => {
+    await load();
+});
+
+defineExpose({ loading, loadError, searchQuery, backend, frontend, meta, filteredBackend, filteredFrontend, load });
 </script>
 
 <style scoped>

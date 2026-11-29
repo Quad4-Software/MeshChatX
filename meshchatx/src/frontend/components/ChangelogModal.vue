@@ -108,7 +108,9 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import AppModal from "./AppModal.vue";
 import LoadingState from "./LoadingState.vue";
 import MaterialDesignIcon from "./MaterialDesignIcon.vue";
@@ -116,128 +118,128 @@ import GlobalEmitter from "../js/GlobalEmitter";
 import { apiPath, EMITTER_EVENTS } from "../js/constants";
 import logoUrl from "../assets/images/logo.png";
 
-export default {
-    name: "ChangelogModal",
-    components: {
-        AppModal,
-        LoadingState,
-        MaterialDesignIcon,
-    },
-    props: {
-        appVersion: {
-            type: String,
-            default: "",
-        },
-    },
-    data() {
-        return {
-            logoUrl,
-            visible: false,
-            loading: true,
-            error: null,
-            changelogHtml: "",
-            version: "",
-            dontShowAgain: false,
-            dontShowEver: false,
-            windowWidth: typeof window !== "undefined" ? window.innerWidth : 1024,
-        };
-    },
-    computed: {
-        currentVersion() {
-            return this.version || this.appVersion;
-        },
-        isPage() {
-            return this.$route?.meta?.isPage === true;
-        },
-        dialogFullscreen() {
-            return this.windowWidth < 768;
-        },
-    },
-    watch: {
-        visible(value) {
-            if (!value) {
-                this.onVisibleUpdate(false);
-            }
-        },
-    },
-    mounted() {
-        this.onWindowResize = () => {
-            this.windowWidth = window.innerWidth;
-        };
-        window.addEventListener("resize", this.onWindowResize, { passive: true });
-        if (this.isPage) {
-            this.fetchChangelog();
-        }
-    },
-    beforeUnmount() {
-        if (this.onWindowResize) {
-            window.removeEventListener("resize", this.onWindowResize);
-        }
-    },
-    methods: {
-        async show() {
-            this.visible = true;
-            await this.fetchChangelog();
-        },
-        async fetchChangelog() {
-            this.loading = true;
-            this.error = null;
-            try {
-                const response = await window.api.get(apiPath("/app/changelog"));
-                this.version = response.data.version;
+defineOptions({ name: "ChangelogModal" });
 
-                let html = response.data.html;
-                html = html.replace(/\[(\d+\.\d+\.\d+)\]/g, '<span class="version-tag">$1</span>');
+const props = withDefaults(
+    defineProps<{
+        appVersion?: string;
+    }>(),
+    {
+        appVersion: "",
+    }
+);
 
-                this.changelogHtml = html;
-            } catch (e) {
-                this.error = "Failed to load changelog.";
-                console.error(e);
-            } finally {
-                this.loading = false;
-            }
-        },
-        async close() {
-            if (!this.dontShowEver && !this.dontShowAgain) {
-                try {
-                    await window.api.post(apiPath("/app/changelog/seen"), {
-                        version: this.currentVersion || "0.0.0",
-                    });
-                } catch (e) {
-                    console.error("Failed to auto-mark changelog as seen:", e);
-                }
-            } else {
-                await this.markAsSeen();
-            }
-            this.visible = false;
-            GlobalEmitter.emit(EMITTER_EVENTS.CHANGELOG_CLOSED);
-        },
-        async markAsSeen() {
-            if (this.dontShowEver) {
-                try {
-                    await window.api.post(apiPath("/app/changelog/seen"), {
-                        version: "999.999.999",
-                    });
-                } catch (e) {
-                    console.error("Failed to mark changelog as seen forever:", e);
-                }
-            } else if (this.dontShowAgain) {
-                try {
-                    await window.api.post(apiPath("/app/changelog/seen"), {
-                        version: this.currentVersion,
-                    });
-                } catch (e) {
-                    console.error("Failed to mark changelog as seen for this version:", e);
-                }
-            }
-        },
-        async onVisibleUpdate(val) {
-            if (!val) {
-                await this.markAsSeen();
-            }
-        },
-    },
-};
+const instance = getCurrentInstance();
+const injectedRoute = useRoute();
+
+function resolveRoute(): any {
+    return (instance?.proxy as any)?.$route ?? injectedRoute;
+}
+
+const visible = ref(false);
+const loading = ref(true);
+const error = ref<string | null>(null);
+const changelogHtml = ref("");
+const version = ref("");
+const dontShowAgain = ref(false);
+const dontShowEver = ref(false);
+const windowWidth = ref(typeof window !== "undefined" ? window.innerWidth : 1024);
+
+const currentVersion = computed(() => version.value || props.appVersion);
+const isPage = computed(() => resolveRoute()?.meta?.isPage === true);
+const dialogFullscreen = computed(() => windowWidth.value < 768);
+
+watch(visible, (value) => {
+    if (!value) {
+        onVisibleUpdate(false);
+    }
+});
+
+let onWindowResize: (() => void) | null = null;
+
+onMounted(() => {
+    onWindowResize = () => {
+        windowWidth.value = window.innerWidth;
+    };
+    window.addEventListener("resize", onWindowResize, { passive: true });
+    if (isPage.value) {
+        fetchChangelog();
+    }
+});
+
+onBeforeUnmount(() => {
+    if (onWindowResize) {
+        window.removeEventListener("resize", onWindowResize);
+    }
+});
+
+async function show() {
+    visible.value = true;
+    await fetchChangelog();
+}
+
+async function fetchChangelog() {
+    loading.value = true;
+    error.value = null;
+    try {
+        const response = await window.api.get(apiPath("/app/changelog"));
+        version.value = response.data.version;
+
+        let html = response.data.html;
+        html = html.replace(/\[(\d+\.\d+\.\d+)\]/g, '<span class="version-tag">$1</span>');
+
+        changelogHtml.value = html;
+    } catch (e) {
+        error.value = "Failed to load changelog.";
+        console.error(e);
+    } finally {
+        loading.value = false;
+    }
+}
+
+async function close() {
+    if (!dontShowEver.value && !dontShowAgain.value) {
+        try {
+            await window.api.post(apiPath("/app/changelog/seen"), {
+                version: currentVersion.value || "0.0.0",
+            });
+        } catch (e) {
+            console.error("Failed to auto-mark changelog as seen:", e);
+        }
+    } else {
+        await markAsSeen();
+    }
+    visible.value = false;
+    GlobalEmitter.emit(EMITTER_EVENTS.CHANGELOG_CLOSED);
+}
+
+async function markAsSeen() {
+    if (dontShowEver.value) {
+        try {
+            await window.api.post(apiPath("/app/changelog/seen"), {
+                version: "999.999.999",
+            });
+        } catch (e) {
+            console.error("Failed to mark changelog as seen forever:", e);
+        }
+    } else if (dontShowAgain.value) {
+        try {
+            await window.api.post(apiPath("/app/changelog/seen"), {
+                version: currentVersion.value,
+            });
+        } catch (e) {
+            console.error("Failed to mark changelog as seen for this version:", e);
+        }
+    }
+}
+
+async function onVisibleUpdate(val: boolean) {
+    if (!val) {
+        await markAsSeen();
+    }
+}
+
+defineExpose({ show, close, visible });
 </script>
 
 <style>

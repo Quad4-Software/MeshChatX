@@ -136,109 +136,159 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
 import { permissionLabel } from "../../js/plugins/pluginPermissions.js";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "PluginInstallDialog",
-    props: {
-        open: { type: Boolean, default: false },
-        preview: { type: Object, default: null },
-        confirming: { type: Boolean, default: false },
+defineOptions({ name: "PluginInstallDialog" });
+
+interface PluginSignature {
+    present?: boolean;
+    valid?: boolean;
+    trusted?: boolean;
+    signer?: string;
+    signer_name?: string;
+    error?: string;
+    [key: string]: unknown;
+}
+
+interface PluginPreview {
+    permissions?: string[];
+    signature?: PluginSignature;
+    id?: string;
+    name?: string;
+    version?: string;
+    description?: string;
+    requires_network_fetch?: boolean;
+    network_endpoints?: unknown[];
+    security_findings?: {
+        id?: string;
+        severity?: string;
+        message?: string;
+        [key: string]: unknown;
+    }[];
+    [key: string]: unknown;
+}
+
+const props = withDefaults(
+    defineProps<{
+        open?: boolean;
+        preview?: PluginPreview | null;
+        confirming?: boolean;
+    }>(),
+    {
+        open: false,
+        preview: null,
+        confirming: false,
+    }
+);
+
+const emit = defineEmits<{
+    confirm: [
+        payload: {
+            grantedPermissions: string[];
+            trustPublisher: boolean;
+            signer: string;
+            signerName: string;
+        },
+    ];
+    cancel: [];
+}>();
+
+const t = useTranslateUi();
+
+const grantedMap = ref<Record<string, boolean>>({});
+const trustPublisher = ref(false);
+
+const networkFetchGranted = computed(() => grantedMap.value["network:fetch"] === true);
+const signatureBlocksInstall = computed(() => {
+    const signature = props.preview?.signature;
+    return Boolean(signature?.present && !signature?.valid);
+});
+const canTrustPublisher = computed(() => {
+    const signature = props.preview?.signature;
+    return Boolean(signature?.valid && signature?.signer && !signature?.trusted);
+});
+const signatureLabel = computed(() => {
+    const signature = props.preview?.signature || {};
+    if (signature.present && !signature.valid) {
+        return t("plugins.install_dialog.signature_invalid");
+    }
+    if (signature.valid && signature.trusted) {
+        return t("plugins.install_dialog.signature_trusted");
+    }
+    if (signature.valid) {
+        return t("plugins.install_dialog.signature_signed");
+    }
+    return t("plugins.install_dialog.signature_unsigned");
+});
+const signatureClass = computed(() => {
+    const signature = props.preview?.signature || {};
+    if (signature.present && !signature.valid) {
+        return "text-sem-danger";
+    }
+    if (signature.valid && signature.trusted) {
+        return "text-sem-success";
+    }
+    if (signature.valid) {
+        return "text-sem-info";
+    }
+    return "text-sem-fg-muted";
+});
+
+function resetGrants() {
+    const next: Record<string, boolean> = {};
+    for (const perm of props.preview?.permissions || []) {
+        next[perm] = perm !== "backend:python";
+    }
+    grantedMap.value = next;
+    trustPublisher.value = false;
+}
+
+watch(
+    () => props.open,
+    (value) => {
+        if (value) {
+            resetGrants();
+        }
     },
-    emits: ["confirm", "cancel"],
-    data() {
-        return {
-            grantedMap: {},
-            trustPublisher: false,
-        };
+    { immediate: true }
+);
+
+watch(
+    () => props.preview,
+    () => {
+        resetGrants();
     },
-    computed: {
-        networkFetchGranted() {
-            return this.grantedMap["network:fetch"] === true;
-        },
-        signatureBlocksInstall() {
-            const signature = this.preview?.signature;
-            return Boolean(signature?.present && !signature?.valid);
-        },
-        canTrustPublisher() {
-            const signature = this.preview?.signature;
-            return Boolean(signature?.valid && signature?.signer && !signature?.trusted);
-        },
-        signatureLabel() {
-            const signature = this.preview?.signature || {};
-            if (signature.present && !signature.valid) {
-                return this.$t("plugins.install_dialog.signature_invalid");
-            }
-            if (signature.valid && signature.trusted) {
-                return this.$t("plugins.install_dialog.signature_trusted");
-            }
-            if (signature.valid) {
-                return this.$t("plugins.install_dialog.signature_signed");
-            }
-            return this.$t("plugins.install_dialog.signature_unsigned");
-        },
-        signatureClass() {
-            const signature = this.preview?.signature || {};
-            if (signature.present && !signature.valid) {
-                return "text-sem-danger";
-            }
-            if (signature.valid && signature.trusted) {
-                return "text-sem-success";
-            }
-            if (signature.valid) {
-                return "text-sem-info";
-            }
-            return "text-sem-fg-muted";
-        },
-    },
-    watch: {
-        open: {
-            immediate: true,
-            handler(value) {
-                if (value) {
-                    this.resetGrants();
-                }
-            },
-        },
-        preview: {
-            immediate: true,
-            handler() {
-                this.resetGrants();
-            },
-        },
-    },
-    methods: {
-        resetGrants() {
-            const next = {};
-            for (const perm of this.preview?.permissions || []) {
-                next[perm] = perm !== "backend:python";
-            }
-            this.grantedMap = next;
-            this.trustPublisher = false;
-        },
-        labelFor(perm) {
-            return permissionLabel(perm, (key) => this.$t(key));
-        },
-        selectedPermissions() {
-            return (this.preview?.permissions || []).filter((perm) => this.grantedMap[perm]);
-        },
-        onCancel() {
-            if (!this.confirming) {
-                this.$emit("cancel");
-            }
-        },
-        confirm() {
-            if (this.signatureBlocksInstall) {
-                return;
-            }
-            this.$emit("confirm", {
-                grantedPermissions: this.selectedPermissions(),
-                trustPublisher: this.trustPublisher,
-                signer: this.preview?.signature?.signer || "",
-                signerName: this.preview?.signature?.signer_name || "",
-            });
-        },
-    },
-};
+    { immediate: true }
+);
+
+function labelFor(perm: string) {
+    return permissionLabel(perm, (key) => t(key));
+}
+
+function selectedPermissions() {
+    return (props.preview?.permissions || []).filter((perm) => grantedMap.value[perm]);
+}
+
+function onCancel() {
+    if (!props.confirming) {
+        emit("cancel");
+    }
+}
+
+function confirm() {
+    if (signatureBlocksInstall.value) {
+        return;
+    }
+    emit("confirm", {
+        grantedPermissions: selectedPermissions(),
+        trustPublisher: trustPublisher.value,
+        signer: props.preview?.signature?.signer || "",
+        signerName: props.preview?.signature?.signer_name || "",
+    });
+}
+
+defineExpose({ grantedMap, selectedPermissions, resetGrants, confirm });
 </script>

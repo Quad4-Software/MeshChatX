@@ -171,148 +171,178 @@
     </div>
 </template>
 
-<script>
-export default {
-    name: "SendMessageButton",
-    props: {
-        deliveryMethod: {
-            required: true,
-            validator: (value) => value === null || typeof value === "string",
-        },
-        canSendMessage: Boolean,
-        isSendingMessage: Boolean,
-        compact: Boolean,
-        sendingTooltip: {
-            type: String,
-            default:
-                "Resolving route to peer (finding path). This can take a while on first contact or after links change. Paths are remembered until they expire.",
-        },
-        canOpenSendMenu: {
-            type: Boolean,
-            default: false,
-        },
-        canGeneratePaper: {
-            type: Boolean,
-            default: false,
-        },
-    },
-    emits: ["delivery-method-changed", "send", "send-command-or-request", "send-paper-compose"],
-    data() {
-        return {
-            isShowingMenu: false,
-            compactLongPressTimer: null,
-            compactTapArmed: false,
-            compactMenuOpenedByHold: false,
-            compactHoldActive: false,
-            compactHoldReleasedAt: 0,
-        };
-    },
-    computed: {
-        compactTitle() {
-            if (this.isSendingMessage) {
-                return this.sendingTooltip;
-            }
-            return this.$t("messages.send_hold_for_options");
-        },
-    },
-    beforeUnmount() {
-        this.clearCompactLongPressTimer();
-        this.removeHoldReleaseListeners();
-    },
-    methods: {
-        clearCompactLongPressTimer() {
-            if (this.compactLongPressTimer != null) {
-                clearTimeout(this.compactLongPressTimer);
-                this.compactLongPressTimer = null;
-            }
-        },
-        removeHoldReleaseListeners() {
-            window.removeEventListener("pointerup", this.onHoldRelease, true);
-            window.removeEventListener("pointercancel", this.onHoldRelease, true);
-        },
-        onHoldRelease() {
-            this.removeHoldReleaseListeners();
-            this.compactHoldActive = false;
-            this.compactHoldReleasedAt = Date.now();
-        },
-        onCompactPointerDown() {
-            if (!this.compact || (!this.canSendMessage && !this.canOpenSendMenu)) {
-                return;
-            }
-            this.compactMenuOpenedByHold = false;
-            this.compactTapArmed = true;
-            this.clearCompactLongPressTimer();
-            this.compactLongPressTimer = window.setTimeout(() => {
-                this.compactLongPressTimer = null;
-                this.compactTapArmed = false;
-                this.compactMenuOpenedByHold = true;
-                this.compactHoldActive = true;
-                window.addEventListener("pointerup", this.onHoldRelease, true);
-                window.addEventListener("pointercancel", this.onHoldRelease, true);
-                this.showMenu();
-            }, 500);
-        },
-        onCompactPointerUp() {
-            if (!this.compact) {
-                return;
-            }
-            this.clearCompactLongPressTimer();
-            if (this.compactHoldActive) {
-                this.onHoldRelease();
-            }
-        },
-        onCompactPointerCancel() {
-            if (!this.compact) {
-                return;
-            }
-            this.clearCompactLongPressTimer();
-            this.compactTapArmed = false;
-            if (this.compactHoldActive) {
-                this.onHoldRelease();
-            }
-        },
-        onCompactClick() {
-            if (!this.compact) {
-                return;
-            }
-            if (!this.compactTapArmed) {
-                return;
-            }
-            this.compactTapArmed = false;
-            this.send();
-        },
-        showMenu() {
-            this.isShowingMenu = true;
-        },
-        compactMenuOutsideMiddleware(event) {
-            if (this.compactHoldActive || Date.now() - this.compactHoldReleasedAt < 400) {
-                return false;
-            }
-            if (!this.compactMenuOpenedByHold) {
-                return true;
-            }
-            const button = this.$refs.compactSendButton;
-            const target = event.target;
-            return !(button && target instanceof Node && button.contains(target));
-        },
-        hideMenu() {
-            this.isShowingMenu = false;
-        },
-        setDeliveryMethod(deliveryMethod) {
-            this.$emit("delivery-method-changed", deliveryMethod);
-            this.hideMenu();
-        },
-        emitCommandOrRequest() {
-            this.$emit("send-command-or-request");
-            this.hideMenu();
-        },
-        emitPaperCompose() {
-            this.$emit("send-paper-compose");
-            this.hideMenu();
-        },
-        send() {
-            this.$emit("send");
-        },
-    },
-};
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from "vue";
+import { useTranslateUi } from "../../../js/localeLoader.js";
+
+defineOptions({ name: "SendMessageButton" });
+
+const props = withDefaults(
+    defineProps<{
+        deliveryMethod: string | null;
+        canSendMessage?: boolean;
+        isSendingMessage?: boolean;
+        compact?: boolean;
+        sendingTooltip?: string;
+        canOpenSendMenu?: boolean;
+        canGeneratePaper?: boolean;
+    }>(),
+    {
+        canSendMessage: false,
+        isSendingMessage: false,
+        compact: false,
+        sendingTooltip:
+            "Resolving route to peer (finding path). This can take a while on first contact or after links change. Paths are remembered until they expire.",
+        canOpenSendMenu: false,
+        canGeneratePaper: false,
+    }
+);
+
+const emit = defineEmits<{
+    "delivery-method-changed": [deliveryMethod: string | null];
+    send: [];
+    "send-command-or-request": [];
+    "send-paper-compose": [];
+}>();
+
+const t = useTranslateUi();
+
+const isShowingMenu = ref(false);
+const compactSendButton = ref<HTMLElement | null>(null);
+
+let compactLongPressTimer: number | null = null;
+let compactTapArmed = false;
+let compactMenuOpenedByHold = false;
+let compactHoldActive = false;
+let compactHoldReleasedAt = 0;
+
+const compactTitle = computed(() => {
+    if (props.isSendingMessage) {
+        return props.sendingTooltip;
+    }
+    return t("messages.send_hold_for_options");
+});
+
+function clearCompactLongPressTimer() {
+    if (compactLongPressTimer != null) {
+        clearTimeout(compactLongPressTimer);
+        compactLongPressTimer = null;
+    }
+}
+
+function removeHoldReleaseListeners() {
+    window.removeEventListener("pointerup", onHoldRelease, true);
+    window.removeEventListener("pointercancel", onHoldRelease, true);
+}
+
+function onHoldRelease() {
+    removeHoldReleaseListeners();
+    compactHoldActive = false;
+    compactHoldReleasedAt = Date.now();
+}
+
+function showMenu() {
+    isShowingMenu.value = true;
+}
+
+function onCompactPointerDown() {
+    if (!props.compact || (!props.canSendMessage && !props.canOpenSendMenu)) {
+        return;
+    }
+    compactMenuOpenedByHold = false;
+    compactTapArmed = true;
+    clearCompactLongPressTimer();
+    compactLongPressTimer = window.setTimeout(() => {
+        compactLongPressTimer = null;
+        compactTapArmed = false;
+        compactMenuOpenedByHold = true;
+        compactHoldActive = true;
+        window.addEventListener("pointerup", onHoldRelease, true);
+        window.addEventListener("pointercancel", onHoldRelease, true);
+        showMenu();
+    }, 500);
+}
+
+function onCompactPointerUp() {
+    if (!props.compact) {
+        return;
+    }
+    clearCompactLongPressTimer();
+    if (compactHoldActive) {
+        onHoldRelease();
+    }
+}
+
+function onCompactPointerCancel() {
+    if (!props.compact) {
+        return;
+    }
+    clearCompactLongPressTimer();
+    compactTapArmed = false;
+    if (compactHoldActive) {
+        onHoldRelease();
+    }
+}
+
+function onCompactClick() {
+    if (!props.compact) {
+        return;
+    }
+    if (!compactTapArmed) {
+        return;
+    }
+    compactTapArmed = false;
+    send();
+}
+
+function compactMenuOutsideMiddleware(event: Event) {
+    if (compactHoldActive || Date.now() - compactHoldReleasedAt < 400) {
+        return false;
+    }
+    if (!compactMenuOpenedByHold) {
+        return true;
+    }
+    const button = compactSendButton.value;
+    const target = event.target;
+    return !(button && target instanceof Node && button.contains(target));
+}
+
+function hideMenu() {
+    isShowingMenu.value = false;
+}
+
+function setDeliveryMethod(deliveryMethod: string | null) {
+    emit("delivery-method-changed", deliveryMethod);
+    hideMenu();
+}
+
+function emitCommandOrRequest() {
+    emit("send-command-or-request");
+    hideMenu();
+}
+
+function emitPaperCompose() {
+    emit("send-paper-compose");
+    hideMenu();
+}
+
+function send() {
+    emit("send");
+}
+
+onBeforeUnmount(() => {
+    clearCompactLongPressTimer();
+    removeHoldReleaseListeners();
+});
+
+defineExpose({
+    isShowingMenu,
+    showMenu,
+    hideMenu,
+    send,
+    onCompactPointerDown,
+    onCompactPointerUp,
+    onCompactPointerCancel,
+    onCompactClick,
+});
 </script>

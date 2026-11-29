@@ -111,117 +111,141 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { ref } from "vue";
 import { readGeoJsonToFeatures } from "../../../js/mapExchange/geoJsonCodec.js";
 import { readKmlToFeatures } from "../../../js/mapExchange/kmlCodec.js";
 import { readKmzToFeatures } from "../../../js/mapExchange/kmzCodec.js";
 import { readGpxToFeatures } from "../../../js/mapExchange/gpxCodec.js";
 
-export default {
-    name: "MapVectorExchangePanel",
-    props: {
-        disabled: { type: Boolean, default: false },
-        hasFeatures: { type: Boolean, default: false },
-    },
-    emits: ["import-features", "export-geojson", "export-kml", "export-kmz", "export-gpx", "import-error"],
-    data() {
-        return {
-            mergeImport: true,
-        };
-    },
-    methods: {
-        triggerGeoJsonPick() {
-            this.$refs.geojsonInput?.click();
-        },
-        triggerKmlPick() {
-            this.$refs.kmlInput?.click();
-        },
-        triggerKmzPick() {
-            this.$refs.kmzInput?.click();
-        },
-        triggerGpxPick() {
-            this.$refs.gpxInput?.click();
-        },
-        async readFileText(file) {
-            return new Promise((resolve, reject) => {
-                const r = new FileReader();
-                r.onload = () => resolve(String(r.result || ""));
-                r.onerror = () => reject(new Error("read failed"));
-                r.readAsText(file);
-            });
-        },
-        async onGeojsonFile(ev) {
-            const input = ev.target;
-            const file = input.files && input.files[0];
-            input.value = "";
-            if (!file) {
-                return;
-            }
-            try {
-                const text = await this.readFileText(file);
-                const features = readGeoJsonToFeatures(text, "EPSG:3857");
-                this.$emit("import-features", { features, merge: this.mergeImport });
-            } catch (e) {
-                console.error(e);
-                this.$emit("import-error", e);
-            }
-        },
-        async onKmlFile(ev) {
-            const input = ev.target;
-            const file = input.files && input.files[0];
-            input.value = "";
-            if (!file) {
-                return;
-            }
-            try {
-                const text = await this.readFileText(file);
-                const features = readKmlToFeatures(text, "EPSG:3857");
-                this.$emit("import-features", { features, merge: this.mergeImport });
-            } catch (e) {
-                console.error(e);
-                this.$emit("import-error", e);
-            }
-        },
-        async readFileArrayBuffer(file) {
-            return new Promise((resolve, reject) => {
-                const r = new FileReader();
-                r.onload = () => resolve(/** @type {ArrayBuffer} */ (r.result));
-                r.onerror = () => reject(new Error("read failed"));
-                r.readAsArrayBuffer(file);
-            });
-        },
-        async onKmzFile(ev) {
-            const input = ev.target;
-            const file = input.files && input.files[0];
-            input.value = "";
-            if (!file) {
-                return;
-            }
-            try {
-                const buf = await this.readFileArrayBuffer(file);
-                const features = await readKmzToFeatures(buf, "EPSG:3857");
-                this.$emit("import-features", { features, merge: this.mergeImport });
-            } catch (e) {
-                console.error(e);
-                this.$emit("import-error", e);
-            }
-        },
-        async onGpxFile(ev) {
-            const input = ev.target;
-            const file = input.files && input.files[0];
-            input.value = "";
-            if (!file) {
-                return;
-            }
-            try {
-                const text = await this.readFileText(file);
-                const features = readGpxToFeatures(text, "EPSG:3857");
-                this.$emit("import-features", { features, merge: this.mergeImport });
-            } catch (e) {
-                console.error(e);
-                this.$emit("import-error", e);
-            }
-        },
-    },
-};
+defineOptions({ name: "MapVectorExchangePanel" });
+
+withDefaults(
+    defineProps<{
+        disabled?: boolean;
+        hasFeatures?: boolean;
+    }>(),
+    {
+        disabled: false,
+        hasFeatures: false,
+    }
+);
+
+const emit = defineEmits<{
+    "import-features": [payload: { features: unknown[]; merge: boolean }];
+    "export-geojson": [];
+    "export-kml": [];
+    "export-kmz": [];
+    "export-gpx": [];
+    "import-error": [error: unknown];
+}>();
+
+const mergeImport = ref(true);
+const geojsonInput = ref<HTMLInputElement | null>(null);
+const kmlInput = ref<HTMLInputElement | null>(null);
+const kmzInput = ref<HTMLInputElement | null>(null);
+const gpxInput = ref<HTMLInputElement | null>(null);
+
+function triggerGeoJsonPick() {
+    geojsonInput.value?.click();
+}
+
+function triggerKmlPick() {
+    kmlInput.value?.click();
+}
+
+function triggerKmzPick() {
+    kmzInput.value?.click();
+}
+
+function triggerGpxPick() {
+    gpxInput.value?.click();
+}
+
+function readFileText(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result || ""));
+        r.onerror = () => reject(new Error("read failed"));
+        r.readAsText(file);
+    });
+}
+
+function readFileArrayBuffer(file: File): Promise<ArrayBuffer> {
+    return new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(r.result as ArrayBuffer);
+        r.onerror = () => reject(new Error("read failed"));
+        r.readAsArrayBuffer(file);
+    });
+}
+
+function pickedFile(ev: Event): File | null {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files && input.files[0];
+    input.value = "";
+    return file || null;
+}
+
+async function onGeojsonFile(ev: Event) {
+    const file = pickedFile(ev);
+    if (!file) {
+        return;
+    }
+    try {
+        const text = await readFileText(file);
+        const features = readGeoJsonToFeatures(text, "EPSG:3857");
+        emit("import-features", { features, merge: mergeImport.value });
+    } catch (e) {
+        console.error(e);
+        emit("import-error", e);
+    }
+}
+
+async function onKmlFile(ev: Event) {
+    const file = pickedFile(ev);
+    if (!file) {
+        return;
+    }
+    try {
+        const text = await readFileText(file);
+        const features = readKmlToFeatures(text, "EPSG:3857");
+        emit("import-features", { features, merge: mergeImport.value });
+    } catch (e) {
+        console.error(e);
+        emit("import-error", e);
+    }
+}
+
+async function onKmzFile(ev: Event) {
+    const file = pickedFile(ev);
+    if (!file) {
+        return;
+    }
+    try {
+        const buf = await readFileArrayBuffer(file);
+        const features = await readKmzToFeatures(buf, "EPSG:3857");
+        emit("import-features", { features, merge: mergeImport.value });
+    } catch (e) {
+        console.error(e);
+        emit("import-error", e);
+    }
+}
+
+async function onGpxFile(ev: Event) {
+    const file = pickedFile(ev);
+    if (!file) {
+        return;
+    }
+    try {
+        const text = await readFileText(file);
+        const features = readGpxToFeatures(text, "EPSG:3857");
+        emit("import-features", { features, merge: mergeImport.value });
+    } catch (e) {
+        console.error(e);
+        emit("import-error", e);
+    }
+}
+
+defineExpose({ mergeImport });
 </script>

@@ -158,140 +158,187 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import { apiPath } from "../../../js/constants";
 
-export default {
-    name: "MapRemoteOverlayPanel",
-    props: {
-        disabled: { type: Boolean, default: false },
-    },
-    emits: ["overlays-changed", "export-overlay", "copy-overlay-to-drawings", "error"],
-    data() {
-        return {
-            kind: "nomadnet_file",
-            url: "",
-            pathsText: "",
-            refName: "HEAD",
-            refreshInterval: 0,
-            overlays: [],
-            loading: false,
-            importing: false,
-            jobPhase: "",
-            pollTimer: null,
-            activeJobId: null,
-            jobGeneration: 0,
-        };
-    },
-    mounted() {
-        this.reload();
-    },
-    beforeUnmount() {
-        this.clearPoll();
-    },
-    methods: {
-        clearPoll() {
-            if (this.pollTimer) {
-                clearInterval(this.pollTimer);
-                this.pollTimer = null;
+defineOptions({ name: "MapRemoteOverlayPanel" });
+
+interface RemoteOverlay {
+    id: string;
+    [key: string]: unknown;
+}
+
+withDefaults(
+    defineProps<{
+        disabled?: boolean;
+    }>(),
+    {
+        disabled: false,
+    }
+);
+
+const emit = defineEmits<{
+    "overlays-changed": [overlays: RemoteOverlay[]];
+    "export-overlay": [overlay: RemoteOverlay];
+    "copy-overlay-to-drawings": [overlay: RemoteOverlay];
+    error: [error: unknown];
+}>();
+
+const kind = ref("nomadnet_file");
+const url = ref("");
+const pathsText = ref("");
+const refName = ref("HEAD");
+const refreshInterval = ref(0);
+const overlays = ref<RemoteOverlay[]>([]);
+const loading = ref(false);
+const importing = ref(false);
+const jobPhase = ref("");
+const jobGeneration = ref(0);
+
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+const activeJobId = ref<string | null>(null);
+
+function clearPoll() {
+    if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+    }
+}
+
+async function reload() {
+    loading.value = true;
+    try {
+        const res = await window.api.get(apiPath("/map/overlays"));
+        overlays.value = res?.overlays || [];
+        emit("overlays-changed", overlays.value);
+    } catch (e) {
+        emit("error", e);
+    } finally {
+        loading.value = false;
+    }
+}
+
+async function importSources() {
+    const body: {
+        kind: string;
+        url: string;
+        refresh_interval_seconds: number;
+        ref?: string;
+        paths?: string[];
+    } = {
+        kind: kind.value,
+        url: url.value.trim(),
+        refresh_interval_seconds: Number(refreshInterval.value) || 0,
+    };
+    if (kind.value === "rngit_files") {
+        body.ref = refName.value || "HEAD";
+        body.paths = pathsText.value
+            .split("\n")
+            .map((l) => l.trim())
+            .filter(Boolean);
+    }
+    importing.value = true;
+    jobPhase.value = "queued";
+    try {
+        const res = await window.api.post(apiPath("/map/overlays"), body);
+        overlays.value = res?.overlays || overlays.value;
+        emit("overlays-changed", overlays.value);
+        if (res?.job_id) {
+            watchJob(res.job_id);
+        }
+    } catch (e) {
+        emit("error", e);
+        importing.value = false;
+        jobPhase.value = "";
+    }
+}
+
+function watchJob(jobId: string) {
+    clearPoll();
+    activeJobId.value = jobId;
+    const gen = ++jobGeneration.value;
+    pollTimer = setInterval(async () => {
+        if (gen !== jobGeneration.value) {
+            return;
+        }
+        try {
+            const job = await window.api.get(apiPath(`/map/overlays/jobs/${jobId}`));
+            if (gen !== jobGeneration.value) {
+                return;
             }
-        },
-        async reload() {
-            this.loading = true;
-            try {
-                const res = await window.api.get(apiPath("/map/overlays"));
-                this.overlays = res?.overlays || [];
-                this.$emit("overlays-changed", this.overlays);
-            } catch (e) {
-                this.$emit("error", e);
-            } finally {
-                this.loading = false;
-            }
-        },
-        async importSources() {
-            const body = {
-                kind: this.kind,
-                url: this.url.trim(),
-                refresh_interval_seconds: Number(this.refreshInterval) || 0,
-            };
-            if (this.kind === "rngit_files") {
-                body.ref = this.refName || "HEAD";
-                body.paths = this.pathsText
-                    .split("\n")
-                    .map((l) => l.trim())
-                    .filter(Boolean);
-            }
-            this.importing = true;
-            this.jobPhase = "queued";
-            try {
-                const res = await window.api.post(apiPath("/map/overlays"), body);
-                this.overlays = res?.overlays || this.overlays;
-                this.$emit("overlays-changed", this.overlays);
-                if (res?.job_id) {
-                    this.watchJob(res.job_id);
+            jobPhase.value = job?.phase || job?.status || "";
+            if (job?.status === "success" || job?.status === "error" || job?.status === "cancelled") {
+                clearPoll();
+                importing.value = false;
+                await reload();
+                if (job.status !== "success") {
+                    emit("error", job.error || job.status);
                 }
-            } catch (e) {
-                this.$emit("error", e);
-                this.importing = false;
-                this.jobPhase = "";
             }
-        },
-        watchJob(jobId) {
-            this.clearPoll();
-            this.activeJobId = jobId;
-            const gen = ++this.jobGeneration;
-            this.pollTimer = setInterval(async () => {
-                if (gen !== this.jobGeneration) {
-                    return;
-                }
-                try {
-                    const job = await window.api.get(apiPath(`/map/overlays/jobs/${jobId}`));
-                    if (gen !== this.jobGeneration) {
-                        return;
-                    }
-                    this.jobPhase = job?.phase || job?.status || "";
-                    if (job?.status === "success" || job?.status === "error" || job?.status === "cancelled") {
-                        this.clearPoll();
-                        this.importing = false;
-                        await this.reload();
-                        if (job.status !== "success") {
-                            this.$emit("error", job.error || job.status);
-                        }
-                    }
-                } catch (e) {
-                    this.clearPoll();
-                    this.importing = false;
-                    this.$emit("error", e);
-                }
-            }, 1000);
-        },
-        async refresh(overlay) {
-            try {
-                const res = await window.api.post(apiPath(`/map/overlays/${overlay.id}/refresh`), {});
-                if (res?.job_id) {
-                    this.importing = true;
-                    this.watchJob(res.job_id);
-                }
-            } catch (e) {
-                this.$emit("error", e);
-            }
-        },
-        async toggleVisible(overlay, visible) {
-            try {
-                await window.api.patch(apiPath(`/map/overlays/${overlay.id}`), { visible: Boolean(visible) });
-                await this.reload();
-            } catch (e) {
-                this.$emit("error", e);
-            }
-        },
-        async remove(overlay) {
-            try {
-                await window.api.delete(apiPath(`/map/overlays/${overlay.id}`));
-                await this.reload();
-            } catch (e) {
-                this.$emit("error", e);
-            }
-        },
-    },
-};
+        } catch (e) {
+            clearPoll();
+            importing.value = false;
+            emit("error", e);
+        }
+    }, 1000);
+}
+
+async function refresh(overlay: RemoteOverlay) {
+    try {
+        const res = await window.api.post(apiPath(`/map/overlays/${overlay.id}/refresh`), {});
+        if (res?.job_id) {
+            importing.value = true;
+            watchJob(res.job_id);
+        }
+    } catch (e) {
+        emit("error", e);
+    }
+}
+
+async function toggleVisible(overlay: RemoteOverlay, visible: boolean) {
+    try {
+        await window.api.patch(apiPath(`/map/overlays/${overlay.id}`), { visible: Boolean(visible) });
+        await reload();
+    } catch (e) {
+        emit("error", e);
+    }
+}
+
+async function remove(overlay: RemoteOverlay) {
+    try {
+        await window.api.delete(apiPath(`/map/overlays/${overlay.id}`));
+        await reload();
+    } catch (e) {
+        emit("error", e);
+    }
+}
+
+onMounted(() => {
+    reload();
+});
+
+onBeforeUnmount(() => {
+    clearPoll();
+});
+
+defineExpose({
+    kind,
+    url,
+    pathsText,
+    refName,
+    refreshInterval,
+    overlays,
+    loading,
+    importing,
+    jobPhase,
+    jobGeneration,
+    activeJobId,
+    reload,
+    importSources,
+    watchJob,
+    refresh,
+    toggleVisible,
+    remove,
+});
 </script>

@@ -112,118 +112,125 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { nextTick, ref, watch } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils.js";
 import { apiPath } from "../../js/constants";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "MiniChat",
-    components: {
-        MaterialDesignIcon,
+defineOptions({ name: "MiniChat" });
+
+interface MiniChatMessage {
+    hash?: string;
+    content?: string;
+    is_outbound?: boolean;
+    timestamp?: number;
+    fields?: any;
+    [key: string]: unknown;
+}
+
+const props = defineProps<{
+    destinationHash: string;
+}>();
+
+const t = useTranslateUi();
+
+const messages = ref<MiniChatMessage[]>([]);
+const newMessage = ref("");
+const loading = ref(false);
+const sending = ref(false);
+const messageList = ref<HTMLElement | null>(null);
+
+let fetchGen = 0;
+
+// Listen for new messages via websocket if possible
+// For now we'll just poll or rely on parent updates if needed
+
+async function fetchMessages() {
+    const hash = props.destinationHash;
+    if (!hash) return;
+    loading.value = true;
+    const gen = (fetchGen = fetchGen + 1);
+    try {
+        const response = await window.api.get(apiPath(`/lxmf-messages/conversation/${hash}?count=20&order=desc`));
+        // A stale fetch must not clobber a newer peer view or a
+        // message that sendMessage appended after this fetch started.
+        if (gen !== fetchGen || hash !== props.destinationHash) return;
+        const fetched = (response.data.lxmf_messages || []).reverse();
+        const fetchedHashes = new Set(fetched.map((m: MiniChatMessage) => m.hash));
+        const unsynced = messages.value.filter((m) => m.is_outbound && m.hash && !fetchedHashes.has(m.hash));
+        messages.value = [...fetched, ...unsynced].slice(-40);
+        scrollToBottom();
+    } catch (e) {
+        console.error("Failed to fetch messages", e);
+    } finally {
+        if (gen === fetchGen) {
+            loading.value = false;
+        }
+    }
+}
+
+watch(
+    () => props.destinationHash,
+    () => {
+        fetchMessages();
     },
-    props: {
-        destinationHash: {
-            type: String,
-            required: true,
-        },
-    },
-    data() {
-        return {
-            messages: [],
-            newMessage: "",
-            loading: false,
-            sending: false,
-        };
-    },
-    watch: {
-        destinationHash: {
-            immediate: true,
-            handler() {
-                this.fetchMessages();
+    { immediate: true }
+);
+
+function scrollToBottom() {
+    nextTick(() => {
+        if (messageList.value) {
+            messageList.value.scrollTop = messageList.value.scrollHeight;
+        }
+    });
+}
+
+async function sendMessage() {
+    if (!newMessage.value.trim() || sending.value) return;
+    sending.value = true;
+    try {
+        const response = await window.api.post(apiPath("/lxmf-messages/send"), {
+            lxmf_message: {
+                destination_hash: props.destinationHash,
+                content: newMessage.value,
             },
-        },
-    },
-    mounted() {
-        // Listen for new messages via websocket if possible
-        // For now we'll just poll or rely on parent updates if needed
-    },
-    methods: {
-        async fetchMessages() {
-            const hash = this.destinationHash;
-            if (!hash) return;
-            this.loading = true;
-            const gen = (this._fetchGen = (this._fetchGen || 0) + 1);
-            try {
-                const response = await window.api.get(
-                    apiPath(`/lxmf-messages/conversation/${hash}?count=20&order=desc`)
-                );
-                // A stale fetch must not clobber a newer peer view or a
-                // message that sendMessage appended after this fetch started.
-                if (gen !== this._fetchGen || hash !== this.destinationHash) return;
-                const fetched = (response.data.lxmf_messages || []).reverse();
-                const fetchedHashes = new Set(fetched.map((m) => m.hash));
-                const unsynced = this.messages.filter((m) => m.is_outbound && m.hash && !fetchedHashes.has(m.hash));
-                this.messages = [...fetched, ...unsynced].slice(-40);
-                this.scrollToBottom();
-            } catch (e) {
-                console.error("Failed to fetch messages", e);
-            } finally {
-                if (gen === this._fetchGen) {
-                    this.loading = false;
-                }
-            }
-        },
-        async sendMessage() {
-            if (!this.newMessage.trim() || this.sending) return;
-            this.sending = true;
-            try {
-                const response = await window.api.post(apiPath("/lxmf-messages/send"), {
-                    lxmf_message: {
-                        destination_hash: this.destinationHash,
-                        content: this.newMessage,
-                    },
-                });
+        });
 
-                // Add message to list locally for immediate feedback
-                const msg = response.data?.lxmf_message;
-                if (!msg) {
-                    throw new Error("send response missing lxmf_message");
-                }
-                this.messages.push({
-                    hash: msg.hash,
-                    content: msg.content,
-                    is_outbound: true,
-                    // epoch seconds, same shape the fetch path returns;
-                    // created_at is an ISO string and breaks formatTime.
-                    timestamp: msg.timestamp,
-                });
-                // Match the fetch window so the panel does not grow forever.
-                if (this.messages.length > 40) {
-                    this.messages.splice(0, this.messages.length - 40);
-                }
-                this.newMessage = "";
-                this.scrollToBottom();
-            } catch (e) {
-                console.error("Failed to send message", e);
-                ToastUtils.error(this.$t("messages.failed_to_send"));
-            } finally {
-                this.sending = false;
-            }
-        },
-        scrollToBottom() {
-            this.$nextTick(() => {
-                if (this.$refs.messageList) {
-                    this.$refs.messageList.scrollTop = this.$refs.messageList.scrollHeight;
-                }
-            });
-        },
-        formatTime(ts) {
-            if (!ts) return "";
-            const date = new Date(ts * 1000);
-            if (isNaN(date.getTime())) return "";
-            return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        },
-    },
-};
+        // Add message to list locally for immediate feedback
+        const msg = response.data?.lxmf_message;
+        if (!msg) {
+            throw new Error("send response missing lxmf_message");
+        }
+        messages.value.push({
+            hash: msg.hash,
+            content: msg.content,
+            is_outbound: true,
+            // epoch seconds, same shape the fetch path returns;
+            // created_at is an ISO string and breaks formatTime.
+            timestamp: msg.timestamp,
+        });
+        // Match the fetch window so the panel does not grow forever.
+        if (messages.value.length > 40) {
+            messages.value.splice(0, messages.value.length - 40);
+        }
+        newMessage.value = "";
+        scrollToBottom();
+    } catch (e) {
+        console.error("Failed to send message", e);
+        ToastUtils.error(t("messages.failed_to_send"));
+    } finally {
+        sending.value = false;
+    }
+}
+
+function formatTime(ts?: number) {
+    if (!ts) return "";
+    const date = new Date(ts * 1000);
+    if (isNaN(date.getTime())) return "";
+    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+defineExpose({ messages, newMessage, loading, sending, fetchMessages, sendMessage });
 </script>
