@@ -581,19 +581,19 @@ describe("MapPage.vue", () => {
         const wrapper = mountMapPage();
         await flushPromises();
         expect(wrapper.vm.resolveRasterTileUrl("tiles.example.com/{z}/{x}/{y}.png")).toBe(
-            "https://tiles.example.com/{z}/{x}/{y}.png",
+            "https://tiles.example.com/{z}/{x}/{y}.png"
         );
         expect(wrapper.vm.resolveRasterTileUrl("//tiles.example.com/{z}/{x}/{y}.png")).toBe(
-            "https://tiles.example.com/{z}/{x}/{y}.png",
+            "https://tiles.example.com/{z}/{x}/{y}.png"
         );
         expect(wrapper.vm.resolveRasterTileUrl("https://{s}.tiles.example.com/{z}/{x}/{y}.png")).toBe(
-            "https://{a-c}.tiles.example.com/{z}/{x}/{y}.png",
+            "https://{a-c}.tiles.example.com/{z}/{x}/{y}.png"
         );
         expect(wrapper.vm.resolveRasterTileUrl("https://t.example.com/{z}/{x}/{y}{r}.png")).toBe(
-            "https://t.example.com/{z}/{x}/{y}.png",
+            "https://t.example.com/{z}/{x}/{y}.png"
         );
         expect(wrapper.vm.resolveRasterTileUrl("https://t.example.com/{z}/{x}/{y}.png")).toBe(
-            "https://t.example.com/{z}/{x}/{y}.png",
+            "https://t.example.com/{z}/{x}/{y}.png"
         );
     });
 
@@ -620,5 +620,41 @@ describe("MapPage.vue", () => {
         delete globalThis.meshchatxGeoParse;
         delete globalThis.meshchatxGeoLatLonToGrid;
         delete globalThis.__MESHCHATX_TEST_GEO_WASM_BUNDLED__;
+    });
+
+    it("renders the full drawing toolbar without a mobile toggle at desktop width", async () => {
+        const wrapper = mountMapPage();
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find('[data-testid="map-drawing-toolbar-toggle"]').exists()).toBe(false);
+        const panel = wrapper.find('[data-testid="map-drawing-toolbar-panel"]');
+        expect(panel.exists()).toBe(true);
+        expect(panel.classes()).toContain("flex-row");
+    });
+
+    it("collapses the drawing toolbar behind a toggle at mobile width", async () => {
+        const originalWidth = window.innerWidth;
+        Object.defineProperty(window, "innerWidth", { value: 411, configurable: true, writable: true });
+        try {
+            const wrapper = mountMapPage();
+            window.dispatchEvent(new Event("resize"));
+            await flushPromises();
+            expect(wrapper.vm.isMobileScreen).toBe(true);
+            const toggle = wrapper.find('[data-testid="map-drawing-toolbar-toggle"]');
+            expect(toggle.exists()).toBe(true);
+            expect(toggle.attributes("aria-expanded")).toBe("false");
+            await toggle.trigger("click");
+            expect(wrapper.find('[data-testid="map-drawing-toolbar-toggle"]').attributes("aria-expanded")).toBe("true");
+        } finally {
+            Object.defineProperty(window, "innerWidth", { value: originalWidth, configurable: true, writable: true });
+        }
+    });
+
+    it("uses icon-only markup for the online/offline segmented control on mobile", async () => {
+        const wrapper = mountMapPage();
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find('.mdi-stub[data-icon-name="wifi"]').exists()).toBe(true);
+        expect(wrapper.find('.mdi-stub[data-icon-name="wifi-off"]').exists()).toBe(true);
+        const html = wrapper.html();
+        expect(html).toContain("sm:hidden");
     });
 });

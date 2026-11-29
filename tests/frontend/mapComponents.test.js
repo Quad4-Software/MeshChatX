@@ -14,6 +14,7 @@ import MapMarkerPanel from "@/components/map/internal/MapMarkerPanel.vue";
 import MapVectorExchangePanel from "@/components/map/internal/MapVectorExchangePanel.vue";
 import MapSidePanel from "@/components/map/internal/MapSidePanel.vue";
 import * as mapGeoCoords from "@/js/mapGeoCoords.js";
+import MaterialDesignIcon from "@/components/MaterialDesignIcon.vue";
 
 const DRAWING_TOOLS = [
     { type: "Select", icon: "cursor-default" },
@@ -96,6 +97,105 @@ describe("MapDrawingToolbar", () => {
         expect(wrapper.text()).toContain("map.toolbar_measure");
         expect(wrapper.text()).toContain("map.toolbar_files");
         expect(wrapper.find('button[title="map.export_area"]').exists()).toBe(false);
+    });
+});
+
+describe("MapDrawingToolbar mobile", () => {
+    function mountMobile(extraProps = {}) {
+        return mount(MapDrawingToolbar, {
+            props: {
+                tools: DRAWING_TOOLS,
+                drawType: null,
+                measuring: false,
+                bearingMode: false,
+                exportMode: false,
+                selectedFeature: null,
+                isMobile: true,
+                ...extraProps,
+            },
+            global: { mocks: { $t: t } },
+        });
+    }
+
+    it("is collapsed by default on mobile", () => {
+        const wrapper = mountMobile();
+        const toggle = wrapper.find('[data-testid="map-drawing-toolbar-toggle"]');
+        expect(toggle.exists()).toBe(true);
+        expect(toggle.attributes("aria-expanded")).toBe("false");
+        const panel = wrapper.find('[data-testid="map-drawing-toolbar-panel"]');
+        expect(panel.exists()).toBe(true);
+        expect(panel.element.style.display).toBe("none");
+    });
+
+    it("expands when the toggle is tapped", async () => {
+        const wrapper = mountMobile();
+        await wrapper.find('[data-testid="map-drawing-toolbar-toggle"]').trigger("click");
+        const toggle = wrapper.find('[data-testid="map-drawing-toolbar-toggle"]');
+        expect(toggle.attributes("aria-expanded")).toBe("true");
+        const panel = wrapper.find('[data-testid="map-drawing-toolbar-panel"]');
+        expect(panel.element.style.display).not.toBe("none");
+    });
+
+    it("collapses after picking a drawing tool", async () => {
+        const wrapper = mountMobile();
+        await wrapper.find('[data-testid="map-drawing-toolbar-toggle"]').trigger("click");
+        await wrapper.find('button[title="map.tool_point"]').trigger("click");
+        expect(wrapper.emitted("toggle-draw")).toEqual([["Point"]]);
+        expect(wrapper.find('[data-testid="map-drawing-toolbar-toggle"]').attributes("aria-expanded")).toBe("false");
+        expect(wrapper.find('[data-testid="map-drawing-toolbar-panel"]').element.style.display).toBe("none");
+    });
+
+    it("collapses after tapping measure and other action buttons", async () => {
+        const wrapper = mountMobile();
+        await wrapper.find('[data-testid="map-drawing-toolbar-toggle"]').trigger("click");
+        await wrapper.find('button[title="map.tool_measure"]').trigger("click");
+        expect(wrapper.emitted("toggle-measure")).toHaveLength(1);
+        expect(wrapper.find('[data-testid="map-drawing-toolbar-toggle"]').attributes("aria-expanded")).toBe("false");
+    });
+
+    it("shows the active tool icon on the collapsed toggle", async () => {
+        const wrapper = mountMobile({ drawType: "Point" });
+        const toggle = wrapper.find('[data-testid="map-drawing-toolbar-toggle"]');
+        const icon = toggle.findComponent(MaterialDesignIcon);
+        expect(icon.attributes("icon-name")).toBe("map-marker-plus");
+    });
+
+    it("shows pencil-ruler icon when no tool is active", () => {
+        const wrapper = mountMobile();
+        const toggle = wrapper.find('[data-testid="map-drawing-toolbar-toggle"]');
+        const icon = toggle.findComponent(MaterialDesignIcon);
+        expect(icon.attributes("icon-name")).toBe("pencil-ruler");
+    });
+
+    it("uses vertical panel layout on mobile and horizontal on desktop", () => {
+        const mobile = mountMobile();
+        const mobilePanel = mobile.find('[data-testid="map-drawing-toolbar-panel"]');
+        expect(mobilePanel.classes()).toContain("flex-col");
+        const desktop = mount(MapDrawingToolbar, {
+            props: {
+                tools: DRAWING_TOOLS,
+                drawType: null,
+                measuring: false,
+                bearingMode: false,
+                exportMode: false,
+                selectedFeature: null,
+                isMobile: false,
+            },
+            global: { mocks: { $t: t } },
+        });
+        expect(desktop.find('[data-testid="map-drawing-toolbar-toggle"]').exists()).toBe(false);
+        const desktopPanel = desktop.find('[data-testid="map-drawing-toolbar-panel"]');
+        expect(desktopPanel.classes()).toContain("flex-row");
+        expect(desktopPanel.element.style.display).not.toBe("none");
+    });
+
+    it("collapseMobile closes an expanded toolbar", async () => {
+        const wrapper = mountMobile();
+        await wrapper.find('[data-testid="map-drawing-toolbar-toggle"]').trigger("click");
+        expect(wrapper.find('[data-testid="map-drawing-toolbar-toggle"]').attributes("aria-expanded")).toBe("true");
+        wrapper.vm.collapseMobile();
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find('[data-testid="map-drawing-toolbar-toggle"]').attributes("aria-expanded")).toBe("false");
     });
 });
 

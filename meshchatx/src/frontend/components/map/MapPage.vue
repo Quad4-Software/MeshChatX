@@ -19,7 +19,7 @@
                 :class="
                     useTabToolbar
                         ? 'flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 justify-end'
-                        : 'flex flex-wrap items-center gap-x-1.5 gap-y-2 px-3 py-2 sm:px-4 border-b border-sem-border bg-sem-surface z-10 relative min-w-0 justify-end'
+                        : 'flex flex-nowrap sm:flex-wrap items-center gap-x-1 sm:gap-x-1.5 gap-y-2 px-2 py-1 sm:px-4 sm:py-2 border-b border-sem-border bg-sem-surface z-10 relative min-w-0 justify-end'
                 "
             >
                 <!-- offline/online toggle -->
@@ -30,7 +30,7 @@
                                 ? 'bg-sem-surface shadow-xs text-sem-success'
                                 : 'text-sem-fg-muted hover:bg-sem-surface-muted'
                         "
-                        class="p-1.5 sm:p-2 rounded-lg transition-colors shrink-0 mr-1"
+                        class="p-1.5 sm:p-2 rounded-lg transition-colors shrink-0 mr-1 max-sm:min-h-10 max-sm:min-w-10 max-sm:inline-flex max-sm:items-center max-sm:justify-center"
                         :title="discoveredVisible ? 'Hide Discovered Interfaces' : 'Show Discovered Interfaces'"
                         :aria-pressed="discoveredVisible"
                         :disabled="discoveredLoading"
@@ -57,17 +57,23 @@
                     </select>
                     <button
                         :class="!offlineEnabled ? 'bg-sem-surface shadow-xs text-sem-accent' : 'text-sem-fg-muted'"
-                        class="px-2 py-1 text-xs sm:px-3 sm:text-sm font-medium rounded-md transition-all shrink-0"
+                        class="px-2 py-1 text-xs sm:px-3 sm:text-sm font-medium rounded-md transition-all shrink-0 max-sm:min-h-9 max-sm:inline-flex max-sm:items-center max-sm:justify-center"
+                        :title="$t('map.online_mode')"
                         @click="toggleOffline(false)"
                     >
-                        {{ $t("map.online_mode") }}
+                        <MaterialDesignIcon icon-name="wifi" class="size-4 sm:hidden" />
+                        <span class="hidden sm:inline">{{ $t("map.online_mode") }}</span>
+                        <span class="sm:hidden sr-only">{{ $t("map.online_mode") }}</span>
                     </button>
                     <button
                         :class="offlineEnabled ? 'bg-sem-surface shadow-xs text-sem-accent' : 'text-sem-fg-muted'"
-                        class="px-2 py-1 text-xs sm:px-3 sm:text-sm font-medium rounded-md transition-all shrink-0"
+                        class="px-2 py-1 text-xs sm:px-3 sm:text-sm font-medium rounded-md transition-all shrink-0 max-sm:min-h-9 max-sm:inline-flex max-sm:items-center max-sm:justify-center"
+                        :title="$t('map.offline_mode')"
                         @click="toggleOffline(true)"
                     >
-                        {{ $t("map.offline_mode") }}
+                        <MaterialDesignIcon icon-name="wifi-off" class="size-4 sm:hidden" />
+                        <span class="hidden sm:inline">{{ $t("map.offline_mode") }}</span>
+                        <span class="sm:hidden sr-only">{{ $t("map.offline_mode") }}</span>
                     </button>
                 </div>
 
@@ -114,7 +120,7 @@
                 <button
                     ref="mapToolsButton"
                     type="button"
-                    class="p-2 text-sem-fg-muted hover:bg-sem-surface-muted rounded-full transition-colors shrink-0"
+                    class="p-2 max-sm:min-h-10 max-sm:min-w-10 max-sm:inline-flex max-sm:items-center max-sm:justify-center text-sem-fg-muted hover:bg-sem-surface-muted rounded-full transition-colors shrink-0"
                     :title="$t('map.side_panel')"
                     @click="isMapToolsOpen = !isMapToolsOpen"
                 >
@@ -122,7 +128,7 @@
                 </button>
                 <button
                     type="button"
-                    class="p-2 text-sem-fg-muted hover:bg-sem-surface-muted rounded-full transition-colors shrink-0"
+                    class="p-2 max-sm:min-h-10 max-sm:min-w-10 max-sm:inline-flex max-sm:items-center max-sm:justify-center text-sem-fg-muted hover:bg-sem-surface-muted rounded-full transition-colors shrink-0"
                     :title="$t('map.settings')"
                     @click="isSettingsOpen = !isSettingsOpen"
                 >
@@ -135,7 +141,7 @@
         <div ref="mapViewOverlayRoot" class="relative flex-1 min-h-0 h-full">
             <MapDrawingToolbar
                 ref="mapDrawingToolbar"
-                :class="{ 'max-sm:top-30': isMobileSearchOpen }"
+                :is-mobile="isMobileScreen"
                 :tools="drawingTools"
                 :draw-type="drawType"
                 :measuring="isMeasuring"
@@ -164,7 +170,7 @@
             <div
                 v-show="isMobileSearchOpen"
                 ref="searchContainer"
-                class="absolute left-4 right-4 top-[calc(0.5rem+2.75rem+0.5rem)] z-30 sm:hidden"
+                class="absolute left-14 right-4 top-2 z-30 sm:hidden"
             >
                 <MapSearchBar
                     v-model="searchQuery"
@@ -627,7 +633,7 @@
 
             <!-- bottom-right chrome row: scale line sits left of the attribution chip so they can never overlap. On small screens only the attribution shows, above the zoom pill -->
             <div
-                class="absolute bottom-4 right-4 z-10 flex items-end justify-end gap-2 pointer-events-none max-sm:bottom-[6.25rem] max-sm:right-3"
+                class="absolute bottom-4 right-4 z-10 flex items-end justify-end gap-2 pointer-events-none max-sm:bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] max-sm:right-3"
             >
                 <div
                     v-show="!isMobileScreen"
@@ -643,7 +649,7 @@
 
             <!-- map info overlay (north + metadata + coords) -->
             <div
-                class="absolute bottom-4 left-4 z-10 flex flex-col gap-2 pointer-events-none max-w-[min(100vw-2rem,22rem)] max-sm:max-w-[60vw]"
+                class="absolute bottom-4 left-4 z-10 flex flex-col gap-2 pointer-events-none max-w-[min(100vw-2rem,22rem)] max-sm:max-w-[60vw] max-sm:left-2 max-sm:gap-1 max-sm:bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
             >
                 <div
                     class="flex flex-col items-center justify-end text-sem-fg bg-sem-surface dark:bg-sem-surface border border-sem-border rounded-lg px-2 py-1 shadow-xs pointer-events-auto w-fit"
@@ -675,16 +681,19 @@
 
                 <!-- Coordinate readout -->
                 <div
-                    class="bg-sem-surface dark:bg-sem-surface backdrop-blur-sm border border-sem-border p-2 rounded-lg text-xs text-sem-fg-muted pointer-events-auto shadow-xs flex flex-col space-y-0.5 min-w-[11rem]"
+                    data-testid="map-coord-readout"
+                    class="bg-sem-surface dark:bg-sem-surface backdrop-blur-sm border border-sem-border p-2 rounded-lg text-xs text-sem-fg-muted pointer-events-auto shadow-xs flex flex-col space-y-0.5 min-w-[11rem] max-sm:min-w-0 max-sm:max-w-[72vw] max-sm:flex-row max-sm:items-center max-sm:gap-1.5 max-sm:space-y-0 max-sm:p-1.5"
                 >
-                    <div class="flex items-center justify-between gap-2 mb-0.5">
-                        <label class="opacity-50 uppercase tracking-tighter shrink-0" for="map-coord-format">{{
-                            $t("map.coordinate_format")
-                        }}</label>
+                    <div class="flex items-center justify-between gap-2 mb-0.5 max-sm:mb-0 max-sm:shrink-0">
+                        <label
+                            class="opacity-50 uppercase tracking-tighter shrink-0 max-sm:hidden"
+                            for="map-coord-format"
+                            >{{ $t("map.coordinate_format") }}</label
+                        >
                         <select
                             id="map-coord-format"
                             v-model="coordinateFormat"
-                            class="bg-transparent text-sem-fg text-xs font-medium border border-sem-border rounded pl-1.5 pr-5 py-0.5 h-7 max-w-[8.5rem] min-w-[5.5rem]"
+                            class="bg-transparent text-sem-fg text-xs font-medium border border-sem-border rounded pl-1.5 pr-5 py-0.5 h-7 max-w-[8.5rem] min-w-[5.5rem] max-sm:min-w-0 max-sm:max-w-[5.25rem] max-sm:h-6 max-sm:text-[10px]"
                             @change="onCoordinateFormatChange"
                         >
                             <option value="wgs84">{{ $t("map.coord_format_wgs84") }}</option>
@@ -693,7 +702,7 @@
                             <option value="olc">{{ $t("map.coord_format_olc") }}</option>
                         </select>
                     </div>
-                    <div v-if="coordinateFormat === 'wgs84'" class="flex flex-col space-y-0.5">
+                    <div v-if="coordinateFormat === 'wgs84'" class="flex flex-col space-y-0.5 max-sm:hidden">
                         <div class="flex justify-between space-x-4">
                             <span class="opacity-50 uppercase tracking-tighter">{{ $t("map.coord_lat") }}</span>
                             <span class="text-sem-fg tabular-nums">{{
@@ -707,7 +716,16 @@
                             }}</span>
                         </div>
                     </div>
-                    <div v-else class="text-sem-fg tabular-nums break-all leading-snug">
+                    <div
+                        v-if="coordinateFormat === 'wgs84'"
+                        class="hidden max-sm:block text-sem-fg tabular-nums truncate leading-snug"
+                    >
+                        {{ displayCoords ? `${displayCoords[1].toFixed(5)}, ${displayCoords[0].toFixed(5)}` : "--" }}
+                    </div>
+                    <div
+                        v-else
+                        class="text-sem-fg tabular-nums break-all leading-snug max-sm:truncate max-sm:break-normal"
+                    >
                         {{ formattedDisplayCoords }}
                     </div>
                 </div>
@@ -722,7 +740,7 @@
                     settingsPanelPos
                         ? 'w-96 max-w-[min(100vw-2rem,28rem)] max-h-full'
                         : isMobileScreen
-                          ? 'left-2 right-2 top-14 bottom-2 w-auto max-w-none'
+                          ? 'left-0 right-0 bottom-0 w-auto max-w-none max-h-[70dvh] rounded-b-none pb-[env(safe-area-inset-bottom,0px)]'
                           : 'top-14 right-4 w-96 max-w-[min(100vw-2rem,28rem)] max-h-full'
                 "
                 :style="
@@ -952,7 +970,7 @@
                 class="absolute z-20 bg-sem-surface dark:bg-sem-surface backdrop-blur-xs rounded-xl shadow-2xl border border-sem-border overflow-hidden flex flex-col min-h-0"
                 :class="
                     isMobileScreen
-                        ? 'left-2 right-2 top-14 bottom-2 w-auto'
+                        ? 'left-0 right-0 bottom-0 w-auto max-h-[70dvh] rounded-b-none pb-[env(safe-area-inset-bottom,0px)]'
                         : 'top-14 right-4 w-96 max-h-[min(36rem,calc(100%-4rem))]'
                 "
             >
@@ -1228,7 +1246,7 @@ import {
     isValidLatLon,
     normalizeCoordinateFormat,
     parseCoordinateQuery,
-    shouldWarnGeoWasmFallback,
+    logGeoFallbackInfoOnce,
 } from "../../js/mapGeoCoords.js";
 import {
     attributionForTileUrl,
@@ -2007,9 +2025,6 @@ export default {
             this.coordinateFormat = fmt;
             if (fmt !== "wgs84") {
                 await this.refreshGeoWasmEpoch();
-                if (shouldWarnGeoWasmFallback()) {
-                    ToastUtils.warning(this.$t("map.geo_wasm_unavailable"));
-                }
             }
             try {
                 await window.api.patch(apiPath("/config"), { map_coordinate_format: fmt });
@@ -2022,9 +2037,8 @@ export default {
         },
         async refreshGeoWasmEpoch() {
             const ready = await ensureGeoCoordsReady();
-            if (ready) {
-                this.geoWasmEpoch += 1;
-            }
+            this.geoWasmEpoch += 1;
+            logGeoFallbackInfoOnce();
             return ready;
         },
         async loadMBTilesList() {
@@ -2492,6 +2506,7 @@ export default {
                     return;
                 }
                 this.handleMapClick(evt);
+                this.$refs.mapDrawingToolbar?.collapseMobile?.();
                 this.closeContextMenu();
                 const feature = this.map.forEachFeatureAtPixel(evt.pixel, (f) => f, {
                     hitTolerance: MAP_FEATURE_HIT_TOLERANCE,
@@ -3805,14 +3820,6 @@ export default {
                     return;
                 }
 
-                if (parsed.error === "geo_wasm_unavailable") {
-                    this.searchError = this.$t("map.geo_wasm_unavailable");
-                    if (shouldWarnGeoWasmFallback()) {
-                        ToastUtils.warning(this.$t("map.geo_wasm_unavailable"));
-                    }
-                    return;
-                }
-
                 const defaultNominatimUrl = "https://nominatim.openstreetmap.org";
                 const isCustomLocal = this.isLocalUrl(this.nominatimApiUrl);
                 const isDefaultOnline = this.isDefaultOnlineUrl(this.nominatimApiUrl);
@@ -4082,6 +4089,7 @@ export default {
         toggleMobileSearch() {
             this.isMobileSearchOpen = !this.isMobileSearchOpen;
             if (this.isMobileSearchOpen) {
+                this.$refs.mapDrawingToolbar?.collapseMobile?.();
                 this.$nextTick(() => {
                     const input = this.$refs.searchContainer?.querySelector("input");
                     if (input) {
@@ -4671,9 +4679,6 @@ export default {
                 refLon: this.currentCenter?.[0] || lon,
             });
             const text = formatted?.text || `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
-            if (formatted?.fallback && shouldWarnGeoWasmFallback()) {
-                ToastUtils.warning(this.$t("map.geo_wasm_unavailable"));
-            }
             try {
                 if (navigator?.clipboard?.writeText) {
                     await navigator.clipboard.writeText(text);
@@ -6503,11 +6508,11 @@ export default {
         left: auto;
         right: 0.75rem;
         top: auto;
-        bottom: 0.75rem;
+        bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
         z-index: 12;
     }
     :deep(.ol-attribution) {
-        bottom: 6.25rem;
+        bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
         right: 0.75rem;
     }
 }

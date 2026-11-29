@@ -27,7 +27,9 @@ describe("bughunt: mapExchange malformed inputs", () => {
             "<gpx><trk><trkseg><trkpt lat='abc' lon='1'/></trkseg></trk></gpx>",
             "<gpx>" + "<trkpt lat='1' lon='2'/>".repeat(20000) + "</gpx>",
             "\x00\x01\x02binary",
-            "<gpx xmlns='http://www.topografix.com/GPX/1/1'><wpt lat='91' lon='181'><name>" + "x".repeat(100000) + "</name></wpt></gpx>",
+            "<gpx xmlns='http://www.topografix.com/GPX/1/1'><wpt lat='91' lon='181'><name>" +
+                "x".repeat(100000) +
+                "</name></wpt></gpx>",
         ];
         for (const [i, text] of inputs.entries()) {
             const r = throwsOrFeatures(() => readGpxToFeatures(text, PROJ));
@@ -109,10 +111,7 @@ describe("bughunt: mapExchange malformed inputs", () => {
         // looksLikeDtd only scans the first 4096 code points. A legal XML
         // comment may precede the DOCTYPE, so padding pushes it out of the
         // window and the explicit dtd_forbidden guarantee is bypassed.
-        const kml =
-            "<!--" +
-            "x".repeat(5000) +
-            "--><!DOCTYPE kml [<!ENTITY a 'b'>]><kml><Document/></kml>";
+        const kml = "<!--" + "x".repeat(5000) + "--><!DOCTYPE kml [<!ENTITY a 'b'>]><kml><Document/></kml>";
         let threw = false;
         try {
             sanitizeKmlText(kml);
@@ -141,7 +140,13 @@ describe("bughunt: mapExchange malformed inputs", () => {
             console.log("parser threw:", r.error && r.error.message);
         }
         // Document the outcome; the sanitizeKmlText-level assertion above is
-        // the hard failure.
-        expect(true).toBe(true);
+        // the hard failure. This assert can fail: either the parser rejects
+        // the input, or the entity must actually expand in the parsed output.
+        if (r.ok) {
+            const name = r.features[0] && r.features[0].get("name");
+            expect(name).toBe("EXPANDED-TEXT");
+        } else {
+            expect(r.error).toBeTruthy();
+        }
     });
 });
