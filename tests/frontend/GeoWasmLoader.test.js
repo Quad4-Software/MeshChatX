@@ -3,6 +3,8 @@ import {
     isGeoWasmBundled,
     preloadGeoWasm,
     isGeoWasmReady,
+    isGeoCoordsAvailable,
+    getGeoWasmStatus,
     callGeoWasmJson,
     resetGeoWasmLoaderForTests,
 } from "../../meshchatx/src/frontend/js/GeoWasmLoader.js";
@@ -56,8 +58,59 @@ describe("GeoWasmLoader", () => {
         expect(fetchCalls).toBeGreaterThanOrEqual(1);
     });
 
-    it("callGeoWasmJson returns null when export missing", () => {
-        expect(callGeoWasmJson("meshchatxGeoParse", { text: "1,2" })).toBeNull();
+    it("callGeoWasmJson returns null for unknown export names", () => {
+        expect(callGeoWasmJson("meshchatxGeoNoSuchExport", { text: "1,2" })).toBeNull();
+    });
+
+    it("callGeoWasmJson falls back to the JS engine when wasm exports are missing", () => {
+        // No wasm exports registered: the pure JS engine must answer instead.
+        const res = callGeoWasmJson("meshchatxGeoParse", { text: "1,2" });
+        expect(res).not.toBeNull();
+        expect(res.ok).toBe(true);
+        expect(res.lat).toBeCloseTo(1, 6);
+        expect(res.lon).toBeCloseTo(2, 6);
+    });
+
+    it("callGeoWasmJson prefers wasm exports when both engines exist", () => {
+        globalThis.meshchatxGeoParse = () => JSON.stringify({ ok: true, lat: 9, lon: 9, kind: "wgs84" });
+        const res = callGeoWasmJson("meshchatxGeoParse", { text: "1,2" });
+        expect(res.lat).toBe(9);
+    });
+
+    it("isGeoCoordsAvailable is true through the JS engine even without wasm", () => {
+        expect(isGeoWasmReady()).toBe(false);
+        expect(isGeoCoordsAvailable()).toBe(true);
+    });
+
+    it("getGeoWasmStatus reports fallback-js with the recorded load error", async () => {
+        globalThis.__MESHCHATX_TEST_GEO_WASM_BUNDLED__ = true;
+        vi.stubGlobal("WebAssembly", undefined);
+        await expect(preloadGeoWasm()).resolves.toBe(false);
+        const status = getGeoWasmStatus();
+        expect(status.state).toBe("fallback-js");
+        expect(status.reason).toMatch(/WebAssembly is not available/);
+    });
+
+    it("getGeoWasmStatus records missing crypto.subtle as the failure reason", async () => {
+        globalThis.__MESHCHATX_TEST_GEO_WASM_BUNDLED__ = true;
+        const originalSubtle = globalThis.crypto?.subtle;
+        vi.stubGlobal("crypto", { subtle: undefined });
+        await expect(preloadGeoWasm()).resolves.toBe(false);
+        const status = getGeoWasmStatus();
+        expect(status.state).toBe("fallback-js");
+        expect(status.reason).toMatch(/crypto\.subtle/);
+        if (originalSubtle) {
+            vi.stubGlobal("crypto", { subtle: originalSubtle });
+        }
+    });
+
+    it("getGeoWasmStatus reports ready only when wasm exports exist", () => {
+        expect(getGeoWasmStatus().state).toBe("fallback-js");
+        globalThis.meshchatxGeoFormat = () => "{}";
+        globalThis.meshchatxGeoParse = () => "{}";
+        globalThis.meshchatxGeoLatLonToGrid = () => "{}";
+        expect(getGeoWasmStatus().state).toBe("ready");
+        expect(getGeoWasmStatus().reason).toBeNull();
     });
 
     it("callGeoWasmJson parses JSON string results", () => {

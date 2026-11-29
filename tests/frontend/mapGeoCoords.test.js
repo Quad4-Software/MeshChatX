@@ -66,23 +66,31 @@ describe("mapGeoCoords", () => {
         expect(parseCoordinateQuery("").error).toBe("empty");
     });
 
-    it("falls back when UTM requested without WASM", () => {
+    it("formats UTM through the JS engine when WASM is not ready", () => {
         const res = formatCoordinate(5.892, 52.658, "utm");
-        expect(res.ok).toBe(false);
-        expect(res.fallback).toBe(true);
-        expect(res.error).toBe("geo_wasm_unavailable");
+        expect(res.ok).toBe(true);
+        expect(res.error).toBeUndefined();
+        expect(res.text).toMatch(/^31N \d+E \d+N$/);
     });
 
-    it("returns geo_wasm_unavailable for Plus Code paste without WASM", () => {
+    it("parses Plus Code paste through the JS engine when WASM is not ready", () => {
         const res = parseCoordinateQuery("6GCRPR78+CV");
-        expect(res.ok).toBe(false);
-        expect(res.error).toBe("geo_wasm_unavailable");
+        expect(res.ok).toBe(true);
+        expect(res.kind).toBe("olc");
+        expect(res.lat).toBeCloseTo(-1.29, 1);
+        expect(res.lon).toBeCloseTo(36.82, 1);
+    });
+
+    it("parses MGRS text through the JS engine when WASM is not ready", () => {
+        const res = parseCoordinateQuery("31U DQ 48251 11958");
+        expect(res.ok).toBe(true);
+        expect(res.kind).toBe("mgrs");
     });
 
     it("does not block place-name search when WASM is missing", () => {
         const res = parseCoordinateQuery("test search");
         expect(res.ok).toBe(false);
-        expect(res.error).toBe("parse_failed");
+        expect(res.error).toBeTruthy();
     });
 
     it("reference: looksLikeAdvancedCoordinate accept/reject matrix", () => {
@@ -108,7 +116,7 @@ describe("mapGeoCoords", () => {
     it("does not treat arbitrary plus strings as advanced coords without WASM", () => {
         const res = parseCoordinateQuery("C++ tutorial");
         expect(res.ok).toBe(false);
-        expect(res.error).toBe("parse_failed");
+        expect(res.error).toBeTruthy();
     });
 
     it("shouldWarnGeoWasmFallback only once until reset", () => {

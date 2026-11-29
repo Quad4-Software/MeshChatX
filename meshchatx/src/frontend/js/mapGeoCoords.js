@@ -1,9 +1,10 @@
 /**
  * Map coordinate format helpers (WGS84 / UTM / MGRS / Plus Code).
- * Advanced formats require geo-wasm. WGS84 always works without WASM.
+ * Advanced formats use geo-wasm when it loads, otherwise the pure JS
+ * engine in geoCoordsJs.js. WGS84 always works without either.
  */
 
-import { callGeoWasmJson, isGeoWasmReady, preloadGeoWasm } from "./GeoWasmLoader.js";
+import { callGeoWasmJson, getGeoWasmStatus, isGeoWasmReady, preloadGeoWasm } from "./GeoWasmLoader.js";
 
 export const COORD_FORMATS = Object.freeze(["wgs84", "utm", "mgrs", "olc"]);
 
@@ -53,17 +54,6 @@ export function formatCoordinate(lon, lat, format, options = {}) {
             lon: lonN,
         };
     }
-    if (!isGeoWasmReady()) {
-        return {
-            ok: false,
-            format: fmt,
-            text: `${latN.toFixed(6)}, ${lonN.toFixed(6)}`,
-            error: "geo_wasm_unavailable",
-            fallback: true,
-            lat: latN,
-            lon: lonN,
-        };
-    }
     const payload = {
         lat: latN,
         lon: lonN,
@@ -103,12 +93,6 @@ export function parseCoordinateQuery(text, options = {}) {
         return { ok: true, lat: wgs.lat, lon: wgs.lon, kind: "wgs84" };
     }
 
-    if (!isGeoWasmReady()) {
-        if (looksLikeAdvancedCoordinate(raw)) {
-            return { ok: false, error: "geo_wasm_unavailable" };
-        }
-        return { ok: false, error: "parse_failed" };
-    }
     const res = callGeoWasmJson("meshchatxGeoParse", {
         text: raw,
         hasRef: Boolean(options.hasRef),
@@ -162,4 +146,20 @@ export function shouldWarnGeoWasmFallback() {
 /** Reset toast gate (tests). */
 export function resetGeoCoordsToastGate() {
     fallbackToastShown = false;
+}
+
+let fallbackInfoLogged = false;
+
+/** Log the wasm failure reason once when the JS fallback engine is in use. */
+export function logGeoFallbackInfoOnce() {
+    if (fallbackInfoLogged) {
+        return;
+    }
+    const status = getGeoWasmStatus();
+    if (status.state === "fallback-js") {
+        fallbackInfoLogged = true;
+        console.info(
+            `Geo WASM unavailable, using built-in JS coordinate engine. Reason: ${status.reason || "not loaded"}`
+        );
+    }
 }

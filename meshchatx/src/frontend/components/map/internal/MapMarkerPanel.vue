@@ -2,7 +2,7 @@
 
 <template>
     <div
-        class="absolute bottom-4 left-4 right-4 sm:left-4 sm:right-auto sm:w-80 md:max-lg:w-72 lg:w-80 z-20 bg-sem-surface rounded-xl shadow-2xl border border-sem-border overflow-hidden text-sem-fg"
+        class="absolute bottom-4 left-4 right-4 sm:left-4 sm:right-auto sm:w-80 md:max-lg:w-72 lg:w-80 z-20 bg-sem-surface rounded-xl shadow-2xl border border-sem-border overflow-hidden text-sem-fg max-sm:left-0 max-sm:right-0 max-sm:bottom-0 max-sm:rounded-b-none max-sm:max-h-[70dvh] max-sm:overflow-y-auto max-sm:pb-[env(safe-area-inset-bottom,0px)]"
     >
         <div class="p-4 border-b border-sem-border flex items-center justify-between">
             <div class="flex items-center gap-3">

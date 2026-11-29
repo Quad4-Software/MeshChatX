@@ -1,10 +1,14 @@
 /**
  * Lazy-load geo-wasm (Go MGRS/UTM/OLC) for map coordinate formats.
- * Falls back silently when WebAssembly is unavailable or load fails.
+ * Falls back to the pure JS engine in geoCoordsJs.js when WebAssembly is
+ * unavailable or the load fails, recording why for diagnostics.
  */
+
+import { callGeoJsJson } from "./geoCoordsJs.js";
 
 let resolvedPromise = null;
 let integrityHashes = null;
+let lastLoadError = null;
 
 async function computeSriHash(buf) {
     const hash = await crypto.subtle.digest("SHA-384", buf);
@@ -24,6 +28,7 @@ export function isGeoWasmBundled() {
 export function resetGeoWasmLoaderForTests() {
     resolvedPromise = null;
     integrityHashes = null;
+    lastLoadError = null;
     if (typeof document !== "undefined") {
         document.getElementById("meshchatx-geo-wasm-exec")?.remove();
     }
@@ -129,6 +134,9 @@ async function instantiateOnce() {
     if (typeof WebAssembly === "undefined") {
         throw new Error("Geo WASM: WebAssembly is not available");
     }
+    if (typeof crypto === "undefined" || typeof crypto.subtle === "undefined") {
+        throw new Error("Geo WASM: crypto.subtle is not available, cannot verify artifact integrity");
+    }
     const root = baseUrl();
     const integrity = await getIntegrityHashes();
     if (!integrity?.wasmExec) {
@@ -174,6 +182,7 @@ export function preloadGeoWasm() {
                 return isReady();
             } catch (e) {
                 console.warn(e);
+                lastLoadError = e instanceof Error ? e.message : String(e);
                 resolvedPromise = null;
                 return false;
             }
@@ -186,6 +195,26 @@ export function isGeoWasmReady() {
     return isReady();
 }
 
+/** True when coordinate conversion is available through any engine. */
+export function isGeoCoordsAvailable() {
+    return isReady() || callGeoJsJson("meshchatxGeoFormat", { lat: 0, lon: 0, format: "wgs84" }) !== null;
+}
+
+/**
+ * Diagnostic status of the geo coordinate engines.
+ * state: "ready" (wasm), "fallback-js" (pure JS engine in use),
+ * "unavailable" (neither). reason holds the last wasm load error.
+ */
+export function getGeoWasmStatus() {
+    if (isReady()) {
+        return { state: "ready", reason: null };
+    }
+    if (isGeoCoordsAvailable()) {
+        return { state: "fallback-js", reason: lastLoadError };
+    }
+    return { state: "unavailable", reason: lastLoadError };
+}
+
 /**
  * Call a WASM JSON export and parse the result string.
  * Returns null on any failure so callers can fall back.
@@ -194,7 +223,7 @@ export function callGeoWasmJson(fnName, payload) {
     try {
         const fn = globalThis[fnName];
         if (typeof fn !== "function") {
-            return null;
+            return callGeoJsJson(fnName, payload);
         }
         const raw = fn(JSON.stringify(payload ?? {}));
         if (raw == null) {
