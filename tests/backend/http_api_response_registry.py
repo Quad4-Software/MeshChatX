@@ -10,6 +10,7 @@ from tests.backend.api_json_contract_schemas import (
     API_V1_APP_INFO_ENVELOPE_SCHEMA,
     API_V1_STATUS_SCHEMA,
     AUTH_STATUS_SCHEMA,
+    LAN_ACCESS_STATUS_SCHEMA,
     LOCALLINK_STATUS_SCHEMA,
     SELF_TEST_SCHEMA,
     TELEPHONE_CONTACT_CHECK_SCHEMA,
@@ -18,8 +19,7 @@ from tests.backend.api_json_contract_schemas import (
     TELEPHONE_RINGTONES_LIST_SCHEMA,
     TELEPHONE_VOICEMAIL_STATUS_SCHEMA,
     TELEPHONE_VOICEMAILS_ENVELOPE_SCHEMA,
-
-    LAN_ACCESS_STATUS_SCHEMA,)
+)
 from tests.backend.http_api_contract_runtime import HttpJsonContract
 from tests.backend.http_api_response_schemas import (
     ACCESS_ATTEMPTS_SCHEMA,
