@@ -324,6 +324,27 @@ def start_server(port=8000, app_files_dir=None, activity=None):
         ]
         if storage_dir:
             sys.argv.extend(["--storage-dir", storage_dir])
+            try:
+                import json as _json
+
+                lan_path = os.path.join(storage_dir, "lan_access.json")
+                lan_settings = {}
+                if os.path.isfile(lan_path):
+                    with open(lan_path) as lan_file:
+                        parsed = _json.load(lan_file)
+                    if isinstance(parsed, dict):
+                        lan_settings = parsed
+                if lan_settings.get("enabled") is True:
+                    bind = str(lan_settings.get("bind") or "all").strip()
+                    if bind == "all":
+                        sys.argv.extend(["--extra-listen-host", "0.0.0.0"])  # noqa: S104
+                    elif bind:
+                        sys.argv.extend(["--extra-listen-host", bind])
+                    print(f"meshchat_wrapper: LAN access requested, bind={bind}")
+            except Exception as lan_exc:
+                print(
+                    f"meshchat_wrapper: LAN access config unreadable, loopback only: {lan_exc}"
+                )
         if reticulum_config_dir:
             sys.argv.extend(["--reticulum-config-dir", reticulum_config_dir])
 

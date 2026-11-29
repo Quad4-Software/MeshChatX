@@ -20,6 +20,7 @@ from meshchatx.src.backend.http.routes.filesync import register_filesync_routes
 from meshchatx.src.backend.http.routes.gifs import register_gifs_routes
 from meshchatx.src.backend.http.routes.identities import register_identities_routes
 from meshchatx.src.backend.http.routes.interfaces import register_interfaces_routes
+from meshchatx.src.backend.http.routes.lan_access import register_lan_access_routes
 from meshchatx.src.backend.http.routes.locallink import register_locallink_routes
 from meshchatx.src.backend.http.routes.lxmf import register_lxmf_routes
 from meshchatx.src.backend.http.routes.maintenance import register_maintenance_routes
@@ -67,6 +68,7 @@ _REGISTER_ORDER = (
     register_identities_routes,
     register_maintenance_routes,
     register_config_routes,
+    register_lan_access_routes,
     register_reticulum_instance_routes,
     register_rrc_routes,
     register_telephone_routes,

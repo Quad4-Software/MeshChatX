@@ -74,6 +74,8 @@
                 </div>
             </div>
 
+            <LanAccessSettingsCard />
+
             <button
                 type="button"
                 class="btn-maintenance border-sem-info dark:border-sem-info text-sem-info bg-sem-info/15 hover:bg-sem-info/15 dark:hover:bg-sem-info/15"
@@ -95,6 +97,7 @@
 
 <script setup lang="ts">
 import MaterialDesignIcon from "../../MaterialDesignIcon.vue";
+import LanAccessSettingsCard from "../LanAccessSettingsCard.vue";
 
 withDefaults(
     defineProps<{

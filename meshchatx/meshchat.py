@@ -6473,7 +6473,14 @@ class ReticulumMeshChat:
                 )
         return None
 
-    def run(self, host, port, launch_browser: bool, enable_https: bool = True):
+    def run(
+        self,
+        host,
+        port,
+        launch_browser: bool,
+        enable_https: bool = True,
+        extra_listen_hosts: list | None = None,
+    ):
         # create route table
         routes = web.RouteTableDef()
         (
@@ -6534,6 +6541,30 @@ class ReticulumMeshChat:
                     print(f"Failed to generate SSL certificate: {e}")
                 print("Falling back to HTTP")
                 use_https = False
+
+        # Optional extra listeners (LAN access). Loopback stays bound unless a
+        # wildcard extra already covers it. HTTPS is mandatory for extras.
+        self.active_listen_hosts: list[str] = []
+        self.lan_extra_hosts_blocked_reason: str | None = None
+        from meshchatx.src.backend.lan_access import plan_listen_hosts
+
+        requested_extras = [
+            str(h).strip() for h in (extra_listen_hosts or []) if str(h).strip()
+        ]
+        listen_hosts, _granted_extras, blocked_reason = plan_listen_hosts(
+            host,
+            requested_extras,
+            https_active=bool(use_https and ssl_context),
+            config=getattr(self, "config", None),
+            auth_enabled=bool(self.auth_enabled),
+        )
+        self.lan_extra_hosts_blocked_reason = blocked_reason
+        if blocked_reason is not None:
+            logger.warning(
+                "Extra listen hosts %s refused: %s",
+                requested_extras,
+                blocked_reason,
+            )
 
         # session secret for encrypted cookies (generate once and store in shared storage)
         session_secret_path = os.path.join(self.storage_dir, "session_secret")
@@ -6728,10 +6759,14 @@ class ReticulumMeshChat:
                 "see /api/v1/diagnostics/memory for reports",
             )
 
+        self.active_listen_hosts = (
+            list(listen_hosts) if isinstance(listen_hosts, list) else [host]
+        )
+
         if use_https and ssl_context:
-            web.run_app(app, host=host, port=port, ssl_context=ssl_context)
+            web.run_app(app, host=listen_hosts, port=port, ssl_context=ssl_context)
         else:
-            web.run_app(app, host=host, port=port)
+            web.run_app(app, host=listen_hosts, port=port)
 
     # auto backup loop
     async def auto_backup_loop(self, session_id, context=None):
@@ -7583,6 +7618,24 @@ class ReticulumMeshChat:
                 if not self._oidc_ready():
                     self.config.auth_password_hash.set(None)
                     self._bump_auth_session_epoch()
+                    try:
+                        from meshchatx.src.backend.lan_access import (
+                            load_lan_access,
+                            save_lan_access,
+                        )
+
+                        lan = load_lan_access(self.storage_dir)
+                        if lan.get("enabled"):
+                            save_lan_access(
+                                self.storage_dir,
+                                enabled=False,
+                                bind=lan.get("bind") or "all",
+                            )
+                            logger.warning(
+                                "LAN access disabled because authentication was turned off. Restart the app to apply."
+                            )
+                    except Exception as lan_exc:
+                        logger.warning("LAN access auto-disable failed: %s", lan_exc)
 
         if "oidc_enabled" in data:
             self.config.oidc_enabled.set(self._parse_bool(data["oidc_enabled"]))
@@ -13505,6 +13558,13 @@ def main():
         type=int,
         help="The port the web server should listen on. Can also be set via MESHCHAT_PORT environment variable.",
     )
+    parser.add_argument(
+        "--extra-listen-host",
+        action="append",
+        default=[],
+        type=str,
+        help="Additional address the web server should listen on besides --host (repeatable). Refused unless HTTPS is active and authentication with a password is enabled.",
+    )
     # If we are running from a frozen application (AppImage, EXE, etc),
     # we should default to headless mode unless explicitly requested.
     is_frozen = getattr(sys, "frozen", False)
@@ -14039,6 +14099,7 @@ def main():
         args.port,
         launch_browser=args.headless is False,
         enable_https=enable_https,
+        extra_listen_hosts=args.extra_listen_host,
     )
 
 

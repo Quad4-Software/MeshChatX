@@ -239,6 +239,30 @@ def create_ip_allowlist_middleware(app):
                     status=403,
                     headers={"Content-Type": "text/html"},
                 )
+            return await handler(request)
+        from meshchatx.src.backend.lan_access import (
+            auth_gate_ok,
+            client_ip_in_private_ranges,
+            client_ip_is_loopback,
+            lan_private_default_active,
+        )
+
+        if lan_private_default_active(app.storage_dir, allowlist):
+            ip = request_client_ip(request, get_trusted_proxy_cidrs(app.storage_dir))
+            if not client_ip_is_loopback(ip):
+                blocked_reason = None
+                if not client_ip_in_private_ranges(ip):
+                    blocked_reason = "Forbidden: client IP outside private ranges"
+                elif not auth_gate_ok(app):
+                    blocked_reason = "Forbidden: authentication required for LAN access"
+                if blocked_reason is not None:
+                    if path.startswith("/api/"):
+                        return http_forbidden(blocked_reason)
+                    return web.Response(
+                        text="Forbidden",
+                        status=403,
+                        headers={"Content-Type": "text/html"},
+                    )
         return await handler(request)
 
     return ip_allowlist_middleware

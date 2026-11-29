@@ -229,3 +229,61 @@ def test_start_server_skips_duplicate_when_backend_already_serving(monkeypatch):
     meshchat_wrapper.start_server(8000, None)
     assert calls == []
     assert meshchat_wrapper._server_loop_active is False
+
+
+def _write_lan_file(base, payload):
+    storage = base / "meshchatx" / "storage"
+    storage.mkdir(parents=True, exist_ok=True)
+    (storage / "lan_access.json").write_text(payload)
+
+
+def _capture_argv(monkeypatch):
+    import meshchatx.meshchat as mm
+
+    captured = {}
+
+    def fake_main():
+        captured["argv"] = list(sys.argv)
+
+    monkeypatch.setattr(mm, "main", fake_main)
+    import meshchat_wrapper
+
+    importlib.reload(meshchat_wrapper)
+    return captured, meshchat_wrapper
+
+
+def test_lan_access_file_adds_extra_listen_arg(monkeypatch, tmp_path):
+    _write_lan_file(tmp_path, json.dumps({"enabled": True, "bind": "192.168.1.20"}))
+    captured, meshchat_wrapper = _capture_argv(monkeypatch)
+    meshchat_wrapper.start_server(8000, str(tmp_path))
+    argv = captured["argv"]
+    assert "--extra-listen-host" in argv
+    assert argv[argv.index("--extra-listen-host") + 1] == "192.168.1.20"
+
+
+def test_lan_access_bind_all_maps_to_wildcard(monkeypatch, tmp_path):
+    _write_lan_file(tmp_path, json.dumps({"enabled": True, "bind": "all"}))
+    captured, meshchat_wrapper = _capture_argv(monkeypatch)
+    meshchat_wrapper.start_server(8000, str(tmp_path))
+    argv = captured["argv"]
+    assert argv[argv.index("--extra-listen-host") + 1] == "0.0.0.0"
+
+
+def test_no_lan_file_means_no_extra_listen_arg(monkeypatch, tmp_path):
+    captured, meshchat_wrapper = _capture_argv(monkeypatch)
+    meshchat_wrapper.start_server(8000, str(tmp_path))
+    assert "--extra-listen-host" not in captured["argv"]
+
+
+def test_invalid_lan_file_falls_back_to_loopback(monkeypatch, tmp_path):
+    _write_lan_file(tmp_path, "{broken json")
+    captured, meshchat_wrapper = _capture_argv(monkeypatch)
+    meshchat_wrapper.start_server(8000, str(tmp_path))
+    assert "--extra-listen-host" not in captured["argv"]
+
+
+def test_disabled_lan_file_means_no_extra_listen_arg(monkeypatch, tmp_path):
+    _write_lan_file(tmp_path, json.dumps({"enabled": False, "bind": "all"}))
+    captured, meshchat_wrapper = _capture_argv(monkeypatch)
+    meshchat_wrapper.start_server(8000, str(tmp_path))
+    assert "--extra-listen-host" not in captured["argv"]

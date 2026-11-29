@@ -326,10 +326,10 @@ describe("VisualiserSettingsSection", () => {
         });
         expect(wrapper.text()).toContain("visualiser.title");
         const rendererControl = wrapper.find("#settings-visualiser-renderer");
-        await rendererControl.findAll('button')[1].trigger("click");
+        await rendererControl.findAll("button")[1].trigger("click");
         expect(wrapper.emitted("renderer-change")?.at(-1)).toEqual(["webgl"]);
         const viewModeControl = wrapper.find("#settings-visualiser-view-mode");
-        await viewModeControl.findAll('button')[1].trigger("click");
+        await viewModeControl.findAll("button")[1].trigger("click");
         expect(wrapper.emitted("view-mode-change")?.at(-1)).toEqual(["planet"]);
         const toggles = wrapper.findAllComponents({ name: "Toggle" });
         await toggles[0].vm.$emit("update:modelValue", true);
@@ -370,6 +370,9 @@ describe("AndroidSettingsSection", () => {
             },
             global: {
                 mocks: { $t: (key) => key },
+                stubs: {
+                    LanAccessSettingsCard: { template: '<div class="lan-access-stub"></div>' },
+                },
             },
         });
         expect(wrapper.text()).toContain("settings.android_privacy_heading");
