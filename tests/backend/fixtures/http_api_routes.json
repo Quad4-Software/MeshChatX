@@ -505,6 +505,14 @@
             "path": "/api/v1/interface-stats"
         },
         {
+            "method": "PUT",
+            "path": "/api/v1/lan-access"
+        },
+        {
+            "method": "GET",
+            "path": "/api/v1/lan-access/status"
+        },
+        {
             "method": "GET",
             "path": "/api/v1/licenses"
         },

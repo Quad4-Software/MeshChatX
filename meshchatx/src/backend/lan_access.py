@@ -170,7 +170,10 @@ def candidate_lan_addresses() -> list[dict[str, Any]]:
             kind = "cellular"
         else:
             kind = "other"
-        for address in iface.get("addresses") or []:
+        addresses = iface.get("addresses")
+        if not isinstance(addresses, (list, tuple)):
+            continue
+        for address in addresses:
             try:
                 parsed = ipaddress.ip_address(str(address).split("%")[0])
             except ValueError:

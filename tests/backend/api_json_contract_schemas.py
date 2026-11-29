@@ -416,6 +416,52 @@ AUTH_STATUS_SCHEMA: dict = {
 }
 
 
+LAN_ACCESS_STATUS_SCHEMA: dict = {
+    "type": "object",
+    "required": [
+        "enabled",
+        "bind",
+        "port",
+        "https",
+        "auth_ok",
+        "restart_required",
+        "active",
+        "active_listeners",
+        "candidates",
+        "urls",
+    ],
+    "properties": {
+        "enabled": {"type": "boolean"},
+        "bind": {"type": "string"},
+        "port": {"type": ["integer", "null"]},
+        "https": {"type": "boolean"},
+        "auth_ok": {"type": "boolean"},
+        "restart_required": {"type": "boolean"},
+        "active": {"type": "boolean"},
+        "active_listeners": {"type": "array", "items": {"type": "string"}},
+        "blocked_reason": {"type": ["string", "null"]},
+        "candidates": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["address", "interface", "kind"],
+                "properties": {
+                    "address": {"type": "string"},
+                    "interface": {"type": "string"},
+                    "kind": {"type": "string"},
+                },
+                "additionalProperties": False,
+            },
+        },
+        "urls": {"type": "array", "items": {"type": "string"}},
+        "cert_fingerprint_sha256": {"type": ["string", "null"]},
+        "private_range_default_active": {"type": "boolean"},
+        "user_allowlist_configured": {"type": "boolean"},
+    },
+    "additionalProperties": False,
+}
+
+
 TELEPHONE_VOICEMAIL_STATUS_SCHEMA: dict = {
     "type": "object",
     "required": [

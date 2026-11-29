@@ -110,12 +110,9 @@ def register_lan_access_routes(routes, app):
             return http_bad_request("bind must be 'all' or a valid IP address")
 
         if enabled and not auth_gate_ok(app):
-            return web.json_response(
-                {
-                    "error": "LAN access requires authentication with a password. Set a password and enable auth first.",
-                    "code": "lan_auth_required",
-                },
-                status=400,
+            return http_bad_request(
+                "LAN access requires authentication with a password. Set a password and enable auth first.",
+                code="lan_auth_required",
             )
 
         candidates = candidate_lan_addresses()

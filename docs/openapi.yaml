@@ -352,6 +352,65 @@ paths:
                 type: object
                 additionalProperties: true
 
+  /api/v1/lan-access/status:
+    get:
+      tags: [config]
+      summary: LAN access status
+      description: >-
+        Read-only status of the optional local network listener (Android
+        opt-in): enabled state, bind target, active listeners, candidate
+        device addresses, resulting URLs and the TLS certificate
+        fingerprint. Requires authentication like other settings endpoints.
+      operationId: lanAccessStatus
+      responses:
+        "200":
+          description: LAN access status payload
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /api/v1/lan-access:
+    put:
+      tags: [config]
+      summary: Update LAN access settings
+      description: >-
+        Enable or disable serving the web UI on the local network and pick
+        the bind target ("all" or one of the device's current addresses).
+        Enabling is rejected with code lan_auth_required unless
+        authentication with a password is active. Applying the change
+        requires an app restart; the response sets restart_required.
+      operationId: lanAccessUpdate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+                bind:
+                  type: string
+                  default: all
+                  description: '"all" or a device IPv4/IPv6 literal'
+      responses:
+        "200":
+          description: Updated status payload with restart_required true
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          description: >-
+            Invalid input, or enabling was rejected because authentication
+            with a password is not active (code lan_auth_required)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/v1/lxmf/conversations:
     get:
       tags: [lxmf]

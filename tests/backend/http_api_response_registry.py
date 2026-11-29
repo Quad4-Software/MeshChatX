@@ -18,7 +18,8 @@ from tests.backend.api_json_contract_schemas import (
     TELEPHONE_RINGTONES_LIST_SCHEMA,
     TELEPHONE_VOICEMAIL_STATUS_SCHEMA,
     TELEPHONE_VOICEMAILS_ENVELOPE_SCHEMA,
-)
+
+    LAN_ACCESS_STATUS_SCHEMA,)
 from tests.backend.http_api_contract_runtime import HttpJsonContract
 from tests.backend.http_api_response_schemas import (
     ACCESS_ATTEMPTS_SCHEMA,
@@ -165,6 +166,7 @@ HTTP_JSON_GET_CONTRACTS: tuple[HttpJsonContract, ...] = (
     HttpJsonContract("GET", "/api/v1/app/changelog", CHANGELOG_SCHEMA),
     HttpJsonContract("GET", "/api/v1/app/custom-font", CUSTOM_FONT_SCHEMA),
     HttpJsonContract("GET", "/api/v1/auth/status", AUTH_STATUS_SCHEMA),
+    HttpJsonContract("GET", "/api/v1/lan-access/status", LAN_ACCESS_STATUS_SCHEMA),
     HttpJsonContract("GET", "/api/v1/auth/csrf", CSRF_ENVELOPE_SCHEMA),
     HttpJsonContract("GET", "/api/v1/server/security", SERVER_SECURITY_SCHEMA),
     HttpJsonContract("GET", "/api/v1/config", CONFIG_ENVELOPE_SCHEMA),
