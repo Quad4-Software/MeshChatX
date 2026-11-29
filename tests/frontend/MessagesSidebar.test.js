@@ -387,3 +387,105 @@ describe("MessagesSidebar UI", () => {
         delete window.api;
     });
 });
+
+describe("MessagesSidebar announce sorting and filtered load-more", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        useIdentityStore().blockedDestinations = [];
+        useConfigStore().config = { theme: "light", banished_effect_enabled: false, telemetry_enabled: false };
+    });
+
+    const hashA = "aa".repeat(16);
+    const hashB = "bb".repeat(16);
+    const t1 = "2024-01-01T10:00:00.000Z";
+    const t2 = "2024-01-02T10:00:00.000Z";
+    const t3 = "2024-01-03T10:00:00.000Z";
+
+    it("sorts a re-announced peer by its new updated_at and does not mutate peer objects", async () => {
+        const peerA = { destination_hash: hashA, display_name: "A", updated_at: t2 };
+        const peerB = { destination_hash: hashB, display_name: "B", updated_at: t1 };
+        const wrapper = mountSidebar({
+            peers: { [hashA]: peerA, [hashB]: peerB },
+        });
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.vm.peersOrderedByLatestAnnounce.map((p) => p.destination_hash)).toEqual([hashA, hashB]);
+
+        // simulate the MessagesPage merge for a re-announce of B: a new object
+        // spread from the old one with a newer updated_at
+        const mergedB = { ...peerB, updated_at: t3 };
+        await wrapper.setProps({
+            peers: { [hashA]: peerA, [hashB]: mergedB },
+        });
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.vm.peersOrderedByLatestAnnounce.map((p) => p.destination_hash)).toEqual([hashB, hashA]);
+        expect(Object.keys(peerB)).not.toContain("_updated_at_ts");
+        expect(Object.keys(mergedB)).not.toContain("_updated_at_ts");
+        expect(Object.keys(peerA)).not.toContain("_updated_at_ts");
+    });
+
+    const pinnedPeers = () => ({
+        [hashA]: { destination_hash: hashA, display_name: "A", updated_at: t2, hops: 1 },
+        [hashB]: { destination_hash: hashB, display_name: "B", updated_at: t1, hops: 1 },
+    });
+
+    it("emits load-more-announces when an active filter leaves a short list and more pages exist", async () => {
+        const wrapper = mountSidebar({
+            peers: pinnedPeers(),
+            pinnedPeerHashes: [hashA, hashB],
+            hasMoreAnnounces: true,
+        });
+        wrapper.vm.tab = "announces";
+        await wrapper.vm.$nextTick();
+        wrapper.vm.onAnnounceFilterToggle("pinned");
+        await wrapper.vm.$nextTick();
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.emitted("load-more-announces")).toBeTruthy();
+    });
+
+    it("does not emit load-more-announces for a filtered short list when there are no more pages", async () => {
+        const wrapper = mountSidebar({
+            peers: pinnedPeers(),
+            pinnedPeerHashes: [hashA, hashB],
+            hasMoreAnnounces: false,
+        });
+        wrapper.vm.tab = "announces";
+        await wrapper.vm.$nextTick();
+        wrapper.vm.onAnnounceFilterToggle("pinned");
+        await wrapper.vm.$nextTick();
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.emitted("load-more-announces")).toBeFalsy();
+    });
+
+    it("does not emit load-more-announces while a load-more is already in flight", async () => {
+        const wrapper = mountSidebar({
+            peers: pinnedPeers(),
+            pinnedPeerHashes: [hashA, hashB],
+            hasMoreAnnounces: true,
+            isLoadingMoreAnnounces: true,
+        });
+        wrapper.vm.tab = "announces";
+        await wrapper.vm.$nextTick();
+        wrapper.vm.onAnnounceFilterToggle("pinned");
+        await wrapper.vm.$nextTick();
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.emitted("load-more-announces")).toBeFalsy();
+    });
+
+    it("does not auto emit load-more-announces when no announce filter is active", async () => {
+        const wrapper = mountSidebar({
+            peers: pinnedPeers(),
+            pinnedPeerHashes: [hashA, hashB],
+            hasMoreAnnounces: true,
+        });
+        wrapper.vm.tab = "announces";
+        await wrapper.vm.$nextTick();
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.emitted("load-more-announces")).toBeFalsy();
+    });
+});

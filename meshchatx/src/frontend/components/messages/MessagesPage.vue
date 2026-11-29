@@ -555,6 +555,7 @@ export default {
         GlobalEmitter.off(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE, this.onComposeNewMessage);
         GlobalEmitter.off(EMITTER_EVENTS.REFRESH_CONVERSATIONS, this.requestConversationsRefresh);
         GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.requestConversationsRefresh);
+        GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.refreshAnnouncesSilently);
         GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
     },
     mounted() {
@@ -574,6 +575,7 @@ export default {
         GlobalEmitter.on(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE, this.onComposeNewMessage);
         GlobalEmitter.on(EMITTER_EVENTS.REFRESH_CONVERSATIONS, this.requestConversationsRefresh);
         GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.requestConversationsRefresh);
+        GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.refreshAnnouncesSilently);
         GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
 
         this._stopIdentityReadyLoads = runWhenIdentityHttpReady(() => {
@@ -595,6 +597,7 @@ export default {
         this._onConversationsVisibility = () => {
             if (typeof document !== "undefined" && document.visibilityState === "visible") {
                 this.requestConversationsRefresh();
+                this.refreshAnnouncesSilently();
             }
         };
         if (typeof document !== "undefined") {
@@ -631,6 +634,7 @@ export default {
                 }
                 this.getConversations();
                 this.getFolders();
+                this.refreshAnnouncesSilently();
             }, pollMs);
         },
         syncUnreadCount() {
@@ -918,6 +922,37 @@ export default {
                         this.isSearchingAnnounces = false;
                     }
                 }
+            }
+        },
+        // Reconcile the announces tab after missed websocket events (Android
+        // WebView suspension drops them). Silent: no peers wipe, no spinner,
+        // and it never aborts or interferes with an in-flight search or
+        // load-more page fetch.
+        async refreshAnnouncesSilently() {
+            if (!this.announcesLoaded) {
+                return;
+            }
+            if (this.isSearchingAnnounces || this.isLoadingMoreAnnounces || this._announcesSilentRefreshInFlight) {
+                return;
+            }
+            this._announcesSilentRefreshInFlight = true;
+            try {
+                const response = await announcesApi.listAnnounces({
+                    params: {
+                        aspect: "lxmf.delivery",
+                        limit: this.pageSize,
+                        offset: 0,
+                        search: this.peersSearchTerm,
+                    },
+                });
+                this.totalPeersCount = response.data.total_count || 0;
+                for (const ann of response.data.announces || []) {
+                    this.updatePeerFromAnnounce(ann);
+                }
+            } catch (e) {
+                console.log(e);
+            } finally {
+                this._announcesSilentRefreshInFlight = false;
             }
         },
         async loadMoreAnnounces() {
@@ -1446,6 +1481,9 @@ export default {
         updatePeerFromAnnounce: function (announce) {
             const existing = this.peers[announce.destination_hash] || {};
             const merged = { ...existing, ...announce };
+            // The spread carries the sidebar's stale cached sort timestamp
+            // forward onto what is effectively a newer announce.
+            delete merged._updated_at_ts;
             if (
                 announce.display_name === "Anonymous Peer" &&
                 existing.display_name &&

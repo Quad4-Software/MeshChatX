@@ -1109,6 +1109,23 @@ import SidebarFilterBar from "./SidebarFilterBar.vue";
 import { isCustomFilterId, loadSidebarFilterLayout, matchesCustomQuery } from "../../js/messages/sidebarFilters.js";
 import { shouldOpenCustomContextMenu } from "../../js/contextMenuUtils.js";
 
+// Sort-timestamp cache keyed by peer object identity. Keeps the sort computed
+// pure: no writes to reactive peer objects, and a re-announced peer object
+// (or one whose updated_at string changed) recomputes instead of reusing a
+// stale timestamp.
+const peerSortTsCache = new WeakMap();
+
+function sortTimestampForPeer(peer) {
+    const key = peer.updated_at;
+    const cached = peerSortTsCache.get(peer);
+    if (cached && cached.updatedAt === key) {
+        return cached.ts;
+    }
+    const ts = new Date(key).getTime();
+    peerSortTsCache.set(peer, { updatedAt: key, ts });
+    return ts;
+}
+
 export default {
     name: "MessagesSidebar",
     components: {
@@ -1374,10 +1391,9 @@ export default {
         },
         peersOrderedByLatestAnnounce() {
             const peers = Object.values(this.peers);
-            // Pre-parse timestamps for sorting performance
             const timedPeers = peers.map((p) => ({
                 p,
-                t: p._updated_at_ts || (p._updated_at_ts = new Date(p.updated_at).getTime()),
+                t: sortTimestampForPeer(p),
             }));
             timedPeers.sort((a, b) => b.t - a.t);
             return timedPeers.map((tp) => tp.p);
@@ -1422,7 +1438,14 @@ export default {
         tab(newTab, oldTab) {
             if (newTab === "announces" && oldTab !== "announces") {
                 this.$emit("announces-tab-activated");
+                this.scheduleAnnouncesAutoLoadMore();
             }
+        },
+        annFilterIds() {
+            this.scheduleAnnouncesAutoLoadMore();
+        },
+        searchedPeers() {
+            this.scheduleAnnouncesAutoLoadMore();
         },
         foldersExpanded(newVal) {
             try {
@@ -1797,6 +1820,26 @@ export default {
                     this.$emit("load-more-announces");
                 }
             }
+        },
+        // Filtered announce lists are client-side over the loaded page, so a
+        // short filtered list can be too short to scroll and the scroll-driven
+        // load-more never fires. Page forward automatically until the filtered
+        // list fills up or the server runs out of rows.
+        scheduleAnnouncesAutoLoadMore() {
+            this.$nextTick(() => {
+                if (this.tab !== "announces") {
+                    return;
+                }
+                if (this.annFilterIds.size === 0) {
+                    return;
+                }
+                if (!this.hasMoreAnnounces || this.isLoadingMoreAnnounces) {
+                    return;
+                }
+                if (this.searchedPeers.length < 20) {
+                    this.$emit("load-more-announces");
+                }
+            });
         },
         onPeersSearchInput(value) {
             this.$emit("peers-search-changed", value);

@@ -950,3 +950,221 @@ describe("MessagesPage.vue", () => {
         expect(updateSpy).not.toHaveBeenCalled();
     });
 });
+
+describe("MessagesPage announces silent refresh", () => {
+    let axiosMock;
+
+    const peerA = {
+        destination_hash: "aa".repeat(16),
+        display_name: "PeerA",
+        updated_at: "2024-01-01T10:00:00Z",
+        aspect: "lxmf.delivery",
+    };
+    const peerB = {
+        destination_hash: "bb".repeat(16),
+        display_name: "PeerB",
+        updated_at: "2024-01-02T10:00:00Z",
+        aspect: "lxmf.delivery",
+    };
+    const peerC = {
+        destination_hash: "cc".repeat(16),
+        display_name: "PeerC",
+        updated_at: "2024-01-03T10:00:00Z",
+        aspect: "lxmf.delivery",
+    };
+
+    beforeEach(() => {
+        localStorage.clear();
+        axiosMock = {
+            get: vi.fn(),
+            post: vi.fn().mockResolvedValue({ data: {} }),
+            isCancel: vi.fn(() => false),
+        };
+        window.api = axiosMock;
+    });
+
+    afterEach(() => {
+        delete window.api;
+    });
+
+    const mountMessagesPage = (props = { destinationHash: "" }) => {
+        return mount(MessagesPage, {
+            props,
+            global: {
+                mocks: {
+                    $t: (key) => key,
+                    $route: { query: {} },
+                    $router: { replace: vi.fn() },
+                },
+                stubs: {
+                    MaterialDesignIcon: true,
+                    LoadingSpinner: true,
+                    MessagesSidebar: {
+                        template: '<div class="sidebar-stub"></div>',
+                        props: ["conversations", "selectedDestinationHash"],
+                    },
+                    ConversationViewer: {
+                        template: '<div class="viewer-stub"></div>',
+                        props: ["selectedPeer", "myLxmfAddressHash"],
+                    },
+                    Modal: true,
+                },
+            },
+        });
+    };
+
+    const mockAnnouncesPages = (pages) => {
+        let announceCalls = 0;
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/config")
+                return Promise.resolve({ data: { config: { lxmf_address_hash: "my-hash" } } });
+            if (url === "/api/v1/lxmf/conversations") return Promise.resolve({ data: { conversations: [] } });
+            if (url === "/api/v1/announces") {
+                const page = pages[Math.min(announceCalls, pages.length - 1)];
+                announceCalls += 1;
+                return Promise.resolve({ data: { announces: page, total_count: page.length } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        return () => announceCalls;
+    };
+
+    const announceApiCalls = () =>
+        axiosMock.get.mock.calls.filter(
+            (call) => call[0] === "/api/v1/announces" && call[1]?.params?.aspect === "lxmf.delivery"
+        );
+
+    const fireWebsocketReconnected = () => {
+        const handlers = GlobalEmitter.on.mock.calls.filter((c) => c[0] === "websocket-reconnected").map((c) => c[1]);
+        expect(handlers.length).toBeGreaterThan(0);
+        for (const handler of handlers) {
+            handler();
+        }
+    };
+
+    it("refreshes announces on WEBSOCKET_RECONNECTED without wiping existing peers", async () => {
+        mockAnnouncesPages([[peerA], [peerA, peerB]]);
+        const wrapper = mountMessagesPage();
+        await flushPromises();
+
+        wrapper.vm.onAnnouncesTabActivated();
+        await flushPromises();
+        expect(announceApiCalls()).toHaveLength(1);
+        expect(wrapper.vm.peers[peerA.destination_hash]).toBeTruthy();
+
+        // a peer pushed over the websocket that the server page does not know yet
+        wrapper.vm.updatePeerFromAnnounce(peerC);
+
+        fireWebsocketReconnected();
+        await flushPromises();
+
+        expect(announceApiCalls().length).toBeGreaterThanOrEqual(2);
+        expect(wrapper.vm.peers[peerB.destination_hash]).toBeTruthy();
+        // peerC was never in a server page: a wipe would have dropped it
+        expect(wrapper.vm.peers[peerC.destination_hash]).toBeTruthy();
+        expect(wrapper.vm.peers[peerA.destination_hash]).toBeTruthy();
+        expect(wrapper.vm.totalPeersCount).toBe(2);
+        wrapper.unmount();
+    });
+
+    it("refreshes announces when the document becomes visible again", async () => {
+        mockAnnouncesPages([[peerA], [peerA, peerB]]);
+        const previousVisibility = Object.getOwnPropertyDescriptor(document, "visibilityState");
+        Object.defineProperty(document, "visibilityState", {
+            configurable: true,
+            get: () => "visible",
+        });
+
+        const wrapper = mountMessagesPage();
+        await flushPromises();
+        wrapper.vm.onAnnouncesTabActivated();
+        await flushPromises();
+        expect(announceApiCalls()).toHaveLength(1);
+
+        document.dispatchEvent(new Event("visibilitychange"));
+        await flushPromises();
+
+        expect(announceApiCalls().length).toBeGreaterThanOrEqual(2);
+        expect(wrapper.vm.peers[peerB.destination_hash]).toBeTruthy();
+
+        if (previousVisibility) {
+            Object.defineProperty(document, "visibilityState", previousVisibility);
+        }
+        wrapper.unmount();
+    });
+
+    it("does not refresh announces before the announces tab was ever loaded", async () => {
+        mockAnnouncesPages([[peerA]]);
+        const wrapper = mountMessagesPage();
+        await flushPromises();
+
+        fireWebsocketReconnected();
+        await flushPromises();
+
+        expect(announceApiCalls()).toHaveLength(0);
+        wrapper.unmount();
+    });
+
+    it("does not silently refresh while a search request is in flight", async () => {
+        vi.useFakeTimers();
+        const pending = [];
+        let firstPageServed = false;
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/config")
+                return Promise.resolve({ data: { config: { lxmf_address_hash: "my-hash" } } });
+            if (url === "/api/v1/lxmf/conversations") return Promise.resolve({ data: { conversations: [] } });
+            if (url === "/api/v1/announces") {
+                if (!firstPageServed) {
+                    firstPageServed = true;
+                    return Promise.resolve({ data: { announces: [peerA], total_count: 1 } });
+                }
+                return new Promise((resolve, reject) => {
+                    pending.push({ resolve, reject });
+                });
+            }
+            return Promise.resolve({ data: {} });
+        });
+
+        const wrapper = mountMessagesPage();
+        await flushPromises();
+        wrapper.vm.onAnnouncesTabActivated();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(announceApiCalls()).toHaveLength(1);
+
+        // start a search; its request stays in flight
+        wrapper.vm.onPeersSearchChanged("peerq");
+        await vi.advanceTimersByTimeAsync(500);
+        expect(announceApiCalls()).toHaveLength(2);
+        expect(wrapper.vm.isSearchingAnnounces).toBe(true);
+
+        fireWebsocketReconnected();
+        await vi.advanceTimersByTimeAsync(100);
+
+        // no extra announces fetch while the search is pending
+        expect(announceApiCalls()).toHaveLength(2);
+
+        pending[0]?.resolve({ data: { announces: [peerA], total_count: 1 } });
+        await vi.advanceTimersByTimeAsync(0);
+        vi.useRealTimers();
+        wrapper.unmount();
+    });
+
+    it("merges refreshed announces through updatePeerFromAnnounce without a stale sort key", async () => {
+        mockAnnouncesPages([[peerA], [{ ...peerA, updated_at: "2024-02-01T10:00:00Z" }]]);
+        const wrapper = mountMessagesPage();
+        await flushPromises();
+        wrapper.vm.onAnnouncesTabActivated();
+        await flushPromises();
+
+        const merged = { ...wrapper.vm.peers[peerA.destination_hash], _updated_at_ts: 12345 };
+        wrapper.vm.peers[peerA.destination_hash] = merged;
+
+        fireWebsocketReconnected();
+        await flushPromises();
+
+        const peer = wrapper.vm.peers[peerA.destination_hash];
+        expect(peer.updated_at).toBe("2024-02-01T10:00:00Z");
+        expect("_updated_at_ts" in peer).toBe(false);
+        wrapper.unmount();
+    });
+});
