@@ -174,66 +174,84 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed } from "vue";
 import MaterialDesignIcon from "../../MaterialDesignIcon.vue";
 import MiniChat from "../MiniChat.vue";
 import { getDiscoveredIconName } from "./discoveredIcons.js";
 import { formatCoordinate } from "../../../js/mapGeoCoords.js";
 
-export default {
-    name: "MapMarkerPanel",
-    components: { MaterialDesignIcon, MiniChat },
-    props: {
-        marker: { type: Object, required: true },
-        miniChatOpen: { type: Boolean, default: false },
-        coordinateFormat: { type: String, default: "wgs84" },
-        geoWasmEpoch: { type: Number, default: 0 },
-        refLon: { type: Number, default: 0 },
-        refLat: { type: Number, default: 0 },
-    },
-    emits: ["close", "toggle-tracking", "toggle-mini-chat"],
-    computed: {
-        telemetryLocation() {
-            const loc = this.marker?.telemetry?.telemetry?.location;
-            if (!loc || typeof loc !== "object") {
-                return null;
-            }
-            if (loc.latitude == null || loc.longitude == null) {
-                return null;
-            }
-            return loc;
-        },
-        formattedTelemetryCoords() {
-            void this.geoWasmEpoch;
-            const loc = this.telemetryLocation;
-            if (!loc) return "";
-            const res = formatCoordinate(loc.longitude, loc.latitude, this.coordinateFormat, {
-                hasRef: true,
-                refLat: this.refLat,
-                refLon: this.refLon,
-            });
-            return res?.text || `${this.formatFixed(loc.latitude, 6)}, ${this.formatFixed(loc.longitude, 6)}`;
-        },
-    },
-    methods: {
-        getDiscoveredIconName,
-        shortHash(hash) {
-            const h = String(hash || "");
-            return h ? h.substring(0, 8) : "Peer";
-        },
-        formatFixed(value, digits) {
-            const n = Number(value);
-            if (!Number.isFinite(n)) {
-                return "-";
-            }
-            return n.toFixed(digits);
-        },
-        formatTimestamp(ts) {
-            if (ts == null || !Number.isFinite(Number(ts))) {
-                return "-";
-            }
-            return new Date(Number(ts) * 1000).toLocaleString();
-        },
-    },
-};
+defineOptions({ name: "MapMarkerPanel" });
+
+const props = withDefaults(
+    defineProps<{
+        marker: Record<string, any>;
+        miniChatOpen?: boolean;
+        coordinateFormat?: string;
+        geoWasmEpoch?: number;
+        refLon?: number;
+        refLat?: number;
+    }>(),
+    {
+        miniChatOpen: false,
+        coordinateFormat: "wgs84",
+        geoWasmEpoch: 0,
+        refLon: 0,
+        refLat: 0,
+    }
+);
+
+defineEmits(["close", "toggle-tracking", "toggle-mini-chat"]);
+
+const telemetryLocation = computed(() => {
+    const loc = props.marker?.telemetry?.telemetry?.location;
+    if (!loc || typeof loc !== "object") {
+        return null;
+    }
+    if (loc.latitude == null || loc.longitude == null) {
+        return null;
+    }
+    return loc;
+});
+
+function formatFixed(value, digits) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) {
+        return "-";
+    }
+    return n.toFixed(digits);
+}
+
+const formattedTelemetryCoords = computed(() => {
+    void props.geoWasmEpoch;
+    const loc = telemetryLocation.value;
+    if (!loc) return "";
+    const res = formatCoordinate(loc.longitude, loc.latitude, props.coordinateFormat, {
+        hasRef: true,
+        refLat: props.refLat,
+        refLon: props.refLon,
+    });
+    return res?.text || `${formatFixed(loc.latitude, 6)}, ${formatFixed(loc.longitude, 6)}`;
+});
+
+function shortHash(hash) {
+    const h = String(hash || "");
+    return h ? h.substring(0, 8) : "Peer";
+}
+
+function formatTimestamp(ts) {
+    if (ts == null || !Number.isFinite(Number(ts))) {
+        return "-";
+    }
+    return new Date(Number(ts) * 1000).toLocaleString();
+}
+
+defineExpose({
+    telemetryLocation,
+    formattedTelemetryCoords,
+    getDiscoveredIconName,
+    shortHash,
+    formatFixed,
+    formatTimestamp,
+});
 </script>
