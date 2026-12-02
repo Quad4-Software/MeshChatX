@@ -242,8 +242,7 @@ HTTP_JSON_GET_CONTRACTS: tuple[HttpJsonContract, ...] = (
     HttpJsonContract(
         "GET",
         "/api/v1/reticulum/config/raw",
-        RETICULUM_CONFIG_CHOICE_SCHEMA,
-    RETICULUM_CONFIG_RAW_SCHEMA,
+        RETICULUM_CONFIG_RAW_SCHEMA,
     ),
     HttpJsonContract(
         "GET",
