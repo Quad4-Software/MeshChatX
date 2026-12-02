@@ -155,129 +155,151 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { onMounted, ref } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import StickerView from "./StickerView.vue";
 import ToastUtils from "../../js/ToastUtils.js";
 import DialogUtils from "../../js/DialogUtils.js";
 import { apiPath } from "../../js/constants";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "StickerPacksManager",
-    components: { MaterialDesignIcon, StickerView },
-    data() {
-        return {
-            packs: [],
-            createOpen: false,
-            newPackTitle: "",
-            newPackShortName: "",
-            newPackDescription: "",
-            newPackType: "mixed",
-            newPackStrict: true,
-        };
-    },
-    mounted() {
-        this.loadPacks();
-    },
-    methods: {
-        async loadPacks() {
-            try {
-                const r = await window.api.get(apiPath("/sticker-packs"));
-                this.packs = r.data?.packs || [];
-            } catch (e) {
-                console.error(e);
-                this.packs = [];
-                ToastUtils.error(this.$t("app.sync_error_generic"));
-            }
-        },
-        stickerImageUrl(id) {
-            return apiPath(`/stickers/${id}/image`);
-        },
-        openCreatePack() {
-            this.newPackTitle = "";
-            this.newPackShortName = "";
-            this.newPackDescription = "";
-            this.newPackType = "mixed";
-            this.newPackStrict = true;
-            this.createOpen = true;
-        },
-        async confirmCreatePack() {
-            try {
-                await window.api.post(apiPath("/sticker-packs"), {
-                    title: this.newPackTitle,
-                    short_name: this.newPackShortName || null,
-                    description: this.newPackDescription || null,
-                    pack_type: this.newPackType,
-                    is_strict: this.newPackStrict,
-                });
-                this.createOpen = false;
-                ToastUtils.success(this.$t("sticker_packs.created"));
-                await this.loadPacks();
-            } catch (e) {
-                const err = e?.response?.data?.error || "create_failed";
-                ToastUtils.error(`${this.$t("sticker_packs.create_failed")}: ${err}`);
-            }
-        },
-        async exportPack(pack) {
-            try {
-                const r = await window.api.get(apiPath(`/sticker-packs/${pack.id}/export`));
-                const blob = new Blob([JSON.stringify(r.data, null, 2)], {
-                    type: "application/json",
-                });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                const safe =
-                    (pack.short_name || pack.title || "pack").toLowerCase().replace(/[^a-z0-9_-]+/g, "_") || "pack";
-                a.href = url;
-                a.download = `${safe}.meshchatxpack.json`;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                URL.revokeObjectURL(url);
-                ToastUtils.success(this.$t("sticker_packs.exported"));
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("sticker_packs.export_failed"));
-            }
-        },
-        async deletePack(pack) {
-            const confirmed = await DialogUtils.confirm(this.$t("sticker_packs.confirm_delete", { title: pack.title }));
-            if (!confirmed) return;
-            try {
-                await window.api.delete(apiPath(`/sticker-packs/${pack.id}`));
-                ToastUtils.success(this.$t("sticker_packs.deleted"));
-                await this.loadPacks();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("sticker_packs.delete_failed"));
-            }
-        },
-        triggerInstallInput() {
-            this.$refs.installFileInput?.click();
-        },
-        async onInstallFile(event) {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (!file) return;
-            try {
-                const text = await file.text();
-                const doc = JSON.parse(text);
-                const r = await window.api.post(apiPath("/sticker-packs/install"), {
-                    ...doc,
-                    replace_duplicates: false,
-                });
-                const data = r.data || {};
-                ToastUtils.success(
-                    this.$t("sticker_packs.installed", {
-                        imported: data.imported || 0,
-                    })
-                );
-                await this.loadPacks();
-            } catch (e) {
-                const err = e?.response?.data?.error || "install_failed";
-                ToastUtils.error(`${this.$t("sticker_packs.install_failed")}: ${err}`);
-            }
-        },
-    },
-};
+defineOptions({ name: "StickerPacksManager" });
+
+const t = useTranslateUi();
+const packs = ref<any[]>([]);
+const createOpen = ref(false);
+const newPackTitle = ref("");
+const newPackShortName = ref("");
+const newPackDescription = ref("");
+const newPackType = ref("mixed");
+const newPackStrict = ref(true);
+const installFileInput = ref<HTMLInputElement | null>(null);
+
+async function loadPacks() {
+    try {
+        const r = await window.api.get(apiPath("/sticker-packs"));
+        packs.value = r.data?.packs || [];
+    } catch (e) {
+        console.error(e);
+        packs.value = [];
+        ToastUtils.error(t("app.sync_error_generic"));
+    }
+}
+
+function stickerImageUrl(id) {
+    return apiPath(`/stickers/${id}/image`);
+}
+
+function openCreatePack() {
+    newPackTitle.value = "";
+    newPackShortName.value = "";
+    newPackDescription.value = "";
+    newPackType.value = "mixed";
+    newPackStrict.value = true;
+    createOpen.value = true;
+}
+
+async function confirmCreatePack() {
+    try {
+        await window.api.post(apiPath("/sticker-packs"), {
+            title: newPackTitle.value,
+            short_name: newPackShortName.value || null,
+            description: newPackDescription.value || null,
+            pack_type: newPackType.value,
+            is_strict: newPackStrict.value,
+        });
+        createOpen.value = false;
+        ToastUtils.success(t("sticker_packs.created"));
+        await loadPacks();
+    } catch (e) {
+        const err = e?.response?.data?.error || "create_failed";
+        ToastUtils.error(`${t("sticker_packs.create_failed")}: ${err}`);
+    }
+}
+
+async function exportPack(pack) {
+    try {
+        const r = await window.api.get(apiPath(`/sticker-packs/${pack.id}/export`));
+        const blob = new Blob([JSON.stringify(r.data, null, 2)], {
+            type: "application/json",
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        const safe = (pack.short_name || pack.title || "pack").toLowerCase().replace(/[^a-z0-9_-]+/g, "_") || "pack";
+        a.href = url;
+        a.download = `${safe}.meshchatxpack.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        ToastUtils.success(t("sticker_packs.exported"));
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("sticker_packs.export_failed"));
+    }
+}
+
+async function deletePack(pack) {
+    const confirmed = await DialogUtils.confirm(t("sticker_packs.confirm_delete", { title: pack.title }));
+    if (!confirmed) return;
+    try {
+        await window.api.delete(apiPath(`/sticker-packs/${pack.id}`));
+        ToastUtils.success(t("sticker_packs.deleted"));
+        await loadPacks();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("sticker_packs.delete_failed"));
+    }
+}
+
+function triggerInstallInput() {
+    installFileInput.value?.click();
+}
+
+async function onInstallFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+        const text = await file.text();
+        const doc = JSON.parse(text);
+        const r = await window.api.post(apiPath("/sticker-packs/install"), {
+            ...doc,
+            replace_duplicates: false,
+        });
+        const data = r.data || {};
+        ToastUtils.success(
+            t("sticker_packs.installed", {
+                imported: data.imported || 0,
+            })
+        );
+        await loadPacks();
+    } catch (e) {
+        const err = e?.response?.data?.error || "install_failed";
+        ToastUtils.error(`${t("sticker_packs.install_failed")}: ${err}`);
+    }
+}
+
+onMounted(() => {
+    loadPacks();
+});
+
+defineExpose({
+    packs,
+    createOpen,
+    newPackTitle,
+    newPackShortName,
+    newPackDescription,
+    newPackType,
+    newPackStrict,
+    loadPacks,
+    stickerImageUrl,
+    openCreatePack,
+    confirmCreatePack,
+    exportPack,
+    deletePack,
+    triggerInstallInput,
+    onInstallFile,
+});
 </script>
