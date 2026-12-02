@@ -71,7 +71,7 @@
                         type="button"
                         class="text-xs font-bold text-sem-accent hover:underline flex items-center gap-1"
                         :disabled="isUploading"
-                        @click="$refs.soundUpload.click()"
+                        @click="soundUpload?.click()"
                     >
                         <MaterialDesignIcon icon-name="plus" class="size-4" />
                         {{ isUploading ? $t("app.notification_sound_uploading") : $t("app.notification_sound_upload") }}
@@ -137,7 +137,8 @@
     </section>
 </template>
 
-<script>
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import Toggle from "../forms/Toggle.vue";
 import ToastUtils from "../../js/ToastUtils";
@@ -145,146 +146,160 @@ import DialogUtils from "../../js/DialogUtils";
 import NotificationSoundUtils from "../../js/NotificationSoundUtils";
 import { apiPath } from "../../js/constants";
 import * as notificationSoundsApi from "../../js/api/notificationSounds.js";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "NotificationSoundSettings",
-    components: {
-        MaterialDesignIcon,
-        Toggle,
-    },
-    props: {
-        config: {
-            type: Object,
-            required: true,
-        },
-        showSection: {
-            type: Boolean,
-            default: true,
-        },
-        updateConfig: {
-            type: Function,
-            required: true,
-        },
-    },
-    emits: ["sounds-changed"],
-    data() {
-        return {
-            sounds: [],
-            isUploading: false,
-            playingSoundId: null,
-            volumeSaveTimer: null,
-        };
-    },
-    mounted() {
-        this.loadSounds();
-    },
-    beforeUnmount() {
-        if (this.volumeSaveTimer) {
-            clearTimeout(this.volumeSaveTimer);
-            this.volumeSaveTimer = null;
+defineOptions({ name: "NotificationSoundSettings" });
+
+const props = withDefaults(
+    defineProps<{
+        config: Record<string, any>;
+        showSection?: boolean;
+        updateConfig: (patch: Record<string, any>, key: string) => void;
+    }>(),
+    {
+        showSection: true,
+    }
+);
+
+const emit = defineEmits(["sounds-changed"]);
+const t = useTranslateUi();
+
+const sounds = ref<any[]>([]);
+const isUploading = ref(false);
+const playingSoundId = ref<number | null>(null);
+const volumeSaveTimer = ref<ReturnType<typeof setTimeout> | null>(null);
+const soundUpload = ref<HTMLInputElement | null>(null);
+
+async function loadSounds() {
+    try {
+        const response = await window.api.get(apiPath("/notification-sounds"));
+        sounds.value = response.data ?? [];
+    } catch (error) {
+        console.error("Failed to load notification sounds:", error);
+        sounds.value = [];
+        ToastUtils.error(t("app.sync_error_generic"));
+    }
+}
+
+function onEnabledChange(value) {
+    props.updateConfig({ notification_sound_enabled: value }, "notification_sound_enabled");
+}
+
+function onVolumeChange(event) {
+    const value = Number(event.target.value);
+    // The slider fires per input event. Debounce so a drag does
+    // not PATCH /config for every step.
+    if (volumeSaveTimer.value) {
+        clearTimeout(volumeSaveTimer.value);
+    }
+    volumeSaveTimer.value = setTimeout(() => {
+        volumeSaveTimer.value = null;
+        props.updateConfig({ notification_sound_volume: value }, "notification_sound_volume");
+    }, 400);
+}
+
+function onPreferredChange(event) {
+    const value = Number(event.target.value);
+    props.updateConfig({ notification_sound_preferred_id: value }, "notification_sound_preferred_id");
+}
+
+async function uploadSound(event) {
+    const file = event.target.files?.[0];
+    if (!file) {
+        return;
+    }
+
+    isUploading.value = true;
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+        await notificationSoundsApi.uploadNotificationSounds(formData, {
+            headers: {
+                "Content-Type": "multipart/form-data",
+            },
+        });
+        ToastUtils.success(t("app.notification_sound_uploaded"));
+        await loadSounds();
+        emit("sounds-changed");
+    } catch (error) {
+        console.error(error);
+        ToastUtils.error(error.response?.data?.message || t("app.notification_sound_upload_failed"));
+    } finally {
+        isUploading.value = false;
+        event.target.value = "";
+    }
+}
+
+async function deleteSound(sound) {
+    if (!(await DialogUtils.confirm(t("common.delete_confirm")))) {
+        return;
+    }
+    try {
+        await window.api.delete(apiPath(`/notification-sounds/${sound.id}`));
+        ToastUtils.success(t("app.notification_sound_deleted"));
+        if (playingSoundId.value === sound.id) {
+            NotificationSoundUtils.stop();
+            playingSoundId.value = null;
         }
-    },
-    methods: {
-        async loadSounds() {
-            try {
-                const response = await window.api.get(apiPath("/notification-sounds"));
-                this.sounds = response.data ?? [];
-            } catch (error) {
-                console.error("Failed to load notification sounds:", error);
-                this.sounds = [];
-                ToastUtils.error(this.$t("app.sync_error_generic"));
-            }
-        },
-        onEnabledChange(value) {
-            this.updateConfig({ notification_sound_enabled: value }, "notification_sound_enabled");
-        },
-        onVolumeChange(event) {
-            const value = Number(event.target.value);
-            // The slider fires per input event. Debounce so a drag does
-            // not PATCH /config for every step.
-            if (this.volumeSaveTimer) {
-                clearTimeout(this.volumeSaveTimer);
-            }
-            this.volumeSaveTimer = setTimeout(() => {
-                this.volumeSaveTimer = null;
-                this.updateConfig({ notification_sound_volume: value }, "notification_sound_volume");
-            }, 400);
-        },
-        onPreferredChange(event) {
-            const value = Number(event.target.value);
-            this.updateConfig({ notification_sound_preferred_id: value }, "notification_sound_preferred_id");
-        },
-        async uploadSound(event) {
-            const file = event.target.files?.[0];
-            if (!file) {
-                return;
-            }
+        await loadSounds();
+        emit("sounds-changed");
+    } catch (error) {
+        console.error(error);
+        ToastUtils.error(t("app.notification_sound_delete_failed"));
+    }
+}
 
-            this.isUploading = true;
-            const formData = new FormData();
-            formData.append("file", file);
+async function setPrimarySound(sound) {
+    try {
+        await window.api.patch(apiPath(`/notification-sounds/${sound.id}`), {
+            is_primary: true,
+        });
+        ToastUtils.success(t("app.notification_sound_primary_set"));
+        await loadSounds();
+    } catch (error) {
+        console.error(error);
+        ToastUtils.error(t("app.notification_sound_primary_set_failed"));
+    }
+}
 
-            try {
-                await notificationSoundsApi.uploadNotificationSounds(formData, {
-                    headers: {
-                        "Content-Type": "multipart/form-data",
-                    },
-                });
-                ToastUtils.success(this.$t("app.notification_sound_uploaded"));
-                await this.loadSounds();
-                this.$emit("sounds-changed");
-            } catch (error) {
-                console.error(error);
-                ToastUtils.error(error.response?.data?.message || this.$t("app.notification_sound_upload_failed"));
-            } finally {
-                this.isUploading = false;
-                event.target.value = "";
-            }
-        },
-        async deleteSound(sound) {
-            if (!(await DialogUtils.confirm(this.$t("common.delete_confirm")))) {
-                return;
-            }
-            try {
-                await window.api.delete(apiPath(`/notification-sounds/${sound.id}`));
-                ToastUtils.success(this.$t("app.notification_sound_deleted"));
-                if (this.playingSoundId === sound.id) {
-                    NotificationSoundUtils.stop();
-                    this.playingSoundId = null;
-                }
-                await this.loadSounds();
-                this.$emit("sounds-changed");
-            } catch (error) {
-                console.error(error);
-                ToastUtils.error(this.$t("app.notification_sound_delete_failed"));
-            }
-        },
-        async setPrimarySound(sound) {
-            try {
-                await window.api.patch(apiPath(`/notification-sounds/${sound.id}`), {
-                    is_primary: true,
-                });
-                ToastUtils.success(this.$t("app.notification_sound_primary_set"));
-                await this.loadSounds();
-            } catch (error) {
-                console.error(error);
-                ToastUtils.error(this.$t("app.notification_sound_primary_set_failed"));
-            }
-        },
-        async previewSound(sound) {
-            if (this.playingSoundId === sound.id) {
-                NotificationSoundUtils.stop();
-                this.playingSoundId = null;
-                return;
-            }
+async function previewSound(sound) {
+    if (playingSoundId.value === sound.id) {
+        NotificationSoundUtils.stop();
+        playingSoundId.value = null;
+        return;
+    }
 
-            const played = await NotificationSoundUtils.preview(sound.id, this.config.notification_sound_volume ?? 100);
-            if (played) {
-                this.playingSoundId = sound.id;
-                return;
-            }
-            ToastUtils.warning(this.$t("app.notification_sound_preview_failed"));
-        },
-    },
-};
+    const played = await NotificationSoundUtils.preview(sound.id, props.config.notification_sound_volume ?? 100);
+    if (played) {
+        playingSoundId.value = sound.id;
+        return;
+    }
+    ToastUtils.warning(t("app.notification_sound_preview_failed"));
+}
+
+onMounted(() => {
+    loadSounds();
+});
+
+onBeforeUnmount(() => {
+    if (volumeSaveTimer.value) {
+        clearTimeout(volumeSaveTimer.value);
+        volumeSaveTimer.value = null;
+    }
+});
+
+defineExpose({
+    sounds,
+    isUploading,
+    playingSoundId,
+    loadSounds,
+    onEnabledChange,
+    onVolumeChange,
+    onPreferredChange,
+    uploadSound,
+    deleteSound,
+    setPrimarySound,
+    previewSound,
+});
 </script>
