@@ -542,3 +542,28 @@ async def test_send_bytes_to_all_detaches_stale_clients():
     healthy_client.send_bytes.assert_awaited_once_with(b"pcm")
     stale_client.send_bytes.assert_awaited_once_with(b"pcm")
     assert stale_client not in bridge.clients
+
+
+def test_web_audio_source_odd_length_pcm_does_not_raise_or_push():
+    sink = _DummySink()
+    src = WebAudioSource(target_frame_ms=20, sink=sink)
+    src.push_pcm(b"\x01\x00\x02")
+    assert len(sink.frames) == 1
+
+
+def test_web_audio_source_960_sample_chunks_preserve_samples_through_mixer():
+    from LXST.Codecs import Raw
+    from LXST.Mixer import Mixer
+
+    sink = _DummySink()
+    mixer = Mixer(target_frame_ms=20)
+    src = WebAudioSource(target_frame_ms=20, sink=mixer)
+    total = 0
+    codec = Raw(channels=1, bitdepth=16)
+    for _ in range(10):
+        src.push_pcm(np.zeros(960, dtype=np.int16).tobytes())
+        queued = mixer.incoming_frames[src].popleft()
+        total += queued.shape[0]
+        sink.frames.append(codec.encode(queued))
+    assert total == 9600
+    assert len(sink.frames) == 10

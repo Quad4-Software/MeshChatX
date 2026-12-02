@@ -1737,6 +1737,7 @@ import {
 } from "../../js/webAudioMicPermission";
 import { useCallAudioDevices } from "../../js/call/useCallAudioDevices.js";
 import { ensureAudioContextRunning } from "../../js/audioContextUtils.js";
+import { opusFrameSamples, schedulePlaybackTime } from "../../js/telephonePlaybackScheduler.js";
 import RingtoneEditor from "./audio/RingtoneEditor.vue";
 import CallPhonebookTab from "./tabs/CallPhonebookTab.vue";
 import CallContactsTab from "./tabs/CallContactsTab.vue";
@@ -2588,6 +2589,12 @@ export default {
                             numberOfInputs: 1,
                             numberOfOutputs: 1,
                             channelCount: 1,
+                            processorOptions: {
+                                frameSamples: opusFrameSamples(
+                                    this.webAudioFrameMs || 20,
+                                    this.audioCtx.sampleRate || 48000
+                                ),
+                            },
                         });
                         processor.port.onmessage = (event) => {
                             const pcmBuffer = event.data;
@@ -2656,6 +2663,14 @@ export default {
                     if (typeof event.data === "string") {
                         try {
                             const msg = JSON.parse(event.data);
+                            if (msg.type === "web_audio.ready") {
+                                this.webAudioFrameMs = msg.frame_ms;
+                                if (this.audioWorkletNode) {
+                                    this.audioWorkletNode.port.postMessage({
+                                        frameSamples: opusFrameSamples(msg.frame_ms, this.audioCtx.sampleRate || 48000),
+                                    });
+                                }
+                            }
                             if (msg.type === "error") {
                                 const errMsg = typeof msg.message === "string" ? msg.message : "";
                                 if (errMsg.includes("Web audio is disabled in config")) {
@@ -2798,6 +2813,15 @@ export default {
             audioBuffer.copyToChannel(floatBuf, 0);
             const bufferSource = this.audioCtx.createBufferSource();
             bufferSource.buffer = audioBuffer;
+            const schedule = schedulePlaybackTime(
+                this._playbackNextTime || 0,
+                this.audioCtx.currentTime,
+                audioBuffer.duration
+            );
+            this._playbackNextTime = schedule.nextTime;
+            if (schedule.dropped) {
+                return;
+            }
             const sinkId = this.selectedAudioOutputId;
             const useSetSinkId =
                 sinkId && sinkId !== "__meshchat_default_out__" && "setSinkId" in HTMLMediaElement.prototype;
@@ -2820,10 +2844,10 @@ export default {
                     this.remoteAudioEl.setSinkId(sinkId).catch((err) => console.warn("setSinkId failed", err));
                 }
                 bufferSource.connect(this.remoteAudioDest);
-                bufferSource.start();
+                bufferSource.start(schedule.startAt);
             } else {
                 bufferSource.connect(this.audioCtx.destination);
-                bufferSource.start();
+                bufferSource.start(schedule.startAt);
             }
         },
         _bindAndroidNativeTelephone() {
@@ -2867,6 +2891,8 @@ export default {
             }
             const ws = this.audioWs;
             this.audioWs = null;
+            this._playbackNextTime = 0;
+            this.webAudioFrameMs = 20;
             if (ws) {
                 try {
                     ws.onopen = null;

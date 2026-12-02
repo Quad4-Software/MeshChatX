@@ -74,8 +74,12 @@ class HostlessAudioSource(LocalSource):
         if not pcm_bytes or not self.sink:
             return
         try:
+            usable_len = len(pcm_bytes) - (len(pcm_bytes) % 2)
+            if usable_len == 0:
+                return
             samples = (
-                np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
+                np.frombuffer(pcm_bytes[:usable_len], dtype=np.int16).astype(np.float32)
+                / 32768.0
             )
             if samples.size == 0:
                 return
@@ -215,8 +219,12 @@ class WebAudioSource(LocalSource):
                     RNS.LOG_WARNING,
                 )
                 return
+            usable_len = len(pcm_bytes) - (len(pcm_bytes) % 2)
+            if usable_len == 0:
+                return
             samples = (
-                np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
+                np.frombuffer(pcm_bytes[:usable_len], dtype=np.int16).astype(np.float32)
+                / 32768.0
             )
             if samples.size == 0:
                 return

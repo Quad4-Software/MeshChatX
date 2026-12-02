@@ -12,6 +12,7 @@
 - Messages: announce filters (direct, nearby, pinned, blocked, custom) keep loading more results when the filtered list is too short to scroll, instead of showing an empty or tiny list. A peer that announces again moves to the top of the list.
 - Map (mobile): the layout is built for phones. The drawing tools collapse into one round button that opens a slim strip and closes after you pick a tool. The top bar is a single compact row with icon-only online and offline switch, the coordinate readout is a one-line chip, and settings and map tools open as bottom sheets. The map takes about 89% of the screen height. Tablet and desktop are unchanged.
 - Tests: replaced an `expect(true).toBe(true)` placeholder in the map exchange tests with a real assertion, and added tests that fail on the old behaviour for announces refresh, announce filters, the geo fallback, the mobile map and network access.
+- Calls: browser microphone audio is now sent in codec-sized chunks instead of 128-sample fragments, and received audio is scheduled on a small jitter buffer. This reduces call CPU use and prevents gaps when a frame arrives late.
 
 ## [4.12.2] - 2026-11-27 [released]
 
