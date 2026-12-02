@@ -112,7 +112,8 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, ref } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SidebarFilterEditModal from "./modals/SidebarFilterEditModal.vue";
 import {
@@ -122,134 +123,147 @@ import {
     saveSidebarFilterLayout,
 } from "../../js/messages/sidebarFilters.js";
 
-export default {
-    name: "SidebarFilterBar",
-    components: {
-        MaterialDesignIcon,
-        SidebarFilterEditModal,
-    },
-    props: {
-        context: {
-            type: String,
-            required: true,
-        },
-        active: {
-            type: Array,
-            default: () => [],
-        },
-    },
-    emits: ["toggle", "layout-changed", "defs-changed"],
-    data() {
-        return {
-            layout: loadSidebarFilterLayout(),
-            draggingId: null,
-            dropTargetId: null,
-            menu: { show: false, top: 0, right: null, left: null },
-            editModal: { show: false },
-        };
-    },
-    computed: {
-        defs() {
-            return resolveSidebarFilterDefs(this.context, this.layout);
-        },
-        defMap() {
-            return new Map(this.defs.map((d) => [d.id, d]));
-        },
-        visibleDefs() {
-            return (this.layout[this.context] || []).map((id) => this.defMap.get(id)).filter(Boolean);
-        },
-        activeSet() {
-            return new Set(this.active);
-        },
-        hiddenActiveCount() {
-            const visible = new Set(this.layout[this.context] || []);
-            return this.active.filter((id) => !visible.has(id)).length;
-        },
-        menuStyle() {
-            const style = { top: `${this.menu.top}px` };
-            if (this.menu.right != null) {
-                style.right = `${this.menu.right}px`;
-            } else {
-                style.left = `${this.menu.left}px`;
-            }
-            return style;
-        },
-    },
-    methods: {
-        toggleMenu() {
-            if (this.menu.show) {
-                this.menu.show = false;
-                return;
-            }
-            // Fixed positioning escapes every ancestor stacking context and
-            // overflow clip, so the menu always renders above the sidebar.
-            const rect = this.$refs.menuButton.getBoundingClientRect();
-            this.menu.top = Math.round(rect.bottom + 4);
-            const minWidth = 180;
-            if (rect.right >= minWidth + 8) {
-                // Room to open left of the button: keep the right edge
-                // aligned as usual.
-                this.menu.right = Math.max(4, Math.round(window.innerWidth - rect.right));
-                this.menu.left = null;
-            } else {
-                // Collapsed sidebar: left-anchor so the panel stays on screen.
-                this.menu.left = Math.max(4, Math.round(rect.left));
-                this.menu.right = null;
-            }
-            this.menu.show = true;
-        },
-        closeMenu() {
-            this.menu.show = false;
-        },
-        onOutsideClick(event) {
-            // Trigger clicks are "outside" the teleported panel, so skip them
-            // here and let the button toggle do its close-then-reopen dance.
-            if (this.$refs.menuButton?.contains(event.target)) {
-                return;
-            }
-            this.menu.show = false;
-        },
-        onLayoutSave(order, customDefs) {
-            const next = {
-                ...this.layout,
-                [this.context]: order,
-                custom: { ...(this.layout.custom || {}), [this.context]: customDefs || [] },
-            };
-            saveSidebarFilterLayout(next);
-            this.layout = next;
-            this.editModal.show = false;
-            this.$emit("layout-changed", order);
-            this.$emit("defs-changed", this.defs);
-        },
-        onChipDragStart(event, id) {
-            this.draggingId = id;
-            event.dataTransfer.effectAllowed = "move";
-            event.dataTransfer.setData("text/plain", `mcx-sidebar-filter:${id}`);
-        },
-        onChipDragOver(id) {
-            if (!this.draggingId || this.draggingId === id) {
-                return;
-            }
-            this.dropTargetId = id;
-        },
-        onChipDragLeave(id) {
-            if (this.dropTargetId === id) {
-                this.dropTargetId = null;
-            }
-        },
-        onChipDrop(id) {
-            if (!this.draggingId || this.draggingId === id) {
-                return;
-            }
-            const target = id === "__end__" ? null : id;
-            this.layout = moveSidebarFilter(this.layout, this.context, this.draggingId, target);
-            this.$emit("layout-changed", this.layout[this.context]);
-            this.dropTargetId = null;
-        },
-        onChipDragEnd() {
-            this.draggingId = null;
-            this.dropTargetId = null;
-        },
-    },
-};
+defineOptions({ name: "SidebarFilterBar" });
+
+const props = withDefaults(
+    defineProps<{
+        context: string;
+        active?: string[];
+    }>(),
+    {
+        active: () => [],
+    }
+);
+
+const emit = defineEmits(["toggle", "layout-changed", "defs-changed"]);
+
+const layout = ref<Record<string, any>>(loadSidebarFilterLayout());
+const draggingId = ref<string | null>(null);
+const dropTargetId = ref<string | null>(null);
+const menu = ref<Record<string, any>>({ show: false, top: 0, right: null, left: null });
+const editModal = ref({ show: false });
+const menuButton = ref<HTMLElement | null>(null);
+
+const defs = computed(() => resolveSidebarFilterDefs(props.context, layout.value));
+const defMap = computed(() => new Map(defs.value.map((d) => [d.id, d])));
+const visibleDefs = computed(() =>
+    (layout.value[props.context] || []).map((id) => defMap.value.get(id)).filter(Boolean)
+);
+const activeSet = computed(() => new Set(props.active));
+const hiddenActiveCount = computed(() => {
+    const visible = new Set(layout.value[props.context] || []);
+    return props.active.filter((id) => !visible.has(id)).length;
+});
+const menuStyle = computed(() => {
+    const style: Record<string, string> = { top: `${menu.value.top}px` };
+    if (menu.value.right != null) {
+        style.right = `${menu.value.right}px`;
+    } else {
+        style.left = `${menu.value.left}px`;
+    }
+    return style;
+});
+
+function toggleMenu() {
+    if (menu.value.show) {
+        menu.value.show = false;
+        return;
+    }
+    // Fixed positioning escapes every ancestor stacking context and
+    // overflow clip, so the menu always renders above the sidebar.
+    const rect = menuButton.value.getBoundingClientRect();
+    menu.value.top = Math.round(rect.bottom + 4);
+    const minWidth = 180;
+    if (rect.right >= minWidth + 8) {
+        // Room to open left of the button: keep the right edge
+        // aligned as usual.
+        menu.value.right = Math.max(4, Math.round(window.innerWidth - rect.right));
+        menu.value.left = null;
+    } else {
+        // Collapsed sidebar: left-anchor so the panel stays on screen.
+        menu.value.left = Math.max(4, Math.round(rect.left));
+        menu.value.right = null;
+    }
+    menu.value.show = true;
+}
+
+function closeMenu() {
+    menu.value.show = false;
+}
+
+function onOutsideClick(event) {
+    // Trigger clicks are "outside" the teleported panel, so skip them
+    // here and let the button toggle do its close-then-reopen dance.
+    if (menuButton.value?.contains(event.target)) {
+        return;
+    }
+    menu.value.show = false;
+}
+
+function onLayoutSave(order, customDefs) {
+    const next = {
+        ...layout.value,
+        [props.context]: order,
+        custom: { ...(layout.value.custom || {}), [props.context]: customDefs || [] },
+    };
+    saveSidebarFilterLayout(next);
+    layout.value = next;
+    editModal.value.show = false;
+    emit("layout-changed", order);
+    emit("defs-changed", defs.value);
+}
+
+function onChipDragStart(event, id) {
+    draggingId.value = id;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", `mcx-sidebar-filter:${id}`);
+}
+
+function onChipDragOver(id) {
+    if (!draggingId.value || draggingId.value === id) {
+        return;
+    }
+    dropTargetId.value = id;
+}
+
+function onChipDragLeave(id) {
+    if (dropTargetId.value === id) {
+        dropTargetId.value = null;
+    }
+}
+
+function onChipDrop(id) {
+    if (!draggingId.value || draggingId.value === id) {
+        return;
+    }
+    const target = id === "__end__" ? null : id;
+    layout.value = moveSidebarFilter(layout.value, props.context, draggingId.value, target);
+    emit("layout-changed", layout.value[props.context]);
+    dropTargetId.value = null;
+}
+
+function onChipDragEnd() {
+    draggingId.value = null;
+    dropTargetId.value = null;
+}
+
+defineExpose({
+    layout,
+    draggingId,
+    dropTargetId,
+    menu,
+    editModal,
+    defs,
+    visibleDefs,
+    hiddenActiveCount,
+    toggleMenu,
+    closeMenu,
+    onOutsideClick,
+    onLayoutSave,
+    onChipDragStart,
+    onChipDragOver,
+    onChipDragLeave,
+    onChipDrop,
+    onChipDragEnd,
+});
 </script>

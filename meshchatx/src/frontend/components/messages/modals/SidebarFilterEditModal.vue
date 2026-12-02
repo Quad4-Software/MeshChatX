@@ -144,150 +144,167 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
 import MaterialDesignIcon from "../../MaterialDesignIcon.vue";
 import { isCustomFilterId, makeCustomFilter } from "../../../js/messages/sidebarFilters.js";
+import { useTranslateUi } from "../../../js/localeLoader.js";
 
-export default {
-    name: "SidebarFilterEditModal",
-    components: {
-        MaterialDesignIcon,
-    },
-    props: {
-        show: {
-            type: Boolean,
-            default: false,
-        },
-        context: {
-            type: String,
-            required: true,
-        },
-        layout: {
-            type: Object,
-            required: true,
-        },
-        defs: {
-            type: Array,
-            required: true,
-        },
-    },
-    emits: ["close", "save"],
-    data() {
-        return {
-            working: [],
-            customDefs: [],
-            customName: "",
-            customQuery: "",
-            dragIndex: null,
-            dropIndex: null,
-        };
-    },
-    computed: {
-        defMap() {
-            return new Map([...this.defs, ...this.customDefs].map((d) => [d.id, d]));
-        },
-        canAddCustom() {
-            return this.customName.trim().length > 0 && this.customQuery.trim().length > 0;
-        },
-    },
-    watch: {
-        show(visible) {
-            if (visible) {
-                this.rebuild();
-            }
-        },
-    },
-    methods: {
-        defFor(id) {
-            return this.defMap.get(id) || { id, labelKey: "", label: "", icon: "filter-variant" };
-        },
-        rowLabel(id) {
-            const def = this.defFor(id);
-            return def.label || (def.labelKey ? this.$t(def.labelKey) : id);
-        },
-        isCustomId(id) {
-            return isCustomFilterId(id);
-        },
-        addCustom() {
-            if (!this.canAddCustom) {
-                return;
-            }
-            const def = makeCustomFilter(this.customName, this.customQuery);
-            this.customDefs = [...this.customDefs, def];
-            this.working.push({ id: def.id, shown: true });
-            this.customName = "";
-            this.customQuery = "";
-        },
-        removeCustom(index) {
-            const [row] = this.working.splice(index, 1);
-            this.customDefs = this.customDefs.filter((d) => d.id !== row.id);
-        },
-        rebuild() {
-            const shownOrder = this.layout[this.context] || [];
-            const shownSet = new Set(shownOrder);
-            const customDefs = (this.layout.custom?.[this.context] || []).map((d) => ({ ...d }));
-            const defMap = new Map([...this.defs, ...customDefs].map((d) => [d.id, d]));
-            const rows = shownOrder.filter((id) => defMap.has(id)).map((id) => ({ id, shown: true }));
-            for (const def of [...this.defs, ...customDefs]) {
-                if (!shownSet.has(def.id)) {
-                    rows.push({ id: def.id, shown: false });
-                }
-            }
-            this.working = rows;
-            this.customDefs = customDefs;
-            this.customName = "";
-            this.customQuery = "";
-            this.dragIndex = null;
-            this.dropIndex = null;
-        },
-        onRowDragStart(event, index) {
-            this.dragIndex = index;
-            event.dataTransfer.effectAllowed = "move";
-            event.dataTransfer.setData("text/plain", `mcx-sidebar-filter-row:${index}`);
-        },
-        onRowDragOver(index) {
-            if (this.dragIndex === null || this.dragIndex === index) {
-                return;
-            }
-            this.dropIndex = index;
-        },
-        onRowDragLeave(index) {
-            if (this.dropIndex === index) {
-                this.dropIndex = null;
-            }
-        },
-        onRowDrop(index) {
-            if (this.dragIndex === null || this.dragIndex === index) {
-                return;
-            }
-            const [row] = this.working.splice(this.dragIndex, 1);
-            this.working.splice(index, 0, row);
-            this.dragIndex = null;
-            this.dropIndex = null;
-        },
-        onRowDragEnd() {
-            this.dragIndex = null;
-            this.dropIndex = null;
-        },
-        moveRow(index, delta) {
-            const target = index + delta;
-            if (target < 0 || target >= this.working.length) {
-                return;
-            }
-            const [row] = this.working.splice(index, 1);
-            this.working.splice(target, 0, row);
-        },
-        onCancel() {
-            this.rebuild();
-            this.$emit("close");
-        },
-        onDone() {
-            this.$emit(
-                "save",
-                this.working.filter((r) => r.shown).map((r) => r.id),
-                this.customDefs
-            );
-        },
-    },
-};
+defineOptions({ name: "SidebarFilterEditModal" });
+
+const props = withDefaults(
+    defineProps<{
+        show?: boolean;
+        context: string;
+        layout: Record<string, any>;
+        defs: any[];
+    }>(),
+    {
+        show: false,
+    }
+);
+
+const emit = defineEmits(["close", "save"]);
+const t = useTranslateUi();
+
+const working = ref<any[]>([]);
+const customDefs = ref<any[]>([]);
+const customName = ref("");
+const customQuery = ref("");
+const dragIndex = ref<number | null>(null);
+const dropIndex = ref<number | null>(null);
+
+const defMap = computed(() => new Map([...props.defs, ...customDefs.value].map((d) => [d.id, d])));
+const canAddCustom = computed(() => customName.value.trim().length > 0 && customQuery.value.trim().length > 0);
+
+watch(
+    () => props.show,
+    (visible) => {
+        if (visible) {
+            rebuild();
+        }
+    }
+);
+
+function defFor(id) {
+    return defMap.value.get(id) || { id, labelKey: "", label: "", icon: "filter-variant" };
+}
+
+function rowLabel(id) {
+    const def = defFor(id);
+    return def.label || (def.labelKey ? t(def.labelKey) : id);
+}
+
+function isCustomId(id) {
+    return isCustomFilterId(id);
+}
+
+function addCustom() {
+    if (!canAddCustom.value) {
+        return;
+    }
+    const def = makeCustomFilter(customName.value, customQuery.value);
+    customDefs.value = [...customDefs.value, def];
+    working.value.push({ id: def.id, shown: true });
+    customName.value = "";
+    customQuery.value = "";
+}
+
+function removeCustom(index) {
+    const [row] = working.value.splice(index, 1);
+    customDefs.value = customDefs.value.filter((d) => d.id !== row.id);
+}
+
+function rebuild() {
+    const shownOrder = props.layout[props.context] || [];
+    const shownSet = new Set(shownOrder);
+    const nextCustomDefs = (props.layout.custom?.[props.context] || []).map((d) => ({ ...d }));
+    const nextDefMap = new Map([...props.defs, ...nextCustomDefs].map((d) => [d.id, d]));
+    const rows = shownOrder.filter((id) => nextDefMap.has(id)).map((id) => ({ id, shown: true }));
+    for (const def of [...props.defs, ...nextCustomDefs]) {
+        if (!shownSet.has(def.id)) {
+            rows.push({ id: def.id, shown: false });
+        }
+    }
+    working.value = rows;
+    customDefs.value = nextCustomDefs;
+    customName.value = "";
+    customQuery.value = "";
+    dragIndex.value = null;
+    dropIndex.value = null;
+}
+
+function onRowDragStart(event, index) {
+    dragIndex.value = index;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", `mcx-sidebar-filter-row:${index}`);
+}
+
+function onRowDragOver(index) {
+    if (dragIndex.value === null || dragIndex.value === index) {
+        return;
+    }
+    dropIndex.value = index;
+}
+
+function onRowDragLeave(index) {
+    if (dropIndex.value === index) {
+        dropIndex.value = null;
+    }
+}
+
+function onRowDrop(index) {
+    if (dragIndex.value === null || dragIndex.value === index) {
+        return;
+    }
+    const [row] = working.value.splice(dragIndex.value, 1);
+    working.value.splice(index, 0, row);
+    dragIndex.value = null;
+    dropIndex.value = null;
+}
+
+function onRowDragEnd() {
+    dragIndex.value = null;
+    dropIndex.value = null;
+}
+
+function moveRow(index, delta) {
+    const target = index + delta;
+    if (target < 0 || target >= working.value.length) {
+        return;
+    }
+    const [row] = working.value.splice(index, 1);
+    working.value.splice(target, 0, row);
+}
+
+function onCancel() {
+    rebuild();
+    emit("close");
+}
+
+function onDone() {
+    emit(
+        "save",
+        working.value.filter((r) => r.shown).map((r) => r.id),
+        customDefs.value
+    );
+}
+
+defineExpose({
+    working,
+    customDefs,
+    customName,
+    customQuery,
+    dragIndex,
+    dropIndex,
+    defMap,
+    canAddCustom,
+    rebuild,
+    rowLabel,
+    addCustom,
+    removeCustom,
+    moveRow,
+    onCancel,
+    onDone,
+});
 </script>
