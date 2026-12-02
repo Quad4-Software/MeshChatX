@@ -148,95 +148,105 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { onBeforeUnmount, ref } from "vue";
 import DialogUtils from "../../js/DialogUtils";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
 import * as rnprobeApi from "../../js/api/rnprobe.js";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "RNProbePage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-    },
-    data() {
-        return {
-            isRunning: false,
-            destinationHash: null,
-            fullName: "lxmf.delivery",
-            probeSize: 16,
-            probes: 1,
-            wait: 0,
-            results: [],
-            summary: null,
-            abortController: null,
+defineOptions({ name: "RNProbePage" });
+
+const t = useTranslateUi();
+const isRunning = ref(false);
+const destinationHash = ref<string | null>(null);
+const fullName = ref("lxmf.delivery");
+const probeSize = ref(16);
+const probes = ref(1);
+const wait = ref(0);
+const results = ref<any[]>([]);
+const summary = ref<Record<string, number> | null>(null);
+const abortController = ref<AbortController | null>(null);
+
+async function startProbe() {
+    if (isRunning.value) {
+        return;
+    }
+
+    if (!destinationHash.value || destinationHash.value.length !== 32) {
+        DialogUtils.alert(t("rnprobe.invalid_hash"));
+        return;
+    }
+
+    if (!fullName.value) {
+        DialogUtils.alert(t("rnprobe.provide_full_name"));
+        return;
+    }
+
+    isRunning.value = true;
+    abortController.value = new AbortController();
+    results.value = [];
+    summary.value = null;
+
+    try {
+        const response = await rnprobeApi.postRnprobe(
+            {
+                destination_hash: destinationHash.value,
+                full_name: fullName.value,
+                size: probeSize.value,
+                probes: probes.value,
+                wait: wait.value,
+            },
+            {
+                signal: abortController.value.signal,
+            }
+        );
+
+        results.value = response.data.results || [];
+        summary.value = {
+            sent: response.data.sent || 0,
+            delivered: response.data.delivered || 0,
+            timeouts: response.data.timeouts || 0,
+            failed: response.data.failed || 0,
         };
-    },
-    beforeUnmount() {
-        this.stopProbe();
-    },
-    methods: {
-        async startProbe() {
-            if (this.isRunning) {
-                return;
-            }
+    } catch (e) {
+        if (!window.api.isCancel?.(e)) {
+            console.error(e);
+            DialogUtils.alert(e.response?.data?.message || t("rnprobe.failed_to_probe"));
+        }
+    } finally {
+        isRunning.value = false;
+    }
+}
 
-            if (!this.destinationHash || this.destinationHash.length !== 32) {
-                DialogUtils.alert(this.$t("rnprobe.invalid_hash"));
-                return;
-            }
+function stopProbe() {
+    isRunning.value = false;
+    if (abortController.value) {
+        abortController.value.abort();
+    }
+}
 
-            if (!this.fullName) {
-                DialogUtils.alert(this.$t("rnprobe.provide_full_name"));
-                return;
-            }
+function clearResults() {
+    results.value = [];
+    summary.value = null;
+}
 
-            this.isRunning = true;
-            this.abortController = new AbortController();
-            this.results = [];
-            this.summary = null;
+onBeforeUnmount(() => {
+    stopProbe();
+});
 
-            try {
-                const response = await rnprobeApi.postRnprobe(
-                    {
-                        destination_hash: this.destinationHash,
-                        full_name: this.fullName,
-                        size: this.probeSize,
-                        probes: this.probes,
-                        wait: this.wait,
-                    },
-                    {
-                        signal: this.abortController.signal,
-                    }
-                );
-
-                this.results = response.data.results || [];
-                this.summary = {
-                    sent: response.data.sent || 0,
-                    delivered: response.data.delivered || 0,
-                    timeouts: response.data.timeouts || 0,
-                    failed: response.data.failed || 0,
-                };
-            } catch (e) {
-                if (!window.api.isCancel?.(e)) {
-                    console.error(e);
-                    DialogUtils.alert(e.response?.data?.message || this.$t("rnprobe.failed_to_probe"));
-                }
-            } finally {
-                this.isRunning = false;
-            }
-        },
-        stopProbe() {
-            this.isRunning = false;
-            if (this.abortController) {
-                this.abortController.abort();
-            }
-        },
-        clearResults() {
-            this.results = [];
-            this.summary = null;
-        },
-    },
-};
+defineExpose({
+    isRunning,
+    destinationHash,
+    fullName,
+    probeSize,
+    probes,
+    wait,
+    results,
+    summary,
+    startProbe,
+    stopProbe,
+    clearResults,
+});
 </script>

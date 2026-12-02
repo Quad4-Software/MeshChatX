@@ -66,14 +66,9 @@ describe("ForwarderPage.vue", () => {
 
     it("adds a new rule", async () => {
         const wrapper = mountForwarderPage();
-        await wrapper.setData({
-            newRule: {
-                name: "Test Rule",
-                forward_to_hash: "a".repeat(32),
-                source_filter_hash: "",
-                is_active: true,
-            },
-        });
+        const inputs = wrapper.findAll("input");
+        await inputs[0].setValue("Test Rule");
+        await inputs[1].setValue("a".repeat(32));
 
         const addButton = wrapper.find("button[class*='bg-sem-action-primary'], button[class*='bg-sem-info']");
         await addButton.trigger("click");
@@ -104,7 +99,7 @@ describe("ForwarderPage.vue", () => {
 
     it("toggles a rule", async () => {
         const wrapper = mountForwarderPage();
-        await wrapper.setData({
+        await wrapper.vm.onForwardingRules({
             rules: [{ id: "rule1", name: "Rule 1", forward_to_hash: "hash1", is_active: true }],
         });
 
@@ -121,14 +116,9 @@ describe("ForwarderPage.vue", () => {
 
     it("rejects a non-hex destination hash", async () => {
         const wrapper = mountForwarderPage();
-        await wrapper.setData({
-            newRule: {
-                name: "bad",
-                forward_to_hash: "not-a-hash",
-                source_filter_hash: "",
-                is_active: true,
-            },
-        });
+        const inputs = wrapper.findAll("input");
+        await inputs[0].setValue("bad");
+        await inputs[1].setValue("not-a-hash");
         await wrapper.find("button[class*='bg-sem-action-primary'], button[class*='bg-sem-info']").trigger("click");
         expect(ToastUtils.warning).toHaveBeenCalled();
         const addCalls = WebSocketConnection.send.mock.calls.filter((call) =>
@@ -139,7 +129,7 @@ describe("ForwarderPage.vue", () => {
 
     it("deletes a rule after confirm", async () => {
         const wrapper = mountForwarderPage();
-        await wrapper.setData({
+        await wrapper.vm.onForwardingRules({
             rules: [{ id: "rule1", name: "Rule 1", forward_to_hash: "a".repeat(32), is_active: true }],
         });
         await wrapper.vm.deleteRule("rule1");

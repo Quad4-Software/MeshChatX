@@ -141,7 +141,8 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import WebSocketConnection from "../../js/WebSocketConnection";
 import GlobalEmitter from "../../js/GlobalEmitter";
@@ -150,95 +151,104 @@ import ToastUtils from "../../js/ToastUtils";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
 import { onWsEvent, offWsEvent } from "../../js/registries/wsEventRegistry";
 import { EMITTER_EVENTS, WS_EVENTS } from "../../js/constants";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "ForwarderPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-    },
-    data() {
-        return {
-            rules: [],
-            newRule: {
-                name: "",
-                forward_to_hash: "",
-                source_filter_hash: "",
-                is_active: true,
-            },
-        };
-    },
-    mounted() {
-        onWsEvent(WS_EVENTS.LXMF_FORWARDING_RULES, this.onForwardingRules);
-        GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-        this.fetchRules();
-    },
-    beforeUnmount() {
-        offWsEvent(WS_EVENTS.LXMF_FORWARDING_RULES, this.onForwardingRules);
-        GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-    },
-    methods: {
-        onWebsocketReconnected() {
-            this.fetchRules();
-        },
-        fetchRules() {
-            WebSocketConnection.send(
-                JSON.stringify({
-                    type: "lxmf.forwarding.rules.get",
-                })
-            );
-        },
-        onForwardingRules(data) {
-            this.rules = data.rules;
-        },
-        addRule() {
-            if (!this.newRule.forward_to_hash) return;
-            const hash = String(this.newRule.forward_to_hash || "").trim();
-            if (hash.length !== 32 || !/^[0-9a-fA-F]+$/.test(hash)) {
-                ToastUtils.warning(this.$t("forwarder.invalid_hash"));
-                return;
-            }
-            const sent = WebSocketConnection.send(
-                JSON.stringify({
-                    type: "lxmf.forwarding.rule.add",
-                    rule: { ...this.newRule, forward_to_hash: hash },
-                })
-            );
-            if (sent === false) {
-                ToastUtils.error(this.$t("forwarder.send_failed"));
-                return;
-            }
-            this.newRule.name = "";
-            this.newRule.forward_to_hash = "";
-            this.newRule.source_filter_hash = "";
-            ToastUtils.success(this.$t("forwarder.rule_added"));
-        },
-        async deleteRule(id) {
-            if (await DialogUtils.confirm(this.$t("forwarder.delete_confirm"))) {
-                const sent = WebSocketConnection.send(
-                    JSON.stringify({
-                        type: "lxmf.forwarding.rule.delete",
-                        id: id,
-                    })
-                );
-                if (sent === false) {
-                    ToastUtils.error(this.$t("forwarder.send_failed"));
-                    return;
-                }
-                ToastUtils.success(this.$t("forwarder.rule_deleted"));
-            }
-        },
-        toggleRule(id) {
-            const sent = WebSocketConnection.send(
-                JSON.stringify({
-                    type: "lxmf.forwarding.rule.toggle",
-                    id: id,
-                })
-            );
-            if (sent === false) {
-                ToastUtils.error(this.$t("forwarder.send_failed"));
-            }
-        },
-    },
-};
+defineOptions({ name: "ForwarderPage" });
+
+const t = useTranslateUi();
+const rules = ref<any[]>([]);
+const newRule = reactive({
+    name: "",
+    forward_to_hash: "",
+    source_filter_hash: "",
+    is_active: true,
+});
+
+function onWebsocketReconnected() {
+    fetchRules();
+}
+
+function fetchRules() {
+    WebSocketConnection.send(
+        JSON.stringify({
+            type: "lxmf.forwarding.rules.get",
+        })
+    );
+}
+
+function onForwardingRules(data) {
+    rules.value = data.rules;
+}
+
+function addRule() {
+    if (!newRule.forward_to_hash) return;
+    const hash = String(newRule.forward_to_hash || "").trim();
+    if (hash.length !== 32 || !/^[0-9a-fA-F]+$/.test(hash)) {
+        ToastUtils.warning(t("forwarder.invalid_hash"));
+        return;
+    }
+    const sent = WebSocketConnection.send(
+        JSON.stringify({
+            type: "lxmf.forwarding.rule.add",
+            rule: { ...newRule, forward_to_hash: hash },
+        })
+    );
+    if (sent === false) {
+        ToastUtils.error(t("forwarder.send_failed"));
+        return;
+    }
+    newRule.name = "";
+    newRule.forward_to_hash = "";
+    newRule.source_filter_hash = "";
+    ToastUtils.success(t("forwarder.rule_added"));
+}
+
+async function deleteRule(id) {
+    if (await DialogUtils.confirm(t("forwarder.delete_confirm"))) {
+        const sent = WebSocketConnection.send(
+            JSON.stringify({
+                type: "lxmf.forwarding.rule.delete",
+                id: id,
+            })
+        );
+        if (sent === false) {
+            ToastUtils.error(t("forwarder.send_failed"));
+            return;
+        }
+        ToastUtils.success(t("forwarder.rule_deleted"));
+    }
+}
+
+function toggleRule(id) {
+    const sent = WebSocketConnection.send(
+        JSON.stringify({
+            type: "lxmf.forwarding.rule.toggle",
+            id: id,
+        })
+    );
+    if (sent === false) {
+        ToastUtils.error(t("forwarder.send_failed"));
+    }
+}
+
+onMounted(() => {
+    onWsEvent(WS_EVENTS.LXMF_FORWARDING_RULES, onForwardingRules);
+    GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    fetchRules();
+});
+
+onBeforeUnmount(() => {
+    offWsEvent(WS_EVENTS.LXMF_FORWARDING_RULES, onForwardingRules);
+    GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+});
+
+defineExpose({
+    rules,
+    newRule,
+    fetchRules,
+    onForwardingRules,
+    addRule,
+    deleteRule,
+    toggleRule,
+});
 </script>
