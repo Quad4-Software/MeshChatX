@@ -3,7 +3,7 @@
 class TelephonePcmCaptureProcessor extends AudioWorkletProcessor {
     constructor(options) {
         super();
-        this.frameSamples = options?.processorOptions?.frameSamples || Math.round(sampleRate * 0.02);
+        this.frameSamples = options?.processorOptions?.frameSamples || Math.round(globalThis.sampleRate * 0.02);
         this.pending = new Int16Array(0);
         this.port.onmessage = (event) => {
             const size = Number(event.data?.frameSamples);
