@@ -139,7 +139,9 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, getCurrentInstance, onMounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import ToastUtils from "../../js/ToastUtils";
 import { apiPath } from "../../js/constants";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
@@ -153,129 +155,153 @@ import BotCustomCommandsEditor, {
 } from "./internal/BotCustomCommandsEditor.vue";
 import BotRrcFields, { buildRrcPayload, defaultRrcDraft } from "./internal/BotRrcFields.vue";
 import { buildLxmfConfigPatch, defaultLxmfConfigDraft } from "./internal/botLxmfConfigForm.js";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "BotSetupPage",
-    components: {
-        MaterialDesignIcon,
-        LxmfUserIcon,
-        LxmfIconEditor,
-        ToolsPageHeader,
-        LxmfConfigFields,
-        BotCustomCommandsEditor,
-        BotRrcFields,
-    },
-    data() {
-        return {
-            templates: [],
-            loading: true,
-            selectedTemplateId: null,
-            name: "",
-            lxmfDraft: defaultLxmfConfigDraft(),
-            iconDraft: null,
-            customDraft: defaultCustomDraft(),
-            rrcDraft: defaultRrcDraft(),
-            isStarting: false,
+defineOptions({ name: "BotSetupPage" });
+
+const instance = getCurrentInstance();
+// Tests mock $router/$route as global properties without installing vue-router,
+// so resolve through the instance proxy first and fall back to the injection.
+const injectedRouter = useRouter();
+const injectedRoute = useRoute();
+
+function resolveRouter(): any {
+    return (instance?.proxy as any)?.$router ?? injectedRouter;
+}
+
+function resolveRoute(): any {
+    return (instance?.proxy as any)?.$route ?? injectedRoute;
+}
+
+const t = useTranslateUi();
+const templates = ref<any[]>([]);
+const loading = ref(true);
+const selectedTemplateId = ref<string | null>(null);
+const name = ref("");
+const lxmfDraft = ref<any>(defaultLxmfConfigDraft());
+const iconDraft = ref<any>(null);
+const customDraft = ref<any>(defaultCustomDraft());
+const rrcDraft = ref<any>(defaultRrcDraft());
+const isStarting = ref(false);
+
+const selectedTemplate = computed(
+    () => templates.value.find((template) => template.id === selectedTemplateId.value) || null
+);
+const canCreate = computed(() => {
+    if (!selectedTemplateId.value) {
+        return false;
+    }
+    if (selectedTemplateId.value === "rrc") {
+        return /^[0-9a-f]{32}$/.test((rrcDraft.value.hub || "").trim().toLowerCase());
+    }
+    if (selectedTemplateId.value === "custom") {
+        return buildCustomPayload(customDraft.value).commands.length > 0;
+    }
+    return true;
+});
+
+async function loadTemplates() {
+    try {
+        const response = await window.api.get(apiPath("/bots/status"));
+        templates.value = response.data.templates || [];
+        const wanted = resolveRoute()?.query.template;
+        const found = templates.value.find((template) => template.id === wanted);
+        selectTemplate(found || templates.value[0] || null);
+    } catch (e) {
+        console.error("[BotSetupPage] status failed", e?.response?.data || e?.message || e);
+        ToastUtils.error(t("bots.failed_to_load"));
+    } finally {
+        loading.value = false;
+    }
+}
+
+function selectTemplate(template) {
+    if (!template) {
+        selectedTemplateId.value = null;
+        return;
+    }
+    selectedTemplateId.value = template.id;
+    if (!name.value || isTemplateDefaultName(name.value)) {
+        name.value = template.name;
+    }
+    if (!iconDraft.value) {
+        iconDraft.value = template.default_icon ? defaultBotIconDraft(template.default_icon) : null;
+    }
+}
+
+function isTemplateDefaultName(value) {
+    return templates.value.some((template) => template.name === value);
+}
+
+async function createBot() {
+    if (isStarting.value || !selectedTemplate.value) {
+        return;
+    }
+    const templateId = selectedTemplate.value.id;
+    if (templateId === "rrc" && !canCreate.value) {
+        ToastUtils.error(t("bots.rrc_hub_required"));
+        return;
+    }
+    if (templateId === "custom" && !canCreate.value) {
+        ToastUtils.error(t("bots.custom_requires_command"));
+        return;
+    }
+    isStarting.value = true;
+    try {
+        const payload: Record<string, any> = {
+            template_id: templateId,
+            name: name.value,
         };
-    },
-    computed: {
-        selectedTemplate() {
-            return this.templates.find((t) => t.id === this.selectedTemplateId) || null;
-        },
-        canCreate() {
-            if (!this.selectedTemplateId) {
-                return false;
-            }
-            if (this.selectedTemplateId === "rrc") {
-                return /^[0-9a-f]{32}$/.test((this.rrcDraft.hub || "").trim().toLowerCase());
-            }
-            if (this.selectedTemplateId === "custom") {
-                return buildCustomPayload(this.customDraft).commands.length > 0;
-            }
-            return true;
-        },
-    },
-    mounted() {
-        this.loadTemplates();
-    },
-    methods: {
-        async loadTemplates() {
-            try {
-                const response = await window.api.get(apiPath("/bots/status"));
-                this.templates = response.data.templates || [];
-                const wanted = this.$route.query.template;
-                const found = this.templates.find((t) => t.id === wanted);
-                this.selectTemplate(found || this.templates[0] || null);
-            } catch (e) {
-                console.error("[BotSetupPage] status failed", e?.response?.data || e?.message || e);
-                ToastUtils.error(this.$t("bots.failed_to_load"));
-            } finally {
-                this.loading = false;
-            }
-        },
-        selectTemplate(template) {
-            if (!template) {
-                this.selectedTemplateId = null;
-                return;
-            }
-            this.selectedTemplateId = template.id;
-            if (!this.name || this.isTemplateDefaultName(this.name)) {
-                this.name = template.name;
-            }
-            if (!this.iconDraft) {
-                this.iconDraft = template.default_icon ? defaultBotIconDraft(template.default_icon) : null;
-            }
-        },
-        isTemplateDefaultName(name) {
-            return this.templates.some((t) => t.name === name);
-        },
-        async createBot() {
-            if (this.isStarting || !this.selectedTemplate) {
-                return;
-            }
-            const templateId = this.selectedTemplate.id;
-            if (templateId === "rrc" && !this.canCreate) {
-                ToastUtils.error(this.$t("bots.rrc_hub_required"));
-                return;
-            }
-            if (templateId === "custom" && !this.canCreate) {
-                ToastUtils.error(this.$t("bots.custom_requires_command"));
-                return;
-            }
-            this.isStarting = true;
-            try {
-                const payload = {
-                    template_id: templateId,
-                    name: this.name,
-                };
-                const lxmfPatch = buildLxmfConfigPatch(this.lxmfDraft);
-                if (Object.keys(lxmfPatch).length > 0) {
-                    payload.lxmf_config = lxmfPatch;
-                }
-                if (this.iconDraft && this.iconDraft.icon_name) {
-                    payload.icon = this.iconDraft;
-                }
-                if (templateId === "custom") {
-                    payload.custom = buildCustomPayload(this.customDraft);
-                }
-                if (templateId === "rrc") {
-                    payload.rrc = buildRrcPayload(this.rrcDraft);
-                }
-                await window.api.post(apiPath("/bots/start"), payload);
-                ToastUtils.success(this.$t("bots.bot_started"));
-                this.$router.push("/bots");
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(e.response?.data?.message || this.$t("bots.failed_to_start"));
-            } finally {
-                this.isStarting = false;
-            }
-        },
-        goBack() {
-            this.$router.push("/bots");
-        },
-    },
-};
+        const lxmfPatch = buildLxmfConfigPatch(lxmfDraft.value);
+        if (Object.keys(lxmfPatch).length > 0) {
+            payload.lxmf_config = lxmfPatch;
+        }
+        if (iconDraft.value && iconDraft.value.icon_name) {
+            payload.icon = iconDraft.value;
+        }
+        if (templateId === "custom") {
+            payload.custom = buildCustomPayload(customDraft.value);
+        }
+        if (templateId === "rrc") {
+            payload.rrc = buildRrcPayload(rrcDraft.value);
+        }
+        await window.api.post(apiPath("/bots/start"), payload);
+        ToastUtils.success(t("bots.bot_started"));
+        resolveRouter()?.push("/bots");
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(e.response?.data?.message || t("bots.failed_to_start"));
+    } finally {
+        isStarting.value = false;
+    }
+}
+
+function goBack() {
+    resolveRouter()?.push("/bots");
+}
+
+onMounted(() => {
+    loadTemplates();
+});
+
+defineExpose({
+    templates,
+    loading,
+    selectedTemplateId,
+    name,
+    lxmfDraft,
+    iconDraft,
+    customDraft,
+    rrcDraft,
+    isStarting,
+    selectedTemplate,
+    canCreate,
+    loadTemplates,
+    selectTemplate,
+    isTemplateDefaultName,
+    createBot,
+    goBack,
+});
 </script>
 
 <style scoped>

@@ -100,7 +100,7 @@ describe("BotSetupPage.vue", () => {
         const wrapper = mountPage({ template: "custom" });
         await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false));
 
-        await wrapper.setData({
+        Object.assign(wrapper.vm, {
             name: "My Bot",
             customDraft: {
                 welcome: "hi",
@@ -128,7 +128,7 @@ describe("BotSetupPage.vue", () => {
         await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false));
         expect(wrapper.vm.canCreate).toBe(false);
 
-        await wrapper.setData({ rrcDraft: { ...wrapper.vm.rrcDraft, hub: "nothex" } });
+        Object.assign(wrapper.vm, { rrcDraft: { ...wrapper.vm.rrcDraft, hub: "nothex" } });
         await wrapper.vm.createBot();
         expect(axiosMock.post).not.toHaveBeenCalled();
         expect(ToastUtils.error).toHaveBeenCalledWith("bots.rrc_hub_required");
@@ -138,7 +138,7 @@ describe("BotSetupPage.vue", () => {
         const wrapper = mountPage({ template: "rrc" });
         await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false));
 
-        await wrapper.setData({
+        Object.assign(wrapper.vm, {
             name: "Room Bot",
             rrcDraft: {
                 hub: "A".repeat(32).toLowerCase(),

@@ -237,29 +237,33 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed } from "vue";
 import { defaultLxmfConfigDraft } from "./botLxmfConfigForm.js";
 
-export default {
-    name: "BotLxmfConfigFields",
-    props: {
-        modelValue: {
-            type: Object,
-            default: null,
-        },
+defineOptions({ name: "BotLxmfConfigFields" });
+
+const props = withDefaults(
+    defineProps<{
+        modelValue?: any;
+    }>(),
+    {
+        modelValue: null,
+    }
+);
+
+const emit = defineEmits(["update:modelValue"]);
+
+const localDraft = computed<any>({
+    get() {
+        return props.modelValue || defaultLxmfConfigDraft();
     },
-    emits: ["update:modelValue"],
-    computed: {
-        localDraft: {
-            get() {
-                return this.modelValue || defaultLxmfConfigDraft();
-            },
-            set(value) {
-                this.$emit("update:modelValue", value);
-            },
-        },
+    set(value) {
+        emit("update:modelValue", value);
     },
-};
+});
+
+defineExpose({ localDraft });
 </script>
 
 <style scoped>
