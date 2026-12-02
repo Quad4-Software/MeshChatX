@@ -101,6 +101,7 @@ from tests.backend.http_api_response_schemas import (
     PATH_TABLE_SCHEMA,
     REPOSITORY_SERVER_LIST_SCHEMA,
     REPOSITORY_SERVER_STATUS_SCHEMA,
+    RETICULUM_CONFIG_CHOICE_SCHEMA,
     RETICULUM_CONFIG_RAW_SCHEMA,
     RETICULUM_CONFIG_VERSION_SCHEMA,
     RETICULUM_CONFIG_VERSIONS_SCHEMA,
@@ -235,8 +236,14 @@ HTTP_JSON_GET_CONTRACTS: tuple[HttpJsonContract, ...] = (
     ),
     HttpJsonContract(
         "GET",
+        "/api/v1/reticulum/config-choice",
+        RETICULUM_CONFIG_CHOICE_SCHEMA,
+    ),
+    HttpJsonContract(
+        "GET",
         "/api/v1/reticulum/config/raw",
-        RETICULUM_CONFIG_RAW_SCHEMA,
+        RETICULUM_CONFIG_CHOICE_SCHEMA,
+    RETICULUM_CONFIG_RAW_SCHEMA,
     ),
     HttpJsonContract(
         "GET",

@@ -1182,6 +1182,14 @@
         },
         {
             "method": "GET",
+            "path": "/api/v1/reticulum/config-choice"
+        },
+        {
+            "method": "POST",
+            "path": "/api/v1/reticulum/config-choice"
+        },
+        {
+            "method": "GET",
             "path": "/api/v1/reticulum/config/raw"
         },
         {

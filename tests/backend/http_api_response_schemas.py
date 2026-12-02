@@ -285,6 +285,18 @@ DISCOVERED_INTERFACES_SCHEMA: dict = {
     "additionalProperties": True,
 }
 
+RETICULUM_CONFIG_CHOICE_SCHEMA: dict = {
+    "type": "object",
+    "required": ["required", "system_dir", "private_dir", "modes"],
+    "properties": {
+        "required": _BOOLEAN,
+        "system_dir": {"type": ["string", "null"]},
+        "private_dir": _STRING,
+        "modes": {"type": "array", "items": _STRING},
+    },
+    "additionalProperties": False,
+}
+
 RETICULUM_CONFIG_RAW_SCHEMA: dict = {
     "type": "object",
     "required": ["content"],

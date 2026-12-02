@@ -5,6 +5,7 @@
 - Android: you can now open MeshChatX from another device on your network. Settings, under Android, has a new "Local network access" card. It is off by default. When on, the app also listens on your Wi-Fi address (all addresses, or one you pick) and you open `https://<phone-ip>:<port>` from a laptop browser. It only works once you have set a password, it is HTTPS only, and by default only private network addresses (home and office ranges) can connect. The card shows the URLs, the certificate fingerprint to compare against the browser warning, and asks you to restart the app to apply a change. Turning off the password turns network access off too. The app itself still talks to the loopback address, so nothing changes for the in-app view.
 - Map: UTM, MGRS and Plus Code now work everywhere. If the geo WebAssembly module cannot load (as on some Android WebViews), the map uses a built-in JavaScript version that gives the same results. The map writes the reason the WebAssembly failed to the console.
 - Backend: new `--extra-listen-host` option to listen on additional addresses next to `--host`.
+- Reticulum: first start now asks which configuration directory to use when an existing system Reticulum config is found. You can keep a private MeshChatX config, copy only the existing config file, or share the existing config. Existing profiles keep their current behavior. Use `--reticulum-config-dir` or `--data-dir` to choose explicitly and skip the prompt.
 
 ### Fixed
 

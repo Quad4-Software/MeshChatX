@@ -342,6 +342,7 @@ def create_auth_middleware(app):
         # they must be reachable while the context is down.
         recover_paths = (
             API_V1_PREFIX + "/reticulum/recover",
+            API_V1_PREFIX + "/reticulum/config-choice",
             API_V1_PREFIX + "/status",
         )
         if not app.current_context or not app.current_context.running:

@@ -34,6 +34,9 @@ from meshchatx.src.backend.http.routes.plugins import register_plugins_routes
 from meshchatx.src.backend.http.routes.repository_server import (
     register_repository_server_routes,
 )
+from meshchatx.src.backend.http.routes.reticulum_config_choice import (
+    register_reticulum_config_choice_routes,
+)
 from meshchatx.src.backend.http.routes.reticulum_instance import (
     register_reticulum_instance_routes,
 )
@@ -69,6 +72,7 @@ _REGISTER_ORDER = (
     register_maintenance_routes,
     register_config_routes,
     register_lan_access_routes,
+    register_reticulum_config_choice_routes,
     register_reticulum_instance_routes,
     register_rrc_routes,
     register_telephone_routes,

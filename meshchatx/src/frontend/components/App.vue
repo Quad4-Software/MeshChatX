@@ -436,6 +436,7 @@
             @completed="onAndroidStorageUpgradeCompleted"
         />
         <PostInstallPromptHost ref="postInstallPromptHost" />
+        <ReticulumConfigChoicePrompt />
 
         <!-- LXMF QR modal -->
         <div
@@ -548,6 +549,7 @@ import {
     shouldShowChannelPrompt,
 } from "../js/releaseChannel.js";
 import AndroidStorageChoicePrompt from "./AndroidStorageChoicePrompt.vue";
+import ReticulumConfigChoicePrompt from "./ReticulumConfigChoicePrompt.vue";
 import PostInstallPromptHost from "./PostInstallPromptHost.vue";
 import AppShellBanners from "./layout/AppShellBanners.vue";
 import AppIdentitySwitchOverlay from "./layout/AppIdentitySwitchOverlay.vue";
@@ -628,6 +630,7 @@ export default {
         ChannelPromptModal,
         TutorialModal,
         AndroidStorageChoicePrompt,
+        ReticulumConfigChoicePrompt,
         PostInstallPromptHost,
         AppShellBanners,
         AppIdentitySwitchOverlay,

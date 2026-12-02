@@ -5769,5 +5769,18 @@
         "last_check": "Last check",
         "bytes_reused": "reused {count} from installed copy",
         "settings_failed": "Could not save update settings"
+    },
+    "reticulum_config_choice": {
+        "title": "Choose a Reticulum configuration",
+        "description": "MeshChatX found an existing Reticulum configuration. Choose where MeshChatX should keep its network settings.",
+        "continue": "Continue",
+        "working": "Applying choice",
+        "failed": "Could not apply the Reticulum configuration choice",
+        "private_title": "Private to MeshChatX (recommended)",
+        "private_desc": "MeshChatX uses its own empty Reticulum configuration and leaves your existing configuration unchanged.",
+        "copy_title": "Copy my existing config",
+        "copy_desc": "Copy only the existing config file into MeshChatX. Your original configuration stays unchanged.",
+        "shared_title": "Use my existing config",
+        "shared_desc": "Warning: MeshChatX may edit that file and may become the shared Reticulum instance."
     }
 }

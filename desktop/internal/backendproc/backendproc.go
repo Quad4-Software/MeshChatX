@@ -264,14 +264,19 @@ func (m *Manager) notifyStartupFailure(code *int, signal string) {
 func (m *Manager) buildSpawnEnv() []string {
 	env := os.Environ()
 	logsDir := crashreport.GetLogsDir(m.deps.StorageDir())
+	m.mu.Lock()
+	userArgs := append([]string(nil), m.userArgs...)
+	m.mu.Unlock()
 	extra := map[string]string{
-		"MESHCHAT_LOG_DIR":              logsDir,
-		"MESHCHAT_STORAGE_DIR":          m.deps.StorageDir(),
-		"MESHCHAT_RETICULUM_CONFIG_DIR": m.deps.ReticulumConfigDir(),
+		"MESHCHAT_LOG_DIR":     logsDir,
+		"MESHCHAT_STORAGE_DIR": m.deps.StorageDir(),
 		// The desktop shell owns meshchatx.log and continuously spools the
 		// backend's stdout/stderr into it. Python uses this marker to skip its
 		// own file handler so each line is written once.
 		"MESHCHATX_DESKTOP_SHELL": "1",
+	}
+	if rnsDir := explicitReticulumConfigDir(userArgs, m.deps.ReticulumConfigDir()); rnsDir != "" {
+		extra["MESHCHAT_RETICULUM_CONFIG_DIR"] = rnsDir
 	}
 	for k, v := range system.BackendMemoryEnv(env) {
 		extra[k] = v
@@ -293,6 +298,17 @@ func (m *Manager) buildSpawnEnv() []string {
 		out = append(out, k+"="+v)
 	}
 	return out
+}
+
+func explicitReticulumConfigDir(userArgs []string, resolved string) string {
+	if paths.HasArgvFlag(userArgs, "--reticulum-config-dir") ||
+		paths.HasArgvFlag(userArgs, "--data-dir") ||
+		os.Getenv("MESHCHAT_RETICULUM_CONFIG_DIR") != "" ||
+		os.Getenv("MESHCHAT_DATA_DIR") != "" ||
+		(runtime.GOOS == "windows" && os.Getenv("PORTABLE_EXECUTABLE_DIR") != "") {
+		return resolved
+	}
+	return ""
 }
 
 // appContainerEnabled is a var so tests can stub the Windows-only gate.
@@ -317,8 +333,8 @@ func (m *Manager) buildBackendArgs(extraArgs []string) []string {
 	m.mu.Unlock()
 
 	args := []string{"--headless", "--port", "9337"}
-	if !paths.HasArgvFlag(userArgs, "--reticulum-config-dir") {
-		args = append(args, "--reticulum-config-dir", m.deps.ReticulumConfigDir())
+	if rnsDir := explicitReticulumConfigDir(userArgs, m.deps.ReticulumConfigDir()); rnsDir != "" && !paths.HasArgvFlag(userArgs, "--reticulum-config-dir") {
+		args = append(args, "--reticulum-config-dir", rnsDir)
 	}
 	if !paths.HasArgvFlag(userArgs, "--storage-dir") {
 		args = append(args, "--storage-dir", m.deps.StorageDir())

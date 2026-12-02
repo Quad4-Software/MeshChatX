@@ -110,7 +110,7 @@ func TestBuildBackendArgs(t *testing.T) {
 		t.Fatalf("base args: %v", args[:3])
 	}
 	joined := strings.Join(args, " ")
-	for _, want := range []string{"--reticulum-config-dir", "--storage-dir", "--verbose", "--restore-db"} {
+	for _, want := range []string{"--storage-dir", "--verbose", "--restore-db"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %s in %v", want, args)
 		}
@@ -127,6 +127,28 @@ func TestBuildBackendArgs(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("--storage-dir should appear once, got %v", args2)
+	}
+	if strings.Contains(strings.Join(args, " "), "--reticulum-config-dir") {
+		t.Fatalf("default reticulum dir should not be passed explicitly: %v", args)
+	}
+	countRns := 0
+	for _, a := range args2 {
+		if a == "--reticulum-config-dir" {
+			countRns++
+		}
+	}
+	if countRns != 1 {
+		t.Fatalf("user --reticulum-config-dir should appear once, got %v", args2)
+	}
+}
+
+func TestBuildBackendArgsDataDirPassesDerivedReticulumDir(t *testing.T) {
+	m, _ := newTestManager(t)
+	m.SetUserProvidedArguments([]string{"--data-dir", "/portable"})
+	args := m.buildBackendArgs(nil)
+	joined := strings.Join(args, " ")
+	if !strings.Contains(joined, "--reticulum-config-dir") {
+		t.Fatalf("data-dir derived reticulum dir missing: %v", args)
 	}
 }
 
@@ -161,6 +183,24 @@ func TestBuildSpawnEnvMarksDesktopShellAndOverridesInheritedValues(t *testing.T)
 	}
 	if got := values["MESHCHAT_LOG_DIR"]; got != filepath.Join(d.storage, "logs") {
 		t.Fatalf("MESHCHAT_LOG_DIR = %q", got)
+	}
+	if _, ok := values["MESHCHAT_RETICULUM_CONFIG_DIR"]; ok {
+		t.Fatal("default reticulum config dir should not be forced into backend env")
+	}
+}
+
+func TestBuildSpawnEnvExplicitReticulumDir(t *testing.T) {
+	t.Setenv("MESHCHAT_RETICULUM_CONFIG_DIR", "/explicit-rns")
+	m, _ := newTestManager(t)
+	envList := m.buildSpawnEnv()
+	found := false
+	for _, kv := range envList {
+		if strings.HasPrefix(kv, "MESHCHAT_RETICULUM_CONFIG_DIR=") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("explicit reticulum config env was not preserved")
 	}
 }
 

@@ -679,6 +679,8 @@ class ReticulumMeshChat:
         defer_network_setup: bool = False,
         headless: bool = False,
         demo_mode: bool = False,
+        reticulum_config_dir_explicit: bool = False,
+        profile_was_new: bool | None = None,
     ):
         self.running = True
         self.plugins_enabled = plugins_enabled
@@ -694,6 +696,39 @@ class ReticulumMeshChat:
             reticulum_config_dir,
         )
         self.storage_dir = storage_dir or os.path.join("storage")
+        from meshchatx.src.backend.reticulum_config_choice import (
+            default_system_config_dir,
+            needs_choice,
+            read_marker,
+        )
+
+        self._reticulum_config_choice_event = threading.Event()
+        self._reticulum_config_choice_required = False
+        self._reticulum_config_choice_system_dir = None
+        self._reticulum_config_dir_explicit = bool(reticulum_config_dir_explicit)
+        choice_marker = read_marker(self.storage_dir)
+        if reticulum_config_dir_explicit:
+            self._reticulum_config_choice_event.set()
+        elif choice_marker:
+            self.reticulum_config_dir = self._normalize_reticulum_config_dir(
+                choice_marker["path"],
+            )
+            self._reticulum_config_choice_event.set()
+        else:
+            system_dir = default_system_config_dir()
+            allow_choice_prompt = (
+                bool(defer_network_setup) and not emergency and not demo_mode
+            )
+            if allow_choice_prompt and needs_choice(
+                self.storage_dir,
+                reticulum_config_dir_explicit,
+                system_dir,
+                profile_new=profile_was_new,
+            ):
+                self._reticulum_config_choice_required = True
+                self._reticulum_config_choice_system_dir = system_dir
+            else:
+                self._reticulum_config_choice_event.set()
         from meshchatx.src.backend.profile_permissions import (
             tighten_existing_profile,
         )
@@ -2153,6 +2188,35 @@ class ReticulumMeshChat:
         elif not should_run:
             self._sideband_telemetry_running = False
 
+    def reticulum_config_choice_state(self) -> dict:
+        from meshchatx.src.backend.reticulum_config_choice import private_config_dir
+
+        return {
+            "required": bool(self._reticulum_config_choice_required),
+            "system_dir": self._reticulum_config_choice_system_dir,
+            "private_dir": private_config_dir(self.storage_dir),
+            "modes": ["private", "copy", "shared"],
+        }
+
+    def apply_reticulum_config_choice(self, mode) -> str:
+        if not self._reticulum_config_choice_required:
+            raise ValueError("Reticulum config choice is not required")
+        from meshchatx.src.backend.reticulum_config_choice import apply_choice
+
+        resolved = apply_choice(
+            mode,
+            self.storage_dir,
+            self._reticulum_config_choice_system_dir,
+        )
+        self.reticulum_config_dir = self._normalize_reticulum_config_dir(resolved)
+        self._reticulum_config_choice_required = False
+        self._reticulum_config_choice_event.set()
+        recovery_obj = getattr(self, "_crash_recovery", None)
+        if recovery_obj is not None:
+            recovery_obj.update_paths(reticulum_config_dir=self.reticulum_config_dir)
+        self._set_startup_stage("starting")
+        return self.reticulum_config_dir
+
     def _startup_status_payload(self) -> dict:
         demo_fields = {
             "demo_mode": self.demo_mode,
@@ -2253,6 +2317,9 @@ class ReticulumMeshChat:
             self._set_startup_stage("failed", "No identity available for network setup")
             return
         try:
+            if self._reticulum_config_choice_required:
+                self._set_startup_stage("config_choice")
+                self._reticulum_config_choice_event.wait()
             self.setup_identity(identity)
             if self.config is not None and getattr(self, "session_secret_key", None):
                 try:
@@ -13784,6 +13851,8 @@ def main():
     if args.no_crash_recovery:
         recovery.disable()
 
+    reticulum_config_dir_explicit = bool(args.reticulum_config_dir or args.data_dir)
+
     args.storage_dir, args.reticulum_config_dir = resolve_meshchat_data_roots(
         data_dir=args.data_dir,
         storage_dir=args.storage_dir,
@@ -13838,6 +13907,12 @@ def main():
         identity = RNS.Identity(create_keys=True)
         print(base64.b64encode(identity.get_private_key()).decode("utf-8"))
         return
+
+    profile_was_new = False
+    if args.storage_dir:
+        profile_was_new = not os.path.isdir(
+            os.path.join(args.storage_dir, "identities")
+        ) and not os.path.exists(os.path.join(args.storage_dir, "identity"))
 
     identity_file_path = None
 
@@ -13955,6 +14030,8 @@ def main():
         defer_network_setup=not needs_immediate_network,
         headless=bool(args.headless),
         demo_mode=demo_mode,
+        reticulum_config_dir_explicit=reticulum_config_dir_explicit,
+        profile_was_new=profile_was_new,
     )
 
     # store recovery on app for wiring with identity context
