@@ -78,15 +78,15 @@ describe("COMMUNITY_FILTER_OPTIONS", () => {
 
 describe("communityPresetAddress", () => {
     it("joins host and port for TCP presets", () => {
-        expect(communityPresetAddress({ type: "TCPClientInterface", target_host: "rns.example", target_port: 4242 })).toBe(
-            "rns.example:4242",
-        );
+        expect(
+            communityPresetAddress({ type: "TCPClientInterface", target_host: "rns.example", target_port: 4242 })
+        ).toBe("rns.example:4242");
     });
 
     it("uses the first i2p peer for I2P presets", () => {
-        expect(
-            communityPresetAddress({ type: "I2PInterface", i2p_peers: ["abc123.b32.i2p", "def456.b32.i2p"] }),
-        ).toBe("abc123.b32.i2p");
+        expect(communityPresetAddress({ type: "I2PInterface", i2p_peers: ["abc123.b32.i2p", "def456.b32.i2p"] })).toBe(
+            "abc123.b32.i2p"
+        );
     });
 
     it("falls back to target_host for I2P presets without peers", () => {

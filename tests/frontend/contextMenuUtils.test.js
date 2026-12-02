@@ -129,7 +129,8 @@ describe("contextMenuUtils", () => {
             document.caretRangeFromPoint = orig;
         } finally {
             p.remove();
-            if (orig) document.caretRangeFromPoint = orig; else delete document.caretRangeFromPoint;
+            if (orig) document.caretRangeFromPoint = orig;
+            else delete document.caretRangeFromPoint;
         }
     });
 
@@ -143,7 +144,8 @@ describe("contextMenuUtils", () => {
             expect(shouldOpenCustomContextMenu({ pointerType: "mouse", clientX: 1, clientY: 1 })).toBe(true);
         } finally {
             vi.useRealTimers();
-            if (orig) document.caretRangeFromPoint = orig; else delete document.caretRangeFromPoint;
+            if (orig) document.caretRangeFromPoint = orig;
+            else delete document.caretRangeFromPoint;
         }
     });
 
@@ -160,7 +162,8 @@ describe("contextMenuUtils", () => {
             expect(shouldOpenCustomContextMenu(mouseEvent, { touchPrefersNative: true })).toBe(true);
         } finally {
             vi.useRealTimers();
-            if (orig) document.caretRangeFromPoint = orig; else delete document.caretRangeFromPoint;
+            if (orig) document.caretRangeFromPoint = orig;
+            else delete document.caretRangeFromPoint;
         }
     });
 

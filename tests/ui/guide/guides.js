@@ -30,7 +30,12 @@ const GUIDES = [
             {
                 name: "01-overview",
                 annotations: [
-                    { kind: "caption", text: "The Messages home", sub: "Conversations on the left, chat pane on the right", pos: "bottom" },
+                    {
+                        kind: "caption",
+                        text: "The Messages home",
+                        sub: "Conversations on the left, chat pane on the right",
+                        pos: "bottom",
+                    },
                     { selector: "text=Conversations", kind: "box", note: "Your conversation list", notePos: "right" },
                     { selector: "text=Compose", kind: "box", badge: 1 },
                 ],
@@ -38,7 +43,12 @@ const GUIDES = [
             {
                 name: "02-compose",
                 annotations: [
-                    { selector: "text=Compose", kind: "spotlight", note: "Click Compose to start a new conversation", notePos: "bottom" },
+                    {
+                        selector: "text=Compose",
+                        kind: "spotlight",
+                        note: "Click Compose to start a new conversation",
+                        notePos: "bottom",
+                    },
                 ],
             },
         ],
@@ -48,7 +58,11 @@ const GUIDES = [
                 format: "webp",
                 fps: 8,
                 actions: async (page) => {
-                    await page.getByText("Compose", { exact: false }).first().click().catch(() => {});
+                    await page
+                        .getByText("Compose", { exact: false })
+                        .first()
+                        .click()
+                        .catch(() => {});
                     await page.waitForTimeout(1200);
                 },
             },
@@ -66,7 +80,13 @@ const GUIDES = [
                 name: "01-settings",
                 annotations: [
                     { kind: "caption", text: "Settings", sub: "Appearance, fonts, and theme controls", pos: "top" },
-                    { selector: "h2:has-text('Appearance')", kind: "box", badge: 1, note: "Theme and font settings", notePos: "right" },
+                    {
+                        selector: "h2:has-text('Appearance')",
+                        kind: "box",
+                        badge: 1,
+                        note: "Theme and font settings",
+                        notePos: "right",
+                    },
                 ],
             },
         ],

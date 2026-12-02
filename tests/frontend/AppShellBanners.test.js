@@ -50,9 +50,7 @@ describe("AppShellBanners insecure remote access warning", () => {
             },
         });
         expect(wrapper.text()).toContain("No login enabled, remote client");
-        const dismissButton = wrapper
-            .findAll("button")
-            .find((b) => b.text() === "Dismiss");
+        const dismissButton = wrapper.findAll("button").find((b) => b.text() === "Dismiss");
         expect(dismissButton).toBeTruthy();
         await dismissButton.trigger("click");
         expect(wrapper.emitted("dismiss-insecure-remote-access")).toHaveLength(1);

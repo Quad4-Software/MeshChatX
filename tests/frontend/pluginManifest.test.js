@@ -63,10 +63,7 @@ describe("pluginManifest", () => {
     it("builds declared permission ids for map modes", () => {
         expect(declaredPermissionIds({ permissions: { map: "read" } })).toEqual(["map:read"]);
         expect(declaredPermissionIds({ permissions: { map: "write" } })).toEqual(["map:write"]);
-        expect(declaredPermissionIds({ permissions: { map: "read-write" } })).toEqual([
-            "map:read",
-            "map:write",
-        ]);
+        expect(declaredPermissionIds({ permissions: { map: "read-write" } })).toEqual(["map:read", "map:write"]);
         expect(declaredPermissionIds({ permissions: { map: "none" } })).toEqual([]);
         expect(declaredPermissionIds({ permissions: {} })).toEqual([]);
     });

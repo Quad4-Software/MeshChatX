@@ -62,9 +62,12 @@ async function startGuideRecording(page) {
             const isGif = outFile.endsWith(".gif");
             const args = [
                 "-y",
-                "-framerate", String(fps),
-                "-i", path.join(dir, "f%05d.jpg"),
-                "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                "-framerate",
+                String(fps),
+                "-i",
+                path.join(dir, "f%05d.jpg"),
+                "-vf",
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2",
                 ...(isGif
                     ? ["-loop", String(loop)]
                     : ["-c:v", "libwebp", "-lossless", "0", "-q:v", "70", "-loop", String(loop), "-preset", "picture"]),

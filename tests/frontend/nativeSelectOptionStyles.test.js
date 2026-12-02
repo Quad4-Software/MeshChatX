@@ -74,7 +74,7 @@ describe("native select option theming", () => {
 
     it("themes every native option via global select option rules", () => {
         expect(styleCss).toMatch(
-            /select option\s*\{[^}]*background-color:\s*var\(--mc-surface-solid,\s*var\(--mc-surface\)\)/s,
+            /select option\s*\{[^}]*background-color:\s*var\(--mc-surface-solid,\s*var\(--mc-surface\)\)/s
         );
         expect(styleCss).toMatch(/select option\s*\{[^}]*color:\s*var\(--mc-text\)/s);
     });
@@ -118,7 +118,7 @@ describe("native select option theming", () => {
             expect(hasExplicitText(sel.classes), `${sel.rel}:${sel.line}`).toBe(true);
         }
         expect(styleCss).toMatch(
-            /select option\s*\{[^}]*background-color:\s*var\(--mc-surface-solid,\s*var\(--mc-surface\)\)/s,
+            /select option\s*\{[^}]*background-color:\s*var\(--mc-surface-solid,\s*var\(--mc-surface\)\)/s
         );
     });
 

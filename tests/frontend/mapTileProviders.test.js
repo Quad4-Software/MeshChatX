@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-    KNOWN_DEFAULT_BASEMAP_URLS,
-    PLANET_PM_TILES_URL,
-} from "../../meshchatx/src/frontend/js/mapTileProviders.js";
+import { KNOWN_DEFAULT_BASEMAP_URLS, PLANET_PM_TILES_URL } from "../../meshchatx/src/frontend/js/mapTileProviders.js";
 import {
     DEFAULT_TILE_SERVER_URL,
     detectRasterTileProviderId,

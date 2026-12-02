@@ -119,9 +119,7 @@ describe("useMicronPublish", () => {
     it("resolvePublishPageBase prompts when a named tab would create a sibling page", async () => {
         DialogUtils.prompt.mockResolvedValue("index");
         const publish = makePublish();
-        await expect(
-            publish.resolvePublishPageBase({ name: "Main" }, ["index.mu"], "srv")
-        ).resolves.toBe("index");
+        await expect(publish.resolvePublishPageBase({ name: "Main" }, ["index.mu"], "srv")).resolves.toBe("index");
         expect(DialogUtils.prompt).toHaveBeenCalledWith(expect.any(String), "Main");
     });
 

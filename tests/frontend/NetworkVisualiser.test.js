@@ -262,9 +262,7 @@ describe("NetworkVisualiser.vue", () => {
         wrapper.vm.stopLoading();
 
         expect(stopSimulation).toHaveBeenCalledTimes(1);
-        expect(setOptions).toHaveBeenCalledWith(
-            expect.objectContaining({ physics: { enabled: false } })
-        );
+        expect(setOptions).toHaveBeenCalledWith(expect.objectContaining({ physics: { enabled: false } }));
     });
 
     it("the next update after stopLoading gets a fresh abort signal and completes", async () => {

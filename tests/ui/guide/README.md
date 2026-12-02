@@ -68,8 +68,8 @@ Add an entry to `tests/ui/guide/guides.js`:
 | `box`       | accent ring around the element, `badge` adds a step number |
 | `spotlight` | dims everything except the target                          |
 | `blur`      | backdrop blur over the element (redact private data)       |
-| `arrow`     | arrow into the element, `from: top|bottom|left|right`      |
-| `caption`   | floating card, `pos: top|bottom`, optional `sub`           |
+| `arrow`     | arrow into the element, `from: top                         | bottom                  | left | right` |
+| `caption`   | floating card, `pos: top                                   | bottom`, optional `sub` |
 
 Selectors are Playwright selectors resolved via `boundingBox()`, so
 `text=`, `role=`, css, `:has-text()` etc. all work. Prefer exact or scoped

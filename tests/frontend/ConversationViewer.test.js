@@ -3073,8 +3073,7 @@ describe("ConversationViewer.vue", () => {
             vi.useFakeTimers();
             const wrapper = mountConversationViewer();
             await flushPromises();
-            const handler =
-                wrapper.vm.$options.watch.selectedPeerChatDisplayGroupsOldestFirstAugmented.handler;
+            const handler = wrapper.vm.$options.watch.selectedPeerChatDisplayGroupsOldestFirstAugmented.handler;
             const inbound = (key) => ({ key, chatItem: { is_outbound: false } });
 
             handler.call(wrapper.vm, [inbound("g1")]);

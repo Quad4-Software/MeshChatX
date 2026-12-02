@@ -148,42 +148,42 @@ Nothing is available unless it is declared in the manifest and granted in the in
 
 ### Hooks
 
-| Hook                      | When it fires                                                        |
-| ------------------------- | -------------------------------------------------------------------- |
-| announce.received         | A Reticulum announce arrives                                         |
-| rns.link.event            | Generic RNS Link traffic (packet_received, link_closed)              |
-| lxmf.message.created      | A new LXMF message is stored                                         |
-| lxmf.message.deleted      | An LXMF message is deleted                                           |
-| lxmf.message.state        | An LXMF message state changes (sent, delivered, failed, ...)         |
-| lxmf.delivery             | An LXMF delivery attempt completes                                   |
-| lxmf.telemetry            | Peer telemetry arrives                                               |
-| file.transfer.progress    | An RNCP file transfer reports progress                               |
-| file.download.started     | A NomadNet file download starts                                      |
-| file.download.cancelled   | A NomadNet file download is cancelled                                |
-| shell.session             | An RNSH or RNX shell session changes state                           |
-| shell.output              | An RNSH or RNX shell produces output (may contain sensitive terminal data) |
-| rrc.message               | An RRC chat message arrives                                          |
+| Hook                    | When it fires                                                              |
+| ----------------------- | -------------------------------------------------------------------------- |
+| announce.received       | A Reticulum announce arrives                                               |
+| rns.link.event          | Generic RNS Link traffic (packet_received, link_closed)                    |
+| lxmf.message.created    | A new LXMF message is stored                                               |
+| lxmf.message.deleted    | An LXMF message is deleted                                                 |
+| lxmf.message.state      | An LXMF message state changes (sent, delivered, failed, ...)               |
+| lxmf.delivery           | An LXMF delivery attempt completes                                         |
+| lxmf.telemetry          | Peer telemetry arrives                                                     |
+| file.transfer.progress  | An RNCP file transfer reports progress                                     |
+| file.download.started   | A NomadNet file download starts                                            |
+| file.download.cancelled | A NomadNet file download is cancelled                                      |
+| shell.session           | An RNSH or RNX shell session changes state                                 |
+| shell.output            | An RNSH or RNX shell produces output (may contain sensitive terminal data) |
+| rrc.message             | An RRC chat message arrives                                                |
 
 `announce.received` and `rns.link.event` are delivered by the backend as WebSocket `plugin.event` frames. The LXMF, file, shell, and RRC hooks are delivered by the frontend PluginHost, which subscribes to the matching internal WebSocket events only for plugins granted the hook. Payloads over 64 KiB are dropped. Hook events reach the plugin Worker through `api.onEvent(name, handler)`.
 
 ### Managers
 
-| Manager              | Purpose                                              |
-| -------------------- | ---------------------------------------------------- |
-| destinationPath.read | Read the Reticulum path table                        |
-| debugLog.read        | Read redacted debug logs                             |
-| status.read          | Read app version, privacy mode flag, and row counts  |
-| contacts.read        | List contacts (name, hashes, addresses)              |
-| nodes.read           | List known node announces                            |
-| conversations.list   | List LXMF conversations                              |
-| messages.read        | Read messages in one conversation                    |
-| message.send         | Send a text LXMF message                             |
-| telemetry.read       | Read latest or historical peer telemetry             |
-| rnsLink.open         | Open or reuse an RNS link                            |
-| rnsLink.identify     | Identify on a cached link                            |
-| rnsLink.request      | Request/response on a link                           |
-| rnsLink.send         | Send a raw link packet                               |
-| rnsLink.close        | Tear down a cached link                              |
+| Manager              | Purpose                                             |
+| -------------------- | --------------------------------------------------- |
+| destinationPath.read | Read the Reticulum path table                       |
+| debugLog.read        | Read redacted debug logs                            |
+| status.read          | Read app version, privacy mode flag, and row counts |
+| contacts.read        | List contacts (name, hashes, addresses)             |
+| nodes.read           | List known node announces                           |
+| conversations.list   | List LXMF conversations                             |
+| messages.read        | Read messages in one conversation                   |
+| message.send         | Send a text LXMF message                            |
+| telemetry.read       | Read latest or historical peer telemetry            |
+| rnsLink.open         | Open or reuse an RNS link                           |
+| rnsLink.identify     | Identify on a cached link                           |
+| rnsLink.request      | Request/response on a link                          |
+| rnsLink.send         | Send a raw link packet                              |
+| rnsLink.close        | Tear down a cached link                             |
 
 Call managers from a plugin with POST /api/v1/plugins/{id}/invoke and method: "callManager", or `api.callManager(capability, args)` in a frontend Worker. Details for the link transport are in [RNS Link API](rns-link-api.md).
 
@@ -191,18 +191,18 @@ Read managers return bounded, sanitized rows: `contacts.read` allows at most 500
 
 ### Storage and network
 
-| Permission        | Effect                                                                |
-| ----------------- | --------------------------------------------------------------------- |
-| storage: isolated | Private key-value store in the MeshChatX database                     |
-| storage: none     | No plugin storage                                                     |
-| network: fetch    | Lets the plugin make outbound HTTP requests through the host          |
-| network: none     | No clearnet fetch                                                     |
-| clipboard: read   | Lets the plugin read the system clipboard                             |
-| clipboard: write  | Lets the plugin write text to the system clipboard                    |
+| Permission            | Effect                                                                    |
+| --------------------- | ------------------------------------------------------------------------- |
+| storage: isolated     | Private key-value store in the MeshChatX database                         |
+| storage: none         | No plugin storage                                                         |
+| network: fetch        | Lets the plugin make outbound HTTP requests through the host              |
+| network: none         | No clearnet fetch                                                         |
+| clipboard: read       | Lets the plugin read the system clipboard                                 |
+| clipboard: write      | Lets the plugin write text to the system clipboard                        |
 | clipboard: read-write | Both clipboard directions (grants `clipboard:read` and `clipboard:write`) |
-| map: read         | Read map view state and subscribe to map click and move events        |
-| map: write        | Add and update plugin map layers and move the map camera              |
-| backend: python   | Runs Python code in-process with the app user's full local privileges |
+| map: read             | Read map view state and subscribe to map click and move events            |
+| map: write            | Add and update plugin map layers and move the map camera                  |
+| backend: python       | Runs Python code in-process with the app user's full local privileges     |
 
 Map access is declared as `"map": "none" | "read" | "write" | "read-write"` in `permissions`. `read-write` grants both `map:read` and `map:write`. Clipboard access is declared the same way with `"clipboard": "none" | "read" | "write" | "read-write"`.
 

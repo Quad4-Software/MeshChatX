@@ -573,9 +573,7 @@ describe("Conditional Rendering", () => {
     });
 
     it("App shows propagation sync refresh icon on mobile", async () => {
-        const { topNavLayoutState } = await import(
-            "../../meshchatx/src/frontend/js/appTopNavLayout"
-        );
+        const { topNavLayoutState } = await import("../../meshchatx/src/frontend/js/appTopNavLayout");
         topNavLayoutState.itemIds = ["sync-messages"];
         const wrapper = mountTracked(App, {
             global: {

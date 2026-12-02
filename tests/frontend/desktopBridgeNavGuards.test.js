@@ -5,7 +5,62 @@ import vm from "node:vm";
 
 const bridgeSrc = readFileSync(resolve(__dirname, "../../desktop/shell/desktop-bridge.js"), "utf8");
 
-const STUBS = ["HTMLAnchorElement","HTMLInputElement","HTMLElement","HTMLButtonElement","Node","Element","Event","CustomEvent","KeyboardEvent","MouseEvent","FocusEvent","InputEvent","DragEvent","ClipboardEvent","FileReader","Image","Option","DocumentFragment","MutationObserver","ResizeObserver","IntersectionObserver","XMLHttpRequest","Headers","Request","Response","FormData","URLSearchParams","DOMParser","XMLSerializer","CSS","matchMedia","getComputedStyle","requestAnimationFrame","cancelAnimationFrame","queueMicrotask","structuredClone","performance","screen","history","location","alert","confirm","prompt","open","close","focus","blur","print","postMessage","addEventListener","removeEventListener","dispatchEvent","btoa","atob"];
+const STUBS = [
+    "HTMLAnchorElement",
+    "HTMLInputElement",
+    "HTMLElement",
+    "HTMLButtonElement",
+    "Node",
+    "Element",
+    "Event",
+    "CustomEvent",
+    "KeyboardEvent",
+    "MouseEvent",
+    "FocusEvent",
+    "InputEvent",
+    "DragEvent",
+    "ClipboardEvent",
+    "FileReader",
+    "Image",
+    "Option",
+    "DocumentFragment",
+    "MutationObserver",
+    "ResizeObserver",
+    "IntersectionObserver",
+    "XMLHttpRequest",
+    "Headers",
+    "Request",
+    "Response",
+    "FormData",
+    "URLSearchParams",
+    "DOMParser",
+    "XMLSerializer",
+    "CSS",
+    "matchMedia",
+    "getComputedStyle",
+    "requestAnimationFrame",
+    "cancelAnimationFrame",
+    "queueMicrotask",
+    "structuredClone",
+    "performance",
+    "screen",
+    "history",
+    "location",
+    "alert",
+    "confirm",
+    "prompt",
+    "open",
+    "close",
+    "focus",
+    "blur",
+    "print",
+    "postMessage",
+    "addEventListener",
+    "removeEventListener",
+    "dispatchEvent",
+    "btoa",
+    "atob",
+];
 
 function loadBridge({ href = "http://127.0.0.1:9338/", metas = [] } = {}) {
     const posted = [];
@@ -68,7 +123,23 @@ function loadBridge({ href = "http://127.0.0.1:9338/", metas = [] } = {}) {
             else if (n === "getComputedStyle") sandbox[n] = () => ({});
             else if (["requestAnimationFrame", "queueMicrotask"].includes(n)) sandbox[n] = (f) => setTimeout(f, 0);
             else if (["cancelAnimationFrame"].includes(n)) sandbox[n] = () => {};
-            else if (["addEventListener", "removeEventListener", "dispatchEvent", "alert", "confirm", "prompt", "open", "close", "focus", "blur", "print", "postMessage"].includes(n)) sandbox[n] = () => {};
+            else if (
+                [
+                    "addEventListener",
+                    "removeEventListener",
+                    "dispatchEvent",
+                    "alert",
+                    "confirm",
+                    "prompt",
+                    "open",
+                    "close",
+                    "focus",
+                    "blur",
+                    "print",
+                    "postMessage",
+                ].includes(n)
+            )
+                sandbox[n] = () => {};
             else if (n === "performance") sandbox[n] = { now: () => Date.now() };
             else if (n === "screen") sandbox[n] = { width: 1920, height: 1080 };
             else if (n === "history" || n === "location") sandbox[n] = {};
@@ -189,10 +260,7 @@ describe("desktop bridge navigation guards", () => {
 
     it("strips foreign meta refresh but keeps local ones", () => {
         const { metaNodes } = loadBridge({
-            metas: [
-                { content: "0; url=https://evil.example/" },
-                { content: "5; url=http://127.0.0.1:9338/next" },
-            ],
+            metas: [{ content: "0; url=https://evil.example/" }, { content: "5; url=http://127.0.0.1:9338/next" }],
         });
         expect(metaNodes[0].removed).toBe(true);
         expect(metaNodes[1].removed).toBe(false);

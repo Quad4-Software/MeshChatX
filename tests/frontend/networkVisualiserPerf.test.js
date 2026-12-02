@@ -226,5 +226,4 @@ describe("networkVisualiserPerf", () => {
         const all = computeLodUpdatesJs(nodes, "high", false, null);
         expect(all.find((u) => u.id === "n2").font.size).toBe(11);
     });
-
 });

@@ -1,4146 +1,4146 @@
 [
-  {
-    "name": "fmt-utm-0",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 52.658,
-      "lon": 5.892,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 695591.4164747357,
-      "format": "utm",
-      "north": true,
-      "northing": 5838152.848271044,
-      "ok": true,
-      "text": "31N 695591E 5838153N",
-      "zone": 31
+    {
+        "name": "fmt-utm-0",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 52.658,
+            "lon": 5.892,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 695591.4164747357,
+            "format": "utm",
+            "north": true,
+            "northing": 5838152.848271044,
+            "ok": true,
+            "text": "31N 695591E 5838153N",
+            "zone": 31
+        }
+    },
+    {
+        "name": "fmt-mgrs-0",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 52.658,
+            "lon": 5.892,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "31UFU9559138152",
+            "format": "mgrs",
+            "ok": true,
+            "text": "31U FU 95591 38152"
+        }
+    },
+    {
+        "name": "fmt-olc-0",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 52.658,
+            "lon": 5.892,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "9F47MV5R+6R",
+            "ok": true,
+            "text": "9F47MV5R+6R"
+        }
+    },
+    {
+        "name": "grid-0",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 52.658,
+            "lon": 5.892
+        },
+        "result": {
+            "easting": 695591.4164747357,
+            "north": true,
+            "northing": 5838152.848271044,
+            "ok": true,
+            "zone": 31
+        }
+    },
+    {
+        "name": "fmt-utm-1",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": -1.286386,
+            "lon": 36.817223,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 257113.279101769,
+            "format": "utm",
+            "north": false,
+            "northing": 9857711.55210889,
+            "ok": true,
+            "text": "37S 257113E 9857712N",
+            "zone": 37
+        }
+    },
+    {
+        "name": "fmt-mgrs-1",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": -1.286386,
+            "lon": 36.817223,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "37MBU5711357711",
+            "format": "mgrs",
+            "ok": true,
+            "text": "37M BU 57113 57711"
+        }
+    },
+    {
+        "name": "fmt-olc-1",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": -1.286386,
+            "lon": 36.817223,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "6GCRPR78+CV",
+            "ok": true,
+            "text": "6GCRPR78+CV"
+        }
+    },
+    {
+        "name": "grid-1",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": -1.286386,
+            "lon": 36.817223
+        },
+        "result": {
+            "easting": 257113.279101769,
+            "north": false,
+            "northing": 9857711.55210889,
+            "ok": true,
+            "zone": 37
+        }
+    },
+    {
+        "name": "fmt-utm-2",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 0,
+            "lon": 0,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 166021.44308053952,
+            "format": "utm",
+            "north": true,
+            "northing": 0,
+            "ok": true,
+            "text": "31N 166021E 0N",
+            "zone": 31
+        }
+    },
+    {
+        "name": "fmt-mgrs-2",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 0,
+            "lon": 0,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "31NAA6602100000",
+            "format": "mgrs",
+            "ok": true,
+            "text": "31N AA 66021 00000"
+        }
+    },
+    {
+        "name": "fmt-olc-2",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 0,
+            "lon": 0,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "6FG22222+22",
+            "ok": true,
+            "text": "6FG22222+22"
+        }
+    },
+    {
+        "name": "grid-2",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 0,
+            "lon": 0
+        },
+        "result": {
+            "easting": 166021.44308053952,
+            "north": true,
+            "northing": 0,
+            "ok": true,
+            "zone": 31
+        }
+    },
+    {
+        "name": "fmt-utm-3",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 0.000001,
+            "lon": -0.000001,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 833978.4454907586,
+            "format": "utm",
+            "north": true,
+            "northing": 0.11068275588541737,
+            "ok": true,
+            "text": "30N 833978E 0N",
+            "zone": 30
+        }
+    },
+    {
+        "name": "fmt-mgrs-3",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 0.000001,
+            "lon": -0.000001,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "30NZF3397800000",
+            "format": "mgrs",
+            "ok": true,
+            "text": "30N ZF 33978 00000"
+        }
+    },
+    {
+        "name": "fmt-olc-3",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 0.000001,
+            "lon": -0.000001,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "6CGX2X2X+2X",
+            "ok": true,
+            "text": "6CGX2X2X+2X"
+        }
+    },
+    {
+        "name": "grid-3",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 0.000001,
+            "lon": -0.000001
+        },
+        "result": {
+            "easting": 833978.4454907586,
+            "north": true,
+            "northing": 0.11068275588541737,
+            "ok": true,
+            "zone": 30
+        }
+    },
+    {
+        "name": "fmt-utm-4",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": -0.000001,
+            "lon": 0.000001,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 166021.5545092413,
+            "format": "utm",
+            "north": false,
+            "northing": 9999999.889317244,
+            "ok": true,
+            "text": "31S 166022E 10000000N",
+            "zone": 31
+        }
+    },
+    {
+        "name": "fmt-mgrs-4",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": -0.000001,
+            "lon": 0.000001,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "31MAV6602199999",
+            "format": "mgrs",
+            "ok": true,
+            "text": "31M AV 66021 99999"
+        }
+    },
+    {
+        "name": "fmt-olc-4",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": -0.000001,
+            "lon": 0.000001,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "6FF2X2X2+X2",
+            "ok": true,
+            "text": "6FF2X2X2+X2"
+        }
+    },
+    {
+        "name": "grid-4",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": -0.000001,
+            "lon": 0.000001
+        },
+        "result": {
+            "easting": 166021.5545092413,
+            "north": false,
+            "northing": 9999999.889317244,
+            "ok": true,
+            "zone": 31
+        }
+    },
+    {
+        "name": "fmt-utm-5",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 59.9139,
+            "lon": 10.7522,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 597979.9028826982,
+            "format": "utm",
+            "north": true,
+            "northing": 6643118.991493067,
+            "ok": true,
+            "text": "32N 597980E 6643119N",
+            "zone": 32
+        }
+    },
+    {
+        "name": "fmt-mgrs-5",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 59.9139,
+            "lon": 10.7522,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "32VNM9797943118",
+            "format": "mgrs",
+            "ok": true,
+            "text": "32V NM 97979 43118"
+        }
+    },
+    {
+        "name": "fmt-olc-5",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 59.9139,
+            "lon": 10.7522,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "9FFGWQ72+HV",
+            "ok": true,
+            "text": "9FFGWQ72+HV"
+        }
+    },
+    {
+        "name": "grid-5",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 59.9139,
+            "lon": 10.7522
+        },
+        "result": {
+            "easting": 597979.9028826982,
+            "north": true,
+            "northing": 6643118.991493067,
+            "ok": true,
+            "zone": 32
+        }
+    },
+    {
+        "name": "fmt-utm-6",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 60,
+            "lon": 5.5,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 304838.82726877526,
+            "format": "utm",
+            "north": true,
+            "northing": 6656575.859115898,
+            "ok": true,
+            "text": "32N 304839E 6656576N",
+            "zone": 32
+        }
+    },
+    {
+        "name": "fmt-mgrs-6",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 60,
+            "lon": 5.5,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "32VLM0483856575",
+            "format": "mgrs",
+            "ok": true,
+            "text": "32V LM 04838 56575"
+        }
+    },
+    {
+        "name": "fmt-olc-6",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 60,
+            "lon": 5.5,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "9FG72G22+22",
+            "ok": true,
+            "text": "9FG72G22+22"
+        }
+    },
+    {
+        "name": "grid-6",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 60,
+            "lon": 5.5
+        },
+        "result": {
+            "easting": 304838.82726877526,
+            "north": true,
+            "northing": 6656575.859115898,
+            "ok": true,
+            "zone": 32
+        }
+    },
+    {
+        "name": "fmt-utm-7",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 56,
+            "lon": 3,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 126049.97071268206,
+            "format": "utm",
+            "north": true,
+            "northing": 6222336.335316708,
+            "ok": true,
+            "text": "32N 126050E 6222336N",
+            "zone": 32
+        }
+    },
+    {
+        "name": "fmt-mgrs-7",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 56,
+            "lon": 3,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "32VJH2604922336",
+            "format": "mgrs",
+            "ok": true,
+            "text": "32V JH 26049 22336"
+        }
+    },
+    {
+        "name": "fmt-olc-7",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 56,
+            "lon": 3,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "9F852222+22",
+            "ok": true,
+            "text": "9F852222+22"
+        }
+    },
+    {
+        "name": "grid-7",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 56,
+            "lon": 3
+        },
+        "result": {
+            "easting": 126049.97071268206,
+            "north": true,
+            "northing": 6222336.335316708,
+            "ok": true,
+            "zone": 32
+        }
+    },
+    {
+        "name": "fmt-utm-8",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 78.2232,
+            "lon": 15.6267,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 514278.7151132683,
+            "format": "utm",
+            "north": true,
+            "northing": 8683355.469470505,
+            "ok": true,
+            "text": "33N 514279E 8683355N",
+            "zone": 33
+        }
+    },
+    {
+        "name": "fmt-mgrs-8",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 78.2232,
+            "lon": 15.6267,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "33XWG1427883355",
+            "format": "mgrs",
+            "ok": true,
+            "text": "33X WG 14278 83355"
+        }
+    },
+    {
+        "name": "fmt-olc-8",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 78.2232,
+            "lon": 15.6267,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "CFCQ6JFG+7M",
+            "ok": true,
+            "text": "CFCQ6JFG+7M"
+        }
+    },
+    {
+        "name": "grid-8",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 78.2232,
+            "lon": 15.6267
+        },
+        "result": {
+            "easting": 514278.7151132683,
+            "north": true,
+            "northing": 8683355.469470505,
+            "ok": true,
+            "zone": 33
+        }
+    },
+    {
+        "name": "fmt-utm-9",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 72,
+            "lon": 21,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 293363.50411041186,
+            "format": "utm",
+            "north": true,
+            "northing": 7999233.637229598,
+            "ok": true,
+            "text": "35N 293364E 7999234N",
+            "zone": 35
+        }
+    },
+    {
+        "name": "fmt-mgrs-9",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 72,
+            "lon": 21,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "35XKV9336399233",
+            "format": "mgrs",
+            "ok": true,
+            "text": "35X KV 93363 99233"
+        }
+    },
+    {
+        "name": "fmt-olc-9",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 72,
+            "lon": 21,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "CG432222+22",
+            "ok": true,
+            "text": "CG432222+22"
+        }
+    },
+    {
+        "name": "grid-9",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 72,
+            "lon": 21
+        },
+        "result": {
+            "easting": 293363.50411041186,
+            "north": true,
+            "northing": 7999233.637229598,
+            "ok": true,
+            "zone": 35
+        }
+    },
+    {
+        "name": "fmt-utm-10",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 83.9,
+            "lon": 30,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 535575.6801895748,
+            "format": "utm",
+            "north": true,
+            "northing": 9317856.466148268,
+            "ok": true,
+            "text": "35N 535576E 9317856N",
+            "zone": 35
+        }
+    },
+    {
+        "name": "fmt-mgrs-10",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 83.9,
+            "lon": 30,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "35XNP3557517856",
+            "format": "mgrs",
+            "ok": true,
+            "text": "35X NP 35575 17856"
+        }
+    },
+    {
+        "name": "fmt-olc-10",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 83.9,
+            "lon": 30,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "CGMGW222+22",
+            "ok": true,
+            "text": "CGMGW222+22"
+        }
+    },
+    {
+        "name": "grid-10",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 83.9,
+            "lon": 30
+        },
+        "result": {
+            "easting": 535575.6801895748,
+            "north": true,
+            "northing": 9317856.466148268,
+            "ok": true,
+            "zone": 35
+        }
+    },
+    {
+        "name": "fmt-utm-11",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 84.5,
+            "lon": 0,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 2000000,
+            "format": "utm",
+            "north": true,
+            "northing": 1388918.643915608,
+            "ok": true,
+            "text": "UPS N 2000000E 1388919N",
+            "zone": 0
+        }
+    },
+    {
+        "name": "fmt-mgrs-11",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 84.5,
+            "lon": 0,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "ZAA0000088918",
+            "format": "mgrs",
+            "ok": true,
+            "text": "Z AA 00000 88918"
+        }
+    },
+    {
+        "name": "fmt-olc-11",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 84.5,
+            "lon": 0,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "CFP2G222+22",
+            "ok": true,
+            "text": "CFP2G222+22"
+        }
+    },
+    {
+        "name": "grid-11",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 84.5,
+            "lon": 0
+        },
+        "result": {
+            "easting": 2000000,
+            "north": true,
+            "northing": 1388918.643915608,
+            "ok": true,
+            "zone": 0
+        }
+    },
+    {
+        "name": "fmt-utm-12",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 89.9,
+            "lon": -45,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 1992149.4287935558,
+            "format": "utm",
+            "north": true,
+            "northing": 1992149.4287935558,
+            "ok": true,
+            "text": "UPS N 1992149E 1992149N",
+            "zone": 0
+        }
+    },
+    {
+        "name": "fmt-mgrs-12",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 89.9,
+            "lon": -45,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "YZG9214992149",
+            "format": "mgrs",
+            "ok": true,
+            "text": "Y ZG 92149 92149"
+        }
+    },
+    {
+        "name": "fmt-olc-12",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 89.9,
+            "lon": -45,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "C8XQW222+22",
+            "ok": true,
+            "text": "C8XQW222+22"
+        }
+    },
+    {
+        "name": "grid-12",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 89.9,
+            "lon": -45
+        },
+        "result": {
+            "easting": 1992149.4287935558,
+            "north": true,
+            "northing": 1992149.4287935558,
+            "ok": true,
+            "zone": 0
+        }
+    },
+    {
+        "name": "fmt-utm-13",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": -80.5,
+            "lon": 0,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 2000000,
+            "format": "utm",
+            "north": false,
+            "northing": 3057051.567053329,
+            "ok": true,
+            "text": "UPS S 2000000E 3057052N",
+            "zone": 0
+        }
+    },
+    {
+        "name": "fmt-mgrs-13",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": -80.5,
+            "lon": 0,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "BAY0000057051",
+            "format": "mgrs",
+            "ok": true,
+            "text": "B AY 00000 57051"
+        }
+    },
+    {
+        "name": "fmt-olc-13",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": -80.5,
+            "lon": 0,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "2FF2G222+22",
+            "ok": true,
+            "text": "2FF2G222+22"
+        }
+    },
+    {
+        "name": "grid-13",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": -80.5,
+            "lon": 0
+        },
+        "result": {
+            "easting": 2000000,
+            "north": false,
+            "northing": 3057051.567053329,
+            "ok": true,
+            "zone": 0
+        }
+    },
+    {
+        "name": "fmt-utm-14",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": -89.9,
+            "lon": 170,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 2001927.9087966827,
+            "format": "utm",
+            "north": false,
+            "northing": 1989066.2858914926,
+            "ok": true,
+            "text": "UPS S 2001928E 1989066N",
+            "zone": 0
+        }
+    },
+    {
+        "name": "fmt-mgrs-14",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": -89.9,
+            "lon": 170,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "BAM0192789066",
+            "format": "mgrs",
+            "ok": true,
+            "text": "B AM 01927 89066"
+        }
+    },
+    {
+        "name": "fmt-olc-14",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": -89.9,
+            "lon": 170,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "2V2G4222+22",
+            "ok": true,
+            "text": "2V2G4222+22"
+        }
+    },
+    {
+        "name": "grid-14",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": -89.9,
+            "lon": 170
+        },
+        "result": {
+            "easting": 2001927.9087966827,
+            "north": false,
+            "northing": 1989066.2858914926,
+            "ok": true,
+            "zone": 0
+        }
+    },
+    {
+        "name": "fmt-utm-15",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": -79.9,
+            "lon": -175,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 539147.6253978452,
+            "format": "utm",
+            "north": false,
+            "northing": 1128902.938684525,
+            "ok": true,
+            "text": "1S 539148E 1128903N",
+            "zone": 1
+        }
+    },
+    {
+        "name": "fmt-mgrs-15",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": -79.9,
+            "lon": -175,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "01CEM3914728902",
+            "format": "mgrs",
+            "ok": true,
+            "text": "01C EM 39147 28902"
+        }
+    },
+    {
+        "name": "fmt-olc-15",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": -79.9,
+            "lon": -175,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "22G74222+22",
+            "ok": true,
+            "text": "22G74222+22"
+        }
+    },
+    {
+        "name": "grid-15",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": -79.9,
+            "lon": -175
+        },
+        "result": {
+            "easting": 539147.6253978452,
+            "north": false,
+            "northing": 1128902.938684525,
+            "ok": true,
+            "zone": 1
+        }
+    },
+    {
+        "name": "fmt-utm-16",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 48.8584,
+            "lon": 2.2945,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 448252.0013753642,
+            "format": "utm",
+            "north": true,
+            "northing": 5411954.909947274,
+            "ok": true,
+            "text": "31N 448252E 5411955N",
+            "zone": 31
+        }
+    },
+    {
+        "name": "fmt-mgrs-16",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 48.8584,
+            "lon": 2.2945,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "31UDQ4825211954",
+            "format": "mgrs",
+            "ok": true,
+            "text": "31U DQ 48252 11954"
+        }
+    },
+    {
+        "name": "fmt-olc-16",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 48.8584,
+            "lon": 2.2945,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "8FW4V75V+9R",
+            "ok": true,
+            "text": "8FW4V75V+9R"
+        }
+    },
+    {
+        "name": "grid-16",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 48.8584,
+            "lon": 2.2945
+        },
+        "result": {
+            "easting": 448252.0013753642,
+            "north": true,
+            "northing": 5411954.909947274,
+            "ok": true,
+            "zone": 31
+        }
+    },
+    {
+        "name": "fmt-utm-17",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 35.6895,
+            "lon": 139.6917,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 381622.23003942316,
+            "format": "utm",
+            "north": true,
+            "northing": 3950298.907881356,
+            "ok": true,
+            "text": "54N 381622E 3950299N",
+            "zone": 54
+        }
+    },
+    {
+        "name": "fmt-mgrs-17",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 35.6895,
+            "lon": 139.6917,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "54SUE8162250298",
+            "format": "mgrs",
+            "ok": true,
+            "text": "54S UE 81622 50298"
+        }
+    },
+    {
+        "name": "fmt-olc-17",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 35.6895,
+            "lon": 139.6917,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "8Q7XMMQR+RM",
+            "ok": true,
+            "text": "8Q7XMMQR+RM"
+        }
+    },
+    {
+        "name": "grid-17",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 35.6895,
+            "lon": 139.6917
+        },
+        "result": {
+            "easting": 381622.23003942316,
+            "north": true,
+            "northing": 3950298.907881356,
+            "ok": true,
+            "zone": 54
+        }
+    },
+    {
+        "name": "fmt-utm-18",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": -33.8688,
+            "lon": 151.2093,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 334368.6336480946,
+            "format": "utm",
+            "north": false,
+            "northing": 6250948.34538501,
+            "ok": true,
+            "text": "56S 334369E 6250948N",
+            "zone": 56
+        }
+    },
+    {
+        "name": "fmt-mgrs-18",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": -33.8688,
+            "lon": 151.2093,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "56HLH3436850948",
+            "format": "mgrs",
+            "ok": true,
+            "text": "56H LH 34368 50948"
+        }
+    },
+    {
+        "name": "fmt-olc-18",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": -33.8688,
+            "lon": 151.2093,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "4RRH46J5+FP",
+            "ok": true,
+            "text": "4RRH46J5+FP"
+        }
+    },
+    {
+        "name": "grid-18",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": -33.8688,
+            "lon": 151.2093
+        },
+        "result": {
+            "easting": 334368.6336480946,
+            "north": false,
+            "northing": 6250948.34538501,
+            "ok": true,
+            "zone": 56
+        }
+    },
+    {
+        "name": "fmt-utm-19",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 40.7128,
+            "lon": -74.006,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 583959.372324085,
+            "format": "utm",
+            "north": true,
+            "northing": 4507350.998243322,
+            "ok": true,
+            "text": "18N 583959E 4507351N",
+            "zone": 18
+        }
+    },
+    {
+        "name": "fmt-mgrs-19",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 40.7128,
+            "lon": -74.006,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "18TWL8395907350",
+            "format": "mgrs",
+            "ok": true,
+            "text": "18T WL 83959 07350"
+        }
+    },
+    {
+        "name": "fmt-olc-19",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 40.7128,
+            "lon": -74.006,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "87G7PX7V+4J",
+            "ok": true,
+            "text": "87G7PX7V+4J"
+        }
+    },
+    {
+        "name": "grid-19",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 40.7128,
+            "lon": -74.006
+        },
+        "result": {
+            "easting": 583959.372324085,
+            "north": true,
+            "northing": 4507350.998243322,
+            "ok": true,
+            "zone": 18
+        }
+    },
+    {
+        "name": "fmt-utm-20",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 51.5074,
+            "lon": -0.1278,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 699316.23431193,
+            "format": "utm",
+            "north": true,
+            "northing": 5710163.758080997,
+            "ok": true,
+            "text": "30N 699316E 5710164N",
+            "zone": 30
+        }
+    },
+    {
+        "name": "fmt-mgrs-20",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 51.5074,
+            "lon": -0.1278,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "30UXC9931610163",
+            "format": "mgrs",
+            "ok": true,
+            "text": "30U XC 99316 10163"
+        }
+    },
+    {
+        "name": "fmt-olc-20",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 51.5074,
+            "lon": -0.1278,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "9C3XGV4C+XV",
+            "ok": true,
+            "text": "9C3XGV4C+XV"
+        }
+    },
+    {
+        "name": "grid-20",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 51.5074,
+            "lon": -0.1278
+        },
+        "result": {
+            "easting": 699316.23431193,
+            "north": true,
+            "northing": 5710163.758080997,
+            "ok": true,
+            "zone": 30
+        }
+    },
+    {
+        "name": "fmt-utm-21",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 37.7749,
+            "lon": -122.4194,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 551130.7684812841,
+            "format": "utm",
+            "north": true,
+            "northing": 4180998.8814990623,
+            "ok": true,
+            "text": "10N 551131E 4180999N",
+            "zone": 10
+        }
+    },
+    {
+        "name": "fmt-mgrs-21",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 37.7749,
+            "lon": -122.4194,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "10SEG5113080998",
+            "format": "mgrs",
+            "ok": true,
+            "text": "10S EG 51130 80998"
+        }
+    },
+    {
+        "name": "fmt-olc-21",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 37.7749,
+            "lon": -122.4194,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "849VQHFJ+X6",
+            "ok": true,
+            "text": "849VQHFJ+X6"
+        }
+    },
+    {
+        "name": "grid-21",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 37.7749,
+            "lon": -122.4194
+        },
+        "result": {
+            "easting": 551130.7684812841,
+            "north": true,
+            "northing": 4180998.8814990623,
+            "ok": true,
+            "zone": 10
+        }
+    },
+    {
+        "name": "fmt-utm-22",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": -22.9068,
+            "lon": -43.1729,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 687394.5932911222,
+            "format": "utm",
+            "north": false,
+            "northing": 7465634.127714328,
+            "ok": true,
+            "text": "23S 687395E 7465634N",
+            "zone": 23
+        }
+    },
+    {
+        "name": "fmt-mgrs-22",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": -22.9068,
+            "lon": -43.1729,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "23KPQ8739465634",
+            "format": "mgrs",
+            "ok": true,
+            "text": "23K PQ 87394 65634"
+        }
+    },
+    {
+        "name": "fmt-olc-22",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": -22.9068,
+            "lon": -43.1729,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "589R3RVG+7R",
+            "ok": true,
+            "text": "589R3RVG+7R"
+        }
+    },
+    {
+        "name": "grid-22",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": -22.9068,
+            "lon": -43.1729
+        },
+        "result": {
+            "easting": 687394.5932911222,
+            "north": false,
+            "northing": 7465634.127714328,
+            "ok": true,
+            "zone": 23
+        }
+    },
+    {
+        "name": "fmt-utm-23",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 55.7558,
+            "lon": 37.6173,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 413224.13765927433,
+            "format": "utm",
+            "north": true,
+            "northing": 6179766.953877237,
+            "ok": true,
+            "text": "37N 413224E 6179767N",
+            "zone": 37
+        }
+    },
+    {
+        "name": "fmt-mgrs-23",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 55.7558,
+            "lon": 37.6173,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "37UDB1322479766",
+            "format": "mgrs",
+            "ok": true,
+            "text": "37U DB 13224 79766"
+        }
+    },
+    {
+        "name": "fmt-olc-23",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 55.7558,
+            "lon": 37.6173,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "9G7VQJ48+8W",
+            "ok": true,
+            "text": "9G7VQJ48+8W"
+        }
+    },
+    {
+        "name": "grid-23",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 55.7558,
+            "lon": 37.6173
+        },
+        "result": {
+            "easting": 413224.13765927433,
+            "north": true,
+            "northing": 6179766.953877237,
+            "ok": true,
+            "zone": 37
+        }
+    },
+    {
+        "name": "fmt-utm-24",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 1.3521,
+            "lon": 103.8198,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 368700.2723730363,
+            "format": "utm",
+            "north": true,
+            "northing": 149479.86629101913,
+            "ok": true,
+            "text": "48N 368700E 149480N",
+            "zone": 48
+        }
+    },
+    {
+        "name": "fmt-mgrs-24",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 1.3521,
+            "lon": 103.8198,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "48NUG6870049479",
+            "format": "mgrs",
+            "ok": true,
+            "text": "48N UG 68700 49479"
+        }
+    },
+    {
+        "name": "fmt-olc-24",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 1.3521,
+            "lon": 103.8198,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "6PH59R29+RW",
+            "ok": true,
+            "text": "6PH59R29+RW"
+        }
+    },
+    {
+        "name": "grid-24",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 1.3521,
+            "lon": 103.8198
+        },
+        "result": {
+            "easting": 368700.2723730363,
+            "north": true,
+            "northing": 149479.86629101913,
+            "ok": true,
+            "zone": 48
+        }
+    },
+    {
+        "name": "fmt-utm-25",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 64.1466,
+            "lon": -21.9426,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 454138.37651602377,
+            "format": "utm",
+            "north": true,
+            "northing": 7113689.868973986,
+            "ok": true,
+            "text": "27N 454138E 7113690N",
+            "zone": 27
+        }
+    },
+    {
+        "name": "fmt-mgrs-25",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 64.1466,
+            "lon": -21.9426,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "27WVM5413813689",
+            "format": "mgrs",
+            "ok": true,
+            "text": "27W VM 54138 13689"
+        }
+    },
+    {
+        "name": "fmt-olc-25",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 64.1466,
+            "lon": -21.9426,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "99PW43W4+JX",
+            "ok": true,
+            "text": "99PW43W4+JX"
+        }
+    },
+    {
+        "name": "grid-25",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 64.1466,
+            "lon": -21.9426
+        },
+        "result": {
+            "easting": 454138.37651602377,
+            "north": true,
+            "northing": 7113689.868973986,
+            "ok": true,
+            "zone": 27
+        }
+    },
+    {
+        "name": "fmt-utm-26",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 21.3099,
+            "lon": -157.8581,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 618435.4308748561,
+            "format": "utm",
+            "north": true,
+            "northing": 2356874.686836735,
+            "ok": true,
+            "text": "4N 618435E 2356875N",
+            "zone": 4
+        }
+    },
+    {
+        "name": "fmt-mgrs-26",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 21.3099,
+            "lon": -157.8581,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "04QFJ1843556874",
+            "format": "mgrs",
+            "ok": true,
+            "text": "04Q FJ 18435 56874"
+        }
+    },
+    {
+        "name": "fmt-olc-26",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 21.3099,
+            "lon": -157.8581,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "73H4845R+XQ",
+            "ok": true,
+            "text": "73H4845R+XQ"
+        }
+    },
+    {
+        "name": "grid-26",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 21.3099,
+            "lon": -157.8581
+        },
+        "result": {
+            "easting": 618435.4308748561,
+            "north": true,
+            "northing": 2356874.686836735,
+            "ok": true,
+            "zone": 4
+        }
+    },
+    {
+        "name": "fmt-utm-27",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 71,
+            "lon": -156,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 391029.8092463065,
+            "format": "utm",
+            "north": true,
+            "northing": 7880094.920623602,
+            "ok": true,
+            "text": "5N 391030E 7880095N",
+            "zone": 5
+        }
+    },
+    {
+        "name": "fmt-mgrs-27",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 71,
+            "lon": -156,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "05WLU9102980094",
+            "format": "mgrs",
+            "ok": true,
+            "text": "05W LU 91029 80094"
+        }
+    },
+    {
+        "name": "fmt-olc-27",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 71,
+            "lon": -156,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "C3362222+22",
+            "ok": true,
+            "text": "C3362222+22"
+        }
+    },
+    {
+        "name": "grid-27",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 71,
+            "lon": -156
+        },
+        "result": {
+            "easting": 391029.8092463065,
+            "north": true,
+            "northing": 7880094.920623602,
+            "ok": true,
+            "zone": 5
+        }
+    },
+    {
+        "name": "fmt-utm-28",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": -54.8,
+            "lon": -68.3,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 545000.0533637819,
+            "format": "utm",
+            "north": false,
+            "northing": 3927239.3813000415,
+            "ok": true,
+            "text": "19S 545000E 3927239N",
+            "zone": 19
+        }
+    },
+    {
+        "name": "fmt-mgrs-28",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": -54.8,
+            "lon": -68.3,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "19FEV4500027239",
+            "format": "mgrs",
+            "ok": true,
+            "text": "19F EV 45000 27239"
+        }
+    },
+    {
+        "name": "fmt-olc-28",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": -54.8,
+            "lon": -68.3,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "37QH6P22+22",
+            "ok": true,
+            "text": "37QH6P22+22"
+        }
+    },
+    {
+        "name": "grid-28",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": -54.8,
+            "lon": -68.3
+        },
+        "result": {
+            "easting": 545000.0533637819,
+            "north": false,
+            "northing": 3927239.3813000415,
+            "ok": true,
+            "zone": 19
+        }
+    },
+    {
+        "name": "fmt-utm-29",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 45,
+            "lon": 179.999,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 736367.210697864,
+            "format": "utm",
+            "north": true,
+            "northing": 4987326.584440043,
+            "ok": true,
+            "text": "60N 736367E 4987327N",
+            "zone": 60
+        }
+    },
+    {
+        "name": "fmt-mgrs-29",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 45,
+            "lon": 179.999,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "60TYQ3636787326",
+            "format": "mgrs",
+            "ok": true,
+            "text": "60T YQ 36367 87326"
+        }
+    },
+    {
+        "name": "fmt-olc-29",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 45,
+            "lon": 179.999,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "8VQX2X2X+2J",
+            "ok": true,
+            "text": "8VQX2X2X+2J"
+        }
+    },
+    {
+        "name": "grid-29",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 45,
+            "lon": 179.999
+        },
+        "result": {
+            "easting": 736367.210697864,
+            "north": true,
+            "northing": 4987326.584440043,
+            "ok": true,
+            "zone": 60
+        }
+    },
+    {
+        "name": "fmt-utm-30",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 45,
+            "lon": -179.999,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 263632.78930213815,
+            "format": "utm",
+            "north": true,
+            "northing": 4987326.584440043,
+            "ok": true,
+            "text": "1N 263633E 4987327N",
+            "zone": 1
+        }
+    },
+    {
+        "name": "fmt-mgrs-30",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 45,
+            "lon": -179.999,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "01TBK6363287326",
+            "format": "mgrs",
+            "ok": true,
+            "text": "01T BK 63632 87326"
+        }
+    },
+    {
+        "name": "fmt-olc-30",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 45,
+            "lon": -179.999,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "82Q22222+2C",
+            "ok": true,
+            "text": "82Q22222+2C"
+        }
+    },
+    {
+        "name": "grid-30",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 45,
+            "lon": -179.999
+        },
+        "result": {
+            "easting": 263632.78930213815,
+            "north": true,
+            "northing": 4987326.584440043,
+            "ok": true,
+            "zone": 1
+        }
+    },
+    {
+        "name": "fmt-utm-31",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 45,
+            "lon": 180,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 263553.97389879264,
+            "format": "utm",
+            "north": true,
+            "northing": 4987329.504698915,
+            "ok": true,
+            "text": "1N 263554E 4987330N",
+            "zone": 1
+        }
+    },
+    {
+        "name": "fmt-mgrs-31",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 45,
+            "lon": 180,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "01TBK6355387329",
+            "format": "mgrs",
+            "ok": true,
+            "text": "01T BK 63553 87329"
+        }
+    },
+    {
+        "name": "fmt-olc-31",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 45,
+            "lon": 180,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "82Q22222+22",
+            "ok": true,
+            "text": "82Q22222+22"
+        }
+    },
+    {
+        "name": "grid-31",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 45,
+            "lon": 180
+        },
+        "result": {
+            "easting": 263553.97389879264,
+            "north": true,
+            "northing": 4987329.504698915,
+            "ok": true,
+            "zone": 1
+        }
+    },
+    {
+        "name": "fmt-utm-32",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 0,
+            "lon": 177,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 500000,
+            "format": "utm",
+            "north": true,
+            "northing": 0,
+            "ok": true,
+            "text": "60N 500000E 0N",
+            "zone": 60
+        }
+    },
+    {
+        "name": "fmt-mgrs-32",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 0,
+            "lon": 177,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "60NWF0000000000",
+            "format": "mgrs",
+            "ok": true,
+            "text": "60N WF 00000 00000"
+        }
+    },
+    {
+        "name": "fmt-olc-32",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 0,
+            "lon": 177,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "6VGV2222+22",
+            "ok": true,
+            "text": "6VGV2222+22"
+        }
+    },
+    {
+        "name": "grid-32",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 0,
+            "lon": 177
+        },
+        "result": {
+            "easting": 500000,
+            "north": true,
+            "northing": 0,
+            "ok": true,
+            "zone": 60
+        }
+    },
+    {
+        "name": "fmt-utm-33",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 0,
+            "lon": -174,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 166021.44308054046,
+            "format": "utm",
+            "north": true,
+            "northing": 0,
+            "ok": true,
+            "text": "2N 166021E 0N",
+            "zone": 2
+        }
+    },
+    {
+        "name": "fmt-mgrs-33",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 0,
+            "lon": -174,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "02NJF6602100000",
+            "format": "mgrs",
+            "ok": true,
+            "text": "02N JF 66021 00000"
+        }
+    },
+    {
+        "name": "fmt-olc-33",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 0,
+            "lon": -174,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "62G82222+22",
+            "ok": true,
+            "text": "62G82222+22"
+        }
+    },
+    {
+        "name": "grid-33",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 0,
+            "lon": -174
+        },
+        "result": {
+            "easting": 166021.44308054046,
+            "north": true,
+            "northing": 0,
+            "ok": true,
+            "zone": 2
+        }
+    },
+    {
+        "name": "fmt-utm-34",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 83.99,
+            "lon": -100,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 488311.10275047773,
+            "format": "utm",
+            "north": true,
+            "northing": 9327078.907904603,
+            "ok": true,
+            "text": "14N 488311E 9327079N",
+            "zone": 14
+        }
+    },
+    {
+        "name": "fmt-mgrs-34",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 83.99,
+            "lon": -100,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "14XMU8831127078",
+            "format": "mgrs",
+            "ok": true,
+            "text": "14X MU 88311 27078"
+        }
+    },
+    {
+        "name": "fmt-olc-34",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 83.99,
+            "lon": -100,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "C6M2X2R2+22",
+            "ok": true,
+            "text": "C6M2X2R2+22"
+        }
+    },
+    {
+        "name": "grid-34",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 83.99,
+            "lon": -100
+        },
+        "result": {
+            "easting": 488311.10275047773,
+            "north": true,
+            "northing": 9327078.907904603,
+            "ok": true,
+            "zone": 14
+        }
+    },
+    {
+        "name": "fmt-utm-35",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": -33,
+            "lon": 18,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 219700.01049519167,
+            "format": "utm",
+            "north": false,
+            "northing": 6344714.145576466,
+            "ok": true,
+            "text": "34S 219700E 6344714N",
+            "zone": 34
+        }
+    },
+    {
+        "name": "fmt-mgrs-35",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": -33,
+            "lon": 18,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "34HBJ1970044714",
+            "format": "mgrs",
+            "ok": true,
+            "text": "34H BJ 19700 44714"
+        }
+    },
+    {
+        "name": "fmt-olc-35",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": -33,
+            "lon": 18,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "4FVW2222+22",
+            "ok": true,
+            "text": "4FVW2222+22"
+        }
+    },
+    {
+        "name": "grid-35",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": -33,
+            "lon": 18
+        },
+        "result": {
+            "easting": 219700.01049519167,
+            "north": false,
+            "northing": 6344714.145576466,
+            "ok": true,
+            "zone": 34
+        }
+    },
+    {
+        "name": "fmt-utm-36",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 27,
+            "lon": 86,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 400781.8295817875,
+            "format": "utm",
+            "north": true,
+            "northing": 2986828.3526653494,
+            "ok": true,
+            "text": "45N 400782E 2986828N",
+            "zone": 45
+        }
+    },
+    {
+        "name": "fmt-mgrs-36",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 27,
+            "lon": 86,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "45RVK0078186828",
+            "format": "mgrs",
+            "ok": true,
+            "text": "45R VK 00781 86828"
+        }
+    },
+    {
+        "name": "fmt-olc-36",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 27,
+            "lon": 86,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "7MV82222+22",
+            "ok": true,
+            "text": "7MV82222+22"
+        }
+    },
+    {
+        "name": "grid-36",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 27,
+            "lon": 86
+        },
+        "result": {
+            "easting": 400781.8295817875,
+            "north": true,
+            "northing": 2986828.3526653494,
+            "ok": true,
+            "zone": 45
+        }
+    },
+    {
+        "name": "fmt-utm-37",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 68.5,
+            "lon": 23,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 581790.0454063651,
+            "format": "utm",
+            "north": true,
+            "northing": 7599939.890848713,
+            "ok": true,
+            "text": "34N 581790E 7599940N",
+            "zone": 34
+        }
+    },
+    {
+        "name": "fmt-mgrs-37",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 68.5,
+            "lon": 23,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "34WEA8179099939",
+            "format": "mgrs",
+            "ok": true,
+            "text": "34W EA 81790 99939"
+        }
+    },
+    {
+        "name": "fmt-olc-37",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 68.5,
+            "lon": 23,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "9GW5G222+22",
+            "ok": true,
+            "text": "9GW5G222+22"
+        }
+    },
+    {
+        "name": "grid-37",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 68.5,
+            "lon": 23
+        },
+        "result": {
+            "easting": 581790.0454063651,
+            "north": true,
+            "northing": 7599939.890848713,
+            "ok": true,
+            "zone": 34
+        }
+    },
+    {
+        "name": "fmt-utm-38",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": -45,
+            "lon": 170,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 421184.69708328997,
+            "format": "utm",
+            "north": false,
+            "northing": 5016563.231650703,
+            "ok": true,
+            "text": "59S 421185E 5016563N",
+            "zone": 59
+        }
+    },
+    {
+        "name": "fmt-mgrs-38",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": -45,
+            "lon": 170,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "59GML2118416563",
+            "format": "mgrs",
+            "ok": true,
+            "text": "59G ML 21184 16563"
+        }
+    },
+    {
+        "name": "fmt-olc-38",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": -45,
+            "lon": 170,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "4V7G2222+22",
+            "ok": true,
+            "text": "4V7G2222+22"
+        }
+    },
+    {
+        "name": "grid-38",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": -45,
+            "lon": 170
+        },
+        "result": {
+            "easting": 421184.69708328997,
+            "north": false,
+            "northing": 5016563.231650703,
+            "ok": true,
+            "zone": 59
+        }
+    },
+    {
+        "name": "fmt-utm-39",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "utm",
+            "hasRef": false,
+            "lat": 30,
+            "lon": 31,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "easting": 307084.8948214123,
+            "format": "utm",
+            "north": true,
+            "northing": 3320469.286497891,
+            "ok": true,
+            "text": "36N 307085E 3320469N",
+            "zone": 36
+        }
+    },
+    {
+        "name": "fmt-mgrs-39",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "mgrs",
+            "hasRef": false,
+            "lat": 30,
+            "lon": 31,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "compact": "36RUU0708420469",
+            "format": "mgrs",
+            "ok": true,
+            "text": "36R UU 07084 20469"
+        }
+    },
+    {
+        "name": "fmt-olc-39",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": false,
+            "lat": 30,
+            "lon": 31,
+            "refLat": 0,
+            "refLon": 0
+        },
+        "result": {
+            "format": "olc",
+            "full": "8G2H2222+22",
+            "ok": true,
+            "text": "8G2H2222+22"
+        }
+    },
+    {
+        "name": "grid-39",
+        "op": "meshchatxGeoLatLonToGrid",
+        "payload": {
+            "lat": 30,
+            "lon": 31
+        },
+        "result": {
+            "easting": 307084.8948214123,
+            "north": true,
+            "northing": 3320469.286497891,
+            "ok": true,
+            "zone": 36
+        }
+    },
+    {
+        "name": "fmt-olc-ref-0",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": true,
+            "lat": 52.658,
+            "lon": 5.892,
+            "refLat": 52.659,
+            "refLon": 5.891
+        },
+        "result": {
+            "format": "olc",
+            "full": "9F47MV5R+6R",
+            "ok": true,
+            "text": "5R+6R"
+        }
+    },
+    {
+        "name": "fmt-olc-ref-1",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": true,
+            "lat": -33.8688,
+            "lon": 151.2093,
+            "refLat": -33.8678,
+            "refLon": 151.2083
+        },
+        "result": {
+            "format": "olc",
+            "full": "4RRH46J5+FP",
+            "ok": true,
+            "text": "J5+FP"
+        }
+    },
+    {
+        "name": "fmt-olc-ref-2",
+        "op": "meshchatxGeoFormat",
+        "payload": {
+            "codeLen": 10,
+            "format": "olc",
+            "hasRef": true,
+            "lat": 40.7128,
+            "lon": -74.006,
+            "refLat": 40.7138,
+            "refLon": -74.007
+        },
+        "result": {
+            "format": "olc",
+            "full": "87G7PX7V+4J",
+            "ok": true,
+            "text": "7V+4J"
+        }
+    },
+    {
+        "name": "olc-enc-len-4",
+        "op": "meshchatxGeoOlcEncode",
+        "payload": {
+            "codeLen": 4,
+            "lat": 48.8584,
+            "lon": 2.2945
+        },
+        "result": {
+            "code": "8FW40000+",
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-enc-len-6",
+        "op": "meshchatxGeoOlcEncode",
+        "payload": {
+            "codeLen": 6,
+            "lat": 48.8584,
+            "lon": 2.2945
+        },
+        "result": {
+            "code": "8FW4V700+",
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-enc-len-8",
+        "op": "meshchatxGeoOlcEncode",
+        "payload": {
+            "codeLen": 8,
+            "lat": 48.8584,
+            "lon": 2.2945
+        },
+        "result": {
+            "code": "8FW4V75V+",
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-enc-len-10",
+        "op": "meshchatxGeoOlcEncode",
+        "payload": {
+            "codeLen": 10,
+            "lat": 48.8584,
+            "lon": 2.2945
+        },
+        "result": {
+            "code": "8FW4V75V+9R",
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-enc-len-11",
+        "op": "meshchatxGeoOlcEncode",
+        "payload": {
+            "codeLen": 11,
+            "lat": 48.8584,
+            "lon": 2.2945
+        },
+        "result": {
+            "code": "8FW4V75V+9R6",
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-enc-len-12",
+        "op": "meshchatxGeoOlcEncode",
+        "payload": {
+            "codeLen": 12,
+            "lat": 48.8584,
+            "lon": 2.2945
+        },
+        "result": {
+            "code": "8FW4V75V+9R62",
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-enc-len-15",
+        "op": "meshchatxGeoOlcEncode",
+        "payload": {
+            "codeLen": 15,
+            "lat": 48.8584,
+            "lon": 2.2945
+        },
+        "result": {
+            "code": "8FW4V75V+9R62222",
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-0",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "52.658, 5.892"
+        },
+        "result": {
+            "kind": "wgs84",
+            "lat": 52.658,
+            "lon": 5.892,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-1",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "-1.286386 36.817223"
+        },
+        "result": {
+            "kind": "wgs84",
+            "lat": -1.286386,
+            "lon": 36.817223,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-2",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "32N 458126 5411198"
+        },
+        "result": {
+            "kind": "utm",
+            "lat": 48.85233637799812,
+            "lon": 8.42918555837769,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-3",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "UTM 32N 458126 5411198"
+        },
+        "result": {
+            "kind": "utm",
+            "lat": 48.85233637799812,
+            "lon": 8.42918555837769,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-4",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "32N 458126E 5411198N"
+        },
+        "result": {
+            "kind": "utm",
+            "lat": 48.85233637799812,
+            "lon": 8.42918555837769,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-5",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "31S 448251 5411958"
+        },
+        "result": {
+            "kind": "utm",
+            "lat": -41.442285492002895,
+            "lon": 2.380526245126875,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-6",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "UPS N 2000000 2000000"
+        },
+        "result": {
+            "kind": "utm",
+            "lat": 90,
+            "lon": 0,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-7",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "UPS S 1500000 2500000"
+        },
+        "result": {
+            "kind": "utm",
+            "lat": -83.6373175610571,
+            "lon": -45,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-8",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "31U DQ 48251 11958"
+        },
+        "result": {
+            "kind": "mgrs",
+            "lat": 48.858432251260254,
+            "lon": 2.2944927112490223,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-9",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "31UDQ4825111958"
+        },
+        "result": {
+            "kind": "mgrs",
+            "lat": 48.858432251260254,
+            "lon": 2.2944927112490223,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-10",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "31udq4825111958"
+        },
+        "result": {
+            "kind": "mgrs",
+            "lat": 48.858432251260254,
+            "lon": 2.2944927112490223,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-11",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "4Q FJ 12345 67890"
+        },
+        "result": {
+            "kind": "mgrs",
+            "lat": 21.40980115781443,
+            "lon": -157.91607631748587,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-12",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "ZAJ1234512345"
+        },
+        "result": {
+            "kind": "mgrs",
+            "lat": 88.98202987916696,
+            "lon": 173.7290028440326,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-13",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "9F47MV5R+6R"
+        },
+        "result": {
+            "kind": "olc",
+            "lat": 52.6580625,
+            "lon": 5.8920625,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-14",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "9f47mv5r+6r"
+        },
+        "result": {
+            "kind": "olc",
+            "lat": 52.6580625,
+            "lon": 5.8920625,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-15",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": true,
+            "refLat": 52.658,
+            "refLon": 5.892,
+            "text": "MV5R+6R"
+        },
+        "result": {
+            "kind": "olc",
+            "lat": 52.6580625,
+            "lon": 5.8920625,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-16",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "MV5R+6R"
+        },
+        "result": {
+            "error": "short plus code needs a reference location",
+            "ok": false
+        }
+    },
+    {
+        "name": "parse-17",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": true,
+            "refLat": 52.658,
+            "refLon": 5.892,
+            "text": "5R+6R"
+        },
+        "result": {
+            "kind": "olc",
+            "lat": 52.6580625,
+            "lon": 5.8920625,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-18",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "9F47MV00+"
+        },
+        "result": {
+            "kind": "olc",
+            "lat": 52.675,
+            "lon": 5.875,
+            "ok": true
+        }
+    },
+    {
+        "name": "parse-19",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "total garbage"
+        },
+        "result": {
+            "error": "unrecognized coordinate text",
+            "ok": false
+        }
+    },
+    {
+        "name": "parse-20",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": ""
+        },
+        "result": {
+            "error": "empty text",
+            "ok": false
+        }
+    },
+    {
+        "name": "parse-21",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "99X 123 456"
+        },
+        "result": {
+            "error": "unrecognized coordinate text",
+            "ok": false
+        }
+    },
+    {
+        "name": "parse-22",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "61N 123456 1234567"
+        },
+        "result": {
+            "error": "unrecognized coordinate text",
+            "ok": false
+        }
+    },
+    {
+        "name": "parse-23",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "32N abcdef 5411198"
+        },
+        "result": {
+            "error": "unrecognized coordinate text",
+            "ok": false
+        }
+    },
+    {
+        "name": "parse-24",
+        "op": "meshchatxGeoParse",
+        "payload": {
+            "hasRef": false,
+            "refLat": 0,
+            "refLon": 0,
+            "text": "AAAA+AAAA"
+        },
+        "result": {
+            "error": "unrecognized coordinate text",
+            "ok": false
+        }
+    },
+    {
+        "name": "mgrs-enc-0",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 52.658,
+            "lon": 5.892
+        },
+        "result": {
+            "compact": "31UFU9559138152",
+            "ok": true,
+            "spaced": "31U FU 95591 38152"
+        }
+    },
+    {
+        "name": "mgrs-enc-1",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": -1.286386,
+            "lon": 36.817223
+        },
+        "result": {
+            "compact": "37MBU5711357711",
+            "ok": true,
+            "spaced": "37M BU 57113 57711"
+        }
+    },
+    {
+        "name": "mgrs-enc-2",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 0,
+            "lon": 0
+        },
+        "result": {
+            "compact": "31NAA6602100000",
+            "ok": true,
+            "spaced": "31N AA 66021 00000"
+        }
+    },
+    {
+        "name": "mgrs-enc-3",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 0.000001,
+            "lon": -0.000001
+        },
+        "result": {
+            "compact": "30NZF3397800000",
+            "ok": true,
+            "spaced": "30N ZF 33978 00000"
+        }
+    },
+    {
+        "name": "mgrs-enc-4",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": -0.000001,
+            "lon": 0.000001
+        },
+        "result": {
+            "compact": "31MAV6602199999",
+            "ok": true,
+            "spaced": "31M AV 66021 99999"
+        }
+    },
+    {
+        "name": "mgrs-enc-5",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 59.9139,
+            "lon": 10.7522
+        },
+        "result": {
+            "compact": "32VNM9797943118",
+            "ok": true,
+            "spaced": "32V NM 97979 43118"
+        }
+    },
+    {
+        "name": "mgrs-enc-6",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 60,
+            "lon": 5.5
+        },
+        "result": {
+            "compact": "32VLM0483856575",
+            "ok": true,
+            "spaced": "32V LM 04838 56575"
+        }
+    },
+    {
+        "name": "mgrs-enc-7",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 56,
+            "lon": 3
+        },
+        "result": {
+            "compact": "32VJH2604922336",
+            "ok": true,
+            "spaced": "32V JH 26049 22336"
+        }
+    },
+    {
+        "name": "mgrs-enc-8",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 78.2232,
+            "lon": 15.6267
+        },
+        "result": {
+            "compact": "33XWG1427883355",
+            "ok": true,
+            "spaced": "33X WG 14278 83355"
+        }
+    },
+    {
+        "name": "mgrs-enc-9",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 72,
+            "lon": 21
+        },
+        "result": {
+            "compact": "35XKV9336399233",
+            "ok": true,
+            "spaced": "35X KV 93363 99233"
+        }
+    },
+    {
+        "name": "mgrs-enc-10",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 83.9,
+            "lon": 30
+        },
+        "result": {
+            "compact": "35XNP3557517856",
+            "ok": true,
+            "spaced": "35X NP 35575 17856"
+        }
+    },
+    {
+        "name": "mgrs-enc-11",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 84.5,
+            "lon": 0
+        },
+        "result": {
+            "compact": "ZAA0000088918",
+            "ok": true,
+            "spaced": "Z AA 00000 88918"
+        }
+    },
+    {
+        "name": "mgrs-enc-12",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 89.9,
+            "lon": -45
+        },
+        "result": {
+            "compact": "YZG9214992149",
+            "ok": true,
+            "spaced": "Y ZG 92149 92149"
+        }
+    },
+    {
+        "name": "mgrs-enc-13",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": -80.5,
+            "lon": 0
+        },
+        "result": {
+            "compact": "BAY0000057051",
+            "ok": true,
+            "spaced": "B AY 00000 57051"
+        }
+    },
+    {
+        "name": "mgrs-enc-14",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": -89.9,
+            "lon": 170
+        },
+        "result": {
+            "compact": "BAM0192789066",
+            "ok": true,
+            "spaced": "B AM 01927 89066"
+        }
+    },
+    {
+        "name": "mgrs-enc-15",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": -79.9,
+            "lon": -175
+        },
+        "result": {
+            "compact": "01CEM3914728902",
+            "ok": true,
+            "spaced": "01C EM 39147 28902"
+        }
+    },
+    {
+        "name": "mgrs-enc-16",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 48.8584,
+            "lon": 2.2945
+        },
+        "result": {
+            "compact": "31UDQ4825211954",
+            "ok": true,
+            "spaced": "31U DQ 48252 11954"
+        }
+    },
+    {
+        "name": "mgrs-enc-17",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 35.6895,
+            "lon": 139.6917
+        },
+        "result": {
+            "compact": "54SUE8162250298",
+            "ok": true,
+            "spaced": "54S UE 81622 50298"
+        }
+    },
+    {
+        "name": "mgrs-enc-18",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": -33.8688,
+            "lon": 151.2093
+        },
+        "result": {
+            "compact": "56HLH3436850948",
+            "ok": true,
+            "spaced": "56H LH 34368 50948"
+        }
+    },
+    {
+        "name": "mgrs-enc-19",
+        "op": "meshchatxGeoMgrsEncode",
+        "payload": {
+            "digitPairs": 5,
+            "lat": 40.7128,
+            "lon": -74.006
+        },
+        "result": {
+            "compact": "18TWL8395907350",
+            "ok": true,
+            "spaced": "18T WL 83959 07350"
+        }
+    },
+    {
+        "name": "mgrs-dec-0",
+        "op": "meshchatxGeoMgrsDecode",
+        "payload": {
+            "centerCell": true,
+            "reference": "31UFU9559138152"
+        },
+        "result": {
+            "lat": 52.65799684293179,
+            "lon": 5.892001026751624,
+            "ok": true
+        }
+    },
+    {
+        "name": "mgrs-dec-1",
+        "op": "meshchatxGeoMgrsDecode",
+        "payload": {
+            "centerCell": true,
+            "reference": "31U FU 95591 38152"
+        },
+        "result": {
+            "lat": 52.65799684293179,
+            "lon": 5.892001026751624,
+            "ok": true
+        }
+    },
+    {
+        "name": "mgrs-dec-2",
+        "op": "meshchatxGeoMgrsDecode",
+        "payload": {
+            "centerCell": true,
+            "reference": "32VNK1234512345"
+        },
+        "result": {
+            "lat": 57.85283959481396,
+            "lon": 9.208006693334767,
+            "ok": true
+        }
+    },
+    {
+        "name": "mgrs-dec-3",
+        "op": "meshchatxGeoMgrsDecode",
+        "payload": {
+            "centerCell": true,
+            "reference": "ZBK2345623456"
+        },
+        "result": {
+            "lat": 87.70085605512001,
+            "lon": 151.07998146756992,
+            "ok": true
+        }
+    },
+    {
+        "name": "mgrs-dec-4",
+        "op": "meshchatxGeoMgrsDecode",
+        "payload": {
+            "centerCell": true,
+            "reference": "AAX1234512345"
+        },
+        "result": {
+            "error": "mgrs: invalid MGRS string",
+            "ok": false
+        }
+    },
+    {
+        "name": "mgrs-dec-5",
+        "op": "meshchatxGeoMgrsDecode",
+        "payload": {
+            "centerCell": true,
+            "reference": "31U"
+        },
+        "result": {
+            "lat": 52.35029334885087,
+            "lon": 3,
+            "ok": true
+        }
+    },
+    {
+        "name": "mgrs-dec-6",
+        "op": "meshchatxGeoMgrsDecode",
+        "payload": {
+            "centerCell": true,
+            "reference": "Z"
+        },
+        "result": {
+            "lat": 86.39830793812162,
+            "lon": 90,
+            "ok": true
+        }
+    },
+    {
+        "name": "mgrs-dec-7",
+        "op": "meshchatxGeoMgrsDecode",
+        "payload": {
+            "centerCell": true,
+            "reference": "31UDQ4825111958"
+        },
+        "result": {
+            "lat": 48.858432251260254,
+            "lon": 2.2944927112490223,
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-dec-0",
+        "op": "meshchatxGeoOlcDecode",
+        "payload": {
+            "code": "9F47MV5R+6R"
+        },
+        "result": {
+            "lat": 52.6580625,
+            "latHi": 52.658125,
+            "latLo": 52.658,
+            "len": 10,
+            "lngHi": 5.892125,
+            "lngLo": 5.892,
+            "lon": 5.8920625,
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-dec-1",
+        "op": "meshchatxGeoOlcDecode",
+        "payload": {
+            "code": "4RRH46R6+22"
+        },
+        "result": {
+            "lat": -33.8599375,
+            "latHi": -33.859875,
+            "latLo": -33.86,
+            "len": 10,
+            "lngHi": 151.210125,
+            "lngLo": 151.21,
+            "lon": 151.2100625,
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-dec-2",
+        "op": "meshchatxGeoOlcDecode",
+        "payload": {
+            "code": "9F47MV5R+6R8F"
+        },
+        "result": {
+            "lat": 52.6580375,
+            "latHi": 52.65804,
+            "latLo": 52.658035,
+            "len": 12,
+            "lngHi": 5.892078124999999,
+            "lngLo": 5.8920703125,
+            "lon": 5.8920742187499995,
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-dec-3",
+        "op": "meshchatxGeoOlcDecode",
+        "payload": {
+            "code": "8FW4V75V+8F"
+        },
+        "result": {
+            "lat": 48.8583125,
+            "latHi": 48.858374999999995,
+            "latLo": 48.85825,
+            "len": 10,
+            "lngHi": 2.29375,
+            "lngLo": 2.293625,
+            "lon": 2.2936875,
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-dec-4",
+        "op": "meshchatxGeoOlcDecode",
+        "payload": {
+            "code": "9F4J0000+"
+        },
+        "result": {
+            "lat": 52.5,
+            "latHi": 53,
+            "latLo": 52,
+            "len": 4,
+            "lngHi": 13,
+            "lngLo": 12,
+            "lon": 12.5,
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-dec-5",
+        "op": "meshchatxGeoOlcDecode",
+        "payload": {
+            "code": "C9VVVVVV+VV"
+        },
+        "result": {
+            "lat": 87.8946875,
+            "latHi": 87.89475,
+            "latLo": 87.894625,
+            "len": 10,
+            "lngHi": -22.105249999999998,
+            "lngLo": -22.105375,
+            "lon": -22.105312499999997,
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-shorten-0",
+        "op": "meshchatxGeoOlcShorten",
+        "payload": {
+            "code": "9F47MV5R+6R",
+            "lat": 52.658,
+            "lon": 5.892
+        },
+        "result": {
+            "code": "+6R",
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-shorten-1",
+        "op": "meshchatxGeoOlcShorten",
+        "payload": {
+            "code": "9F47MV5R+6R",
+            "lat": 52,
+            "lon": 5
+        },
+        "result": {
+            "code": "9F47MV5R+6R",
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-shorten-2",
+        "op": "meshchatxGeoOlcShorten",
+        "payload": {
+            "code": "9F47MV5R+6R",
+            "lat": 0,
+            "lon": 0
+        },
+        "result": {
+            "code": "9F47MV5R+6R",
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-shorten-3",
+        "op": "meshchatxGeoOlcShorten",
+        "payload": {
+            "code": "4RRH46R6+22",
+            "lat": -33.8688,
+            "lon": 151.2093
+        },
+        "result": {
+            "code": "R6+22",
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-shorten-4",
+        "op": "meshchatxGeoOlcShorten",
+        "payload": {
+            "code": "9F47MV5R+6R8F",
+            "lat": 52.658,
+            "lon": 5.892
+        },
+        "result": {
+            "code": "+6R8F",
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-recover-0",
+        "op": "meshchatxGeoOlcRecoverNearest",
+        "payload": {
+            "code": "MV5R+6R",
+            "lat": 52.658,
+            "lon": 5.892
+        },
+        "result": {
+            "code": "9F47MV5R+6R",
+            "lat": 52.6580625,
+            "lon": 5.8920625,
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-recover-1",
+        "op": "meshchatxGeoOlcRecoverNearest",
+        "payload": {
+            "code": "5R+6R",
+            "lat": 52.658,
+            "lon": 5.892
+        },
+        "result": {
+            "code": "9F47MV5R+6R",
+            "lat": 52.6580625,
+            "lon": 5.8920625,
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-recover-2",
+        "op": "meshchatxGeoOlcRecoverNearest",
+        "payload": {
+            "code": "46R6+22",
+            "lat": -33.8688,
+            "lon": 151.2093
+        },
+        "result": {
+            "code": "4RRH46R6+22",
+            "lat": -33.8599375,
+            "lon": 151.2100625,
+            "ok": true
+        }
+    },
+    {
+        "name": "olc-recover-3",
+        "op": "meshchatxGeoOlcRecoverNearest",
+        "payload": {
+            "code": "MV5R+6R",
+            "lat": 52,
+            "lon": 179.5
+        },
+        "result": {
+            "code": "9V3XMV5R+6R",
+            "lat": 51.6580625,
+            "lon": 179.8920625,
+            "ok": true
+        }
     }
-  },
-  {
-    "name": "fmt-mgrs-0",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 52.658,
-      "lon": 5.892,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "31UFU9559138152",
-      "format": "mgrs",
-      "ok": true,
-      "text": "31U FU 95591 38152"
-    }
-  },
-  {
-    "name": "fmt-olc-0",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 52.658,
-      "lon": 5.892,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "9F47MV5R+6R",
-      "ok": true,
-      "text": "9F47MV5R+6R"
-    }
-  },
-  {
-    "name": "grid-0",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 52.658,
-      "lon": 5.892
-    },
-    "result": {
-      "easting": 695591.4164747357,
-      "north": true,
-      "northing": 5838152.848271044,
-      "ok": true,
-      "zone": 31
-    }
-  },
-  {
-    "name": "fmt-utm-1",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": -1.286386,
-      "lon": 36.817223,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 257113.279101769,
-      "format": "utm",
-      "north": false,
-      "northing": 9857711.55210889,
-      "ok": true,
-      "text": "37S 257113E 9857712N",
-      "zone": 37
-    }
-  },
-  {
-    "name": "fmt-mgrs-1",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": -1.286386,
-      "lon": 36.817223,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "37MBU5711357711",
-      "format": "mgrs",
-      "ok": true,
-      "text": "37M BU 57113 57711"
-    }
-  },
-  {
-    "name": "fmt-olc-1",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": -1.286386,
-      "lon": 36.817223,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "6GCRPR78+CV",
-      "ok": true,
-      "text": "6GCRPR78+CV"
-    }
-  },
-  {
-    "name": "grid-1",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": -1.286386,
-      "lon": 36.817223
-    },
-    "result": {
-      "easting": 257113.279101769,
-      "north": false,
-      "northing": 9857711.55210889,
-      "ok": true,
-      "zone": 37
-    }
-  },
-  {
-    "name": "fmt-utm-2",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 0,
-      "lon": 0,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 166021.44308053952,
-      "format": "utm",
-      "north": true,
-      "northing": 0,
-      "ok": true,
-      "text": "31N 166021E 0N",
-      "zone": 31
-    }
-  },
-  {
-    "name": "fmt-mgrs-2",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 0,
-      "lon": 0,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "31NAA6602100000",
-      "format": "mgrs",
-      "ok": true,
-      "text": "31N AA 66021 00000"
-    }
-  },
-  {
-    "name": "fmt-olc-2",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 0,
-      "lon": 0,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "6FG22222+22",
-      "ok": true,
-      "text": "6FG22222+22"
-    }
-  },
-  {
-    "name": "grid-2",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 0,
-      "lon": 0
-    },
-    "result": {
-      "easting": 166021.44308053952,
-      "north": true,
-      "northing": 0,
-      "ok": true,
-      "zone": 31
-    }
-  },
-  {
-    "name": "fmt-utm-3",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 0.000001,
-      "lon": -0.000001,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 833978.4454907586,
-      "format": "utm",
-      "north": true,
-      "northing": 0.11068275588541737,
-      "ok": true,
-      "text": "30N 833978E 0N",
-      "zone": 30
-    }
-  },
-  {
-    "name": "fmt-mgrs-3",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 0.000001,
-      "lon": -0.000001,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "30NZF3397800000",
-      "format": "mgrs",
-      "ok": true,
-      "text": "30N ZF 33978 00000"
-    }
-  },
-  {
-    "name": "fmt-olc-3",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 0.000001,
-      "lon": -0.000001,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "6CGX2X2X+2X",
-      "ok": true,
-      "text": "6CGX2X2X+2X"
-    }
-  },
-  {
-    "name": "grid-3",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 0.000001,
-      "lon": -0.000001
-    },
-    "result": {
-      "easting": 833978.4454907586,
-      "north": true,
-      "northing": 0.11068275588541737,
-      "ok": true,
-      "zone": 30
-    }
-  },
-  {
-    "name": "fmt-utm-4",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": -0.000001,
-      "lon": 0.000001,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 166021.5545092413,
-      "format": "utm",
-      "north": false,
-      "northing": 9999999.889317244,
-      "ok": true,
-      "text": "31S 166022E 10000000N",
-      "zone": 31
-    }
-  },
-  {
-    "name": "fmt-mgrs-4",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": -0.000001,
-      "lon": 0.000001,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "31MAV6602199999",
-      "format": "mgrs",
-      "ok": true,
-      "text": "31M AV 66021 99999"
-    }
-  },
-  {
-    "name": "fmt-olc-4",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": -0.000001,
-      "lon": 0.000001,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "6FF2X2X2+X2",
-      "ok": true,
-      "text": "6FF2X2X2+X2"
-    }
-  },
-  {
-    "name": "grid-4",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": -0.000001,
-      "lon": 0.000001
-    },
-    "result": {
-      "easting": 166021.5545092413,
-      "north": false,
-      "northing": 9999999.889317244,
-      "ok": true,
-      "zone": 31
-    }
-  },
-  {
-    "name": "fmt-utm-5",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 59.9139,
-      "lon": 10.7522,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 597979.9028826982,
-      "format": "utm",
-      "north": true,
-      "northing": 6643118.991493067,
-      "ok": true,
-      "text": "32N 597980E 6643119N",
-      "zone": 32
-    }
-  },
-  {
-    "name": "fmt-mgrs-5",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 59.9139,
-      "lon": 10.7522,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "32VNM9797943118",
-      "format": "mgrs",
-      "ok": true,
-      "text": "32V NM 97979 43118"
-    }
-  },
-  {
-    "name": "fmt-olc-5",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 59.9139,
-      "lon": 10.7522,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "9FFGWQ72+HV",
-      "ok": true,
-      "text": "9FFGWQ72+HV"
-    }
-  },
-  {
-    "name": "grid-5",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 59.9139,
-      "lon": 10.7522
-    },
-    "result": {
-      "easting": 597979.9028826982,
-      "north": true,
-      "northing": 6643118.991493067,
-      "ok": true,
-      "zone": 32
-    }
-  },
-  {
-    "name": "fmt-utm-6",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 60,
-      "lon": 5.5,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 304838.82726877526,
-      "format": "utm",
-      "north": true,
-      "northing": 6656575.859115898,
-      "ok": true,
-      "text": "32N 304839E 6656576N",
-      "zone": 32
-    }
-  },
-  {
-    "name": "fmt-mgrs-6",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 60,
-      "lon": 5.5,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "32VLM0483856575",
-      "format": "mgrs",
-      "ok": true,
-      "text": "32V LM 04838 56575"
-    }
-  },
-  {
-    "name": "fmt-olc-6",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 60,
-      "lon": 5.5,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "9FG72G22+22",
-      "ok": true,
-      "text": "9FG72G22+22"
-    }
-  },
-  {
-    "name": "grid-6",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 60,
-      "lon": 5.5
-    },
-    "result": {
-      "easting": 304838.82726877526,
-      "north": true,
-      "northing": 6656575.859115898,
-      "ok": true,
-      "zone": 32
-    }
-  },
-  {
-    "name": "fmt-utm-7",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 56,
-      "lon": 3,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 126049.97071268206,
-      "format": "utm",
-      "north": true,
-      "northing": 6222336.335316708,
-      "ok": true,
-      "text": "32N 126050E 6222336N",
-      "zone": 32
-    }
-  },
-  {
-    "name": "fmt-mgrs-7",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 56,
-      "lon": 3,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "32VJH2604922336",
-      "format": "mgrs",
-      "ok": true,
-      "text": "32V JH 26049 22336"
-    }
-  },
-  {
-    "name": "fmt-olc-7",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 56,
-      "lon": 3,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "9F852222+22",
-      "ok": true,
-      "text": "9F852222+22"
-    }
-  },
-  {
-    "name": "grid-7",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 56,
-      "lon": 3
-    },
-    "result": {
-      "easting": 126049.97071268206,
-      "north": true,
-      "northing": 6222336.335316708,
-      "ok": true,
-      "zone": 32
-    }
-  },
-  {
-    "name": "fmt-utm-8",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 78.2232,
-      "lon": 15.6267,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 514278.7151132683,
-      "format": "utm",
-      "north": true,
-      "northing": 8683355.469470505,
-      "ok": true,
-      "text": "33N 514279E 8683355N",
-      "zone": 33
-    }
-  },
-  {
-    "name": "fmt-mgrs-8",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 78.2232,
-      "lon": 15.6267,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "33XWG1427883355",
-      "format": "mgrs",
-      "ok": true,
-      "text": "33X WG 14278 83355"
-    }
-  },
-  {
-    "name": "fmt-olc-8",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 78.2232,
-      "lon": 15.6267,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "CFCQ6JFG+7M",
-      "ok": true,
-      "text": "CFCQ6JFG+7M"
-    }
-  },
-  {
-    "name": "grid-8",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 78.2232,
-      "lon": 15.6267
-    },
-    "result": {
-      "easting": 514278.7151132683,
-      "north": true,
-      "northing": 8683355.469470505,
-      "ok": true,
-      "zone": 33
-    }
-  },
-  {
-    "name": "fmt-utm-9",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 72,
-      "lon": 21,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 293363.50411041186,
-      "format": "utm",
-      "north": true,
-      "northing": 7999233.637229598,
-      "ok": true,
-      "text": "35N 293364E 7999234N",
-      "zone": 35
-    }
-  },
-  {
-    "name": "fmt-mgrs-9",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 72,
-      "lon": 21,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "35XKV9336399233",
-      "format": "mgrs",
-      "ok": true,
-      "text": "35X KV 93363 99233"
-    }
-  },
-  {
-    "name": "fmt-olc-9",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 72,
-      "lon": 21,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "CG432222+22",
-      "ok": true,
-      "text": "CG432222+22"
-    }
-  },
-  {
-    "name": "grid-9",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 72,
-      "lon": 21
-    },
-    "result": {
-      "easting": 293363.50411041186,
-      "north": true,
-      "northing": 7999233.637229598,
-      "ok": true,
-      "zone": 35
-    }
-  },
-  {
-    "name": "fmt-utm-10",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 83.9,
-      "lon": 30,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 535575.6801895748,
-      "format": "utm",
-      "north": true,
-      "northing": 9317856.466148268,
-      "ok": true,
-      "text": "35N 535576E 9317856N",
-      "zone": 35
-    }
-  },
-  {
-    "name": "fmt-mgrs-10",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 83.9,
-      "lon": 30,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "35XNP3557517856",
-      "format": "mgrs",
-      "ok": true,
-      "text": "35X NP 35575 17856"
-    }
-  },
-  {
-    "name": "fmt-olc-10",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 83.9,
-      "lon": 30,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "CGMGW222+22",
-      "ok": true,
-      "text": "CGMGW222+22"
-    }
-  },
-  {
-    "name": "grid-10",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 83.9,
-      "lon": 30
-    },
-    "result": {
-      "easting": 535575.6801895748,
-      "north": true,
-      "northing": 9317856.466148268,
-      "ok": true,
-      "zone": 35
-    }
-  },
-  {
-    "name": "fmt-utm-11",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 84.5,
-      "lon": 0,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 2000000,
-      "format": "utm",
-      "north": true,
-      "northing": 1388918.643915608,
-      "ok": true,
-      "text": "UPS N 2000000E 1388919N",
-      "zone": 0
-    }
-  },
-  {
-    "name": "fmt-mgrs-11",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 84.5,
-      "lon": 0,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "ZAA0000088918",
-      "format": "mgrs",
-      "ok": true,
-      "text": "Z AA 00000 88918"
-    }
-  },
-  {
-    "name": "fmt-olc-11",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 84.5,
-      "lon": 0,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "CFP2G222+22",
-      "ok": true,
-      "text": "CFP2G222+22"
-    }
-  },
-  {
-    "name": "grid-11",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 84.5,
-      "lon": 0
-    },
-    "result": {
-      "easting": 2000000,
-      "north": true,
-      "northing": 1388918.643915608,
-      "ok": true,
-      "zone": 0
-    }
-  },
-  {
-    "name": "fmt-utm-12",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 89.9,
-      "lon": -45,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 1992149.4287935558,
-      "format": "utm",
-      "north": true,
-      "northing": 1992149.4287935558,
-      "ok": true,
-      "text": "UPS N 1992149E 1992149N",
-      "zone": 0
-    }
-  },
-  {
-    "name": "fmt-mgrs-12",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 89.9,
-      "lon": -45,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "YZG9214992149",
-      "format": "mgrs",
-      "ok": true,
-      "text": "Y ZG 92149 92149"
-    }
-  },
-  {
-    "name": "fmt-olc-12",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 89.9,
-      "lon": -45,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "C8XQW222+22",
-      "ok": true,
-      "text": "C8XQW222+22"
-    }
-  },
-  {
-    "name": "grid-12",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 89.9,
-      "lon": -45
-    },
-    "result": {
-      "easting": 1992149.4287935558,
-      "north": true,
-      "northing": 1992149.4287935558,
-      "ok": true,
-      "zone": 0
-    }
-  },
-  {
-    "name": "fmt-utm-13",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": -80.5,
-      "lon": 0,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 2000000,
-      "format": "utm",
-      "north": false,
-      "northing": 3057051.567053329,
-      "ok": true,
-      "text": "UPS S 2000000E 3057052N",
-      "zone": 0
-    }
-  },
-  {
-    "name": "fmt-mgrs-13",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": -80.5,
-      "lon": 0,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "BAY0000057051",
-      "format": "mgrs",
-      "ok": true,
-      "text": "B AY 00000 57051"
-    }
-  },
-  {
-    "name": "fmt-olc-13",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": -80.5,
-      "lon": 0,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "2FF2G222+22",
-      "ok": true,
-      "text": "2FF2G222+22"
-    }
-  },
-  {
-    "name": "grid-13",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": -80.5,
-      "lon": 0
-    },
-    "result": {
-      "easting": 2000000,
-      "north": false,
-      "northing": 3057051.567053329,
-      "ok": true,
-      "zone": 0
-    }
-  },
-  {
-    "name": "fmt-utm-14",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": -89.9,
-      "lon": 170,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 2001927.9087966827,
-      "format": "utm",
-      "north": false,
-      "northing": 1989066.2858914926,
-      "ok": true,
-      "text": "UPS S 2001928E 1989066N",
-      "zone": 0
-    }
-  },
-  {
-    "name": "fmt-mgrs-14",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": -89.9,
-      "lon": 170,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "BAM0192789066",
-      "format": "mgrs",
-      "ok": true,
-      "text": "B AM 01927 89066"
-    }
-  },
-  {
-    "name": "fmt-olc-14",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": -89.9,
-      "lon": 170,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "2V2G4222+22",
-      "ok": true,
-      "text": "2V2G4222+22"
-    }
-  },
-  {
-    "name": "grid-14",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": -89.9,
-      "lon": 170
-    },
-    "result": {
-      "easting": 2001927.9087966827,
-      "north": false,
-      "northing": 1989066.2858914926,
-      "ok": true,
-      "zone": 0
-    }
-  },
-  {
-    "name": "fmt-utm-15",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": -79.9,
-      "lon": -175,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 539147.6253978452,
-      "format": "utm",
-      "north": false,
-      "northing": 1128902.938684525,
-      "ok": true,
-      "text": "1S 539148E 1128903N",
-      "zone": 1
-    }
-  },
-  {
-    "name": "fmt-mgrs-15",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": -79.9,
-      "lon": -175,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "01CEM3914728902",
-      "format": "mgrs",
-      "ok": true,
-      "text": "01C EM 39147 28902"
-    }
-  },
-  {
-    "name": "fmt-olc-15",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": -79.9,
-      "lon": -175,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "22G74222+22",
-      "ok": true,
-      "text": "22G74222+22"
-    }
-  },
-  {
-    "name": "grid-15",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": -79.9,
-      "lon": -175
-    },
-    "result": {
-      "easting": 539147.6253978452,
-      "north": false,
-      "northing": 1128902.938684525,
-      "ok": true,
-      "zone": 1
-    }
-  },
-  {
-    "name": "fmt-utm-16",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 48.8584,
-      "lon": 2.2945,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 448252.0013753642,
-      "format": "utm",
-      "north": true,
-      "northing": 5411954.909947274,
-      "ok": true,
-      "text": "31N 448252E 5411955N",
-      "zone": 31
-    }
-  },
-  {
-    "name": "fmt-mgrs-16",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 48.8584,
-      "lon": 2.2945,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "31UDQ4825211954",
-      "format": "mgrs",
-      "ok": true,
-      "text": "31U DQ 48252 11954"
-    }
-  },
-  {
-    "name": "fmt-olc-16",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 48.8584,
-      "lon": 2.2945,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "8FW4V75V+9R",
-      "ok": true,
-      "text": "8FW4V75V+9R"
-    }
-  },
-  {
-    "name": "grid-16",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 48.8584,
-      "lon": 2.2945
-    },
-    "result": {
-      "easting": 448252.0013753642,
-      "north": true,
-      "northing": 5411954.909947274,
-      "ok": true,
-      "zone": 31
-    }
-  },
-  {
-    "name": "fmt-utm-17",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 35.6895,
-      "lon": 139.6917,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 381622.23003942316,
-      "format": "utm",
-      "north": true,
-      "northing": 3950298.907881356,
-      "ok": true,
-      "text": "54N 381622E 3950299N",
-      "zone": 54
-    }
-  },
-  {
-    "name": "fmt-mgrs-17",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 35.6895,
-      "lon": 139.6917,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "54SUE8162250298",
-      "format": "mgrs",
-      "ok": true,
-      "text": "54S UE 81622 50298"
-    }
-  },
-  {
-    "name": "fmt-olc-17",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 35.6895,
-      "lon": 139.6917,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "8Q7XMMQR+RM",
-      "ok": true,
-      "text": "8Q7XMMQR+RM"
-    }
-  },
-  {
-    "name": "grid-17",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 35.6895,
-      "lon": 139.6917
-    },
-    "result": {
-      "easting": 381622.23003942316,
-      "north": true,
-      "northing": 3950298.907881356,
-      "ok": true,
-      "zone": 54
-    }
-  },
-  {
-    "name": "fmt-utm-18",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": -33.8688,
-      "lon": 151.2093,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 334368.6336480946,
-      "format": "utm",
-      "north": false,
-      "northing": 6250948.34538501,
-      "ok": true,
-      "text": "56S 334369E 6250948N",
-      "zone": 56
-    }
-  },
-  {
-    "name": "fmt-mgrs-18",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": -33.8688,
-      "lon": 151.2093,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "56HLH3436850948",
-      "format": "mgrs",
-      "ok": true,
-      "text": "56H LH 34368 50948"
-    }
-  },
-  {
-    "name": "fmt-olc-18",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": -33.8688,
-      "lon": 151.2093,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "4RRH46J5+FP",
-      "ok": true,
-      "text": "4RRH46J5+FP"
-    }
-  },
-  {
-    "name": "grid-18",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": -33.8688,
-      "lon": 151.2093
-    },
-    "result": {
-      "easting": 334368.6336480946,
-      "north": false,
-      "northing": 6250948.34538501,
-      "ok": true,
-      "zone": 56
-    }
-  },
-  {
-    "name": "fmt-utm-19",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 40.7128,
-      "lon": -74.006,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 583959.372324085,
-      "format": "utm",
-      "north": true,
-      "northing": 4507350.998243322,
-      "ok": true,
-      "text": "18N 583959E 4507351N",
-      "zone": 18
-    }
-  },
-  {
-    "name": "fmt-mgrs-19",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 40.7128,
-      "lon": -74.006,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "18TWL8395907350",
-      "format": "mgrs",
-      "ok": true,
-      "text": "18T WL 83959 07350"
-    }
-  },
-  {
-    "name": "fmt-olc-19",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 40.7128,
-      "lon": -74.006,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "87G7PX7V+4J",
-      "ok": true,
-      "text": "87G7PX7V+4J"
-    }
-  },
-  {
-    "name": "grid-19",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 40.7128,
-      "lon": -74.006
-    },
-    "result": {
-      "easting": 583959.372324085,
-      "north": true,
-      "northing": 4507350.998243322,
-      "ok": true,
-      "zone": 18
-    }
-  },
-  {
-    "name": "fmt-utm-20",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 51.5074,
-      "lon": -0.1278,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 699316.23431193,
-      "format": "utm",
-      "north": true,
-      "northing": 5710163.758080997,
-      "ok": true,
-      "text": "30N 699316E 5710164N",
-      "zone": 30
-    }
-  },
-  {
-    "name": "fmt-mgrs-20",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 51.5074,
-      "lon": -0.1278,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "30UXC9931610163",
-      "format": "mgrs",
-      "ok": true,
-      "text": "30U XC 99316 10163"
-    }
-  },
-  {
-    "name": "fmt-olc-20",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 51.5074,
-      "lon": -0.1278,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "9C3XGV4C+XV",
-      "ok": true,
-      "text": "9C3XGV4C+XV"
-    }
-  },
-  {
-    "name": "grid-20",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 51.5074,
-      "lon": -0.1278
-    },
-    "result": {
-      "easting": 699316.23431193,
-      "north": true,
-      "northing": 5710163.758080997,
-      "ok": true,
-      "zone": 30
-    }
-  },
-  {
-    "name": "fmt-utm-21",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 37.7749,
-      "lon": -122.4194,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 551130.7684812841,
-      "format": "utm",
-      "north": true,
-      "northing": 4180998.8814990623,
-      "ok": true,
-      "text": "10N 551131E 4180999N",
-      "zone": 10
-    }
-  },
-  {
-    "name": "fmt-mgrs-21",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 37.7749,
-      "lon": -122.4194,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "10SEG5113080998",
-      "format": "mgrs",
-      "ok": true,
-      "text": "10S EG 51130 80998"
-    }
-  },
-  {
-    "name": "fmt-olc-21",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 37.7749,
-      "lon": -122.4194,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "849VQHFJ+X6",
-      "ok": true,
-      "text": "849VQHFJ+X6"
-    }
-  },
-  {
-    "name": "grid-21",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 37.7749,
-      "lon": -122.4194
-    },
-    "result": {
-      "easting": 551130.7684812841,
-      "north": true,
-      "northing": 4180998.8814990623,
-      "ok": true,
-      "zone": 10
-    }
-  },
-  {
-    "name": "fmt-utm-22",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": -22.9068,
-      "lon": -43.1729,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 687394.5932911222,
-      "format": "utm",
-      "north": false,
-      "northing": 7465634.127714328,
-      "ok": true,
-      "text": "23S 687395E 7465634N",
-      "zone": 23
-    }
-  },
-  {
-    "name": "fmt-mgrs-22",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": -22.9068,
-      "lon": -43.1729,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "23KPQ8739465634",
-      "format": "mgrs",
-      "ok": true,
-      "text": "23K PQ 87394 65634"
-    }
-  },
-  {
-    "name": "fmt-olc-22",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": -22.9068,
-      "lon": -43.1729,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "589R3RVG+7R",
-      "ok": true,
-      "text": "589R3RVG+7R"
-    }
-  },
-  {
-    "name": "grid-22",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": -22.9068,
-      "lon": -43.1729
-    },
-    "result": {
-      "easting": 687394.5932911222,
-      "north": false,
-      "northing": 7465634.127714328,
-      "ok": true,
-      "zone": 23
-    }
-  },
-  {
-    "name": "fmt-utm-23",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 55.7558,
-      "lon": 37.6173,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 413224.13765927433,
-      "format": "utm",
-      "north": true,
-      "northing": 6179766.953877237,
-      "ok": true,
-      "text": "37N 413224E 6179767N",
-      "zone": 37
-    }
-  },
-  {
-    "name": "fmt-mgrs-23",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 55.7558,
-      "lon": 37.6173,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "37UDB1322479766",
-      "format": "mgrs",
-      "ok": true,
-      "text": "37U DB 13224 79766"
-    }
-  },
-  {
-    "name": "fmt-olc-23",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 55.7558,
-      "lon": 37.6173,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "9G7VQJ48+8W",
-      "ok": true,
-      "text": "9G7VQJ48+8W"
-    }
-  },
-  {
-    "name": "grid-23",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 55.7558,
-      "lon": 37.6173
-    },
-    "result": {
-      "easting": 413224.13765927433,
-      "north": true,
-      "northing": 6179766.953877237,
-      "ok": true,
-      "zone": 37
-    }
-  },
-  {
-    "name": "fmt-utm-24",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 1.3521,
-      "lon": 103.8198,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 368700.2723730363,
-      "format": "utm",
-      "north": true,
-      "northing": 149479.86629101913,
-      "ok": true,
-      "text": "48N 368700E 149480N",
-      "zone": 48
-    }
-  },
-  {
-    "name": "fmt-mgrs-24",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 1.3521,
-      "lon": 103.8198,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "48NUG6870049479",
-      "format": "mgrs",
-      "ok": true,
-      "text": "48N UG 68700 49479"
-    }
-  },
-  {
-    "name": "fmt-olc-24",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 1.3521,
-      "lon": 103.8198,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "6PH59R29+RW",
-      "ok": true,
-      "text": "6PH59R29+RW"
-    }
-  },
-  {
-    "name": "grid-24",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 1.3521,
-      "lon": 103.8198
-    },
-    "result": {
-      "easting": 368700.2723730363,
-      "north": true,
-      "northing": 149479.86629101913,
-      "ok": true,
-      "zone": 48
-    }
-  },
-  {
-    "name": "fmt-utm-25",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 64.1466,
-      "lon": -21.9426,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 454138.37651602377,
-      "format": "utm",
-      "north": true,
-      "northing": 7113689.868973986,
-      "ok": true,
-      "text": "27N 454138E 7113690N",
-      "zone": 27
-    }
-  },
-  {
-    "name": "fmt-mgrs-25",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 64.1466,
-      "lon": -21.9426,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "27WVM5413813689",
-      "format": "mgrs",
-      "ok": true,
-      "text": "27W VM 54138 13689"
-    }
-  },
-  {
-    "name": "fmt-olc-25",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 64.1466,
-      "lon": -21.9426,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "99PW43W4+JX",
-      "ok": true,
-      "text": "99PW43W4+JX"
-    }
-  },
-  {
-    "name": "grid-25",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 64.1466,
-      "lon": -21.9426
-    },
-    "result": {
-      "easting": 454138.37651602377,
-      "north": true,
-      "northing": 7113689.868973986,
-      "ok": true,
-      "zone": 27
-    }
-  },
-  {
-    "name": "fmt-utm-26",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 21.3099,
-      "lon": -157.8581,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 618435.4308748561,
-      "format": "utm",
-      "north": true,
-      "northing": 2356874.686836735,
-      "ok": true,
-      "text": "4N 618435E 2356875N",
-      "zone": 4
-    }
-  },
-  {
-    "name": "fmt-mgrs-26",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 21.3099,
-      "lon": -157.8581,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "04QFJ1843556874",
-      "format": "mgrs",
-      "ok": true,
-      "text": "04Q FJ 18435 56874"
-    }
-  },
-  {
-    "name": "fmt-olc-26",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 21.3099,
-      "lon": -157.8581,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "73H4845R+XQ",
-      "ok": true,
-      "text": "73H4845R+XQ"
-    }
-  },
-  {
-    "name": "grid-26",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 21.3099,
-      "lon": -157.8581
-    },
-    "result": {
-      "easting": 618435.4308748561,
-      "north": true,
-      "northing": 2356874.686836735,
-      "ok": true,
-      "zone": 4
-    }
-  },
-  {
-    "name": "fmt-utm-27",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 71,
-      "lon": -156,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 391029.8092463065,
-      "format": "utm",
-      "north": true,
-      "northing": 7880094.920623602,
-      "ok": true,
-      "text": "5N 391030E 7880095N",
-      "zone": 5
-    }
-  },
-  {
-    "name": "fmt-mgrs-27",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 71,
-      "lon": -156,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "05WLU9102980094",
-      "format": "mgrs",
-      "ok": true,
-      "text": "05W LU 91029 80094"
-    }
-  },
-  {
-    "name": "fmt-olc-27",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 71,
-      "lon": -156,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "C3362222+22",
-      "ok": true,
-      "text": "C3362222+22"
-    }
-  },
-  {
-    "name": "grid-27",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 71,
-      "lon": -156
-    },
-    "result": {
-      "easting": 391029.8092463065,
-      "north": true,
-      "northing": 7880094.920623602,
-      "ok": true,
-      "zone": 5
-    }
-  },
-  {
-    "name": "fmt-utm-28",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": -54.8,
-      "lon": -68.3,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 545000.0533637819,
-      "format": "utm",
-      "north": false,
-      "northing": 3927239.3813000415,
-      "ok": true,
-      "text": "19S 545000E 3927239N",
-      "zone": 19
-    }
-  },
-  {
-    "name": "fmt-mgrs-28",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": -54.8,
-      "lon": -68.3,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "19FEV4500027239",
-      "format": "mgrs",
-      "ok": true,
-      "text": "19F EV 45000 27239"
-    }
-  },
-  {
-    "name": "fmt-olc-28",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": -54.8,
-      "lon": -68.3,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "37QH6P22+22",
-      "ok": true,
-      "text": "37QH6P22+22"
-    }
-  },
-  {
-    "name": "grid-28",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": -54.8,
-      "lon": -68.3
-    },
-    "result": {
-      "easting": 545000.0533637819,
-      "north": false,
-      "northing": 3927239.3813000415,
-      "ok": true,
-      "zone": 19
-    }
-  },
-  {
-    "name": "fmt-utm-29",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 45,
-      "lon": 179.999,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 736367.210697864,
-      "format": "utm",
-      "north": true,
-      "northing": 4987326.584440043,
-      "ok": true,
-      "text": "60N 736367E 4987327N",
-      "zone": 60
-    }
-  },
-  {
-    "name": "fmt-mgrs-29",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 45,
-      "lon": 179.999,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "60TYQ3636787326",
-      "format": "mgrs",
-      "ok": true,
-      "text": "60T YQ 36367 87326"
-    }
-  },
-  {
-    "name": "fmt-olc-29",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 45,
-      "lon": 179.999,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "8VQX2X2X+2J",
-      "ok": true,
-      "text": "8VQX2X2X+2J"
-    }
-  },
-  {
-    "name": "grid-29",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 45,
-      "lon": 179.999
-    },
-    "result": {
-      "easting": 736367.210697864,
-      "north": true,
-      "northing": 4987326.584440043,
-      "ok": true,
-      "zone": 60
-    }
-  },
-  {
-    "name": "fmt-utm-30",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 45,
-      "lon": -179.999,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 263632.78930213815,
-      "format": "utm",
-      "north": true,
-      "northing": 4987326.584440043,
-      "ok": true,
-      "text": "1N 263633E 4987327N",
-      "zone": 1
-    }
-  },
-  {
-    "name": "fmt-mgrs-30",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 45,
-      "lon": -179.999,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "01TBK6363287326",
-      "format": "mgrs",
-      "ok": true,
-      "text": "01T BK 63632 87326"
-    }
-  },
-  {
-    "name": "fmt-olc-30",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 45,
-      "lon": -179.999,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "82Q22222+2C",
-      "ok": true,
-      "text": "82Q22222+2C"
-    }
-  },
-  {
-    "name": "grid-30",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 45,
-      "lon": -179.999
-    },
-    "result": {
-      "easting": 263632.78930213815,
-      "north": true,
-      "northing": 4987326.584440043,
-      "ok": true,
-      "zone": 1
-    }
-  },
-  {
-    "name": "fmt-utm-31",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 45,
-      "lon": 180,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 263553.97389879264,
-      "format": "utm",
-      "north": true,
-      "northing": 4987329.504698915,
-      "ok": true,
-      "text": "1N 263554E 4987330N",
-      "zone": 1
-    }
-  },
-  {
-    "name": "fmt-mgrs-31",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 45,
-      "lon": 180,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "01TBK6355387329",
-      "format": "mgrs",
-      "ok": true,
-      "text": "01T BK 63553 87329"
-    }
-  },
-  {
-    "name": "fmt-olc-31",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 45,
-      "lon": 180,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "82Q22222+22",
-      "ok": true,
-      "text": "82Q22222+22"
-    }
-  },
-  {
-    "name": "grid-31",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 45,
-      "lon": 180
-    },
-    "result": {
-      "easting": 263553.97389879264,
-      "north": true,
-      "northing": 4987329.504698915,
-      "ok": true,
-      "zone": 1
-    }
-  },
-  {
-    "name": "fmt-utm-32",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 0,
-      "lon": 177,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 500000,
-      "format": "utm",
-      "north": true,
-      "northing": 0,
-      "ok": true,
-      "text": "60N 500000E 0N",
-      "zone": 60
-    }
-  },
-  {
-    "name": "fmt-mgrs-32",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 0,
-      "lon": 177,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "60NWF0000000000",
-      "format": "mgrs",
-      "ok": true,
-      "text": "60N WF 00000 00000"
-    }
-  },
-  {
-    "name": "fmt-olc-32",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 0,
-      "lon": 177,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "6VGV2222+22",
-      "ok": true,
-      "text": "6VGV2222+22"
-    }
-  },
-  {
-    "name": "grid-32",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 0,
-      "lon": 177
-    },
-    "result": {
-      "easting": 500000,
-      "north": true,
-      "northing": 0,
-      "ok": true,
-      "zone": 60
-    }
-  },
-  {
-    "name": "fmt-utm-33",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 0,
-      "lon": -174,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 166021.44308054046,
-      "format": "utm",
-      "north": true,
-      "northing": 0,
-      "ok": true,
-      "text": "2N 166021E 0N",
-      "zone": 2
-    }
-  },
-  {
-    "name": "fmt-mgrs-33",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 0,
-      "lon": -174,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "02NJF6602100000",
-      "format": "mgrs",
-      "ok": true,
-      "text": "02N JF 66021 00000"
-    }
-  },
-  {
-    "name": "fmt-olc-33",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 0,
-      "lon": -174,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "62G82222+22",
-      "ok": true,
-      "text": "62G82222+22"
-    }
-  },
-  {
-    "name": "grid-33",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 0,
-      "lon": -174
-    },
-    "result": {
-      "easting": 166021.44308054046,
-      "north": true,
-      "northing": 0,
-      "ok": true,
-      "zone": 2
-    }
-  },
-  {
-    "name": "fmt-utm-34",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 83.99,
-      "lon": -100,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 488311.10275047773,
-      "format": "utm",
-      "north": true,
-      "northing": 9327078.907904603,
-      "ok": true,
-      "text": "14N 488311E 9327079N",
-      "zone": 14
-    }
-  },
-  {
-    "name": "fmt-mgrs-34",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 83.99,
-      "lon": -100,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "14XMU8831127078",
-      "format": "mgrs",
-      "ok": true,
-      "text": "14X MU 88311 27078"
-    }
-  },
-  {
-    "name": "fmt-olc-34",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 83.99,
-      "lon": -100,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "C6M2X2R2+22",
-      "ok": true,
-      "text": "C6M2X2R2+22"
-    }
-  },
-  {
-    "name": "grid-34",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 83.99,
-      "lon": -100
-    },
-    "result": {
-      "easting": 488311.10275047773,
-      "north": true,
-      "northing": 9327078.907904603,
-      "ok": true,
-      "zone": 14
-    }
-  },
-  {
-    "name": "fmt-utm-35",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": -33,
-      "lon": 18,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 219700.01049519167,
-      "format": "utm",
-      "north": false,
-      "northing": 6344714.145576466,
-      "ok": true,
-      "text": "34S 219700E 6344714N",
-      "zone": 34
-    }
-  },
-  {
-    "name": "fmt-mgrs-35",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": -33,
-      "lon": 18,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "34HBJ1970044714",
-      "format": "mgrs",
-      "ok": true,
-      "text": "34H BJ 19700 44714"
-    }
-  },
-  {
-    "name": "fmt-olc-35",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": -33,
-      "lon": 18,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "4FVW2222+22",
-      "ok": true,
-      "text": "4FVW2222+22"
-    }
-  },
-  {
-    "name": "grid-35",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": -33,
-      "lon": 18
-    },
-    "result": {
-      "easting": 219700.01049519167,
-      "north": false,
-      "northing": 6344714.145576466,
-      "ok": true,
-      "zone": 34
-    }
-  },
-  {
-    "name": "fmt-utm-36",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 27,
-      "lon": 86,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 400781.8295817875,
-      "format": "utm",
-      "north": true,
-      "northing": 2986828.3526653494,
-      "ok": true,
-      "text": "45N 400782E 2986828N",
-      "zone": 45
-    }
-  },
-  {
-    "name": "fmt-mgrs-36",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 27,
-      "lon": 86,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "45RVK0078186828",
-      "format": "mgrs",
-      "ok": true,
-      "text": "45R VK 00781 86828"
-    }
-  },
-  {
-    "name": "fmt-olc-36",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 27,
-      "lon": 86,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "7MV82222+22",
-      "ok": true,
-      "text": "7MV82222+22"
-    }
-  },
-  {
-    "name": "grid-36",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 27,
-      "lon": 86
-    },
-    "result": {
-      "easting": 400781.8295817875,
-      "north": true,
-      "northing": 2986828.3526653494,
-      "ok": true,
-      "zone": 45
-    }
-  },
-  {
-    "name": "fmt-utm-37",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 68.5,
-      "lon": 23,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 581790.0454063651,
-      "format": "utm",
-      "north": true,
-      "northing": 7599939.890848713,
-      "ok": true,
-      "text": "34N 581790E 7599940N",
-      "zone": 34
-    }
-  },
-  {
-    "name": "fmt-mgrs-37",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 68.5,
-      "lon": 23,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "34WEA8179099939",
-      "format": "mgrs",
-      "ok": true,
-      "text": "34W EA 81790 99939"
-    }
-  },
-  {
-    "name": "fmt-olc-37",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 68.5,
-      "lon": 23,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "9GW5G222+22",
-      "ok": true,
-      "text": "9GW5G222+22"
-    }
-  },
-  {
-    "name": "grid-37",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 68.5,
-      "lon": 23
-    },
-    "result": {
-      "easting": 581790.0454063651,
-      "north": true,
-      "northing": 7599939.890848713,
-      "ok": true,
-      "zone": 34
-    }
-  },
-  {
-    "name": "fmt-utm-38",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": -45,
-      "lon": 170,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 421184.69708328997,
-      "format": "utm",
-      "north": false,
-      "northing": 5016563.231650703,
-      "ok": true,
-      "text": "59S 421185E 5016563N",
-      "zone": 59
-    }
-  },
-  {
-    "name": "fmt-mgrs-38",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": -45,
-      "lon": 170,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "59GML2118416563",
-      "format": "mgrs",
-      "ok": true,
-      "text": "59G ML 21184 16563"
-    }
-  },
-  {
-    "name": "fmt-olc-38",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": -45,
-      "lon": 170,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "4V7G2222+22",
-      "ok": true,
-      "text": "4V7G2222+22"
-    }
-  },
-  {
-    "name": "grid-38",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": -45,
-      "lon": 170
-    },
-    "result": {
-      "easting": 421184.69708328997,
-      "north": false,
-      "northing": 5016563.231650703,
-      "ok": true,
-      "zone": 59
-    }
-  },
-  {
-    "name": "fmt-utm-39",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "utm",
-      "hasRef": false,
-      "lat": 30,
-      "lon": 31,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "easting": 307084.8948214123,
-      "format": "utm",
-      "north": true,
-      "northing": 3320469.286497891,
-      "ok": true,
-      "text": "36N 307085E 3320469N",
-      "zone": 36
-    }
-  },
-  {
-    "name": "fmt-mgrs-39",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "mgrs",
-      "hasRef": false,
-      "lat": 30,
-      "lon": 31,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "compact": "36RUU0708420469",
-      "format": "mgrs",
-      "ok": true,
-      "text": "36R UU 07084 20469"
-    }
-  },
-  {
-    "name": "fmt-olc-39",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": false,
-      "lat": 30,
-      "lon": 31,
-      "refLat": 0,
-      "refLon": 0
-    },
-    "result": {
-      "format": "olc",
-      "full": "8G2H2222+22",
-      "ok": true,
-      "text": "8G2H2222+22"
-    }
-  },
-  {
-    "name": "grid-39",
-    "op": "meshchatxGeoLatLonToGrid",
-    "payload": {
-      "lat": 30,
-      "lon": 31
-    },
-    "result": {
-      "easting": 307084.8948214123,
-      "north": true,
-      "northing": 3320469.286497891,
-      "ok": true,
-      "zone": 36
-    }
-  },
-  {
-    "name": "fmt-olc-ref-0",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": true,
-      "lat": 52.658,
-      "lon": 5.892,
-      "refLat": 52.659,
-      "refLon": 5.891
-    },
-    "result": {
-      "format": "olc",
-      "full": "9F47MV5R+6R",
-      "ok": true,
-      "text": "5R+6R"
-    }
-  },
-  {
-    "name": "fmt-olc-ref-1",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": true,
-      "lat": -33.8688,
-      "lon": 151.2093,
-      "refLat": -33.8678,
-      "refLon": 151.2083
-    },
-    "result": {
-      "format": "olc",
-      "full": "4RRH46J5+FP",
-      "ok": true,
-      "text": "J5+FP"
-    }
-  },
-  {
-    "name": "fmt-olc-ref-2",
-    "op": "meshchatxGeoFormat",
-    "payload": {
-      "codeLen": 10,
-      "format": "olc",
-      "hasRef": true,
-      "lat": 40.7128,
-      "lon": -74.006,
-      "refLat": 40.7138,
-      "refLon": -74.007
-    },
-    "result": {
-      "format": "olc",
-      "full": "87G7PX7V+4J",
-      "ok": true,
-      "text": "7V+4J"
-    }
-  },
-  {
-    "name": "olc-enc-len-4",
-    "op": "meshchatxGeoOlcEncode",
-    "payload": {
-      "codeLen": 4,
-      "lat": 48.8584,
-      "lon": 2.2945
-    },
-    "result": {
-      "code": "8FW40000+",
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-enc-len-6",
-    "op": "meshchatxGeoOlcEncode",
-    "payload": {
-      "codeLen": 6,
-      "lat": 48.8584,
-      "lon": 2.2945
-    },
-    "result": {
-      "code": "8FW4V700+",
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-enc-len-8",
-    "op": "meshchatxGeoOlcEncode",
-    "payload": {
-      "codeLen": 8,
-      "lat": 48.8584,
-      "lon": 2.2945
-    },
-    "result": {
-      "code": "8FW4V75V+",
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-enc-len-10",
-    "op": "meshchatxGeoOlcEncode",
-    "payload": {
-      "codeLen": 10,
-      "lat": 48.8584,
-      "lon": 2.2945
-    },
-    "result": {
-      "code": "8FW4V75V+9R",
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-enc-len-11",
-    "op": "meshchatxGeoOlcEncode",
-    "payload": {
-      "codeLen": 11,
-      "lat": 48.8584,
-      "lon": 2.2945
-    },
-    "result": {
-      "code": "8FW4V75V+9R6",
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-enc-len-12",
-    "op": "meshchatxGeoOlcEncode",
-    "payload": {
-      "codeLen": 12,
-      "lat": 48.8584,
-      "lon": 2.2945
-    },
-    "result": {
-      "code": "8FW4V75V+9R62",
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-enc-len-15",
-    "op": "meshchatxGeoOlcEncode",
-    "payload": {
-      "codeLen": 15,
-      "lat": 48.8584,
-      "lon": 2.2945
-    },
-    "result": {
-      "code": "8FW4V75V+9R62222",
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-0",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "52.658, 5.892"
-    },
-    "result": {
-      "kind": "wgs84",
-      "lat": 52.658,
-      "lon": 5.892,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-1",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "-1.286386 36.817223"
-    },
-    "result": {
-      "kind": "wgs84",
-      "lat": -1.286386,
-      "lon": 36.817223,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-2",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "32N 458126 5411198"
-    },
-    "result": {
-      "kind": "utm",
-      "lat": 48.85233637799812,
-      "lon": 8.42918555837769,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-3",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "UTM 32N 458126 5411198"
-    },
-    "result": {
-      "kind": "utm",
-      "lat": 48.85233637799812,
-      "lon": 8.42918555837769,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-4",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "32N 458126E 5411198N"
-    },
-    "result": {
-      "kind": "utm",
-      "lat": 48.85233637799812,
-      "lon": 8.42918555837769,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-5",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "31S 448251 5411958"
-    },
-    "result": {
-      "kind": "utm",
-      "lat": -41.442285492002895,
-      "lon": 2.380526245126875,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-6",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "UPS N 2000000 2000000"
-    },
-    "result": {
-      "kind": "utm",
-      "lat": 90,
-      "lon": 0,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-7",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "UPS S 1500000 2500000"
-    },
-    "result": {
-      "kind": "utm",
-      "lat": -83.6373175610571,
-      "lon": -45,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-8",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "31U DQ 48251 11958"
-    },
-    "result": {
-      "kind": "mgrs",
-      "lat": 48.858432251260254,
-      "lon": 2.2944927112490223,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-9",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "31UDQ4825111958"
-    },
-    "result": {
-      "kind": "mgrs",
-      "lat": 48.858432251260254,
-      "lon": 2.2944927112490223,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-10",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "31udq4825111958"
-    },
-    "result": {
-      "kind": "mgrs",
-      "lat": 48.858432251260254,
-      "lon": 2.2944927112490223,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-11",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "4Q FJ 12345 67890"
-    },
-    "result": {
-      "kind": "mgrs",
-      "lat": 21.40980115781443,
-      "lon": -157.91607631748587,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-12",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "ZAJ1234512345"
-    },
-    "result": {
-      "kind": "mgrs",
-      "lat": 88.98202987916696,
-      "lon": 173.7290028440326,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-13",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "9F47MV5R+6R"
-    },
-    "result": {
-      "kind": "olc",
-      "lat": 52.6580625,
-      "lon": 5.8920625,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-14",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "9f47mv5r+6r"
-    },
-    "result": {
-      "kind": "olc",
-      "lat": 52.6580625,
-      "lon": 5.8920625,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-15",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": true,
-      "refLat": 52.658,
-      "refLon": 5.892,
-      "text": "MV5R+6R"
-    },
-    "result": {
-      "kind": "olc",
-      "lat": 52.6580625,
-      "lon": 5.8920625,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-16",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "MV5R+6R"
-    },
-    "result": {
-      "error": "short plus code needs a reference location",
-      "ok": false
-    }
-  },
-  {
-    "name": "parse-17",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": true,
-      "refLat": 52.658,
-      "refLon": 5.892,
-      "text": "5R+6R"
-    },
-    "result": {
-      "kind": "olc",
-      "lat": 52.6580625,
-      "lon": 5.8920625,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-18",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "9F47MV00+"
-    },
-    "result": {
-      "kind": "olc",
-      "lat": 52.675,
-      "lon": 5.875,
-      "ok": true
-    }
-  },
-  {
-    "name": "parse-19",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "total garbage"
-    },
-    "result": {
-      "error": "unrecognized coordinate text",
-      "ok": false
-    }
-  },
-  {
-    "name": "parse-20",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": ""
-    },
-    "result": {
-      "error": "empty text",
-      "ok": false
-    }
-  },
-  {
-    "name": "parse-21",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "99X 123 456"
-    },
-    "result": {
-      "error": "unrecognized coordinate text",
-      "ok": false
-    }
-  },
-  {
-    "name": "parse-22",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "61N 123456 1234567"
-    },
-    "result": {
-      "error": "unrecognized coordinate text",
-      "ok": false
-    }
-  },
-  {
-    "name": "parse-23",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "32N abcdef 5411198"
-    },
-    "result": {
-      "error": "unrecognized coordinate text",
-      "ok": false
-    }
-  },
-  {
-    "name": "parse-24",
-    "op": "meshchatxGeoParse",
-    "payload": {
-      "hasRef": false,
-      "refLat": 0,
-      "refLon": 0,
-      "text": "AAAA+AAAA"
-    },
-    "result": {
-      "error": "unrecognized coordinate text",
-      "ok": false
-    }
-  },
-  {
-    "name": "mgrs-enc-0",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 52.658,
-      "lon": 5.892
-    },
-    "result": {
-      "compact": "31UFU9559138152",
-      "ok": true,
-      "spaced": "31U FU 95591 38152"
-    }
-  },
-  {
-    "name": "mgrs-enc-1",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": -1.286386,
-      "lon": 36.817223
-    },
-    "result": {
-      "compact": "37MBU5711357711",
-      "ok": true,
-      "spaced": "37M BU 57113 57711"
-    }
-  },
-  {
-    "name": "mgrs-enc-2",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 0,
-      "lon": 0
-    },
-    "result": {
-      "compact": "31NAA6602100000",
-      "ok": true,
-      "spaced": "31N AA 66021 00000"
-    }
-  },
-  {
-    "name": "mgrs-enc-3",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 0.000001,
-      "lon": -0.000001
-    },
-    "result": {
-      "compact": "30NZF3397800000",
-      "ok": true,
-      "spaced": "30N ZF 33978 00000"
-    }
-  },
-  {
-    "name": "mgrs-enc-4",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": -0.000001,
-      "lon": 0.000001
-    },
-    "result": {
-      "compact": "31MAV6602199999",
-      "ok": true,
-      "spaced": "31M AV 66021 99999"
-    }
-  },
-  {
-    "name": "mgrs-enc-5",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 59.9139,
-      "lon": 10.7522
-    },
-    "result": {
-      "compact": "32VNM9797943118",
-      "ok": true,
-      "spaced": "32V NM 97979 43118"
-    }
-  },
-  {
-    "name": "mgrs-enc-6",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 60,
-      "lon": 5.5
-    },
-    "result": {
-      "compact": "32VLM0483856575",
-      "ok": true,
-      "spaced": "32V LM 04838 56575"
-    }
-  },
-  {
-    "name": "mgrs-enc-7",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 56,
-      "lon": 3
-    },
-    "result": {
-      "compact": "32VJH2604922336",
-      "ok": true,
-      "spaced": "32V JH 26049 22336"
-    }
-  },
-  {
-    "name": "mgrs-enc-8",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 78.2232,
-      "lon": 15.6267
-    },
-    "result": {
-      "compact": "33XWG1427883355",
-      "ok": true,
-      "spaced": "33X WG 14278 83355"
-    }
-  },
-  {
-    "name": "mgrs-enc-9",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 72,
-      "lon": 21
-    },
-    "result": {
-      "compact": "35XKV9336399233",
-      "ok": true,
-      "spaced": "35X KV 93363 99233"
-    }
-  },
-  {
-    "name": "mgrs-enc-10",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 83.9,
-      "lon": 30
-    },
-    "result": {
-      "compact": "35XNP3557517856",
-      "ok": true,
-      "spaced": "35X NP 35575 17856"
-    }
-  },
-  {
-    "name": "mgrs-enc-11",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 84.5,
-      "lon": 0
-    },
-    "result": {
-      "compact": "ZAA0000088918",
-      "ok": true,
-      "spaced": "Z AA 00000 88918"
-    }
-  },
-  {
-    "name": "mgrs-enc-12",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 89.9,
-      "lon": -45
-    },
-    "result": {
-      "compact": "YZG9214992149",
-      "ok": true,
-      "spaced": "Y ZG 92149 92149"
-    }
-  },
-  {
-    "name": "mgrs-enc-13",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": -80.5,
-      "lon": 0
-    },
-    "result": {
-      "compact": "BAY0000057051",
-      "ok": true,
-      "spaced": "B AY 00000 57051"
-    }
-  },
-  {
-    "name": "mgrs-enc-14",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": -89.9,
-      "lon": 170
-    },
-    "result": {
-      "compact": "BAM0192789066",
-      "ok": true,
-      "spaced": "B AM 01927 89066"
-    }
-  },
-  {
-    "name": "mgrs-enc-15",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": -79.9,
-      "lon": -175
-    },
-    "result": {
-      "compact": "01CEM3914728902",
-      "ok": true,
-      "spaced": "01C EM 39147 28902"
-    }
-  },
-  {
-    "name": "mgrs-enc-16",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 48.8584,
-      "lon": 2.2945
-    },
-    "result": {
-      "compact": "31UDQ4825211954",
-      "ok": true,
-      "spaced": "31U DQ 48252 11954"
-    }
-  },
-  {
-    "name": "mgrs-enc-17",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 35.6895,
-      "lon": 139.6917
-    },
-    "result": {
-      "compact": "54SUE8162250298",
-      "ok": true,
-      "spaced": "54S UE 81622 50298"
-    }
-  },
-  {
-    "name": "mgrs-enc-18",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": -33.8688,
-      "lon": 151.2093
-    },
-    "result": {
-      "compact": "56HLH3436850948",
-      "ok": true,
-      "spaced": "56H LH 34368 50948"
-    }
-  },
-  {
-    "name": "mgrs-enc-19",
-    "op": "meshchatxGeoMgrsEncode",
-    "payload": {
-      "digitPairs": 5,
-      "lat": 40.7128,
-      "lon": -74.006
-    },
-    "result": {
-      "compact": "18TWL8395907350",
-      "ok": true,
-      "spaced": "18T WL 83959 07350"
-    }
-  },
-  {
-    "name": "mgrs-dec-0",
-    "op": "meshchatxGeoMgrsDecode",
-    "payload": {
-      "centerCell": true,
-      "reference": "31UFU9559138152"
-    },
-    "result": {
-      "lat": 52.65799684293179,
-      "lon": 5.892001026751624,
-      "ok": true
-    }
-  },
-  {
-    "name": "mgrs-dec-1",
-    "op": "meshchatxGeoMgrsDecode",
-    "payload": {
-      "centerCell": true,
-      "reference": "31U FU 95591 38152"
-    },
-    "result": {
-      "lat": 52.65799684293179,
-      "lon": 5.892001026751624,
-      "ok": true
-    }
-  },
-  {
-    "name": "mgrs-dec-2",
-    "op": "meshchatxGeoMgrsDecode",
-    "payload": {
-      "centerCell": true,
-      "reference": "32VNK1234512345"
-    },
-    "result": {
-      "lat": 57.85283959481396,
-      "lon": 9.208006693334767,
-      "ok": true
-    }
-  },
-  {
-    "name": "mgrs-dec-3",
-    "op": "meshchatxGeoMgrsDecode",
-    "payload": {
-      "centerCell": true,
-      "reference": "ZBK2345623456"
-    },
-    "result": {
-      "lat": 87.70085605512001,
-      "lon": 151.07998146756992,
-      "ok": true
-    }
-  },
-  {
-    "name": "mgrs-dec-4",
-    "op": "meshchatxGeoMgrsDecode",
-    "payload": {
-      "centerCell": true,
-      "reference": "AAX1234512345"
-    },
-    "result": {
-      "error": "mgrs: invalid MGRS string",
-      "ok": false
-    }
-  },
-  {
-    "name": "mgrs-dec-5",
-    "op": "meshchatxGeoMgrsDecode",
-    "payload": {
-      "centerCell": true,
-      "reference": "31U"
-    },
-    "result": {
-      "lat": 52.35029334885087,
-      "lon": 3,
-      "ok": true
-    }
-  },
-  {
-    "name": "mgrs-dec-6",
-    "op": "meshchatxGeoMgrsDecode",
-    "payload": {
-      "centerCell": true,
-      "reference": "Z"
-    },
-    "result": {
-      "lat": 86.39830793812162,
-      "lon": 90,
-      "ok": true
-    }
-  },
-  {
-    "name": "mgrs-dec-7",
-    "op": "meshchatxGeoMgrsDecode",
-    "payload": {
-      "centerCell": true,
-      "reference": "31UDQ4825111958"
-    },
-    "result": {
-      "lat": 48.858432251260254,
-      "lon": 2.2944927112490223,
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-dec-0",
-    "op": "meshchatxGeoOlcDecode",
-    "payload": {
-      "code": "9F47MV5R+6R"
-    },
-    "result": {
-      "lat": 52.6580625,
-      "latHi": 52.658125,
-      "latLo": 52.658,
-      "len": 10,
-      "lngHi": 5.892125,
-      "lngLo": 5.892,
-      "lon": 5.8920625,
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-dec-1",
-    "op": "meshchatxGeoOlcDecode",
-    "payload": {
-      "code": "4RRH46R6+22"
-    },
-    "result": {
-      "lat": -33.8599375,
-      "latHi": -33.859875,
-      "latLo": -33.86,
-      "len": 10,
-      "lngHi": 151.210125,
-      "lngLo": 151.21,
-      "lon": 151.2100625,
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-dec-2",
-    "op": "meshchatxGeoOlcDecode",
-    "payload": {
-      "code": "9F47MV5R+6R8F"
-    },
-    "result": {
-      "lat": 52.6580375,
-      "latHi": 52.65804,
-      "latLo": 52.658035,
-      "len": 12,
-      "lngHi": 5.892078124999999,
-      "lngLo": 5.8920703125,
-      "lon": 5.8920742187499995,
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-dec-3",
-    "op": "meshchatxGeoOlcDecode",
-    "payload": {
-      "code": "8FW4V75V+8F"
-    },
-    "result": {
-      "lat": 48.8583125,
-      "latHi": 48.858374999999995,
-      "latLo": 48.85825,
-      "len": 10,
-      "lngHi": 2.29375,
-      "lngLo": 2.293625,
-      "lon": 2.2936875,
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-dec-4",
-    "op": "meshchatxGeoOlcDecode",
-    "payload": {
-      "code": "9F4J0000+"
-    },
-    "result": {
-      "lat": 52.5,
-      "latHi": 53,
-      "latLo": 52,
-      "len": 4,
-      "lngHi": 13,
-      "lngLo": 12,
-      "lon": 12.5,
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-dec-5",
-    "op": "meshchatxGeoOlcDecode",
-    "payload": {
-      "code": "C9VVVVVV+VV"
-    },
-    "result": {
-      "lat": 87.8946875,
-      "latHi": 87.89475,
-      "latLo": 87.894625,
-      "len": 10,
-      "lngHi": -22.105249999999998,
-      "lngLo": -22.105375,
-      "lon": -22.105312499999997,
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-shorten-0",
-    "op": "meshchatxGeoOlcShorten",
-    "payload": {
-      "code": "9F47MV5R+6R",
-      "lat": 52.658,
-      "lon": 5.892
-    },
-    "result": {
-      "code": "+6R",
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-shorten-1",
-    "op": "meshchatxGeoOlcShorten",
-    "payload": {
-      "code": "9F47MV5R+6R",
-      "lat": 52,
-      "lon": 5
-    },
-    "result": {
-      "code": "9F47MV5R+6R",
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-shorten-2",
-    "op": "meshchatxGeoOlcShorten",
-    "payload": {
-      "code": "9F47MV5R+6R",
-      "lat": 0,
-      "lon": 0
-    },
-    "result": {
-      "code": "9F47MV5R+6R",
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-shorten-3",
-    "op": "meshchatxGeoOlcShorten",
-    "payload": {
-      "code": "4RRH46R6+22",
-      "lat": -33.8688,
-      "lon": 151.2093
-    },
-    "result": {
-      "code": "R6+22",
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-shorten-4",
-    "op": "meshchatxGeoOlcShorten",
-    "payload": {
-      "code": "9F47MV5R+6R8F",
-      "lat": 52.658,
-      "lon": 5.892
-    },
-    "result": {
-      "code": "+6R8F",
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-recover-0",
-    "op": "meshchatxGeoOlcRecoverNearest",
-    "payload": {
-      "code": "MV5R+6R",
-      "lat": 52.658,
-      "lon": 5.892
-    },
-    "result": {
-      "code": "9F47MV5R+6R",
-      "lat": 52.6580625,
-      "lon": 5.8920625,
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-recover-1",
-    "op": "meshchatxGeoOlcRecoverNearest",
-    "payload": {
-      "code": "5R+6R",
-      "lat": 52.658,
-      "lon": 5.892
-    },
-    "result": {
-      "code": "9F47MV5R+6R",
-      "lat": 52.6580625,
-      "lon": 5.8920625,
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-recover-2",
-    "op": "meshchatxGeoOlcRecoverNearest",
-    "payload": {
-      "code": "46R6+22",
-      "lat": -33.8688,
-      "lon": 151.2093
-    },
-    "result": {
-      "code": "4RRH46R6+22",
-      "lat": -33.8599375,
-      "lon": 151.2100625,
-      "ok": true
-    }
-  },
-  {
-    "name": "olc-recover-3",
-    "op": "meshchatxGeoOlcRecoverNearest",
-    "payload": {
-      "code": "MV5R+6R",
-      "lat": 52,
-      "lon": 179.5
-    },
-    "result": {
-      "code": "9V3XMV5R+6R",
-      "lat": 51.6580625,
-      "lon": 179.8920625,
-      "ok": true
-    }
-  }
 ]

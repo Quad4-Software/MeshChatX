@@ -151,13 +151,9 @@ describe("App.vue sidebar identity label and announce control", () => {
         vi.clearAllMocks();
         axiosMock.get.mockImplementation(defaultAxiosImplementation);
         axiosMock.post.mockImplementation((url) =>
-            url === "/api/v1/announce"
-                ? Promise.resolve({ data: {} })
-                : Promise.resolve({ data: {} }),
+            url === "/api/v1/announce" ? Promise.resolve({ data: {} }) : Promise.resolve({ data: {} })
         );
-        axiosMock.patch.mockImplementation((url, body) =>
-            Promise.resolve({ data: { config: makeConfig(body) } }),
-        );
+        axiosMock.patch.mockImplementation((url, body) => Promise.resolve({ data: { config: makeConfig(body) } }));
         window.localStorage?.removeItem("meshchatx.sidebar.app");
         window.localStorage?.removeItem("meshchatx.sidebar.nav_layout");
     });
@@ -204,7 +200,7 @@ describe("App.vue sidebar identity label and announce control", () => {
         await flushPromises();
         expect(axiosMock.patch).toHaveBeenCalledWith(
             "/api/v1/config",
-            expect.objectContaining({ display_name: "Ivan" }),
+            expect.objectContaining({ display_name: "Ivan" })
         );
     });
 

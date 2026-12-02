@@ -688,25 +688,19 @@ describe("ConversationViewer.vue button interactions", () => {
             const wrapper = mountViewer();
             await wrapper.vm.$nextTick();
 
-            const clip = wrapper
-                .findAll("button")
-                .find((b) => b.attributes("title") === "messages.attachments");
+            const clip = wrapper.findAll("button").find((b) => b.attributes("title") === "messages.attachments");
             expect(clip).toBeTruthy();
 
             await wrapper.setData({ showMobileAttachmentMenu: true });
             await wrapper.vm.$nextTick();
 
             const holder = clip.element.parentElement;
-            const menu = [...holder.children].find(
-                (el) => el !== clip.element && el.classList.contains("absolute")
-            );
+            const menu = [...holder.children].find((el) => el !== clip.element && el.classList.contains("absolute"));
             expect(menu).toBeTruthy();
             // menu items outside this wrapper are swallowed as outside clicks
             expect(holder.contains(menu)).toBe(true);
 
-            const acc = [...menu.querySelectorAll("button")].find((b) =>
-                b.textContent.includes("messages.add_image")
-            );
+            const acc = [...menu.querySelectorAll("button")].find((b) => b.textContent.includes("messages.add_image"));
             expect(acc).toBeTruthy();
             acc.click();
             await wrapper.vm.$nextTick();

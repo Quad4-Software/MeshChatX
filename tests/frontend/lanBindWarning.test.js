@@ -74,7 +74,7 @@ describe("shouldShowInsecureRemoteAccessBanner", () => {
             shouldShowInsecureRemoteAccessBanner({
                 ...flagged,
                 appInfo: { insecure_remote_access: false },
-            }),
+            })
         ).toBe(false);
         expect(shouldShowInsecureRemoteAccessBanner({ ...flagged, appInfo: {} })).toBe(false);
         expect(shouldShowInsecureRemoteAccessBanner({ ...flagged, appInfo: null })).toBe(false);

@@ -85,7 +85,7 @@ Use the search bar to query both sets at once. MeshChatX guide text is currently
 | MeshChatX app data    | ./storage (or --storage-dir / MESHCHAT_STORAGE_DIR)                                        |
 | Reticulum config      | ~/.reticulum (or --reticulum-config-dir / MESHCHAT_RETICULUM_CONFIG_DIR)                   |
 | Portable bundle       | `<data-dir>/storage` and `<data-dir>/.reticulum` when using --data-dir / MESHCHAT_DATA_DIR |
-| Desktop data | ~/.reticulum-meshchatx and ~/.reticulum unless overridden at launch                        |
+| Desktop data          | ~/.reticulum-meshchatx and ~/.reticulum unless overridden at launch                        |
 | Per-identity database | `<storage>/identities/<identity_hash>/database.db`                                         |
 | Docker volume         | meshchatx-config mounted at /config                                                        |
 

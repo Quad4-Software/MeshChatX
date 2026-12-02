@@ -26,7 +26,7 @@ describe("bughunt: nomad CSS overlay bypass", () => {
         // bodyMarkup = rewritten-collected-styles + body.innerHTML. The
         // in-body <style> is collected for rewriting AND left verbatim in
         // body.innerHTML, so the verbatim copy keeps `body`/`html` selectors.
-        const out = sanitizeNomadHtmlDocument('<p>hi</p><style>body{display:none}</style>');
+        const out = sanitizeNomadHtmlDocument("<p>hi</p><style>body{display:none}</style>");
         const blocks = styleBlocks(out);
         // The rewritten copy should target .nomad-html-root only.
         const dangerous = blocks.filter((b) => /(^|[}\s,])(?:body|html)\s*[,{]/.test(b) || /\bbody\s*\{/.test(b));
@@ -35,7 +35,7 @@ describe("bughunt: nomad CSS overlay bypass", () => {
     });
 
     it("in-body <style> html{} selector survives verbatim", () => {
-        const out = sanitizeNomadHtmlDocument('<style>html{background:red}</style><p>x</p>');
+        const out = sanitizeNomadHtmlDocument("<style>html{background:red}</style><p>x</p>");
         const blocks = styleBlocks(out);
         const dangerous = blocks.filter((b) => /\bhtml\s*\{/.test(b));
         expect(dangerous, `unscoped html selector survived: ${JSON.stringify(blocks)}`).toEqual([]);
@@ -81,7 +81,7 @@ describe("bughunt: nomad CSS overlay bypass", () => {
     });
 
     it("renderNomadHtmlPage emits unscoped body selector from in-body style", () => {
-        const out = renderNomadHtmlPage('<div>ok</div><style>body *{visibility:hidden}</style>');
+        const out = renderNomadHtmlPage("<div>ok</div><style>body *{visibility:hidden}</style>");
         expect(out).not.toMatch(/body\s*\*\s*\{/);
     });
 

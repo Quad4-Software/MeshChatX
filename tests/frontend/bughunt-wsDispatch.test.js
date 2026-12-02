@@ -105,18 +105,14 @@ describe("bughunt: WebSocketConnection outbound queue", () => {
     });
 
     it("destroy() must emit queue_expired for pending request_ids", async () => {
-        const { default: WebSocketConnection } = await import(
-            "../../meshchatx/src/frontend/js/WebSocketConnection"
-        );
+        const { default: WebSocketConnection } = await import("../../meshchatx/src/frontend/js/WebSocketConnection");
         await WebSocketConnection.connect();
         await vi.waitUntil(() => WebSocketConnection.ws?.readyState === WebSocket.OPEN);
         WebSocketConnection._sessionReady = false;
 
         const expired = [];
         WebSocketConnection.on("queue_expired", (e) => expired.push(e.request_id));
-        const ok = WebSocketConnection.sendQueued(
-            JSON.stringify({ type: "config.set", request_id: "req-destroy" })
-        );
+        const ok = WebSocketConnection.sendQueued(JSON.stringify({ type: "config.set", request_id: "req-destroy" }));
         expect(ok).toBe(true);
         expect(WebSocketConnection._outboundQueue).toHaveLength(1);
 
@@ -128,9 +124,7 @@ describe("bughunt: WebSocketConnection outbound queue", () => {
 
     it("expired queued items emit queue_expired on flush", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
-        const { default: WebSocketConnection } = await import(
-            "../../meshchatx/src/frontend/js/WebSocketConnection"
-        );
+        const { default: WebSocketConnection } = await import("../../meshchatx/src/frontend/js/WebSocketConnection");
         await WebSocketConnection.connect();
         await vi.waitUntil(() => WebSocketConnection.ws?.readyState === WebSocket.OPEN);
         WebSocketConnection._sessionReady = false;

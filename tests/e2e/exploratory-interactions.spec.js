@@ -117,10 +117,7 @@ test.describe("Exploratory interaction crawl", () => {
         await prepareE2eSession(request);
     });
 
-    test("safe buttons on every route respond without errors", { timeout: 1500000 }, async ({
-        page,
-        browser,
-    }) => {
+    test("safe buttons on every route respond without errors", { timeout: 1500000 }, async ({ page, browser }) => {
         const errors = [];
         watchErrors(page, errors);
 

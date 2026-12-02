@@ -106,11 +106,7 @@ describe("diffFreshInboundKeys", () => {
 
     it("skips known keys and non-message groups", () => {
         const known = new Set(["a", "b"]);
-        const groups = [
-            single("a"),
-            { type: "dateDivider", key: "d1" },
-            single("b"),
-        ];
+        const groups = [single("a"), { type: "dateDivider", key: "d1" }, single("b")];
         expect(diffFreshInboundKeys(groups, known).fresh).toEqual([]);
     });
 
@@ -118,7 +114,7 @@ describe("diffFreshInboundKeys", () => {
         const known = new Set(["a"]);
         const groups = [single("n1")].concat(
             [single("a")],
-            Array.from({ length: 10 }, (_, i) => single(`t${i}`)),
+            Array.from({ length: 10 }, (_, i) => single(`t${i}`))
         );
         // n1 sits at index 0, outside the last-6 window -> not fresh
         const { fresh } = diffFreshInboundKeys(groups, known);

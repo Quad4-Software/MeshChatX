@@ -29,7 +29,12 @@ function loadBridge({ topSame = true } = {}) {
         URL,
         Blob: class {},
     };
-    sandbox.window.location = { href: "http://127.0.0.1:9338/", protocol: "http:", hostname: "127.0.0.1", port: "9338" };
+    sandbox.window.location = {
+        href: "http://127.0.0.1:9338/",
+        protocol: "http:",
+        hostname: "127.0.0.1",
+        port: "9338",
+    };
     sandbox.window.top = topSame ? sandbox.window : {};
     sandbox.window.webkit = {
         messageHandlers: {
@@ -51,14 +56,86 @@ function loadBridge({ topSame = true } = {}) {
     sandbox.ArrayBuffer = ArrayBuffer;
     sandbox.DataView = DataView;
     sandbox.crypto = { getRandomValues: (a) => require("node:crypto").randomFillSync(a) };
-    for (const n of ["HTMLAnchorElement","HTMLInputElement","HTMLElement","HTMLButtonElement","Node","Element","Event","CustomEvent","KeyboardEvent","MouseEvent","FocusEvent","InputEvent","DragEvent","ClipboardEvent","FileReader","Image","Option","DocumentFragment","MutationObserver","ResizeObserver","IntersectionObserver","XMLHttpRequest","fetch","Headers","Request","Response","FormData","URLSearchParams","DOMParser","XMLSerializer","CSS","matchMedia","getComputedStyle","requestAnimationFrame","cancelAnimationFrame","queueMicrotask","structuredClone","performance","screen","history","location","alert","confirm","prompt","open","close","focus","blur","print","postMessage","addEventListener","removeEventListener","dispatchEvent","btoa","atob"]) {
+    for (const n of [
+        "HTMLAnchorElement",
+        "HTMLInputElement",
+        "HTMLElement",
+        "HTMLButtonElement",
+        "Node",
+        "Element",
+        "Event",
+        "CustomEvent",
+        "KeyboardEvent",
+        "MouseEvent",
+        "FocusEvent",
+        "InputEvent",
+        "DragEvent",
+        "ClipboardEvent",
+        "FileReader",
+        "Image",
+        "Option",
+        "DocumentFragment",
+        "MutationObserver",
+        "ResizeObserver",
+        "IntersectionObserver",
+        "XMLHttpRequest",
+        "fetch",
+        "Headers",
+        "Request",
+        "Response",
+        "FormData",
+        "URLSearchParams",
+        "DOMParser",
+        "XMLSerializer",
+        "CSS",
+        "matchMedia",
+        "getComputedStyle",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+        "queueMicrotask",
+        "structuredClone",
+        "performance",
+        "screen",
+        "history",
+        "location",
+        "alert",
+        "confirm",
+        "prompt",
+        "open",
+        "close",
+        "focus",
+        "blur",
+        "print",
+        "postMessage",
+        "addEventListener",
+        "removeEventListener",
+        "dispatchEvent",
+        "btoa",
+        "atob",
+    ]) {
         if (sandbox[n] === undefined) {
             if (n === "fetch") sandbox[n] = () => Promise.reject(new Error("no fetch"));
             else if (n === "matchMedia") sandbox[n] = () => ({ matches: false, addEventListener: () => {} });
             else if (n === "getComputedStyle") sandbox[n] = () => ({});
-            else if (["requestAnimationFrame","queueMicrotask"].includes(n)) sandbox[n] = (f) => setTimeout(f, 0);
+            else if (["requestAnimationFrame", "queueMicrotask"].includes(n)) sandbox[n] = (f) => setTimeout(f, 0);
             else if (["cancelAnimationFrame"].includes(n)) sandbox[n] = () => {};
-            else if (["addEventListener","removeEventListener","dispatchEvent","alert","confirm","prompt","open","close","focus","blur","print","postMessage"].includes(n)) sandbox[n] = () => {};
+            else if (
+                [
+                    "addEventListener",
+                    "removeEventListener",
+                    "dispatchEvent",
+                    "alert",
+                    "confirm",
+                    "prompt",
+                    "open",
+                    "close",
+                    "focus",
+                    "blur",
+                    "print",
+                    "postMessage",
+                ].includes(n)
+            )
+                sandbox[n] = () => {};
             else if (n === "performance") sandbox[n] = { now: () => Date.now() };
             else if (n === "screen") sandbox[n] = { width: 1920, height: 1080 };
             else if (n === "history" || n === "location") sandbox[n] = {};
@@ -72,52 +149,238 @@ function loadBridge({ topSame = true } = {}) {
     sandbox.window.parent = sandbox.window;
     sandbox.window.frames = sandbox.window;
     sandbox.window.length = 0;
-    sandbox.window.innerWidth = 1920; sandbox.window.innerHeight = 1080;
+    sandbox.window.innerWidth = 1920;
+    sandbox.window.innerHeight = 1080;
     sandbox.window.devicePixelRatio = 1;
-    sandbox.window.scrollTo = () => {}; sandbox.window.scroll = () => {};
+    sandbox.window.scrollTo = () => {};
+    sandbox.window.scroll = () => {};
     sandbox.window.requestAnimationFrame = sandbox.requestAnimationFrame;
     sandbox.window.matchMedia = sandbox.matchMedia;
     sandbox.window.getComputedStyle = sandbox.getComputedStyle;
     sandbox.window.addEventListener = () => {};
     sandbox.window.removeEventListener = () => {};
     sandbox.window.dispatchEvent = () => {};
-    sandbox.window.atob = sandbox.atob; sandbox.window.btoa = sandbox.btoa;
-    sandbox.window.TextEncoder = TextEncoder; sandbox.window.TextDecoder = TextDecoder;
-    sandbox.window.Uint8Array = Uint8Array; sandbox.window.ArrayBuffer = ArrayBuffer;
+    sandbox.window.atob = sandbox.atob;
+    sandbox.window.btoa = sandbox.btoa;
+    sandbox.window.TextEncoder = TextEncoder;
+    sandbox.window.TextDecoder = TextDecoder;
+    sandbox.window.Uint8Array = Uint8Array;
+    sandbox.window.ArrayBuffer = ArrayBuffer;
     sandbox.window.crypto = sandbox.crypto;
-    sandbox.window.Blob = class {}; sandbox.window.FileReader = class {};
-    sandbox.window.URL = URL; sandbox.window.URLSearchParams = URLSearchParams;
-    sandbox.window.setTimeout = setTimeout; sandbox.window.clearTimeout = clearTimeout;
-    sandbox.window.setInterval = setInterval; sandbox.window.clearInterval = clearInterval;
-    sandbox.window.Promise = Promise; sandbox.window.JSON = JSON;
-    sandbox.window.Object = Object; sandbox.window.Array = Array;
-    sandbox.window.String = String; sandbox.window.Number = Number;
-    sandbox.window.Boolean = Boolean; sandbox.window.Error = Error;
-    sandbox.window.TypeError = TypeError; sandbox.window.RangeError = RangeError;
-    sandbox.window.Date = Date; sandbox.window.Math = Math;
-    sandbox.window.RegExp = RegExp; sandbox.window.Symbol = Symbol;
-    sandbox.window.Map = Map; sandbox.window.Set = Set; sandbox.window.WeakMap = WeakMap;
-    sandbox.window.WeakSet = WeakSet; sandbox.window.Proxy = Proxy;
-    sandbox.window.Reflect = Reflect; sandbox.window.Promise = Promise;
-    sandbox.window.parseInt = parseInt; sandbox.window.parseFloat = parseFloat;
-    sandbox.window.isNaN = isNaN; sandbox.window.isFinite = isFinite;
+    sandbox.window.Blob = class {};
+    sandbox.window.FileReader = class {};
+    sandbox.window.URL = URL;
+    sandbox.window.URLSearchParams = URLSearchParams;
+    sandbox.window.setTimeout = setTimeout;
+    sandbox.window.clearTimeout = clearTimeout;
+    sandbox.window.setInterval = setInterval;
+    sandbox.window.clearInterval = clearInterval;
+    sandbox.window.Promise = Promise;
+    sandbox.window.JSON = JSON;
+    sandbox.window.Object = Object;
+    sandbox.window.Array = Array;
+    sandbox.window.String = String;
+    sandbox.window.Number = Number;
+    sandbox.window.Boolean = Boolean;
+    sandbox.window.Error = Error;
+    sandbox.window.TypeError = TypeError;
+    sandbox.window.RangeError = RangeError;
+    sandbox.window.Date = Date;
+    sandbox.window.Math = Math;
+    sandbox.window.RegExp = RegExp;
+    sandbox.window.Symbol = Symbol;
+    sandbox.window.Map = Map;
+    sandbox.window.Set = Set;
+    sandbox.window.WeakMap = WeakMap;
+    sandbox.window.WeakSet = WeakSet;
+    sandbox.window.Proxy = Proxy;
+    sandbox.window.Reflect = Reflect;
+    sandbox.window.Promise = Promise;
+    sandbox.window.parseInt = parseInt;
+    sandbox.window.parseFloat = parseFloat;
+    sandbox.window.isNaN = isNaN;
+    sandbox.window.isFinite = isFinite;
     sandbox.window.encodeURIComponent = encodeURIComponent;
     sandbox.window.decodeURIComponent = decodeURIComponent;
-    sandbox.window.encodeURI = encodeURI; sandbox.window.decodeURI = decodeURI;
-    sandbox.window.escape = escape; sandbox.window.unescape = unescape;
-    sandbox.window.NaN = NaN; sandbox.window.Infinity = Infinity;
+    sandbox.window.encodeURI = encodeURI;
+    sandbox.window.decodeURI = decodeURI;
+    sandbox.window.escape = escape;
+    sandbox.window.unescape = unescape;
+    sandbox.window.NaN = NaN;
+    sandbox.window.Infinity = Infinity;
     sandbox.window.undefined = undefined;
-    for (const n of ["HTMLAnchorElement","HTMLInputElement","HTMLElement","HTMLButtonElement","Node","Element","Event","CustomEvent","KeyboardEvent","MouseEvent","FocusEvent","InputEvent","DragEvent","ClipboardEvent","FileReader","Image","Option","DocumentFragment","MutationObserver","ResizeObserver","IntersectionObserver","XMLHttpRequest","Headers","Request","Response","FormData","DOMParser","XMLSerializer","CSS","matchMedia","getComputedStyle","performance","screen","history","location","alert","confirm","prompt","open","close","focus","blur","print","postMessage","addEventListener","removeEventListener","dispatchEvent","btoa","atob","atob","TextEncoder","TextDecoder","Uint8Array","ArrayBuffer","DataView","Blob","URL","URLSearchParams","Promise","JSON","Object","Array","String","Number","Boolean","Error","TypeError","RangeError","Date","Math","RegExp","Symbol","Map","Set","WeakMap","WeakSet","Proxy","Reflect","parseInt","parseFloat","isNaN","isFinite","encodeURIComponent","decodeURIComponent","encodeURI","decodeURI","escape","unescape","NaN","Infinity","undefined","self","top","parent","frames","length","innerWidth","innerHeight","devicePixelRatio","scrollTo","scroll","requestAnimationFrame","crypto","navigator","document","location","console","setTimeout","clearTimeout","setInterval","clearInterval","queueMicrotask","structuredClone","fetch","FormData","WebSocket","RTCPeerConnection","MediaRecorder","AudioContext","webkitAudioContext","Notification","indexedDB","caches","serviceWorker","visualViewport","speechSynthesis","Notification"]) {
+    for (const n of [
+        "HTMLAnchorElement",
+        "HTMLInputElement",
+        "HTMLElement",
+        "HTMLButtonElement",
+        "Node",
+        "Element",
+        "Event",
+        "CustomEvent",
+        "KeyboardEvent",
+        "MouseEvent",
+        "FocusEvent",
+        "InputEvent",
+        "DragEvent",
+        "ClipboardEvent",
+        "FileReader",
+        "Image",
+        "Option",
+        "DocumentFragment",
+        "MutationObserver",
+        "ResizeObserver",
+        "IntersectionObserver",
+        "XMLHttpRequest",
+        "Headers",
+        "Request",
+        "Response",
+        "FormData",
+        "DOMParser",
+        "XMLSerializer",
+        "CSS",
+        "matchMedia",
+        "getComputedStyle",
+        "performance",
+        "screen",
+        "history",
+        "location",
+        "alert",
+        "confirm",
+        "prompt",
+        "open",
+        "close",
+        "focus",
+        "blur",
+        "print",
+        "postMessage",
+        "addEventListener",
+        "removeEventListener",
+        "dispatchEvent",
+        "btoa",
+        "atob",
+        "atob",
+        "TextEncoder",
+        "TextDecoder",
+        "Uint8Array",
+        "ArrayBuffer",
+        "DataView",
+        "Blob",
+        "URL",
+        "URLSearchParams",
+        "Promise",
+        "JSON",
+        "Object",
+        "Array",
+        "String",
+        "Number",
+        "Boolean",
+        "Error",
+        "TypeError",
+        "RangeError",
+        "Date",
+        "Math",
+        "RegExp",
+        "Symbol",
+        "Map",
+        "Set",
+        "WeakMap",
+        "WeakSet",
+        "Proxy",
+        "Reflect",
+        "parseInt",
+        "parseFloat",
+        "isNaN",
+        "isFinite",
+        "encodeURIComponent",
+        "decodeURIComponent",
+        "encodeURI",
+        "decodeURI",
+        "escape",
+        "unescape",
+        "NaN",
+        "Infinity",
+        "undefined",
+        "self",
+        "top",
+        "parent",
+        "frames",
+        "length",
+        "innerWidth",
+        "innerHeight",
+        "devicePixelRatio",
+        "scrollTo",
+        "scroll",
+        "requestAnimationFrame",
+        "crypto",
+        "navigator",
+        "document",
+        "location",
+        "console",
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+        "queueMicrotask",
+        "structuredClone",
+        "fetch",
+        "FormData",
+        "WebSocket",
+        "RTCPeerConnection",
+        "MediaRecorder",
+        "AudioContext",
+        "webkitAudioContext",
+        "Notification",
+        "indexedDB",
+        "caches",
+        "serviceWorker",
+        "visualViewport",
+        "speechSynthesis",
+        "Notification",
+    ]) {
         if (sandbox.window[n] === undefined) {
-            if (["addEventListener","removeEventListener","dispatchEvent","alert","confirm","prompt","open","close","focus","blur","print","postMessage","scrollTo","scroll","queueMicrotask"].includes(n)) sandbox.window[n] = () => {};
+            if (
+                [
+                    "addEventListener",
+                    "removeEventListener",
+                    "dispatchEvent",
+                    "alert",
+                    "confirm",
+                    "prompt",
+                    "open",
+                    "close",
+                    "focus",
+                    "blur",
+                    "print",
+                    "postMessage",
+                    "scrollTo",
+                    "scroll",
+                    "queueMicrotask",
+                ].includes(n)
+            )
+                sandbox.window[n] = () => {};
             else if (n === "matchMedia") sandbox.window[n] = () => ({ matches: false, addEventListener: () => {} });
             else if (n === "getComputedStyle") sandbox.window[n] = () => ({});
             else if (n === "requestAnimationFrame") sandbox.window[n] = (f) => setTimeout(f, 0);
             else if (n === "performance") sandbox.window[n] = { now: () => Date.now() };
             else if (n === "screen") sandbox.window[n] = { width: 1920, height: 1080 };
-            else if (["history","location"].includes(n)) sandbox.window[n] = {};
-            else if (["parseInt","parseFloat","isNaN","isFinite","encodeURIComponent","decodeURIComponent","encodeURI","decodeURI","escape","unescape"].includes(n)) sandbox.window[n] = globalThis[n];
-            else if (["NaN","Infinity","undefined"].includes(n)) sandbox.window[n] = globalThis[n];
+            else if (["history", "location"].includes(n)) sandbox.window[n] = {};
+            else if (
+                [
+                    "parseInt",
+                    "parseFloat",
+                    "isNaN",
+                    "isFinite",
+                    "encodeURIComponent",
+                    "decodeURIComponent",
+                    "encodeURI",
+                    "decodeURI",
+                    "escape",
+                    "unescape",
+                ].includes(n)
+            )
+                sandbox.window[n] = globalThis[n];
+            else if (["NaN", "Infinity", "undefined"].includes(n)) sandbox.window[n] = globalThis[n];
             else if (typeof globalThis[n] !== "undefined") sandbox.window[n] = globalThis[n];
             else sandbox.window[n] = class {};
         }

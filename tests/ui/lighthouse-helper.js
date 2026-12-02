@@ -61,8 +61,7 @@ async function findAuditablePage(url, port) {
         return undefined;
     }
     const pages = await browser.pages();
-    const page = pages.find((p) => p.url() === url) ||
-        pages.find((p) => p.url().startsWith(new URL(url).origin));
+    const page = pages.find((p) => p.url() === url) || pages.find((p) => p.url().startsWith(new URL(url).origin));
     if (!page) {
         await browser.disconnect();
         return undefined;

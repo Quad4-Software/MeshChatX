@@ -119,10 +119,7 @@ describe("themeEngine", () => {
         expect(nordDark["--mc-bubble-waiting"]).not.toBe(defaultLight["--mc-bubble-waiting"]);
         expect(nordDark["--mc-bubble-waiting-text"]).toBe("#eceff4");
 
-        const accent = buildThemeVariableOverrides(
-            { accent_color: "#ff0000", theme_preset: "default" },
-            "light"
-        );
+        const accent = buildThemeVariableOverrides({ accent_color: "#ff0000", theme_preset: "default" }, "light");
         expect(accent["--mc-bubble-outbound"]).toBe("#ff0000");
     });
 
@@ -281,10 +278,7 @@ describe("theme preset backend parity", () => {
     it("frontend THEME_PRESET_IDS matches backend whitelist in meshchat.py", () => {
         const fs = require("fs");
         const path = require("path");
-        const backendSrc = fs.readFileSync(
-            path.resolve(__dirname, "../../meshchatx/meshchat.py"),
-            "utf8"
-        );
+        const backendSrc = fs.readFileSync(path.resolve(__dirname, "../../meshchatx/meshchat.py"), "utf8");
         const whitelistMatch = backendSrc.match(/if preset not in \(\s*((?:\s*"[^"]+",?\s*)+)\)/s);
         expect(whitelistMatch).not.toBeNull();
         const backendPresets = [...whitelistMatch[1].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]).sort();

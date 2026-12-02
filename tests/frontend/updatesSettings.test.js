@@ -84,8 +84,7 @@ function mountSection(api) {
         props: { visible: true },
         global: {
             mocks: {
-                $t: (key, params) =>
-                    params ? `${key}(${JSON.stringify(params)})` : key,
+                $t: (key, params) => (params ? `${key}(${JSON.stringify(params)})` : key),
             },
         },
     });
@@ -111,9 +110,7 @@ describe("UpdatesSettingsSection", () => {
         expect(text).toContain("cdn.quad4.io");
         expect(text).toContain("meshchatx.update");
         // disabled state: no opt-in controls visible, check button disabled
-        const checkBtn = wrapper.findAll("button").find((b) =>
-            b.text().includes("updates.check_now"),
-        );
+        const checkBtn = wrapper.findAll("button").find((b) => b.text().includes("updates.check_now"));
         expect(checkBtn.attributes("disabled")).toBeDefined();
         // only status/pending reads on mount; no check or settings writes
         const posts = api.post.mock.calls.map((c) => c[0]);
@@ -134,12 +131,8 @@ describe("UpdatesSettingsSection", () => {
         await enableBox.setValue(true);
         await vi.waitFor(() =>
             expect(
-                api.post.mock.calls.some(
-                    (c) =>
-                        c[0].endsWith("/update/settings") &&
-                        c[1] && c[1].enabled === true,
-                ),
-            ).toBe(true),
+                api.post.mock.calls.some((c) => c[0].endsWith("/update/settings") && c[1] && c[1].enabled === true)
+            ).toBe(true)
         );
         wrapper.unmount();
     });
@@ -149,18 +142,10 @@ describe("UpdatesSettingsSection", () => {
         const wrapper = mountSection(api);
         await vi.waitFor(() => expect(wrapper.text()).toContain("4.12.0"));
         // enabled state shows controls; still no automatic check
-        expect(
-            api.post.mock.calls.filter((c) => c[0].endsWith("/update/check")),
-        ).toHaveLength(0);
-        const checkBtn = wrapper
-            .findAll("button")
-            .find((b) => b.text().includes("updates.check_now"));
+        expect(api.post.mock.calls.filter((c) => c[0].endsWith("/update/check"))).toHaveLength(0);
+        const checkBtn = wrapper.findAll("button").find((b) => b.text().includes("updates.check_now"));
         await checkBtn.trigger("click");
-        await vi.waitFor(() =>
-            expect(
-                api.post.mock.calls.some((c) => c[0].endsWith("/update/check")),
-            ).toBe(true),
-        );
+        await vi.waitFor(() => expect(api.post.mock.calls.some((c) => c[0].endsWith("/update/check"))).toBe(true));
         wrapper.unmount();
     });
 
@@ -215,9 +200,7 @@ describe("UpdatesSettingsSection", () => {
             return Promise.resolve({ data: { phase: "idle" } });
         });
         const wrapper = mountSection(api);
-        await vi.waitFor(() =>
-            expect(wrapper.text()).toContain("updates.pending_ready"),
-        );
+        await vi.waitFor(() => expect(wrapper.text()).toContain("updates.pending_ready"));
         expect(wrapper.text()).toContain("pkg.whl");
         expect(wrapper.text()).toContain("install it manually");
         wrapper.unmount();

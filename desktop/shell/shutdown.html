@@ -76,9 +76,7 @@
                         theme = localStorage.getItem("meshchatx_ui_theme") || "system";
                     }
                     if (theme === "system") {
-                        theme = window.matchMedia("(prefers-color-scheme: dark)").matches
-                            ? "dark"
-                            : "light";
+                        theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
                     }
                     if (theme === "dark") document.documentElement.classList.add("dark");
                 } catch (e) {}
@@ -98,17 +96,17 @@
                 var stepLine = document.getElementById("step-line");
                 var deadlineNote = document.getElementById("deadline-note");
                 var labels = {
-                    "signal": "Shutdown requested",
+                    signal: "Shutdown requested",
                     "websocket-flush": "Flushing pending updates",
-                    "databases": "Saving databases",
-                    "ratchet": "Saving session keys",
+                    databases: "Saving databases",
+                    ratchet: "Saving session keys",
                     "background-services": "Stopping background services",
                     "propagation-tasks": "Stopping pending requests",
-                    "contexts": "Closing identity contexts",
+                    contexts: "Closing identity contexts",
                     "websocket-clients": "Closing connections",
-                    "network": "Stopping the network",
-                    "done": "Almost done",
-                    "cancelled": "Finishing up",
+                    network: "Stopping the network",
+                    done: "Almost done",
+                    cancelled: "Finishing up",
                     "teardown-error": "Finishing up",
                 };
                 function poll() {

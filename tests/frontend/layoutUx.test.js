@@ -39,7 +39,7 @@ describe("layout UX reference-light", () => {
         const page = src("components/messages/MessagesPage.vue");
         const modal = src("components/AppModal.vue");
         expect(page).toContain("bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))]");
-        expect(page).toContain(":fullscreen=\"isMobileComposeFullscreen\"");
+        expect(page).toContain(':fullscreen="isMobileComposeFullscreen"');
         expect(page).toContain("windowWidth < 640");
         expect(modal).toContain("min(90dvh, 100%)");
         expect(modal).toContain("env(safe-area-inset-bottom)");

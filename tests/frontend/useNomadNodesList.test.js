@@ -230,7 +230,6 @@ describe("useNomadNodesList", () => {
         expect(node._updated_at_ts).toBe(new Date("2025-01-01").getTime());
     });
 
-
     it("retries a failed non-append fetch and repopulates on recovery", async () => {
         vi.useFakeTimers();
         const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});

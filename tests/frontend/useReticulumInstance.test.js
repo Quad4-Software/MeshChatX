@@ -70,25 +70,13 @@ describe("useReticulumInstance", () => {
             stamps: { stamp_destinations: false, lr_cost: 12.5 },
         };
         await r.onTuningChange("filter", "required_only", true);
-        expect(applyReticulumInstanceSettings).toHaveBeenCalledWith(
-            { filter: { required_only: true } },
-            window.api
-        );
+        expect(applyReticulumInstanceSettings).toHaveBeenCalledWith({ filter: { required_only: true } }, window.api);
         await r.onTuningChange("filter", "hop_limiter", "64");
-        expect(applyReticulumInstanceSettings).toHaveBeenCalledWith(
-            { filter: { hop_limiter: 64 } },
-            window.api
-        );
+        expect(applyReticulumInstanceSettings).toHaveBeenCalledWith({ filter: { hop_limiter: 64 } }, window.api);
         await r.onTuningChange("stamps", "lr_cost", "9.5");
-        expect(applyReticulumInstanceSettings).toHaveBeenCalledWith(
-            { stamps: { lr_cost: 9.5 } },
-            window.api
-        );
+        expect(applyReticulumInstanceSettings).toHaveBeenCalledWith({ stamps: { lr_cost: 9.5 } }, window.api);
         await r.onTuningChange("stamps", "lr_cost", "");
-        expect(applyReticulumInstanceSettings).toHaveBeenCalledWith(
-            { stamps: { lr_cost: null } },
-            window.api
-        );
+        expect(applyReticulumInstanceSettings).toHaveBeenCalledWith({ stamps: { lr_cost: null } }, window.api);
     });
 
     it("mergeInstance keeps tuning sections from the backend", async () => {

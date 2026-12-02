@@ -1,3188 +1,3188 @@
 [
-  {
-    "name": "@babel/code-frame",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/compat-data",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/core",
-    "version": "7.29.13",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/generator",
-    "version": "7.29.13",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-annotate-as-pure",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-compilation-targets",
-    "version": "7.29.13",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-create-class-features-plugin",
-    "version": "7.29.13",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-globals",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-member-expression-to-functions",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-module-imports",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-module-transforms",
-    "version": "7.29.13",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-optimise-call-expression",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-plugin-utils",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-replace-supers",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-skip-transparent-expression-wrappers",
-    "version": "7.29.13",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-string-parser",
-    "version": "7.29.13",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-validator-identifier",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helper-validator-option",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/helpers",
-    "version": "7.29.13",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/parser",
-    "version": "7.29.13",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/plugin-proposal-decorators",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/plugin-syntax-decorators",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/plugin-syntax-import-attributes",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/plugin-syntax-import-meta",
-    "version": "7.10.4",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/plugin-syntax-jsx",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/plugin-syntax-typescript",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/plugin-transform-typescript",
-    "version": "7.29.9",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/template",
-    "version": "7.29.7",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/traverse",
-    "version": "7.29.13",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@babel/types",
-    "version": "7.29.11",
-    "author": "The Babel Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@bcoe/v8-coverage",
-    "version": "1.0.2",
-    "author": "Charles Samborski",
-    "license": "MIT"
-  },
-  {
-    "name": "@browsermt/bergamot-translator",
-    "version": "0.4.9",
-    "author": "-",
-    "license": "MPL-2.0"
-  },
-  {
-    "name": "@cacheable/memory",
-    "version": "2.2.0",
-    "author": "Jared Wray",
-    "license": "MIT"
-  },
-  {
-    "name": "@cacheable/utils",
-    "version": "2.5.0",
-    "author": "Jared Wray",
-    "license": "MIT"
-  },
-  {
-    "name": "@dual-bundle/import-meta-resolve",
-    "version": "4.2.1",
-    "author": "Titus Wormer",
-    "license": "MIT"
-  },
-  {
-    "name": "@egjs/hammerjs",
-    "version": "2.0.17",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@epic-web/invariant",
-    "version": "1.0.0",
-    "author": "Kent C. Dodds",
-    "license": "MIT"
-  },
-  {
-    "name": "@eslint-community/eslint-utils",
-    "version": "4.10.1",
-    "author": "Toru Nagashima",
-    "license": "MIT"
-  },
-  {
-    "name": "@eslint-community/regexpp",
-    "version": "4.12.2",
-    "author": "Toru Nagashima",
-    "license": "MIT"
-  },
-  {
-    "name": "@eslint/config-array",
-    "version": "0.23.5",
-    "author": "Nicholas C. Zakas",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@eslint/config-helpers",
-    "version": "0.7.0",
-    "author": "-",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@eslint/core",
-    "version": "1.2.1",
-    "author": "Nicholas C. Zakas",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@eslint/js",
-    "version": "10.0.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@eslint/object-schema",
-    "version": "3.0.5",
-    "author": "Nicholas C. Zakas",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@eslint/plugin-kit",
-    "version": "0.7.3",
-    "author": "Nicholas C. Zakas",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@exodus/bytes",
-    "version": "1.16.0",
-    "author": "Exodus Movement, Inc.",
-    "license": "MIT"
-  },
-  {
-    "name": "@fontsource/ibm-plex-sans",
-    "version": "5.3.0",
-    "author": "Google Inc.",
-    "license": "OFL-1.1"
-  },
-  {
-    "name": "@fontsource/inter",
-    "version": "5.3.0",
-    "author": "Google Inc.",
-    "license": "OFL-1.1"
-  },
-  {
-    "name": "@fontsource/jetbrains-mono",
-    "version": "5.3.0",
-    "author": "Google Inc.",
-    "license": "OFL-1.1"
-  },
-  {
-    "name": "@fontsource/noto-sans",
-    "version": "5.3.0",
-    "author": "Google Inc.",
-    "license": "OFL-1.1"
-  },
-  {
-    "name": "@fontsource/space-grotesk",
-    "version": "5.3.0",
-    "author": "Google Inc.",
-    "license": "OFL-1.1"
-  },
-  {
-    "name": "@formatjs/ecma402-abstract",
-    "version": "2.3.6",
-    "author": "Long Ho",
-    "license": "MIT"
-  },
-  {
-    "name": "@formatjs/fast-memoize",
-    "version": "2.2.7",
-    "author": "Long Ho",
-    "license": "MIT"
-  },
-  {
-    "name": "@formatjs/icu-messageformat-parser",
-    "version": "2.11.4",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@formatjs/icu-skeleton-parser",
-    "version": "1.8.16",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@formatjs/intl-localematcher",
-    "version": "0.6.2",
-    "author": "Long Ho",
-    "license": "MIT"
-  },
-  {
-    "name": "@humanfs/core",
-    "version": "0.19.2",
-    "author": "Nicholas C. Zakas",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@humanfs/node",
-    "version": "0.16.8",
-    "author": "Nicholas C. Zakas",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@humanfs/types",
-    "version": "0.15.0",
-    "author": "Nicholas C. Zakas",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@humanwhocodes/module-importer",
-    "version": "1.0.1",
-    "author": "Nicholas C. Zaks",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@humanwhocodes/retry",
-    "version": "0.4.3",
-    "author": "Nicholas C. Zaks",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@intlify/core-base",
-    "version": "11.4.18",
-    "author": "kazuya kawaguchi",
-    "license": "MIT"
-  },
-  {
-    "name": "@intlify/devtools-types",
-    "version": "11.4.18",
-    "author": "kazuya kawaguchi",
-    "license": "MIT"
-  },
-  {
-    "name": "@intlify/message-compiler",
-    "version": "11.4.18",
-    "author": "kazuya kawaguchi",
-    "license": "MIT"
-  },
-  {
-    "name": "@intlify/shared",
-    "version": "11.4.18",
-    "author": "kazuya kawaguchi",
-    "license": "MIT"
-  },
-  {
-    "name": "@isaacs/nonrecursive-glob-match",
-    "version": "1.1.0",
-    "author": "-",
-    "license": "BlueOak-1.0.0"
-  },
-  {
-    "name": "@jridgewell/gen-mapping",
-    "version": "0.3.13",
-    "author": "Justin Ridgewell",
-    "license": "MIT"
-  },
-  {
-    "name": "@jridgewell/remapping",
-    "version": "2.3.5",
-    "author": "Justin Ridgewell",
-    "license": "MIT"
-  },
-  {
-    "name": "@jridgewell/resolve-uri",
-    "version": "3.1.2",
-    "author": "Justin Ridgewell",
-    "license": "MIT"
-  },
-  {
-    "name": "@jridgewell/source-map",
-    "version": "0.3.11",
-    "author": "Justin Ridgewell",
-    "license": "MIT"
-  },
-  {
-    "name": "@jridgewell/sourcemap-codec",
-    "version": "1.6.0",
-    "author": "Justin Ridgewell",
-    "license": "MIT"
-  },
-  {
-    "name": "@jridgewell/trace-mapping",
-    "version": "0.3.31",
-    "author": "Justin Ridgewell",
-    "license": "MIT"
-  },
-  {
-    "name": "@keyv/bigmap",
-    "version": "1.3.1",
-    "author": "Jared Wray",
-    "license": "MIT"
-  },
-  {
-    "name": "@keyv/serialize",
-    "version": "1.1.1",
-    "author": "Jared Wray",
-    "license": "MIT"
-  },
-  {
-    "name": "@mapbox/jsonlint-lines-primitives",
-    "version": "2.0.3",
-    "author": "Zach Carter",
-    "license": "MIT"
-  },
-  {
-    "name": "@mapbox/point-geometry",
-    "version": "1.1.0",
-    "author": "Tom MacWright",
-    "license": "ISC"
-  },
-  {
-    "name": "@mapbox/tiny-sdf",
-    "version": "2.3.0",
-    "author": "Vladimir Agafonkin",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "@mapbox/unitbezier",
-    "version": "1.0.0",
-    "author": "-",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "@mapbox/vector-tile",
-    "version": "3.0.0",
-    "author": "-",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "@maplibre/geojson-vt",
-    "version": "6.3.1",
-    "author": "Vladimir Agafonkin",
-    "license": "ISC"
-  },
-  {
-    "name": "@maplibre/maplibre-gl-style-spec",
-    "version": "26.5.1",
-    "author": "MapLibre",
-    "license": "ISC"
-  },
-  {
-    "name": "@maplibre/mlt",
-    "version": "1.3.0",
-    "author": "-",
-    "license": "(MIT OR Apache-2.0)"
-  },
-  {
-    "name": "@maplibre/vt-pbf",
-    "version": "4.3.3",
-    "author": "Anand Thakker",
-    "license": "MIT"
-  },
-  {
-    "name": "@mdi/js",
-    "version": "7.4.47",
-    "author": "Austin Andrews",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@one-ini/wasm",
-    "version": "0.2.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@opentelemetry/api",
-    "version": "1.9.1",
-    "author": "OpenTelemetry Authors",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@oxc-parser/binding-linux-x64-gnu",
-    "version": "0.152.0",
-    "author": "Boshen and oxc contributors",
-    "license": "MIT"
-  },
-  {
-    "name": "@oxc-project/types",
-    "version": "0.152.0",
-    "author": "Boshen and oxc contributors",
-    "license": "MIT"
-  },
-  {
-    "name": "@oxc-resolver/binding-linux-x64-gnu",
-    "version": "11.24.2",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@parcel/watcher",
-    "version": "2.6.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@parcel/watcher-linux-x64-glibc",
-    "version": "2.6.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@paulirish/trace_engine",
-    "version": "0.0.67",
-    "author": "-",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "@petamoriken/float16",
-    "version": "3.9.3",
-    "author": "Kenta Moriuchi",
-    "license": "MIT"
-  },
-  {
-    "name": "@pkgr/core",
-    "version": "0.3.6",
-    "author": "JounQin",
-    "license": "MIT"
-  },
-  {
-    "name": "@playwright/test",
-    "version": "1.65.0",
-    "author": "Microsoft Corporation",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@polka/url",
-    "version": "1.0.0-next.29",
-    "author": "Luke Edwards",
-    "license": "MIT"
-  },
-  {
-    "name": "@protomaps/basemaps",
-    "version": "5.7.2",
-    "author": "The Protomaps Authors",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "@puppeteer/browsers",
-    "version": "3.2.1",
-    "author": "The Chromium Authors",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "@rolldown/binding-linux-x64-gnu",
-    "version": "1.2.16",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@rolldown/pluginutils",
-    "version": "1.0.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@sentry/bundler-plugins",
-    "version": "11.11.0",
-    "author": "Sentry",
-    "license": "MIT"
-  },
-  {
-    "name": "@sentry/conventions",
-    "version": "0.30.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@sentry/core",
-    "version": "11.11.0",
-    "author": "Sentry",
-    "license": "MIT"
-  },
-  {
-    "name": "@sentry/node",
-    "version": "11.11.0",
-    "author": "Sentry",
-    "license": "MIT"
-  },
-  {
-    "name": "@sentry/opentelemetry",
-    "version": "11.11.0",
-    "author": "Sentry",
-    "license": "MIT"
-  },
-  {
-    "name": "@sentry/server-runtime-injection",
-    "version": "11.11.0",
-    "author": "Sentry",
-    "license": "MIT"
-  },
-  {
-    "name": "@sentry/server-utils",
-    "version": "11.11.0",
-    "author": "Sentry",
-    "license": "MIT"
-  },
-  {
-    "name": "@tailwindcss/cli",
-    "version": "4.3.5",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@tailwindcss/forms",
-    "version": "0.5.11",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@tailwindcss/node",
-    "version": "4.3.5",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@tailwindcss/oxide",
-    "version": "4.3.5",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@tailwindcss/oxide-linux-x64-gnu",
-    "version": "4.3.5",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@tailwindcss/oxide-wasm32-wasi",
-    "version": "4.3.5",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@tailwindcss/vite",
-    "version": "4.3.5",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@tanstack/virtual-core",
-    "version": "3.19.11",
-    "author": "Tanner Linsley",
-    "license": "MIT"
-  },
-  {
-    "name": "@tanstack/vue-virtual",
-    "version": "3.13.52",
-    "author": "Tanner Linsley",
-    "license": "MIT"
-  },
-  {
-    "name": "@types/chai",
-    "version": "5.2.3",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@types/deep-eql",
-    "version": "4.0.2",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@types/esrecurse",
-    "version": "4.3.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@types/estree",
-    "version": "1.0.10",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@types/geojson",
-    "version": "7946.0.16",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@types/hammerjs",
-    "version": "2.0.46",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@types/json-schema",
-    "version": "7.0.15",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@types/node",
-    "version": "26.6.6",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@types/rbush",
-    "version": "4.0.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@types/trusted-types",
-    "version": "2.0.7",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@vitejs/plugin-vue",
-    "version": "6.0.10",
-    "author": "Evan You",
-    "license": "MIT"
-  },
-  {
-    "name": "@vitest/coverage-v8",
-    "version": "5.1.0",
-    "author": "Anthony Fu",
-    "license": "MIT"
-  },
-  {
-    "name": "@vitest/istanbul-lib-coverage",
-    "version": "2.1.0",
-    "author": "Vitest Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@vitest/istanbul-lib-report",
-    "version": "2.1.0",
-    "author": "Vitest Team",
-    "license": "MIT"
-  },
-  {
-    "name": "@vitest/mocker",
-    "version": "5.1.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@vitest/pretty-format",
-    "version": "5.1.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@vitest/spy",
-    "version": "5.1.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@vitest/ui",
-    "version": "5.1.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@vitest/utils",
-    "version": "5.1.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@volar/language-core",
-    "version": "2.4.30",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@volar/language-service",
-    "version": "2.4.30",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@volar/source-map",
-    "version": "2.4.30",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@volar/typescript",
-    "version": "2.4.30",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue-macros/common",
-    "version": "3.1.4",
-    "author": "Kevin Deng",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/babel-helper-vue-transform-on",
-    "version": "1.5.0",
-    "author": "Amour1688",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/babel-plugin-jsx",
-    "version": "1.5.0",
-    "author": "Amour1688",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/babel-plugin-resolve-type",
-    "version": "1.5.0",
-    "author": "三咲智子 Kevin Deng",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/compiler-core",
-    "version": "3.5.45",
-    "author": "Evan You",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/compiler-dom",
-    "version": "3.5.45",
-    "author": "Evan You",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/compiler-sfc",
-    "version": "3.5.45",
-    "author": "Evan You",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/compiler-ssr",
-    "version": "3.5.45",
-    "author": "Evan You",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/devtools-api",
-    "version": "6.6.4",
-    "author": "webfansplz",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/devtools-core",
-    "version": "8.2.1",
-    "author": "webfansplz",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/devtools-kit",
-    "version": "8.2.1",
-    "author": "webfansplz",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/devtools-shared",
-    "version": "8.2.1",
-    "author": "webfansplz",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/language-core",
-    "version": "3.3.14",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/reactivity",
-    "version": "3.5.45",
-    "author": "Evan You",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/runtime-core",
-    "version": "3.5.45",
-    "author": "Evan You",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/runtime-dom",
-    "version": "3.5.45",
-    "author": "Evan You",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/server-renderer",
-    "version": "3.5.45",
-    "author": "Evan You",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/shared",
-    "version": "3.5.45",
-    "author": "Evan You",
-    "license": "MIT"
-  },
-  {
-    "name": "@vue/test-utils",
-    "version": "2.5.1",
-    "author": "Lachlan Miller",
-    "license": "MIT"
-  },
-  {
-    "name": "@zarrita/storage",
-    "version": "0.2.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "abbrev",
-    "version": "5.0.0",
-    "author": "GitHub Inc.",
-    "license": "ISC"
-  },
-  {
-    "name": "acorn",
-    "version": "8.19.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "acorn-jsx",
-    "version": "5.3.2",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "ajv",
-    "version": "6.14.0",
-    "author": "Evgeny Poberezkin",
-    "license": "MIT"
-  },
-  {
-    "name": "ajv-formats",
-    "version": "3.0.1",
-    "author": "Evgeny Poberezkin",
-    "license": "MIT"
-  },
-  {
-    "name": "alien-signals",
-    "version": "3.2.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "ansi-colors",
-    "version": "4.1.3",
-    "author": "Brian Woodward",
-    "license": "MIT"
-  },
-  {
-    "name": "ansi-regex",
-    "version": "5.0.1",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "ansi-styles",
-    "version": "4.3.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "ansis",
-    "version": "4.5.0",
-    "author": "webdiscus",
-    "license": "ISC"
-  },
-  {
-    "name": "assertion-error",
-    "version": "2.0.1",
-    "author": "Jake Luer",
-    "license": "MIT"
-  },
-  {
-    "name": "ast-kit",
-    "version": "2.2.0",
-    "author": "Kevin Deng",
-    "license": "MIT"
-  },
-  {
-    "name": "ast-v8-to-istanbul",
-    "version": "1.0.7",
-    "author": "Ari Perkkiö",
-    "license": "MIT"
-  },
-  {
-    "name": "ast-walker-scope",
-    "version": "0.10.0",
-    "author": "Kevin Deng",
-    "license": "MIT"
-  },
-  {
-    "name": "atomically",
-    "version": "2.1.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "axe-core",
-    "version": "4.14.0",
-    "author": "-",
-    "license": "MPL-2.0"
-  },
-  {
-    "name": "balanced-match",
-    "version": "4.0.4",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "baseline-browser-mapping",
-    "version": "2.11.35",
-    "author": "-",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "bcp-47",
-    "version": "2.1.2",
-    "author": "Titus Wormer",
-    "license": "MIT"
-  },
-  {
-    "name": "bcp-47-match",
-    "version": "2.0.3",
-    "author": "Titus Wormer",
-    "license": "MIT"
-  },
-  {
-    "name": "bidi-js",
-    "version": "1.1.0",
-    "author": "Jason Johnston",
-    "license": "MIT"
-  },
-  {
-    "name": "birpc",
-    "version": "2.9.0",
-    "author": "Anthony Fu",
-    "license": "MIT"
-  },
-  {
-    "name": "blueimp-canvas-to-blob",
-    "version": "3.29.0",
-    "author": "Sebastian Tschan",
-    "license": "MIT"
-  },
-  {
-    "name": "boolbase",
-    "version": "1.0.0",
-    "author": "Felix Boehm",
-    "license": "ISC"
-  },
-  {
-    "name": "brace-expansion",
-    "version": "5.0.12",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "browserslist",
-    "version": "4.29.5",
-    "author": "Andrey Sitnik",
-    "license": "MIT"
-  },
-  {
-    "name": "buffer-from",
-    "version": "1.1.2",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "bundle-name",
-    "version": "4.1.1",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "cacheable",
-    "version": "2.5.0",
-    "author": "Jared Wray",
-    "license": "MIT"
-  },
-  {
-    "name": "caniuse-lite",
-    "version": "1.0.30001823",
-    "author": "Ben Briggs",
-    "license": "CC-BY-4.0"
-  },
-  {
-    "name": "chai",
-    "version": "6.3.0",
-    "author": "Jake Luer",
-    "license": "MIT"
-  },
-  {
-    "name": "chokidar",
-    "version": "5.0.0",
-    "author": "Paul Miller",
-    "license": "MIT"
-  },
-  {
-    "name": "chrome-launcher",
-    "version": "1.2.3",
-    "author": "The Chromium Authors",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "chromium-bidi",
-    "version": "17.0.2",
-    "author": "The Chromium Authors",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "cliui",
-    "version": "6.0.0",
-    "author": "Ben Coe",
-    "license": "ISC"
-  },
-  {
-    "name": "color-convert",
-    "version": "2.0.1",
-    "author": "Heather Arthur",
-    "license": "MIT"
-  },
-  {
-    "name": "color-name",
-    "version": "1.1.4",
-    "author": "DY",
-    "license": "MIT"
-  },
-  {
-    "name": "commander",
-    "version": "2.20.3",
-    "author": "TJ Holowaychuk",
-    "license": "MIT"
-  },
-  {
-    "name": "component-emitter",
-    "version": "2.0.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "compressorjs",
-    "version": "1.4.0",
-    "author": "Chen Fengyuan",
-    "license": "MIT"
-  },
-  {
-    "name": "confbox",
-    "version": "0.1.8",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "config-chain",
-    "version": "1.1.13",
-    "author": "Dominic Tarr",
-    "license": "MIT"
-  },
-  {
-    "name": "configstore",
-    "version": "8.0.0",
-    "author": "Sindre Sorhus",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "convert-source-map",
-    "version": "2.0.0",
-    "author": "Thorsten Lorenz",
-    "license": "MIT"
-  },
-  {
-    "name": "core-util-is",
-    "version": "1.0.3",
-    "author": "Isaac Z. Schlueter",
-    "license": "MIT"
-  },
-  {
-    "name": "cross-env",
-    "version": "10.1.0",
-    "author": "Kent C. Dodds",
-    "license": "MIT"
-  },
-  {
-    "name": "cross-spawn",
-    "version": "7.0.6",
-    "author": "André Cruz",
-    "license": "MIT"
-  },
-  {
-    "name": "csp_evaluator",
-    "version": "1.1.8",
-    "author": "Lukas Weichselbaum",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "cssesc",
-    "version": "3.0.0",
-    "author": "Mathias Bynens",
-    "license": "MIT"
-  },
-  {
-    "name": "csstype",
-    "version": "3.2.3",
-    "author": "Fredrik Nicol",
-    "license": "MIT"
-  },
-  {
-    "name": "data-urls",
-    "version": "8.0.0",
-    "author": "Domenic Denicola",
-    "license": "MIT"
-  },
-  {
-    "name": "dayjs",
-    "version": "1.11.23",
-    "author": "iamkun",
-    "license": "MIT"
-  },
-  {
-    "name": "debug",
-    "version": "4.4.3",
-    "author": "Josh Junon",
-    "license": "MIT"
-  },
-  {
-    "name": "decamelize",
-    "version": "1.2.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "decimal.js",
-    "version": "10.6.0",
-    "author": "Michael Mclaughlin",
-    "license": "MIT"
-  },
-  {
-    "name": "deep-is",
-    "version": "0.1.4",
-    "author": "Thorsten Lorenz",
-    "license": "MIT"
-  },
-  {
-    "name": "default-browser",
-    "version": "5.5.1",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "default-browser-id",
-    "version": "5.0.1",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "define-lazy-prop",
-    "version": "3.0.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "detect-libc",
-    "version": "2.1.2",
-    "author": "Lovell Fuller",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "devtools-protocol",
-    "version": "0.0.1666840",
-    "author": "The Chromium Authors",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "dijkstrajs",
-    "version": "1.0.3",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "dompurify",
-    "version": "3.4.17",
-    "author": "Dr.-Ing. Mario Heiderich, Cure53",
-    "license": "(MPL-2.0 OR Apache-2.0)"
-  },
-  {
-    "name": "dot-prop",
-    "version": "10.2.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "dotenv",
-    "version": "17.4.2",
-    "author": "-",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "earcut",
-    "version": "3.2.4",
-    "author": "Volodymyr Agafonkin",
-    "license": "ISC"
-  },
-  {
-    "name": "editorconfig",
-    "version": "3.0.2",
-    "author": "EditorConfig Team",
-    "license": "MIT"
-  },
-  {
-    "name": "electron-to-chromium",
-    "version": "1.5.478",
-    "author": "Kilian Valkhof",
-    "license": "ISC"
-  },
-  {
-    "name": "emoji-picker-element",
-    "version": "1.29.1",
-    "author": "Nolan Lawson",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "emoji-picker-element-data",
-    "version": "1.8.0",
-    "author": "Nolan Lawson",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "emoji-regex",
-    "version": "8.0.0",
-    "author": "Mathias Bynens",
-    "license": "MIT"
-  },
-  {
-    "name": "enhanced-resolve",
-    "version": "5.26.1",
-    "author": "Tobias Koppers @sokra",
-    "license": "MIT"
-  },
-  {
-    "name": "enquirer",
-    "version": "2.4.1",
-    "author": "Jon Schlinkert",
-    "license": "MIT"
-  },
-  {
-    "name": "entities",
-    "version": "7.0.1",
-    "author": "Felix Boehm",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "error-stack-parser-es",
-    "version": "1.0.5",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "es-module-lexer",
-    "version": "2.3.2",
-    "author": "Guy Bedford",
-    "license": "MIT"
-  },
-  {
-    "name": "escalade",
-    "version": "3.2.0",
-    "author": "Luke Edwards",
-    "license": "MIT"
-  },
-  {
-    "name": "escape-string-regexp",
-    "version": "4.0.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "eslint",
-    "version": "10.14.0",
-    "author": "Nicholas C. Zakas",
-    "license": "MIT"
-  },
-  {
-    "name": "eslint-config-prettier",
-    "version": "10.1.8",
-    "author": "Simon Lydell",
-    "license": "MIT"
-  },
-  {
-    "name": "eslint-plugin-prettier",
-    "version": "5.5.7",
-    "author": "Teddy Katz",
-    "license": "MIT"
-  },
-  {
-    "name": "eslint-plugin-security",
-    "version": "4.2.1",
-    "author": "Node Security Project",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "eslint-plugin-vue",
-    "version": "10.12.0",
-    "author": "Toru Nagashima",
-    "license": "MIT"
-  },
-  {
-    "name": "eslint-scope",
-    "version": "9.1.2",
-    "author": "-",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "eslint-visitor-keys",
-    "version": "3.4.3",
-    "author": "Toru Nagashima",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "espree",
-    "version": "11.2.0",
-    "author": "Nicholas C. Zakas",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "esquery",
-    "version": "1.7.0",
-    "author": "Joel Feenstra",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "esrecurse",
-    "version": "4.3.0",
-    "author": "-",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "estraverse",
-    "version": "5.3.0",
-    "author": "-",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "estree-walker",
-    "version": "2.0.2",
-    "author": "Rich Harris",
-    "license": "MIT"
-  },
-  {
-    "name": "esutils",
-    "version": "2.0.3",
-    "author": "-",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "expect-type",
-    "version": "1.4.0",
-    "author": "-",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "exsolve",
-    "version": "1.2.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "fake-indexeddb",
-    "version": "6.2.7",
-    "author": "Jeremy Scheff",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "fast-deep-equal",
-    "version": "3.1.3",
-    "author": "Evgeny Poberezkin",
-    "license": "MIT"
-  },
-  {
-    "name": "fast-diff",
-    "version": "1.3.0",
-    "author": "Jason Chen",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "fast-json-stable-stringify",
-    "version": "2.1.0",
-    "author": "James Halliday",
-    "license": "MIT"
-  },
-  {
-    "name": "fast-levenshtein",
-    "version": "2.0.6",
-    "author": "Ramesh Nair",
-    "license": "MIT"
-  },
-  {
-    "name": "fast-uri",
-    "version": "4.2.3",
-    "author": "Vincent Le Goff",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "fd-package-json",
-    "version": "2.0.0",
-    "author": "James Garbutt",
-    "license": "MIT"
-  },
-  {
-    "name": "fdir",
-    "version": "6.5.0",
-    "author": "thecodrr",
-    "license": "MIT"
-  },
-  {
-    "name": "fflate",
-    "version": "0.8.3",
-    "author": "Arjun Barrett",
-    "license": "MIT"
-  },
-  {
-    "name": "file-entry-cache",
-    "version": "11.1.5",
-    "author": "Jared Wray",
-    "license": "MIT"
-  },
-  {
-    "name": "find-up",
-    "version": "4.1.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "flat-cache",
-    "version": "6.1.23",
-    "author": "Jared Wray",
-    "license": "MIT"
-  },
-  {
-    "name": "flatted",
-    "version": "3.4.4",
-    "author": "Andrea Giammarchi",
-    "license": "ISC"
-  },
-  {
-    "name": "formatly",
-    "version": "0.11.4",
-    "author": "Josh Goldberg ✨",
-    "license": "MIT"
-  },
-  {
-    "name": "gensync",
-    "version": "1.0.0-beta.2",
-    "author": "Logan Smyth",
-    "license": "MIT"
-  },
-  {
-    "name": "geotiff",
-    "version": "3.1.0-beta.0",
-    "author": "Fabian Schindler",
-    "license": "MIT"
-  },
-  {
-    "name": "get-caller-file",
-    "version": "2.0.5",
-    "author": "Stefan Penner",
-    "license": "ISC"
-  },
-  {
-    "name": "get-east-asian-width",
-    "version": "1.7.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "get-tsconfig",
-    "version": "4.14.3",
-    "author": "Hiroki Osame",
-    "license": "MIT"
-  },
-  {
-    "name": "gl-matrix",
-    "version": "3.4.4",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "glob",
-    "version": "14.0.4",
-    "author": "Isaac Z. Schlueter",
-    "license": "BlueOak-1.0.0"
-  },
-  {
-    "name": "glob-parent",
-    "version": "6.0.2",
-    "author": "Gulp Team",
-    "license": "ISC"
-  },
-  {
-    "name": "globals",
-    "version": "17.14.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "graceful-fs",
-    "version": "4.2.11",
-    "author": "-",
-    "license": "ISC"
-  },
-  {
-    "name": "has-flag",
-    "version": "4.0.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "hashery",
-    "version": "1.5.1",
-    "author": "Jared Wray",
-    "license": "MIT"
-  },
-  {
-    "name": "hookable",
-    "version": "5.5.3",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "hookified",
-    "version": "1.15.1",
-    "author": "Jared Wray",
-    "license": "MIT"
-  },
-  {
-    "name": "html-encoding-sniffer",
-    "version": "7.0.0",
-    "author": "Domenic Denicola",
-    "license": "MIT"
-  },
-  {
-    "name": "http-link-header",
-    "version": "1.1.4",
-    "author": "Jonas Hermsmeier",
-    "license": "MIT"
-  },
-  {
-    "name": "ignore",
-    "version": "5.3.2",
-    "author": "kael",
-    "license": "MIT"
-  },
-  {
-    "name": "image-ssim",
-    "version": "0.2.0",
-    "author": "Jan Forst",
-    "license": "MIT"
-  },
-  {
-    "name": "immediate",
-    "version": "3.0.6",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "imurmurhash",
-    "version": "0.1.4",
-    "author": "Jens Taylor",
-    "license": "MIT"
-  },
-  {
-    "name": "inherits",
-    "version": "2.0.4",
-    "author": "-",
-    "license": "ISC"
-  },
-  {
-    "name": "ini",
-    "version": "7.0.0",
-    "author": "GitHub Inc.",
-    "license": "ISC"
-  },
-  {
-    "name": "intl-messageformat",
-    "version": "10.7.18",
-    "author": "Eric Ferraiuolo",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "is-alphabetical",
-    "version": "2.0.1",
-    "author": "Titus Wormer",
-    "license": "MIT"
-  },
-  {
-    "name": "is-alphanumerical",
-    "version": "2.0.1",
-    "author": "Titus Wormer",
-    "license": "MIT"
-  },
-  {
-    "name": "is-blob",
-    "version": "2.1.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "is-decimal",
-    "version": "2.0.1",
-    "author": "Titus Wormer",
-    "license": "MIT"
-  },
-  {
-    "name": "is-docker",
-    "version": "2.2.1",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "is-extglob",
-    "version": "2.1.1",
-    "author": "Jon Schlinkert",
-    "license": "MIT"
-  },
-  {
-    "name": "is-fullwidth-code-point",
-    "version": "3.0.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "is-glob",
-    "version": "4.0.3",
-    "author": "Jon Schlinkert",
-    "license": "MIT"
-  },
-  {
-    "name": "is-in-ssh",
-    "version": "1.0.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "is-inside-container",
-    "version": "1.0.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "is-potential-custom-element-name",
-    "version": "1.0.1",
-    "author": "Mathias Bynens",
-    "license": "MIT"
-  },
-  {
-    "name": "is-safe-filename",
-    "version": "0.1.1",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "is-wsl",
-    "version": "2.2.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "isarray",
-    "version": "1.0.0",
-    "author": "Julian Gruber",
-    "license": "MIT"
-  },
-  {
-    "name": "isexe",
-    "version": "2.0.0",
-    "author": "Isaac Z. Schlueter",
-    "license": "ISC"
-  },
-  {
-    "name": "jiti",
-    "version": "2.7.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "jpeg-js",
-    "version": "0.4.4",
-    "author": "Eugene Ware",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "js-beautify",
-    "version": "2.0.3",
-    "author": "Einar Lielmanis",
-    "license": "MIT"
-  },
-  {
-    "name": "js-cookie",
-    "version": "3.0.8",
-    "author": "Klaus Hartl",
-    "license": "MIT"
-  },
-  {
-    "name": "js-library-detector",
-    "version": "6.7.0",
-    "author": "John Michel",
-    "license": "MIT"
-  },
-  {
-    "name": "js-tokens",
-    "version": "4.0.0",
-    "author": "Simon Lydell",
-    "license": "MIT"
-  },
-  {
-    "name": "jsdom",
-    "version": "31.0.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "jsesc",
-    "version": "3.1.0",
-    "author": "Mathias Bynens",
-    "license": "MIT"
-  },
-  {
-    "name": "json-schema-traverse",
-    "version": "0.4.1",
-    "author": "Evgeny Poberezkin",
-    "license": "MIT"
-  },
-  {
-    "name": "json-stable-stringify-without-jsonify",
-    "version": "1.0.1",
-    "author": "James Halliday",
-    "license": "MIT"
-  },
-  {
-    "name": "json-stringify-pretty-compact",
-    "version": "4.0.0",
-    "author": "Simon Lydell",
-    "license": "MIT"
-  },
-  {
-    "name": "json5",
-    "version": "2.2.3",
-    "author": "Aseem Kishore",
-    "license": "MIT"
-  },
-  {
-    "name": "jsqr",
-    "version": "1.4.0",
-    "author": "-",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "jszip",
-    "version": "3.10.2",
-    "author": "Stuart Knightley",
-    "license": "(MIT OR GPL-3.0-or-later)"
-  },
-  {
-    "name": "kdbush",
-    "version": "4.1.0",
-    "author": "Vladimir Agafonkin",
-    "license": "ISC"
-  },
-  {
-    "name": "keycharm",
-    "version": "0.4.0",
-    "author": "Alex de Mulder",
-    "license": "(Apache-2.0 OR MIT)"
-  },
-  {
-    "name": "keyv",
-    "version": "5.6.0",
-    "author": "Jared Wray",
-    "license": "MIT"
-  },
-  {
-    "name": "knip",
-    "version": "6.44.1",
-    "author": "Lars Kappert",
-    "license": "ISC"
-  },
-  {
-    "name": "kolorist",
-    "version": "1.8.0",
-    "author": "Marvin Hagemeister",
-    "license": "MIT"
-  },
-  {
-    "name": "lerc",
-    "version": "3.0.0",
-    "author": "Esri",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "levn",
-    "version": "0.4.1",
-    "author": "George Zahariev",
-    "license": "MIT"
-  },
-  {
-    "name": "lie",
-    "version": "3.3.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "lighthouse",
-    "version": "13.6.0",
-    "author": "Google LLC",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "lighthouse-logger",
-    "version": "2.0.2",
-    "author": "-",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "lighthouse-stack-packs",
-    "version": "1.12.3",
-    "author": "The Chromium Authors",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "lightningcss",
-    "version": "1.33.0",
-    "author": "-",
-    "license": "MPL-2.0"
-  },
-  {
-    "name": "lightningcss-linux-x64-gnu",
-    "version": "1.33.0",
-    "author": "-",
-    "license": "MPL-2.0"
-  },
-  {
-    "name": "local-pkg",
-    "version": "1.2.1",
-    "author": "Anthony Fu",
-    "license": "MIT"
-  },
-  {
-    "name": "locate-path",
-    "version": "5.0.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "lru-cache",
-    "version": "11.5.3",
-    "author": "Isaac Z. Schlueter",
-    "license": "BlueOak-1.0.0"
-  },
-  {
-    "name": "lru-cache",
-    "version": "5.1.1",
-    "author": "Isaac Z. Schlueter",
-    "license": "ISC"
-  },
-  {
-    "name": "magic-string",
-    "version": "0.30.21",
-    "author": "Rich Harris",
-    "license": "MIT"
-  },
-  {
-    "name": "magic-string-ast",
-    "version": "1.0.3",
-    "author": "Kevin Deng",
-    "license": "MIT"
-  },
-  {
-    "name": "magicast",
-    "version": "0.5.5",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "mapbox-to-css-font",
-    "version": "3.3.0",
-    "author": "Andreas Hocevar",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "maplibre-gl",
-    "version": "6.18.0",
-    "author": "-",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "marked",
-    "version": "18.1.3",
-    "author": "Christopher Jeffrey",
-    "license": "MIT"
-  },
-  {
-    "name": "marky",
-    "version": "1.3.0",
-    "author": "Nolan Lawson",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "micron-parser",
-    "version": "0.0.0",
-    "author": "-",
-    "license": "Unknown"
-  },
-  {
-    "name": "mini-svg-data-uri",
-    "version": "1.4.4",
-    "author": "Taylor “Tigt” Hunt",
-    "license": "MIT"
-  },
-  {
-    "name": "minimatch",
-    "version": "11.0.5",
-    "author": "Isaac Z. Schlueter",
-    "license": "BlueOak-1.0.0"
-  },
-  {
-    "name": "minimist",
-    "version": "1.2.8",
-    "author": "James Halliday",
-    "license": "MIT"
-  },
-  {
-    "name": "minipass",
-    "version": "7.1.3",
-    "author": "Isaac Z. Schlueter",
-    "license": "BlueOak-1.0.0"
-  },
-  {
-    "name": "mitt",
-    "version": "3.0.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "mlly",
-    "version": "1.8.2",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "modern-tar",
-    "version": "0.8.6",
-    "author": "Ayuhito",
-    "license": "MIT"
-  },
-  {
-    "name": "mri",
-    "version": "1.2.0",
-    "author": "Luke Edwards",
-    "license": "MIT"
-  },
-  {
-    "name": "mrmime",
-    "version": "2.0.1",
-    "author": "Luke Edwards",
-    "license": "MIT"
-  },
-  {
-    "name": "ms",
-    "version": "2.1.3",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "muggle-string",
-    "version": "0.4.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "murmurhash-js",
-    "version": "1.0.0",
-    "author": "Gary Court",
-    "license": "MIT"
-  },
-  {
-    "name": "nanoid",
-    "version": "3.3.20",
-    "author": "Andrey Sitnik",
-    "license": "MIT"
-  },
-  {
-    "name": "natural-compare",
-    "version": "1.4.0",
-    "author": "Lauri Rooden",
-    "license": "MIT"
-  },
-  {
-    "name": "node-addon-api",
-    "version": "7.1.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "node-releases",
-    "version": "2.0.63",
-    "author": "Sergey Rubanov",
-    "license": "MIT"
-  },
-  {
-    "name": "nopt",
-    "version": "10.0.1",
-    "author": "GitHub Inc.",
-    "license": "ISC"
-  },
-  {
-    "name": "nostics",
-    "version": "1.3.0",
-    "author": "Anthony Fu",
-    "license": "MIT"
-  },
-  {
-    "name": "nth-check",
-    "version": "2.1.1",
-    "author": "Felix Boehm",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "numcodecs",
-    "version": "0.3.2",
-    "author": "Trevor Manz",
-    "license": "MIT"
-  },
-  {
-    "name": "obug",
-    "version": "2.2.1",
-    "author": "Kevin Deng",
-    "license": "MIT"
-  },
-  {
-    "name": "ohash",
-    "version": "2.0.12",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "ol",
-    "version": "10.11.0",
-    "author": "-",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "ol-mapbox-style",
-    "version": "13.9.0",
-    "author": "-",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "open",
-    "version": "11.0.4",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "optionator",
-    "version": "0.9.4",
-    "author": "George Zahariev",
-    "license": "MIT"
-  },
-  {
-    "name": "oxc-parser",
-    "version": "0.152.0",
-    "author": "Boshen and oxc contributors",
-    "license": "MIT"
-  },
-  {
-    "name": "oxc-resolver",
-    "version": "11.24.2",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "p-limit",
-    "version": "2.3.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "p-locate",
-    "version": "4.1.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "p-try",
-    "version": "2.2.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "package-manager-detector",
-    "version": "1.9.0",
-    "author": "Anthony Fu",
-    "license": "MIT"
-  },
-  {
-    "name": "pako",
-    "version": "1.0.11",
-    "author": "-",
-    "license": "(MIT AND Zlib)"
-  },
-  {
-    "name": "parse-headers",
-    "version": "2.0.6",
-    "author": "David Björklund",
-    "license": "MIT"
-  },
-  {
-    "name": "parse5",
-    "version": "8.1.0",
-    "author": "Ivan Nikulin",
-    "license": "MIT"
-  },
-  {
-    "name": "parse5-parser-stream",
-    "version": "8.1.0",
-    "author": "Ivan Nikulin",
-    "license": "MIT"
-  },
-  {
-    "name": "path-browserify",
-    "version": "1.0.1",
-    "author": "James Halliday",
-    "license": "MIT"
-  },
-  {
-    "name": "path-exists",
-    "version": "4.0.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "path-key",
-    "version": "3.1.1",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "path-scurry",
-    "version": "3.0.0",
-    "author": "Isaac Z. Schlueter",
-    "license": "BlueOak-1.0.0"
-  },
-  {
-    "name": "pathe",
-    "version": "2.0.3",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "pbf",
-    "version": "5.1.2",
-    "author": "Konstantin Kaefer",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "perfect-debounce",
-    "version": "2.1.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "picocolors",
-    "version": "1.1.1",
-    "author": "Alexey Raspopov",
-    "license": "ISC"
-  },
-  {
-    "name": "picomatch",
-    "version": "4.0.7",
-    "author": "Jon Schlinkert",
-    "license": "MIT"
-  },
-  {
-    "name": "pinia",
-    "version": "4.1.0",
-    "author": "Eduardo San Martin Morote",
-    "license": "MIT"
-  },
-  {
-    "name": "pkg-types",
-    "version": "1.3.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "playwright",
-    "version": "1.65.0",
-    "author": "Microsoft Corporation",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "playwright-core",
-    "version": "1.65.0",
-    "author": "Microsoft Corporation",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "pmtiles",
-    "version": "4.5.0",
-    "author": "Brandon Liu",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "pngjs",
-    "version": "5.0.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "postcss",
-    "version": "8.5.32",
-    "author": "Andrey Sitnik",
-    "license": "MIT"
-  },
-  {
-    "name": "postcss-selector-parser",
-    "version": "7.1.7",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "potpack",
-    "version": "2.1.0",
-    "author": "Vladimir Agafonkin",
-    "license": "ISC"
-  },
-  {
-    "name": "powershell-utils",
-    "version": "0.2.1",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "prelude-ls",
-    "version": "1.2.1",
-    "author": "George Zahariev",
-    "license": "MIT"
-  },
-  {
-    "name": "prettier",
-    "version": "3.9.10",
-    "author": "James Long",
-    "license": "MIT"
-  },
-  {
-    "name": "prettier-linter-helpers",
-    "version": "1.0.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "process-nextick-args",
-    "version": "2.0.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "proto-list",
-    "version": "1.2.4",
-    "author": "Isaac Z. Schlueter",
-    "license": "ISC"
-  },
-  {
-    "name": "protocol-buffers-schema",
-    "version": "3.6.1",
-    "author": "Mathias Buus",
-    "license": "MIT"
-  },
-  {
-    "name": "punycode",
-    "version": "2.3.1",
-    "author": "Mathias Bynens",
-    "license": "MIT"
-  },
-  {
-    "name": "puppeteer-core",
-    "version": "25.9.0",
-    "author": "The Chromium Authors",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "qified",
-    "version": "0.10.1",
-    "author": "Jared Wray",
-    "license": "MIT"
-  },
-  {
-    "name": "qrcode",
-    "version": "1.5.4",
-    "author": "Ryan Day",
-    "license": "MIT"
-  },
-  {
-    "name": "quansync",
-    "version": "0.2.11",
-    "author": "Anthony Fu",
-    "license": "MIT"
-  },
-  {
-    "name": "quick-lru",
-    "version": "6.1.2",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "quickselect",
-    "version": "3.0.0",
-    "author": "Vladimir Agafonkin",
-    "license": "ISC"
-  },
-  {
-    "name": "rbush",
-    "version": "4.0.1",
-    "author": "Volodymyr Agafonkin",
-    "license": "MIT"
-  },
-  {
-    "name": "readable-stream",
-    "version": "2.3.8",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "readdirp",
-    "version": "5.1.1",
-    "author": "Thorsten Lorenz",
-    "license": "MIT"
-  },
-  {
-    "name": "reference-spec-reader",
-    "version": "0.2.0",
-    "author": "manzt",
-    "license": "MIT"
-  },
-  {
-    "name": "regexp-tree",
-    "version": "0.1.27",
-    "author": "Dmitry Soshnikov",
-    "license": "MIT"
-  },
-  {
-    "name": "require-directory",
-    "version": "2.1.1",
-    "author": "Troy Goode",
-    "license": "MIT"
-  },
-  {
-    "name": "require-from-string",
-    "version": "2.0.2",
-    "author": "Vsevolod Strukchinsky",
-    "license": "MIT"
-  },
-  {
-    "name": "require-main-filename",
-    "version": "2.0.0",
-    "author": "Ben Coe",
-    "license": "ISC"
-  },
-  {
-    "name": "resolve-pkg-maps",
-    "version": "1.0.0",
-    "author": "Hiroki Osame",
-    "license": "MIT"
-  },
-  {
-    "name": "resolve-protobuf-schema",
-    "version": "2.1.0",
-    "author": "Mathias Buus",
-    "license": "MIT"
-  },
-  {
-    "name": "robots-parser",
-    "version": "3.0.1",
-    "author": "Sam Clarke",
-    "license": "MIT"
-  },
-  {
-    "name": "rolldown",
-    "version": "1.2.16",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "run-applescript",
-    "version": "7.1.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "safe-buffer",
-    "version": "5.1.2",
-    "author": "Feross Aboukhadijeh",
-    "license": "MIT"
-  },
-  {
-    "name": "safe-regex",
-    "version": "2.1.1",
-    "author": "James C. (Jamie) Davis",
-    "license": "MIT"
-  },
-  {
-    "name": "saxes",
-    "version": "6.0.0",
-    "author": "Louis-Dominique Dubeau",
-    "license": "ISC"
-  },
-  {
-    "name": "scule",
-    "version": "1.3.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "semver",
-    "version": "7.8.6",
-    "author": "GitHub Inc.",
-    "license": "ISC"
-  },
-  {
-    "name": "sentry",
-    "version": "0.45.0",
-    "author": "-",
-    "license": "FSL-1.1-Apache-2.0"
-  },
-  {
-    "name": "set-blocking",
-    "version": "2.0.0",
-    "author": "Ben Coe",
-    "license": "ISC"
-  },
-  {
-    "name": "setimmediate",
-    "version": "1.0.5",
-    "author": "YuzuJS",
-    "license": "MIT"
-  },
-  {
-    "name": "shebang-command",
-    "version": "2.0.0",
-    "author": "Kevin Mårtensson",
-    "license": "MIT"
-  },
-  {
-    "name": "shebang-regex",
-    "version": "3.0.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "sirv",
-    "version": "3.0.2",
-    "author": "Luke Edwards",
-    "license": "MIT"
-  },
-  {
-    "name": "smol-toml",
-    "version": "1.9.1",
-    "author": "Cynthia Rey",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "source-map",
-    "version": "0.6.1",
-    "author": "Nick Fitzgerald",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "source-map-js",
-    "version": "1.2.2",
-    "author": "Valentin 7rulnik Semirulnik",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "source-map-support",
-    "version": "0.5.21",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "speedline-core",
-    "version": "1.4.3",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "std-env",
-    "version": "4.3.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "string-width",
-    "version": "4.2.3",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "string_decoder",
-    "version": "1.1.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "strip-ansi",
-    "version": "6.0.1",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "strip-json-comments",
-    "version": "5.0.3",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "stubborn-fs",
-    "version": "2.0.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "stubborn-utils",
-    "version": "1.0.2",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "supports-color",
-    "version": "8.1.1",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "synckit",
-    "version": "0.12.3",
-    "author": "JounQin",
-    "license": "MIT"
-  },
-  {
-    "name": "tagged-tag",
-    "version": "1.0.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "tailwindcss",
-    "version": "4.3.5",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "tapable",
-    "version": "2.3.3",
-    "author": "Tobias Koppers @sokra",
-    "license": "MIT"
-  },
-  {
-    "name": "terser",
-    "version": "5.51.2",
-    "author": "Mihai Bazon",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "third-party-web",
-    "version": "0.30.0",
-    "author": "Patrick Hulce",
-    "license": "MIT"
-  },
-  {
-    "name": "tinybench",
-    "version": "6.2.3",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "tinyexec",
-    "version": "1.3.1",
-    "author": "James Garbutt",
-    "license": "MIT"
-  },
-  {
-    "name": "tinyglobby",
-    "version": "0.2.17",
-    "author": "Superchupu",
-    "license": "MIT"
-  },
-  {
-    "name": "tinyqueue",
-    "version": "3.0.0",
-    "author": "-",
-    "license": "ISC"
-  },
-  {
-    "name": "tinyrainbow",
-    "version": "3.2.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "tldts",
-    "version": "7.4.19",
-    "author": "Rémi Berson",
-    "license": "MIT"
-  },
-  {
-    "name": "tldts-core",
-    "version": "7.4.20",
-    "author": "Rémi Berson",
-    "license": "MIT"
-  },
-  {
-    "name": "tldts-icann",
-    "version": "7.4.19",
-    "author": "Rémi Berson",
-    "license": "MIT"
-  },
-  {
-    "name": "totalist",
-    "version": "3.0.1",
-    "author": "Luke Edwards",
-    "license": "MIT"
-  },
-  {
-    "name": "tough-cookie",
-    "version": "6.1.0",
-    "author": "Jeremy Stashewsky",
-    "license": "BSD-3-Clause"
-  },
-  {
-    "name": "tr46",
-    "version": "7.0.0",
-    "author": "Sebastian Mayr",
-    "license": "MIT"
-  },
-  {
-    "name": "tslib",
-    "version": "2.9.1",
-    "author": "Microsoft Corp.",
-    "license": "0BSD"
-  },
-  {
-    "name": "type-check",
-    "version": "0.4.0",
-    "author": "George Zahariev",
-    "license": "MIT"
-  },
-  {
-    "name": "type-fest",
-    "version": "5.10.0",
-    "author": "Sindre Sorhus",
-    "license": "(MIT OR CC0-1.0)"
-  },
-  {
-    "name": "typed-query-selector",
-    "version": "2.12.3",
-    "author": "Pig Fang",
-    "license": "MIT"
-  },
-  {
-    "name": "typescript",
-    "version": "6.0.3",
-    "author": "Microsoft Corp.",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "ufo",
-    "version": "1.6.4",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "unbash",
-    "version": "6.0.3",
-    "author": "Lars Kappert",
-    "license": "ISC"
-  },
-  {
-    "name": "undici",
-    "version": "7.30.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "undici-types",
-    "version": "8.9.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "unplugin",
-    "version": "3.7.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "unplugin-utils",
-    "version": "0.3.2",
-    "author": "Kevin Deng",
-    "license": "MIT"
-  },
-  {
-    "name": "unzipit",
-    "version": "2.0.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "update-browserslist-db",
-    "version": "1.3.4",
-    "author": "Andrey Sitnik",
-    "license": "MIT"
-  },
-  {
-    "name": "uri-js",
-    "version": "4.4.1",
-    "author": "Gary Court",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "util-deprecate",
-    "version": "1.0.2",
-    "author": "Nathan Rajlich",
-    "license": "MIT"
-  },
-  {
-    "name": "uuid",
-    "version": "14.0.3",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "vis-data",
-    "version": "8.0.6",
-    "author": "-",
-    "license": "(Apache-2.0 OR MIT)"
-  },
-  {
-    "name": "vis-network",
-    "version": "10.1.4",
-    "author": "-",
-    "license": "(Apache-2.0 OR MIT)"
-  },
-  {
-    "name": "vis-util",
-    "version": "6.0.3",
-    "author": "Alex de Mulder",
-    "license": "(Apache-2.0 OR MIT)"
-  },
-  {
-    "name": "vite",
-    "version": "8.3.6",
-    "author": "Evan You",
-    "license": "MIT"
-  },
-  {
-    "name": "vite-dev-rpc",
-    "version": "2.0.0",
-    "author": "Anthony Fu",
-    "license": "MIT"
-  },
-  {
-    "name": "vite-hot-client",
-    "version": "2.2.0",
-    "author": "Anthony Fu",
-    "license": "MIT"
-  },
-  {
-    "name": "vite-plugin-inspect",
-    "version": "11.4.1",
-    "author": "Anthony Fu",
-    "license": "MIT"
-  },
-  {
-    "name": "vite-plugin-vue-devtools",
-    "version": "8.2.1",
-    "author": "webfansplz",
-    "license": "MIT"
-  },
-  {
-    "name": "vite-plugin-vue-inspector",
-    "version": "6.0.0",
-    "author": "webfansplz",
-    "license": "MIT"
-  },
-  {
-    "name": "vitest",
-    "version": "5.1.0",
-    "author": "Anthony Fu",
-    "license": "MIT"
-  },
-  {
-    "name": "vscode-jsonrpc",
-    "version": "10.0.0",
-    "author": "Microsoft Corporation",
-    "license": "MIT"
-  },
-  {
-    "name": "vscode-languageserver-protocol",
-    "version": "3.18.5",
-    "author": "Microsoft Corporation",
-    "license": "MIT"
-  },
-  {
-    "name": "vscode-languageserver-textdocument",
-    "version": "1.0.16",
-    "author": "Microsoft Corporation",
-    "license": "MIT"
-  },
-  {
-    "name": "vscode-languageserver-types",
-    "version": "3.18.5",
-    "author": "Microsoft Corporation",
-    "license": "MIT"
-  },
-  {
-    "name": "vscode-uri",
-    "version": "3.2.0",
-    "author": "Microsoft",
-    "license": "MIT"
-  },
-  {
-    "name": "vue",
-    "version": "3.5.45",
-    "author": "Evan You",
-    "license": "MIT"
-  },
-  {
-    "name": "vue-component-type-helpers",
-    "version": "3.3.14",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "vue-eslint-parser",
-    "version": "10.4.2",
-    "author": "Toru Nagashima",
-    "license": "MIT"
-  },
-  {
-    "name": "vue-i18n",
-    "version": "11.4.18",
-    "author": "kazuya kawaguchi",
-    "license": "MIT"
-  },
-  {
-    "name": "vue-router",
-    "version": "5.4.0",
-    "author": "Eduardo San Martin Morote",
-    "license": "MIT"
-  },
-  {
-    "name": "vue-tsc",
-    "version": "3.3.14",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "w3c-xmlserializer",
-    "version": "6.0.0",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "walk-up-path",
-    "version": "4.0.0",
-    "author": "Isaac Z. Schlueter",
-    "license": "ISC"
-  },
-  {
-    "name": "web-worker",
-    "version": "1.5.0",
-    "author": "-",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "webdriver-bidi-protocol",
-    "version": "0.4.2",
-    "author": "The Chromium Authors",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "webidl-conversions",
-    "version": "8.0.1",
-    "author": "Domenic Denicola",
-    "license": "BSD-2-Clause"
-  },
-  {
-    "name": "webpack-virtual-modules",
-    "version": "0.6.2",
-    "author": "SysGears INC",
-    "license": "MIT"
-  },
-  {
-    "name": "whatwg-mimetype",
-    "version": "5.0.0",
-    "author": "Domenic Denicola",
-    "license": "MIT"
-  },
-  {
-    "name": "whatwg-url",
-    "version": "17.3.0",
-    "author": "Sebastian Mayr",
-    "license": "MIT"
-  },
-  {
-    "name": "when-exit",
-    "version": "2.1.5",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "which",
-    "version": "2.0.2",
-    "author": "Isaac Z. Schlueter",
-    "license": "ISC"
-  },
-  {
-    "name": "which-module",
-    "version": "2.0.1",
-    "author": "nexdrew",
-    "license": "ISC"
-  },
-  {
-    "name": "why-is-node-running",
-    "version": "3.2.1",
-    "author": "Mathias Buus",
-    "license": "MIT"
-  },
-  {
-    "name": "word-wrap",
-    "version": "1.2.5",
-    "author": "Jon Schlinkert",
-    "license": "MIT"
-  },
-  {
-    "name": "wrap-ansi",
-    "version": "6.2.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "ws",
-    "version": "8.22.1",
-    "author": "Einar Otto Stangvik",
-    "license": "MIT"
-  },
-  {
-    "name": "wsl-utils",
-    "version": "1.0.1",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "xdg-basedir",
-    "version": "5.1.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "xml-name-validator",
-    "version": "5.0.0",
-    "author": "Domenic Denicola",
-    "license": "Apache-2.0"
-  },
-  {
-    "name": "xml-utils",
-    "version": "1.10.2",
-    "author": "Daniel J. Dufour",
-    "license": "CC0-1.0"
-  },
-  {
-    "name": "xmlchars",
-    "version": "2.2.0",
-    "author": "Louis-Dominique Dubeau",
-    "license": "MIT"
-  },
-  {
-    "name": "y18n",
-    "version": "5.0.8",
-    "author": "Ben Coe",
-    "license": "ISC"
-  },
-  {
-    "name": "yallist",
-    "version": "3.1.1",
-    "author": "Isaac Z. Schlueter",
-    "license": "ISC"
-  },
-  {
-    "name": "yaml",
-    "version": "2.9.1",
-    "author": "Eemeli Aro",
-    "license": "ISC"
-  },
-  {
-    "name": "yargs",
-    "version": "15.4.1",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "yargs-parser",
-    "version": "21.1.1",
-    "author": "Ben Coe",
-    "license": "ISC"
-  },
-  {
-    "name": "yocto-queue",
-    "version": "0.1.0",
-    "author": "Sindre Sorhus",
-    "license": "MIT"
-  },
-  {
-    "name": "zarrita",
-    "version": "0.7.5",
-    "author": "-",
-    "license": "MIT"
-  },
-  {
-    "name": "zod",
-    "version": "4.6.7",
-    "author": "Colin McDonnell",
-    "license": "MIT"
-  },
-  {
-    "name": "zstddec",
-    "version": "0.2.0",
-    "author": "Don McCurdy",
-    "license": "MIT AND BSD-3-Clause"
-  }
+    {
+        "name": "@babel/code-frame",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/compat-data",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/core",
+        "version": "7.29.13",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/generator",
+        "version": "7.29.13",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-annotate-as-pure",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-compilation-targets",
+        "version": "7.29.13",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-create-class-features-plugin",
+        "version": "7.29.13",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-globals",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-member-expression-to-functions",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-module-imports",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-module-transforms",
+        "version": "7.29.13",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-optimise-call-expression",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-plugin-utils",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-replace-supers",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-skip-transparent-expression-wrappers",
+        "version": "7.29.13",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-string-parser",
+        "version": "7.29.13",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-validator-identifier",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helper-validator-option",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/helpers",
+        "version": "7.29.13",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/parser",
+        "version": "7.29.13",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/plugin-proposal-decorators",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/plugin-syntax-decorators",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/plugin-syntax-import-attributes",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/plugin-syntax-import-meta",
+        "version": "7.10.4",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/plugin-syntax-jsx",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/plugin-syntax-typescript",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/plugin-transform-typescript",
+        "version": "7.29.9",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/template",
+        "version": "7.29.7",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/traverse",
+        "version": "7.29.13",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@babel/types",
+        "version": "7.29.11",
+        "author": "The Babel Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@bcoe/v8-coverage",
+        "version": "1.0.2",
+        "author": "Charles Samborski",
+        "license": "MIT"
+    },
+    {
+        "name": "@browsermt/bergamot-translator",
+        "version": "0.4.9",
+        "author": "-",
+        "license": "MPL-2.0"
+    },
+    {
+        "name": "@cacheable/memory",
+        "version": "2.2.0",
+        "author": "Jared Wray",
+        "license": "MIT"
+    },
+    {
+        "name": "@cacheable/utils",
+        "version": "2.5.0",
+        "author": "Jared Wray",
+        "license": "MIT"
+    },
+    {
+        "name": "@dual-bundle/import-meta-resolve",
+        "version": "4.2.1",
+        "author": "Titus Wormer",
+        "license": "MIT"
+    },
+    {
+        "name": "@egjs/hammerjs",
+        "version": "2.0.17",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@epic-web/invariant",
+        "version": "1.0.0",
+        "author": "Kent C. Dodds",
+        "license": "MIT"
+    },
+    {
+        "name": "@eslint-community/eslint-utils",
+        "version": "4.10.1",
+        "author": "Toru Nagashima",
+        "license": "MIT"
+    },
+    {
+        "name": "@eslint-community/regexpp",
+        "version": "4.12.2",
+        "author": "Toru Nagashima",
+        "license": "MIT"
+    },
+    {
+        "name": "@eslint/config-array",
+        "version": "0.23.5",
+        "author": "Nicholas C. Zakas",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@eslint/config-helpers",
+        "version": "0.7.0",
+        "author": "-",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@eslint/core",
+        "version": "1.2.1",
+        "author": "Nicholas C. Zakas",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@eslint/js",
+        "version": "10.0.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@eslint/object-schema",
+        "version": "3.0.5",
+        "author": "Nicholas C. Zakas",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@eslint/plugin-kit",
+        "version": "0.7.3",
+        "author": "Nicholas C. Zakas",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@exodus/bytes",
+        "version": "1.16.0",
+        "author": "Exodus Movement, Inc.",
+        "license": "MIT"
+    },
+    {
+        "name": "@fontsource/ibm-plex-sans",
+        "version": "5.3.0",
+        "author": "Google Inc.",
+        "license": "OFL-1.1"
+    },
+    {
+        "name": "@fontsource/inter",
+        "version": "5.3.0",
+        "author": "Google Inc.",
+        "license": "OFL-1.1"
+    },
+    {
+        "name": "@fontsource/jetbrains-mono",
+        "version": "5.3.0",
+        "author": "Google Inc.",
+        "license": "OFL-1.1"
+    },
+    {
+        "name": "@fontsource/noto-sans",
+        "version": "5.3.0",
+        "author": "Google Inc.",
+        "license": "OFL-1.1"
+    },
+    {
+        "name": "@fontsource/space-grotesk",
+        "version": "5.3.0",
+        "author": "Google Inc.",
+        "license": "OFL-1.1"
+    },
+    {
+        "name": "@formatjs/ecma402-abstract",
+        "version": "2.3.6",
+        "author": "Long Ho",
+        "license": "MIT"
+    },
+    {
+        "name": "@formatjs/fast-memoize",
+        "version": "2.2.7",
+        "author": "Long Ho",
+        "license": "MIT"
+    },
+    {
+        "name": "@formatjs/icu-messageformat-parser",
+        "version": "2.11.4",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@formatjs/icu-skeleton-parser",
+        "version": "1.8.16",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@formatjs/intl-localematcher",
+        "version": "0.6.2",
+        "author": "Long Ho",
+        "license": "MIT"
+    },
+    {
+        "name": "@humanfs/core",
+        "version": "0.19.2",
+        "author": "Nicholas C. Zakas",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@humanfs/node",
+        "version": "0.16.8",
+        "author": "Nicholas C. Zakas",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@humanfs/types",
+        "version": "0.15.0",
+        "author": "Nicholas C. Zakas",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@humanwhocodes/module-importer",
+        "version": "1.0.1",
+        "author": "Nicholas C. Zaks",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@humanwhocodes/retry",
+        "version": "0.4.3",
+        "author": "Nicholas C. Zaks",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@intlify/core-base",
+        "version": "11.4.18",
+        "author": "kazuya kawaguchi",
+        "license": "MIT"
+    },
+    {
+        "name": "@intlify/devtools-types",
+        "version": "11.4.18",
+        "author": "kazuya kawaguchi",
+        "license": "MIT"
+    },
+    {
+        "name": "@intlify/message-compiler",
+        "version": "11.4.18",
+        "author": "kazuya kawaguchi",
+        "license": "MIT"
+    },
+    {
+        "name": "@intlify/shared",
+        "version": "11.4.18",
+        "author": "kazuya kawaguchi",
+        "license": "MIT"
+    },
+    {
+        "name": "@isaacs/nonrecursive-glob-match",
+        "version": "1.1.0",
+        "author": "-",
+        "license": "BlueOak-1.0.0"
+    },
+    {
+        "name": "@jridgewell/gen-mapping",
+        "version": "0.3.13",
+        "author": "Justin Ridgewell",
+        "license": "MIT"
+    },
+    {
+        "name": "@jridgewell/remapping",
+        "version": "2.3.5",
+        "author": "Justin Ridgewell",
+        "license": "MIT"
+    },
+    {
+        "name": "@jridgewell/resolve-uri",
+        "version": "3.1.2",
+        "author": "Justin Ridgewell",
+        "license": "MIT"
+    },
+    {
+        "name": "@jridgewell/source-map",
+        "version": "0.3.11",
+        "author": "Justin Ridgewell",
+        "license": "MIT"
+    },
+    {
+        "name": "@jridgewell/sourcemap-codec",
+        "version": "1.6.0",
+        "author": "Justin Ridgewell",
+        "license": "MIT"
+    },
+    {
+        "name": "@jridgewell/trace-mapping",
+        "version": "0.3.31",
+        "author": "Justin Ridgewell",
+        "license": "MIT"
+    },
+    {
+        "name": "@keyv/bigmap",
+        "version": "1.3.1",
+        "author": "Jared Wray",
+        "license": "MIT"
+    },
+    {
+        "name": "@keyv/serialize",
+        "version": "1.1.1",
+        "author": "Jared Wray",
+        "license": "MIT"
+    },
+    {
+        "name": "@mapbox/jsonlint-lines-primitives",
+        "version": "2.0.3",
+        "author": "Zach Carter",
+        "license": "MIT"
+    },
+    {
+        "name": "@mapbox/point-geometry",
+        "version": "1.1.0",
+        "author": "Tom MacWright",
+        "license": "ISC"
+    },
+    {
+        "name": "@mapbox/tiny-sdf",
+        "version": "2.3.0",
+        "author": "Vladimir Agafonkin",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "@mapbox/unitbezier",
+        "version": "1.0.0",
+        "author": "-",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "@mapbox/vector-tile",
+        "version": "3.0.0",
+        "author": "-",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "@maplibre/geojson-vt",
+        "version": "6.3.1",
+        "author": "Vladimir Agafonkin",
+        "license": "ISC"
+    },
+    {
+        "name": "@maplibre/maplibre-gl-style-spec",
+        "version": "26.5.1",
+        "author": "MapLibre",
+        "license": "ISC"
+    },
+    {
+        "name": "@maplibre/mlt",
+        "version": "1.3.0",
+        "author": "-",
+        "license": "(MIT OR Apache-2.0)"
+    },
+    {
+        "name": "@maplibre/vt-pbf",
+        "version": "4.3.3",
+        "author": "Anand Thakker",
+        "license": "MIT"
+    },
+    {
+        "name": "@mdi/js",
+        "version": "7.4.47",
+        "author": "Austin Andrews",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@one-ini/wasm",
+        "version": "0.2.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@opentelemetry/api",
+        "version": "1.9.1",
+        "author": "OpenTelemetry Authors",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@oxc-parser/binding-linux-x64-gnu",
+        "version": "0.152.0",
+        "author": "Boshen and oxc contributors",
+        "license": "MIT"
+    },
+    {
+        "name": "@oxc-project/types",
+        "version": "0.152.0",
+        "author": "Boshen and oxc contributors",
+        "license": "MIT"
+    },
+    {
+        "name": "@oxc-resolver/binding-linux-x64-gnu",
+        "version": "11.24.2",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@parcel/watcher",
+        "version": "2.6.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@parcel/watcher-linux-x64-glibc",
+        "version": "2.6.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@paulirish/trace_engine",
+        "version": "0.0.67",
+        "author": "-",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "@petamoriken/float16",
+        "version": "3.9.3",
+        "author": "Kenta Moriuchi",
+        "license": "MIT"
+    },
+    {
+        "name": "@pkgr/core",
+        "version": "0.3.6",
+        "author": "JounQin",
+        "license": "MIT"
+    },
+    {
+        "name": "@playwright/test",
+        "version": "1.65.0",
+        "author": "Microsoft Corporation",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@polka/url",
+        "version": "1.0.0-next.29",
+        "author": "Luke Edwards",
+        "license": "MIT"
+    },
+    {
+        "name": "@protomaps/basemaps",
+        "version": "5.7.2",
+        "author": "The Protomaps Authors",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "@puppeteer/browsers",
+        "version": "3.2.1",
+        "author": "The Chromium Authors",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "@rolldown/binding-linux-x64-gnu",
+        "version": "1.2.16",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@rolldown/pluginutils",
+        "version": "1.0.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@sentry/bundler-plugins",
+        "version": "11.11.0",
+        "author": "Sentry",
+        "license": "MIT"
+    },
+    {
+        "name": "@sentry/conventions",
+        "version": "0.30.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@sentry/core",
+        "version": "11.11.0",
+        "author": "Sentry",
+        "license": "MIT"
+    },
+    {
+        "name": "@sentry/node",
+        "version": "11.11.0",
+        "author": "Sentry",
+        "license": "MIT"
+    },
+    {
+        "name": "@sentry/opentelemetry",
+        "version": "11.11.0",
+        "author": "Sentry",
+        "license": "MIT"
+    },
+    {
+        "name": "@sentry/server-runtime-injection",
+        "version": "11.11.0",
+        "author": "Sentry",
+        "license": "MIT"
+    },
+    {
+        "name": "@sentry/server-utils",
+        "version": "11.11.0",
+        "author": "Sentry",
+        "license": "MIT"
+    },
+    {
+        "name": "@tailwindcss/cli",
+        "version": "4.3.5",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@tailwindcss/forms",
+        "version": "0.5.11",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@tailwindcss/node",
+        "version": "4.3.5",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@tailwindcss/oxide",
+        "version": "4.3.5",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@tailwindcss/oxide-linux-x64-gnu",
+        "version": "4.3.5",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@tailwindcss/oxide-wasm32-wasi",
+        "version": "4.3.5",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@tailwindcss/vite",
+        "version": "4.3.5",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@tanstack/virtual-core",
+        "version": "3.19.11",
+        "author": "Tanner Linsley",
+        "license": "MIT"
+    },
+    {
+        "name": "@tanstack/vue-virtual",
+        "version": "3.13.52",
+        "author": "Tanner Linsley",
+        "license": "MIT"
+    },
+    {
+        "name": "@types/chai",
+        "version": "5.2.3",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@types/deep-eql",
+        "version": "4.0.2",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@types/esrecurse",
+        "version": "4.3.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@types/estree",
+        "version": "1.0.10",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@types/geojson",
+        "version": "7946.0.16",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@types/hammerjs",
+        "version": "2.0.46",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@types/json-schema",
+        "version": "7.0.15",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@types/node",
+        "version": "26.6.6",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@types/rbush",
+        "version": "4.0.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@types/trusted-types",
+        "version": "2.0.7",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@vitejs/plugin-vue",
+        "version": "6.0.10",
+        "author": "Evan You",
+        "license": "MIT"
+    },
+    {
+        "name": "@vitest/coverage-v8",
+        "version": "5.1.0",
+        "author": "Anthony Fu",
+        "license": "MIT"
+    },
+    {
+        "name": "@vitest/istanbul-lib-coverage",
+        "version": "2.1.0",
+        "author": "Vitest Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@vitest/istanbul-lib-report",
+        "version": "2.1.0",
+        "author": "Vitest Team",
+        "license": "MIT"
+    },
+    {
+        "name": "@vitest/mocker",
+        "version": "5.1.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@vitest/pretty-format",
+        "version": "5.1.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@vitest/spy",
+        "version": "5.1.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@vitest/ui",
+        "version": "5.1.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@vitest/utils",
+        "version": "5.1.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@volar/language-core",
+        "version": "2.4.30",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@volar/language-service",
+        "version": "2.4.30",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@volar/source-map",
+        "version": "2.4.30",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@volar/typescript",
+        "version": "2.4.30",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue-macros/common",
+        "version": "3.1.4",
+        "author": "Kevin Deng",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/babel-helper-vue-transform-on",
+        "version": "1.5.0",
+        "author": "Amour1688",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/babel-plugin-jsx",
+        "version": "1.5.0",
+        "author": "Amour1688",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/babel-plugin-resolve-type",
+        "version": "1.5.0",
+        "author": "三咲智子 Kevin Deng",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/compiler-core",
+        "version": "3.5.45",
+        "author": "Evan You",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/compiler-dom",
+        "version": "3.5.45",
+        "author": "Evan You",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/compiler-sfc",
+        "version": "3.5.45",
+        "author": "Evan You",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/compiler-ssr",
+        "version": "3.5.45",
+        "author": "Evan You",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/devtools-api",
+        "version": "6.6.4",
+        "author": "webfansplz",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/devtools-core",
+        "version": "8.2.1",
+        "author": "webfansplz",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/devtools-kit",
+        "version": "8.2.1",
+        "author": "webfansplz",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/devtools-shared",
+        "version": "8.2.1",
+        "author": "webfansplz",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/language-core",
+        "version": "3.3.14",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/reactivity",
+        "version": "3.5.45",
+        "author": "Evan You",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/runtime-core",
+        "version": "3.5.45",
+        "author": "Evan You",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/runtime-dom",
+        "version": "3.5.45",
+        "author": "Evan You",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/server-renderer",
+        "version": "3.5.45",
+        "author": "Evan You",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/shared",
+        "version": "3.5.45",
+        "author": "Evan You",
+        "license": "MIT"
+    },
+    {
+        "name": "@vue/test-utils",
+        "version": "2.5.1",
+        "author": "Lachlan Miller",
+        "license": "MIT"
+    },
+    {
+        "name": "@zarrita/storage",
+        "version": "0.2.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "abbrev",
+        "version": "5.0.0",
+        "author": "GitHub Inc.",
+        "license": "ISC"
+    },
+    {
+        "name": "acorn",
+        "version": "8.19.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "acorn-jsx",
+        "version": "5.3.2",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "ajv",
+        "version": "6.14.0",
+        "author": "Evgeny Poberezkin",
+        "license": "MIT"
+    },
+    {
+        "name": "ajv-formats",
+        "version": "3.0.1",
+        "author": "Evgeny Poberezkin",
+        "license": "MIT"
+    },
+    {
+        "name": "alien-signals",
+        "version": "3.2.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "ansi-colors",
+        "version": "4.1.3",
+        "author": "Brian Woodward",
+        "license": "MIT"
+    },
+    {
+        "name": "ansi-regex",
+        "version": "5.0.1",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "ansi-styles",
+        "version": "4.3.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "ansis",
+        "version": "4.5.0",
+        "author": "webdiscus",
+        "license": "ISC"
+    },
+    {
+        "name": "assertion-error",
+        "version": "2.0.1",
+        "author": "Jake Luer",
+        "license": "MIT"
+    },
+    {
+        "name": "ast-kit",
+        "version": "2.2.0",
+        "author": "Kevin Deng",
+        "license": "MIT"
+    },
+    {
+        "name": "ast-v8-to-istanbul",
+        "version": "1.0.7",
+        "author": "Ari Perkkiö",
+        "license": "MIT"
+    },
+    {
+        "name": "ast-walker-scope",
+        "version": "0.10.0",
+        "author": "Kevin Deng",
+        "license": "MIT"
+    },
+    {
+        "name": "atomically",
+        "version": "2.1.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "axe-core",
+        "version": "4.14.0",
+        "author": "-",
+        "license": "MPL-2.0"
+    },
+    {
+        "name": "balanced-match",
+        "version": "4.0.4",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "baseline-browser-mapping",
+        "version": "2.11.35",
+        "author": "-",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "bcp-47",
+        "version": "2.1.2",
+        "author": "Titus Wormer",
+        "license": "MIT"
+    },
+    {
+        "name": "bcp-47-match",
+        "version": "2.0.3",
+        "author": "Titus Wormer",
+        "license": "MIT"
+    },
+    {
+        "name": "bidi-js",
+        "version": "1.1.0",
+        "author": "Jason Johnston",
+        "license": "MIT"
+    },
+    {
+        "name": "birpc",
+        "version": "2.9.0",
+        "author": "Anthony Fu",
+        "license": "MIT"
+    },
+    {
+        "name": "blueimp-canvas-to-blob",
+        "version": "3.29.0",
+        "author": "Sebastian Tschan",
+        "license": "MIT"
+    },
+    {
+        "name": "boolbase",
+        "version": "1.0.0",
+        "author": "Felix Boehm",
+        "license": "ISC"
+    },
+    {
+        "name": "brace-expansion",
+        "version": "5.0.12",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "browserslist",
+        "version": "4.29.5",
+        "author": "Andrey Sitnik",
+        "license": "MIT"
+    },
+    {
+        "name": "buffer-from",
+        "version": "1.1.2",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "bundle-name",
+        "version": "4.1.1",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "cacheable",
+        "version": "2.5.0",
+        "author": "Jared Wray",
+        "license": "MIT"
+    },
+    {
+        "name": "caniuse-lite",
+        "version": "1.0.30001823",
+        "author": "Ben Briggs",
+        "license": "CC-BY-4.0"
+    },
+    {
+        "name": "chai",
+        "version": "6.3.0",
+        "author": "Jake Luer",
+        "license": "MIT"
+    },
+    {
+        "name": "chokidar",
+        "version": "5.0.0",
+        "author": "Paul Miller",
+        "license": "MIT"
+    },
+    {
+        "name": "chrome-launcher",
+        "version": "1.2.3",
+        "author": "The Chromium Authors",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "chromium-bidi",
+        "version": "17.0.2",
+        "author": "The Chromium Authors",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "cliui",
+        "version": "6.0.0",
+        "author": "Ben Coe",
+        "license": "ISC"
+    },
+    {
+        "name": "color-convert",
+        "version": "2.0.1",
+        "author": "Heather Arthur",
+        "license": "MIT"
+    },
+    {
+        "name": "color-name",
+        "version": "1.1.4",
+        "author": "DY",
+        "license": "MIT"
+    },
+    {
+        "name": "commander",
+        "version": "2.20.3",
+        "author": "TJ Holowaychuk",
+        "license": "MIT"
+    },
+    {
+        "name": "component-emitter",
+        "version": "2.0.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "compressorjs",
+        "version": "1.4.0",
+        "author": "Chen Fengyuan",
+        "license": "MIT"
+    },
+    {
+        "name": "confbox",
+        "version": "0.1.8",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "config-chain",
+        "version": "1.1.13",
+        "author": "Dominic Tarr",
+        "license": "MIT"
+    },
+    {
+        "name": "configstore",
+        "version": "8.0.0",
+        "author": "Sindre Sorhus",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "convert-source-map",
+        "version": "2.0.0",
+        "author": "Thorsten Lorenz",
+        "license": "MIT"
+    },
+    {
+        "name": "core-util-is",
+        "version": "1.0.3",
+        "author": "Isaac Z. Schlueter",
+        "license": "MIT"
+    },
+    {
+        "name": "cross-env",
+        "version": "10.1.0",
+        "author": "Kent C. Dodds",
+        "license": "MIT"
+    },
+    {
+        "name": "cross-spawn",
+        "version": "7.0.6",
+        "author": "André Cruz",
+        "license": "MIT"
+    },
+    {
+        "name": "csp_evaluator",
+        "version": "1.1.8",
+        "author": "Lukas Weichselbaum",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "cssesc",
+        "version": "3.0.0",
+        "author": "Mathias Bynens",
+        "license": "MIT"
+    },
+    {
+        "name": "csstype",
+        "version": "3.2.3",
+        "author": "Fredrik Nicol",
+        "license": "MIT"
+    },
+    {
+        "name": "data-urls",
+        "version": "8.0.0",
+        "author": "Domenic Denicola",
+        "license": "MIT"
+    },
+    {
+        "name": "dayjs",
+        "version": "1.11.23",
+        "author": "iamkun",
+        "license": "MIT"
+    },
+    {
+        "name": "debug",
+        "version": "4.4.3",
+        "author": "Josh Junon",
+        "license": "MIT"
+    },
+    {
+        "name": "decamelize",
+        "version": "1.2.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "decimal.js",
+        "version": "10.6.0",
+        "author": "Michael Mclaughlin",
+        "license": "MIT"
+    },
+    {
+        "name": "deep-is",
+        "version": "0.1.4",
+        "author": "Thorsten Lorenz",
+        "license": "MIT"
+    },
+    {
+        "name": "default-browser",
+        "version": "5.5.1",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "default-browser-id",
+        "version": "5.0.1",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "define-lazy-prop",
+        "version": "3.0.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "detect-libc",
+        "version": "2.1.2",
+        "author": "Lovell Fuller",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "devtools-protocol",
+        "version": "0.0.1666840",
+        "author": "The Chromium Authors",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "dijkstrajs",
+        "version": "1.0.3",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "dompurify",
+        "version": "3.4.17",
+        "author": "Dr.-Ing. Mario Heiderich, Cure53",
+        "license": "(MPL-2.0 OR Apache-2.0)"
+    },
+    {
+        "name": "dot-prop",
+        "version": "10.2.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "dotenv",
+        "version": "17.4.2",
+        "author": "-",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "earcut",
+        "version": "3.2.4",
+        "author": "Volodymyr Agafonkin",
+        "license": "ISC"
+    },
+    {
+        "name": "editorconfig",
+        "version": "3.0.2",
+        "author": "EditorConfig Team",
+        "license": "MIT"
+    },
+    {
+        "name": "electron-to-chromium",
+        "version": "1.5.478",
+        "author": "Kilian Valkhof",
+        "license": "ISC"
+    },
+    {
+        "name": "emoji-picker-element",
+        "version": "1.29.1",
+        "author": "Nolan Lawson",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "emoji-picker-element-data",
+        "version": "1.8.0",
+        "author": "Nolan Lawson",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "emoji-regex",
+        "version": "8.0.0",
+        "author": "Mathias Bynens",
+        "license": "MIT"
+    },
+    {
+        "name": "enhanced-resolve",
+        "version": "5.26.1",
+        "author": "Tobias Koppers @sokra",
+        "license": "MIT"
+    },
+    {
+        "name": "enquirer",
+        "version": "2.4.1",
+        "author": "Jon Schlinkert",
+        "license": "MIT"
+    },
+    {
+        "name": "entities",
+        "version": "7.0.1",
+        "author": "Felix Boehm",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "error-stack-parser-es",
+        "version": "1.0.5",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "es-module-lexer",
+        "version": "2.3.2",
+        "author": "Guy Bedford",
+        "license": "MIT"
+    },
+    {
+        "name": "escalade",
+        "version": "3.2.0",
+        "author": "Luke Edwards",
+        "license": "MIT"
+    },
+    {
+        "name": "escape-string-regexp",
+        "version": "4.0.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "eslint",
+        "version": "10.14.0",
+        "author": "Nicholas C. Zakas",
+        "license": "MIT"
+    },
+    {
+        "name": "eslint-config-prettier",
+        "version": "10.1.8",
+        "author": "Simon Lydell",
+        "license": "MIT"
+    },
+    {
+        "name": "eslint-plugin-prettier",
+        "version": "5.5.7",
+        "author": "Teddy Katz",
+        "license": "MIT"
+    },
+    {
+        "name": "eslint-plugin-security",
+        "version": "4.2.1",
+        "author": "Node Security Project",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "eslint-plugin-vue",
+        "version": "10.12.0",
+        "author": "Toru Nagashima",
+        "license": "MIT"
+    },
+    {
+        "name": "eslint-scope",
+        "version": "9.1.2",
+        "author": "-",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "eslint-visitor-keys",
+        "version": "3.4.3",
+        "author": "Toru Nagashima",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "espree",
+        "version": "11.2.0",
+        "author": "Nicholas C. Zakas",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "esquery",
+        "version": "1.7.0",
+        "author": "Joel Feenstra",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "esrecurse",
+        "version": "4.3.0",
+        "author": "-",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "estraverse",
+        "version": "5.3.0",
+        "author": "-",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "estree-walker",
+        "version": "2.0.2",
+        "author": "Rich Harris",
+        "license": "MIT"
+    },
+    {
+        "name": "esutils",
+        "version": "2.0.3",
+        "author": "-",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "expect-type",
+        "version": "1.4.0",
+        "author": "-",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "exsolve",
+        "version": "1.2.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "fake-indexeddb",
+        "version": "6.2.7",
+        "author": "Jeremy Scheff",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "fast-deep-equal",
+        "version": "3.1.3",
+        "author": "Evgeny Poberezkin",
+        "license": "MIT"
+    },
+    {
+        "name": "fast-diff",
+        "version": "1.3.0",
+        "author": "Jason Chen",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "fast-json-stable-stringify",
+        "version": "2.1.0",
+        "author": "James Halliday",
+        "license": "MIT"
+    },
+    {
+        "name": "fast-levenshtein",
+        "version": "2.0.6",
+        "author": "Ramesh Nair",
+        "license": "MIT"
+    },
+    {
+        "name": "fast-uri",
+        "version": "4.2.3",
+        "author": "Vincent Le Goff",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "fd-package-json",
+        "version": "2.0.0",
+        "author": "James Garbutt",
+        "license": "MIT"
+    },
+    {
+        "name": "fdir",
+        "version": "6.5.0",
+        "author": "thecodrr",
+        "license": "MIT"
+    },
+    {
+        "name": "fflate",
+        "version": "0.8.3",
+        "author": "Arjun Barrett",
+        "license": "MIT"
+    },
+    {
+        "name": "file-entry-cache",
+        "version": "11.1.5",
+        "author": "Jared Wray",
+        "license": "MIT"
+    },
+    {
+        "name": "find-up",
+        "version": "4.1.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "flat-cache",
+        "version": "6.1.23",
+        "author": "Jared Wray",
+        "license": "MIT"
+    },
+    {
+        "name": "flatted",
+        "version": "3.4.4",
+        "author": "Andrea Giammarchi",
+        "license": "ISC"
+    },
+    {
+        "name": "formatly",
+        "version": "0.11.4",
+        "author": "Josh Goldberg ✨",
+        "license": "MIT"
+    },
+    {
+        "name": "gensync",
+        "version": "1.0.0-beta.2",
+        "author": "Logan Smyth",
+        "license": "MIT"
+    },
+    {
+        "name": "geotiff",
+        "version": "3.1.0-beta.0",
+        "author": "Fabian Schindler",
+        "license": "MIT"
+    },
+    {
+        "name": "get-caller-file",
+        "version": "2.0.5",
+        "author": "Stefan Penner",
+        "license": "ISC"
+    },
+    {
+        "name": "get-east-asian-width",
+        "version": "1.7.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "get-tsconfig",
+        "version": "4.14.3",
+        "author": "Hiroki Osame",
+        "license": "MIT"
+    },
+    {
+        "name": "gl-matrix",
+        "version": "3.4.4",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "glob",
+        "version": "14.0.4",
+        "author": "Isaac Z. Schlueter",
+        "license": "BlueOak-1.0.0"
+    },
+    {
+        "name": "glob-parent",
+        "version": "6.0.2",
+        "author": "Gulp Team",
+        "license": "ISC"
+    },
+    {
+        "name": "globals",
+        "version": "17.14.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "graceful-fs",
+        "version": "4.2.11",
+        "author": "-",
+        "license": "ISC"
+    },
+    {
+        "name": "has-flag",
+        "version": "4.0.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "hashery",
+        "version": "1.5.1",
+        "author": "Jared Wray",
+        "license": "MIT"
+    },
+    {
+        "name": "hookable",
+        "version": "5.5.3",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "hookified",
+        "version": "1.15.1",
+        "author": "Jared Wray",
+        "license": "MIT"
+    },
+    {
+        "name": "html-encoding-sniffer",
+        "version": "7.0.0",
+        "author": "Domenic Denicola",
+        "license": "MIT"
+    },
+    {
+        "name": "http-link-header",
+        "version": "1.1.4",
+        "author": "Jonas Hermsmeier",
+        "license": "MIT"
+    },
+    {
+        "name": "ignore",
+        "version": "5.3.2",
+        "author": "kael",
+        "license": "MIT"
+    },
+    {
+        "name": "image-ssim",
+        "version": "0.2.0",
+        "author": "Jan Forst",
+        "license": "MIT"
+    },
+    {
+        "name": "immediate",
+        "version": "3.0.6",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "imurmurhash",
+        "version": "0.1.4",
+        "author": "Jens Taylor",
+        "license": "MIT"
+    },
+    {
+        "name": "inherits",
+        "version": "2.0.4",
+        "author": "-",
+        "license": "ISC"
+    },
+    {
+        "name": "ini",
+        "version": "7.0.0",
+        "author": "GitHub Inc.",
+        "license": "ISC"
+    },
+    {
+        "name": "intl-messageformat",
+        "version": "10.7.18",
+        "author": "Eric Ferraiuolo",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "is-alphabetical",
+        "version": "2.0.1",
+        "author": "Titus Wormer",
+        "license": "MIT"
+    },
+    {
+        "name": "is-alphanumerical",
+        "version": "2.0.1",
+        "author": "Titus Wormer",
+        "license": "MIT"
+    },
+    {
+        "name": "is-blob",
+        "version": "2.1.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "is-decimal",
+        "version": "2.0.1",
+        "author": "Titus Wormer",
+        "license": "MIT"
+    },
+    {
+        "name": "is-docker",
+        "version": "2.2.1",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "is-extglob",
+        "version": "2.1.1",
+        "author": "Jon Schlinkert",
+        "license": "MIT"
+    },
+    {
+        "name": "is-fullwidth-code-point",
+        "version": "3.0.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "is-glob",
+        "version": "4.0.3",
+        "author": "Jon Schlinkert",
+        "license": "MIT"
+    },
+    {
+        "name": "is-in-ssh",
+        "version": "1.0.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "is-inside-container",
+        "version": "1.0.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "is-potential-custom-element-name",
+        "version": "1.0.1",
+        "author": "Mathias Bynens",
+        "license": "MIT"
+    },
+    {
+        "name": "is-safe-filename",
+        "version": "0.1.1",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "is-wsl",
+        "version": "2.2.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "isarray",
+        "version": "1.0.0",
+        "author": "Julian Gruber",
+        "license": "MIT"
+    },
+    {
+        "name": "isexe",
+        "version": "2.0.0",
+        "author": "Isaac Z. Schlueter",
+        "license": "ISC"
+    },
+    {
+        "name": "jiti",
+        "version": "2.7.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "jpeg-js",
+        "version": "0.4.4",
+        "author": "Eugene Ware",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "js-beautify",
+        "version": "2.0.3",
+        "author": "Einar Lielmanis",
+        "license": "MIT"
+    },
+    {
+        "name": "js-cookie",
+        "version": "3.0.8",
+        "author": "Klaus Hartl",
+        "license": "MIT"
+    },
+    {
+        "name": "js-library-detector",
+        "version": "6.7.0",
+        "author": "John Michel",
+        "license": "MIT"
+    },
+    {
+        "name": "js-tokens",
+        "version": "4.0.0",
+        "author": "Simon Lydell",
+        "license": "MIT"
+    },
+    {
+        "name": "jsdom",
+        "version": "31.0.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "jsesc",
+        "version": "3.1.0",
+        "author": "Mathias Bynens",
+        "license": "MIT"
+    },
+    {
+        "name": "json-schema-traverse",
+        "version": "0.4.1",
+        "author": "Evgeny Poberezkin",
+        "license": "MIT"
+    },
+    {
+        "name": "json-stable-stringify-without-jsonify",
+        "version": "1.0.1",
+        "author": "James Halliday",
+        "license": "MIT"
+    },
+    {
+        "name": "json-stringify-pretty-compact",
+        "version": "4.0.0",
+        "author": "Simon Lydell",
+        "license": "MIT"
+    },
+    {
+        "name": "json5",
+        "version": "2.2.3",
+        "author": "Aseem Kishore",
+        "license": "MIT"
+    },
+    {
+        "name": "jsqr",
+        "version": "1.4.0",
+        "author": "-",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "jszip",
+        "version": "3.10.2",
+        "author": "Stuart Knightley",
+        "license": "(MIT OR GPL-3.0-or-later)"
+    },
+    {
+        "name": "kdbush",
+        "version": "4.1.0",
+        "author": "Vladimir Agafonkin",
+        "license": "ISC"
+    },
+    {
+        "name": "keycharm",
+        "version": "0.4.0",
+        "author": "Alex de Mulder",
+        "license": "(Apache-2.0 OR MIT)"
+    },
+    {
+        "name": "keyv",
+        "version": "5.6.0",
+        "author": "Jared Wray",
+        "license": "MIT"
+    },
+    {
+        "name": "knip",
+        "version": "6.44.1",
+        "author": "Lars Kappert",
+        "license": "ISC"
+    },
+    {
+        "name": "kolorist",
+        "version": "1.8.0",
+        "author": "Marvin Hagemeister",
+        "license": "MIT"
+    },
+    {
+        "name": "lerc",
+        "version": "3.0.0",
+        "author": "Esri",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "levn",
+        "version": "0.4.1",
+        "author": "George Zahariev",
+        "license": "MIT"
+    },
+    {
+        "name": "lie",
+        "version": "3.3.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "lighthouse",
+        "version": "13.6.0",
+        "author": "Google LLC",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "lighthouse-logger",
+        "version": "2.0.2",
+        "author": "-",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "lighthouse-stack-packs",
+        "version": "1.12.3",
+        "author": "The Chromium Authors",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "lightningcss",
+        "version": "1.33.0",
+        "author": "-",
+        "license": "MPL-2.0"
+    },
+    {
+        "name": "lightningcss-linux-x64-gnu",
+        "version": "1.33.0",
+        "author": "-",
+        "license": "MPL-2.0"
+    },
+    {
+        "name": "local-pkg",
+        "version": "1.2.1",
+        "author": "Anthony Fu",
+        "license": "MIT"
+    },
+    {
+        "name": "locate-path",
+        "version": "5.0.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "lru-cache",
+        "version": "11.5.3",
+        "author": "Isaac Z. Schlueter",
+        "license": "BlueOak-1.0.0"
+    },
+    {
+        "name": "lru-cache",
+        "version": "5.1.1",
+        "author": "Isaac Z. Schlueter",
+        "license": "ISC"
+    },
+    {
+        "name": "magic-string",
+        "version": "0.30.21",
+        "author": "Rich Harris",
+        "license": "MIT"
+    },
+    {
+        "name": "magic-string-ast",
+        "version": "1.0.3",
+        "author": "Kevin Deng",
+        "license": "MIT"
+    },
+    {
+        "name": "magicast",
+        "version": "0.5.5",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "mapbox-to-css-font",
+        "version": "3.3.0",
+        "author": "Andreas Hocevar",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "maplibre-gl",
+        "version": "6.18.0",
+        "author": "-",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "marked",
+        "version": "18.1.3",
+        "author": "Christopher Jeffrey",
+        "license": "MIT"
+    },
+    {
+        "name": "marky",
+        "version": "1.3.0",
+        "author": "Nolan Lawson",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "micron-parser",
+        "version": "0.0.0",
+        "author": "-",
+        "license": "Unknown"
+    },
+    {
+        "name": "mini-svg-data-uri",
+        "version": "1.4.4",
+        "author": "Taylor “Tigt” Hunt",
+        "license": "MIT"
+    },
+    {
+        "name": "minimatch",
+        "version": "11.0.5",
+        "author": "Isaac Z. Schlueter",
+        "license": "BlueOak-1.0.0"
+    },
+    {
+        "name": "minimist",
+        "version": "1.2.8",
+        "author": "James Halliday",
+        "license": "MIT"
+    },
+    {
+        "name": "minipass",
+        "version": "7.1.3",
+        "author": "Isaac Z. Schlueter",
+        "license": "BlueOak-1.0.0"
+    },
+    {
+        "name": "mitt",
+        "version": "3.0.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "mlly",
+        "version": "1.8.2",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "modern-tar",
+        "version": "0.8.6",
+        "author": "Ayuhito",
+        "license": "MIT"
+    },
+    {
+        "name": "mri",
+        "version": "1.2.0",
+        "author": "Luke Edwards",
+        "license": "MIT"
+    },
+    {
+        "name": "mrmime",
+        "version": "2.0.1",
+        "author": "Luke Edwards",
+        "license": "MIT"
+    },
+    {
+        "name": "ms",
+        "version": "2.1.3",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "muggle-string",
+        "version": "0.4.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "murmurhash-js",
+        "version": "1.0.0",
+        "author": "Gary Court",
+        "license": "MIT"
+    },
+    {
+        "name": "nanoid",
+        "version": "3.3.20",
+        "author": "Andrey Sitnik",
+        "license": "MIT"
+    },
+    {
+        "name": "natural-compare",
+        "version": "1.4.0",
+        "author": "Lauri Rooden",
+        "license": "MIT"
+    },
+    {
+        "name": "node-addon-api",
+        "version": "7.1.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "node-releases",
+        "version": "2.0.63",
+        "author": "Sergey Rubanov",
+        "license": "MIT"
+    },
+    {
+        "name": "nopt",
+        "version": "10.0.1",
+        "author": "GitHub Inc.",
+        "license": "ISC"
+    },
+    {
+        "name": "nostics",
+        "version": "1.3.0",
+        "author": "Anthony Fu",
+        "license": "MIT"
+    },
+    {
+        "name": "nth-check",
+        "version": "2.1.1",
+        "author": "Felix Boehm",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "numcodecs",
+        "version": "0.3.2",
+        "author": "Trevor Manz",
+        "license": "MIT"
+    },
+    {
+        "name": "obug",
+        "version": "2.2.1",
+        "author": "Kevin Deng",
+        "license": "MIT"
+    },
+    {
+        "name": "ohash",
+        "version": "2.0.12",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "ol",
+        "version": "10.11.0",
+        "author": "-",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "ol-mapbox-style",
+        "version": "13.9.0",
+        "author": "-",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "open",
+        "version": "11.0.4",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "optionator",
+        "version": "0.9.4",
+        "author": "George Zahariev",
+        "license": "MIT"
+    },
+    {
+        "name": "oxc-parser",
+        "version": "0.152.0",
+        "author": "Boshen and oxc contributors",
+        "license": "MIT"
+    },
+    {
+        "name": "oxc-resolver",
+        "version": "11.24.2",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "p-limit",
+        "version": "2.3.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "p-locate",
+        "version": "4.1.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "p-try",
+        "version": "2.2.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "package-manager-detector",
+        "version": "1.9.0",
+        "author": "Anthony Fu",
+        "license": "MIT"
+    },
+    {
+        "name": "pako",
+        "version": "1.0.11",
+        "author": "-",
+        "license": "(MIT AND Zlib)"
+    },
+    {
+        "name": "parse-headers",
+        "version": "2.0.6",
+        "author": "David Björklund",
+        "license": "MIT"
+    },
+    {
+        "name": "parse5",
+        "version": "8.1.0",
+        "author": "Ivan Nikulin",
+        "license": "MIT"
+    },
+    {
+        "name": "parse5-parser-stream",
+        "version": "8.1.0",
+        "author": "Ivan Nikulin",
+        "license": "MIT"
+    },
+    {
+        "name": "path-browserify",
+        "version": "1.0.1",
+        "author": "James Halliday",
+        "license": "MIT"
+    },
+    {
+        "name": "path-exists",
+        "version": "4.0.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "path-key",
+        "version": "3.1.1",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "path-scurry",
+        "version": "3.0.0",
+        "author": "Isaac Z. Schlueter",
+        "license": "BlueOak-1.0.0"
+    },
+    {
+        "name": "pathe",
+        "version": "2.0.3",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "pbf",
+        "version": "5.1.2",
+        "author": "Konstantin Kaefer",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "perfect-debounce",
+        "version": "2.1.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "picocolors",
+        "version": "1.1.1",
+        "author": "Alexey Raspopov",
+        "license": "ISC"
+    },
+    {
+        "name": "picomatch",
+        "version": "4.0.7",
+        "author": "Jon Schlinkert",
+        "license": "MIT"
+    },
+    {
+        "name": "pinia",
+        "version": "4.1.0",
+        "author": "Eduardo San Martin Morote",
+        "license": "MIT"
+    },
+    {
+        "name": "pkg-types",
+        "version": "1.3.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "playwright",
+        "version": "1.65.0",
+        "author": "Microsoft Corporation",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "playwright-core",
+        "version": "1.65.0",
+        "author": "Microsoft Corporation",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "pmtiles",
+        "version": "4.5.0",
+        "author": "Brandon Liu",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "pngjs",
+        "version": "5.0.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "postcss",
+        "version": "8.5.32",
+        "author": "Andrey Sitnik",
+        "license": "MIT"
+    },
+    {
+        "name": "postcss-selector-parser",
+        "version": "7.1.7",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "potpack",
+        "version": "2.1.0",
+        "author": "Vladimir Agafonkin",
+        "license": "ISC"
+    },
+    {
+        "name": "powershell-utils",
+        "version": "0.2.1",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "prelude-ls",
+        "version": "1.2.1",
+        "author": "George Zahariev",
+        "license": "MIT"
+    },
+    {
+        "name": "prettier",
+        "version": "3.9.10",
+        "author": "James Long",
+        "license": "MIT"
+    },
+    {
+        "name": "prettier-linter-helpers",
+        "version": "1.0.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "process-nextick-args",
+        "version": "2.0.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "proto-list",
+        "version": "1.2.4",
+        "author": "Isaac Z. Schlueter",
+        "license": "ISC"
+    },
+    {
+        "name": "protocol-buffers-schema",
+        "version": "3.6.1",
+        "author": "Mathias Buus",
+        "license": "MIT"
+    },
+    {
+        "name": "punycode",
+        "version": "2.3.1",
+        "author": "Mathias Bynens",
+        "license": "MIT"
+    },
+    {
+        "name": "puppeteer-core",
+        "version": "25.9.0",
+        "author": "The Chromium Authors",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "qified",
+        "version": "0.10.1",
+        "author": "Jared Wray",
+        "license": "MIT"
+    },
+    {
+        "name": "qrcode",
+        "version": "1.5.4",
+        "author": "Ryan Day",
+        "license": "MIT"
+    },
+    {
+        "name": "quansync",
+        "version": "0.2.11",
+        "author": "Anthony Fu",
+        "license": "MIT"
+    },
+    {
+        "name": "quick-lru",
+        "version": "6.1.2",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "quickselect",
+        "version": "3.0.0",
+        "author": "Vladimir Agafonkin",
+        "license": "ISC"
+    },
+    {
+        "name": "rbush",
+        "version": "4.0.1",
+        "author": "Volodymyr Agafonkin",
+        "license": "MIT"
+    },
+    {
+        "name": "readable-stream",
+        "version": "2.3.8",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "readdirp",
+        "version": "5.1.1",
+        "author": "Thorsten Lorenz",
+        "license": "MIT"
+    },
+    {
+        "name": "reference-spec-reader",
+        "version": "0.2.0",
+        "author": "manzt",
+        "license": "MIT"
+    },
+    {
+        "name": "regexp-tree",
+        "version": "0.1.27",
+        "author": "Dmitry Soshnikov",
+        "license": "MIT"
+    },
+    {
+        "name": "require-directory",
+        "version": "2.1.1",
+        "author": "Troy Goode",
+        "license": "MIT"
+    },
+    {
+        "name": "require-from-string",
+        "version": "2.0.2",
+        "author": "Vsevolod Strukchinsky",
+        "license": "MIT"
+    },
+    {
+        "name": "require-main-filename",
+        "version": "2.0.0",
+        "author": "Ben Coe",
+        "license": "ISC"
+    },
+    {
+        "name": "resolve-pkg-maps",
+        "version": "1.0.0",
+        "author": "Hiroki Osame",
+        "license": "MIT"
+    },
+    {
+        "name": "resolve-protobuf-schema",
+        "version": "2.1.0",
+        "author": "Mathias Buus",
+        "license": "MIT"
+    },
+    {
+        "name": "robots-parser",
+        "version": "3.0.1",
+        "author": "Sam Clarke",
+        "license": "MIT"
+    },
+    {
+        "name": "rolldown",
+        "version": "1.2.16",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "run-applescript",
+        "version": "7.1.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "safe-buffer",
+        "version": "5.1.2",
+        "author": "Feross Aboukhadijeh",
+        "license": "MIT"
+    },
+    {
+        "name": "safe-regex",
+        "version": "2.1.1",
+        "author": "James C. (Jamie) Davis",
+        "license": "MIT"
+    },
+    {
+        "name": "saxes",
+        "version": "6.0.0",
+        "author": "Louis-Dominique Dubeau",
+        "license": "ISC"
+    },
+    {
+        "name": "scule",
+        "version": "1.3.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "semver",
+        "version": "7.8.6",
+        "author": "GitHub Inc.",
+        "license": "ISC"
+    },
+    {
+        "name": "sentry",
+        "version": "0.45.0",
+        "author": "-",
+        "license": "FSL-1.1-Apache-2.0"
+    },
+    {
+        "name": "set-blocking",
+        "version": "2.0.0",
+        "author": "Ben Coe",
+        "license": "ISC"
+    },
+    {
+        "name": "setimmediate",
+        "version": "1.0.5",
+        "author": "YuzuJS",
+        "license": "MIT"
+    },
+    {
+        "name": "shebang-command",
+        "version": "2.0.0",
+        "author": "Kevin Mårtensson",
+        "license": "MIT"
+    },
+    {
+        "name": "shebang-regex",
+        "version": "3.0.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "sirv",
+        "version": "3.0.2",
+        "author": "Luke Edwards",
+        "license": "MIT"
+    },
+    {
+        "name": "smol-toml",
+        "version": "1.9.1",
+        "author": "Cynthia Rey",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "source-map",
+        "version": "0.6.1",
+        "author": "Nick Fitzgerald",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "source-map-js",
+        "version": "1.2.2",
+        "author": "Valentin 7rulnik Semirulnik",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "source-map-support",
+        "version": "0.5.21",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "speedline-core",
+        "version": "1.4.3",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "std-env",
+        "version": "4.3.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "string-width",
+        "version": "4.2.3",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "string_decoder",
+        "version": "1.1.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "strip-ansi",
+        "version": "6.0.1",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "strip-json-comments",
+        "version": "5.0.3",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "stubborn-fs",
+        "version": "2.0.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "stubborn-utils",
+        "version": "1.0.2",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "supports-color",
+        "version": "8.1.1",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "synckit",
+        "version": "0.12.3",
+        "author": "JounQin",
+        "license": "MIT"
+    },
+    {
+        "name": "tagged-tag",
+        "version": "1.0.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "tailwindcss",
+        "version": "4.3.5",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "tapable",
+        "version": "2.3.3",
+        "author": "Tobias Koppers @sokra",
+        "license": "MIT"
+    },
+    {
+        "name": "terser",
+        "version": "5.51.2",
+        "author": "Mihai Bazon",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "third-party-web",
+        "version": "0.30.0",
+        "author": "Patrick Hulce",
+        "license": "MIT"
+    },
+    {
+        "name": "tinybench",
+        "version": "6.2.3",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "tinyexec",
+        "version": "1.3.1",
+        "author": "James Garbutt",
+        "license": "MIT"
+    },
+    {
+        "name": "tinyglobby",
+        "version": "0.2.17",
+        "author": "Superchupu",
+        "license": "MIT"
+    },
+    {
+        "name": "tinyqueue",
+        "version": "3.0.0",
+        "author": "-",
+        "license": "ISC"
+    },
+    {
+        "name": "tinyrainbow",
+        "version": "3.2.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "tldts",
+        "version": "7.4.19",
+        "author": "Rémi Berson",
+        "license": "MIT"
+    },
+    {
+        "name": "tldts-core",
+        "version": "7.4.20",
+        "author": "Rémi Berson",
+        "license": "MIT"
+    },
+    {
+        "name": "tldts-icann",
+        "version": "7.4.19",
+        "author": "Rémi Berson",
+        "license": "MIT"
+    },
+    {
+        "name": "totalist",
+        "version": "3.0.1",
+        "author": "Luke Edwards",
+        "license": "MIT"
+    },
+    {
+        "name": "tough-cookie",
+        "version": "6.1.0",
+        "author": "Jeremy Stashewsky",
+        "license": "BSD-3-Clause"
+    },
+    {
+        "name": "tr46",
+        "version": "7.0.0",
+        "author": "Sebastian Mayr",
+        "license": "MIT"
+    },
+    {
+        "name": "tslib",
+        "version": "2.9.1",
+        "author": "Microsoft Corp.",
+        "license": "0BSD"
+    },
+    {
+        "name": "type-check",
+        "version": "0.4.0",
+        "author": "George Zahariev",
+        "license": "MIT"
+    },
+    {
+        "name": "type-fest",
+        "version": "5.10.0",
+        "author": "Sindre Sorhus",
+        "license": "(MIT OR CC0-1.0)"
+    },
+    {
+        "name": "typed-query-selector",
+        "version": "2.12.3",
+        "author": "Pig Fang",
+        "license": "MIT"
+    },
+    {
+        "name": "typescript",
+        "version": "6.0.3",
+        "author": "Microsoft Corp.",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "ufo",
+        "version": "1.6.4",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "unbash",
+        "version": "6.0.3",
+        "author": "Lars Kappert",
+        "license": "ISC"
+    },
+    {
+        "name": "undici",
+        "version": "7.30.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "undici-types",
+        "version": "8.9.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "unplugin",
+        "version": "3.7.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "unplugin-utils",
+        "version": "0.3.2",
+        "author": "Kevin Deng",
+        "license": "MIT"
+    },
+    {
+        "name": "unzipit",
+        "version": "2.0.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "update-browserslist-db",
+        "version": "1.3.4",
+        "author": "Andrey Sitnik",
+        "license": "MIT"
+    },
+    {
+        "name": "uri-js",
+        "version": "4.4.1",
+        "author": "Gary Court",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "util-deprecate",
+        "version": "1.0.2",
+        "author": "Nathan Rajlich",
+        "license": "MIT"
+    },
+    {
+        "name": "uuid",
+        "version": "14.0.3",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "vis-data",
+        "version": "8.0.6",
+        "author": "-",
+        "license": "(Apache-2.0 OR MIT)"
+    },
+    {
+        "name": "vis-network",
+        "version": "10.1.4",
+        "author": "-",
+        "license": "(Apache-2.0 OR MIT)"
+    },
+    {
+        "name": "vis-util",
+        "version": "6.0.3",
+        "author": "Alex de Mulder",
+        "license": "(Apache-2.0 OR MIT)"
+    },
+    {
+        "name": "vite",
+        "version": "8.3.6",
+        "author": "Evan You",
+        "license": "MIT"
+    },
+    {
+        "name": "vite-dev-rpc",
+        "version": "2.0.0",
+        "author": "Anthony Fu",
+        "license": "MIT"
+    },
+    {
+        "name": "vite-hot-client",
+        "version": "2.2.0",
+        "author": "Anthony Fu",
+        "license": "MIT"
+    },
+    {
+        "name": "vite-plugin-inspect",
+        "version": "11.4.1",
+        "author": "Anthony Fu",
+        "license": "MIT"
+    },
+    {
+        "name": "vite-plugin-vue-devtools",
+        "version": "8.2.1",
+        "author": "webfansplz",
+        "license": "MIT"
+    },
+    {
+        "name": "vite-plugin-vue-inspector",
+        "version": "6.0.0",
+        "author": "webfansplz",
+        "license": "MIT"
+    },
+    {
+        "name": "vitest",
+        "version": "5.1.0",
+        "author": "Anthony Fu",
+        "license": "MIT"
+    },
+    {
+        "name": "vscode-jsonrpc",
+        "version": "10.0.0",
+        "author": "Microsoft Corporation",
+        "license": "MIT"
+    },
+    {
+        "name": "vscode-languageserver-protocol",
+        "version": "3.18.5",
+        "author": "Microsoft Corporation",
+        "license": "MIT"
+    },
+    {
+        "name": "vscode-languageserver-textdocument",
+        "version": "1.0.16",
+        "author": "Microsoft Corporation",
+        "license": "MIT"
+    },
+    {
+        "name": "vscode-languageserver-types",
+        "version": "3.18.5",
+        "author": "Microsoft Corporation",
+        "license": "MIT"
+    },
+    {
+        "name": "vscode-uri",
+        "version": "3.2.0",
+        "author": "Microsoft",
+        "license": "MIT"
+    },
+    {
+        "name": "vue",
+        "version": "3.5.45",
+        "author": "Evan You",
+        "license": "MIT"
+    },
+    {
+        "name": "vue-component-type-helpers",
+        "version": "3.3.14",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "vue-eslint-parser",
+        "version": "10.4.2",
+        "author": "Toru Nagashima",
+        "license": "MIT"
+    },
+    {
+        "name": "vue-i18n",
+        "version": "11.4.18",
+        "author": "kazuya kawaguchi",
+        "license": "MIT"
+    },
+    {
+        "name": "vue-router",
+        "version": "5.4.0",
+        "author": "Eduardo San Martin Morote",
+        "license": "MIT"
+    },
+    {
+        "name": "vue-tsc",
+        "version": "3.3.14",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "w3c-xmlserializer",
+        "version": "6.0.0",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "walk-up-path",
+        "version": "4.0.0",
+        "author": "Isaac Z. Schlueter",
+        "license": "ISC"
+    },
+    {
+        "name": "web-worker",
+        "version": "1.5.0",
+        "author": "-",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "webdriver-bidi-protocol",
+        "version": "0.4.2",
+        "author": "The Chromium Authors",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "webidl-conversions",
+        "version": "8.0.1",
+        "author": "Domenic Denicola",
+        "license": "BSD-2-Clause"
+    },
+    {
+        "name": "webpack-virtual-modules",
+        "version": "0.6.2",
+        "author": "SysGears INC",
+        "license": "MIT"
+    },
+    {
+        "name": "whatwg-mimetype",
+        "version": "5.0.0",
+        "author": "Domenic Denicola",
+        "license": "MIT"
+    },
+    {
+        "name": "whatwg-url",
+        "version": "17.3.0",
+        "author": "Sebastian Mayr",
+        "license": "MIT"
+    },
+    {
+        "name": "when-exit",
+        "version": "2.1.5",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "which",
+        "version": "2.0.2",
+        "author": "Isaac Z. Schlueter",
+        "license": "ISC"
+    },
+    {
+        "name": "which-module",
+        "version": "2.0.1",
+        "author": "nexdrew",
+        "license": "ISC"
+    },
+    {
+        "name": "why-is-node-running",
+        "version": "3.2.1",
+        "author": "Mathias Buus",
+        "license": "MIT"
+    },
+    {
+        "name": "word-wrap",
+        "version": "1.2.5",
+        "author": "Jon Schlinkert",
+        "license": "MIT"
+    },
+    {
+        "name": "wrap-ansi",
+        "version": "6.2.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "ws",
+        "version": "8.22.1",
+        "author": "Einar Otto Stangvik",
+        "license": "MIT"
+    },
+    {
+        "name": "wsl-utils",
+        "version": "1.0.1",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "xdg-basedir",
+        "version": "5.1.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "xml-name-validator",
+        "version": "5.0.0",
+        "author": "Domenic Denicola",
+        "license": "Apache-2.0"
+    },
+    {
+        "name": "xml-utils",
+        "version": "1.10.2",
+        "author": "Daniel J. Dufour",
+        "license": "CC0-1.0"
+    },
+    {
+        "name": "xmlchars",
+        "version": "2.2.0",
+        "author": "Louis-Dominique Dubeau",
+        "license": "MIT"
+    },
+    {
+        "name": "y18n",
+        "version": "5.0.8",
+        "author": "Ben Coe",
+        "license": "ISC"
+    },
+    {
+        "name": "yallist",
+        "version": "3.1.1",
+        "author": "Isaac Z. Schlueter",
+        "license": "ISC"
+    },
+    {
+        "name": "yaml",
+        "version": "2.9.1",
+        "author": "Eemeli Aro",
+        "license": "ISC"
+    },
+    {
+        "name": "yargs",
+        "version": "15.4.1",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "yargs-parser",
+        "version": "21.1.1",
+        "author": "Ben Coe",
+        "license": "ISC"
+    },
+    {
+        "name": "yocto-queue",
+        "version": "0.1.0",
+        "author": "Sindre Sorhus",
+        "license": "MIT"
+    },
+    {
+        "name": "zarrita",
+        "version": "0.7.5",
+        "author": "-",
+        "license": "MIT"
+    },
+    {
+        "name": "zod",
+        "version": "4.6.7",
+        "author": "Colin McDonnell",
+        "license": "MIT"
+    },
+    {
+        "name": "zstddec",
+        "version": "0.2.0",
+        "author": "Don McCurdy",
+        "license": "MIT AND BSD-3-Clause"
+    }
 ]

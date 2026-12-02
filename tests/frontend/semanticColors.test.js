@@ -62,7 +62,7 @@ describe("semantic color usage", () => {
         const newViolators = Object.keys(current).filter((f) => !(f in baseline));
         expect(
             newViolators,
-            newViolators.map((f) => `${f}: use sem-* tokens instead of palette colors`).join("\n"),
+            newViolators.map((f) => `${f}: use sem-* tokens instead of palette colors`).join("\n")
         ).toEqual([]);
     });
 });

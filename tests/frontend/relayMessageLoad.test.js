@@ -126,10 +126,7 @@ describe("unread divider", () => {
     });
 
     it("flushes a presence buffer so joins/left sit above the divider", () => {
-        const timeline = buildRelayMessageTimeline(
-            [msg(1), presence(2), presence(3), msg(4)],
-            { unreadBeforeSeq: 4 }
-        );
+        const timeline = buildRelayMessageTimeline([msg(1), presence(2), presence(3), msg(4)], { unreadBeforeSeq: 4 });
         const idx = timeline.findIndex((e) => e.type === "unreadDivider");
         expect(idx).toBeGreaterThan(-1);
         expect(timeline[idx + 1].msg.seq).toBe(4);
@@ -162,7 +159,9 @@ describe("hide join/part for notice-kind presence", () => {
         expect(isRelayPeerJoinPartMessage(notice(2, "Registered public rooms:"))).toBe(false);
         expect(isRelayPeerJoinPartMessage(notice(3, "the lobby was joined by admins"))).toBe(false);
         expect(isRelayPeerJoinPartMessage(notice(4, "you have left-over credits"))).toBe(false);
-        expect(isRelayPeerJoinPartMessage({ kind: "msg", seq: 5, text: "alice has joined #lobby", ts: 5000 })).toBe(false);
+        expect(isRelayPeerJoinPartMessage({ kind: "msg", seq: 5, text: "alice has joined #lobby", ts: 5000 })).toBe(
+            false
+        );
     });
 
     it("groups notice join/part as presence when not hidden", () => {
@@ -185,11 +184,9 @@ describe("hide join/part for notice-kind presence", () => {
                 presence(4, "join"),
                 msg(5, "world"),
             ],
-            { hideJoinPart: true },
+            { hideJoinPart: true }
         );
-        const flat = timeline
-            .flatMap((e) => (e.messages || (e.msg ? [e.msg] : [])))
-            .map((m) => m.text);
+        const flat = timeline.flatMap((e) => e.messages || (e.msg ? [e.msg] : [])).map((m) => m.text);
         expect(flat).toEqual(["hello", "world"]);
     });
 });

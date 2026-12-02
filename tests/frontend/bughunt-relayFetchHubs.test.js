@@ -90,8 +90,10 @@ describe("bughunt: RelayChatPage fetchHubs spam", () => {
         console.log(`off-room messages=${N} -> /rrc/hubs GETs=${hubFetches.length}`);
         // A sane implementation coalesces bursts into ~1 fetch. The current
         // code fires one REST call per message.
-        expect(hubFetches.length, `expected coalesced hubs fetch, got ${hubFetches.length} for ${N} messages`)
-            .toBeLessThanOrEqual(3);
+        expect(
+            hubFetches.length,
+            `expected coalesced hubs fetch, got ${hubFetches.length} for ${N} messages`
+        ).toBeLessThanOrEqual(3);
         wrapper.unmount();
     });
 

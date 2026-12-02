@@ -63,7 +63,7 @@ describe("Interface.vue", () => {
                     iface: { ...defaultIface, _stats: { status: true } },
                     isReticulumRunning: false,
                 },
-            },
+            }
         );
         expect(notRunning.vm.canRestart).toBe(false);
 
