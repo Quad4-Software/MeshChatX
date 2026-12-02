@@ -137,139 +137,167 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { ref, useTemplateRef } from "vue";
 import DialogUtils from "../../js/DialogUtils";
 import { apiPath } from "../../js/constants";
 import Utils from "../../js/Utils";
 import Toggle from "../forms/Toggle.vue";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "ImportInterfacesModal",
-    components: {
-        Toggle,
-    },
-    emits: ["dismissed"],
-    data() {
-        return {
-            isShowing: false,
-            selectedFile: null,
-            importableInterfaces: [],
-            selectedInterfaces: [],
-        };
-    },
-    methods: {
-        show() {
-            this.isShowing = true;
-            this.selectedFile = null;
-            this.importableInterfaces = [];
-            this.selectedInterfaces = [];
-        },
-        dismiss(result = false, appliedLive = false) {
-            this.isShowing = false;
-            const imported = result === true;
-            this.$emit("dismissed", imported, appliedLive);
-        },
-        clearSelectedFile() {
-            this.selectedFile = null;
-            this.$refs["import-interfaces-file-input"].value = null;
-        },
-        async onFileSelected(event) {
-            // get selected file
-            const file = event.target.files[0];
-            if (!file) {
-                return;
-            }
+defineOptions({ name: "ImportInterfacesModal" });
 
-            // update ui
-            this.selectedFile = file;
-            this.importableInterfaces = [];
-            this.selectedInterfaces = [];
+const emit = defineEmits(["dismissed"]);
+const t = useTranslateUi();
 
-            try {
-                // fetch preview of interfaces to import
-                const response = await window.api.post(apiPath("/reticulum/interfaces/import-preview"), {
-                    config: await file.text(),
-                });
+const isShowing = ref(false);
+const selectedFile = ref<File | null>(null);
+const importableInterfaces = ref<any[]>([]);
+const selectedInterfaces = ref<string[]>([]);
+const fileInput = useTemplateRef<HTMLInputElement>("import-interfaces-file-input");
 
-                // ensure there are some interfaces available to import
-                if (!response.data.interfaces || response.data.interfaces.length === 0) {
-                    this.clearSelectedFile();
-                    DialogUtils.alert(this.$t("interfaces.no_interfaces_found_config"));
-                    return;
-                }
+function show() {
+    isShowing.value = true;
+    selectedFile.value = null;
+    importableInterfaces.value = [];
+    selectedInterfaces.value = [];
+}
 
-                // update ui
-                this.importableInterfaces = response.data.interfaces;
+function dismiss(result = false, appliedLive = false) {
+    isShowing.value = false;
+    const imported = result === true;
+    emit("dismissed", imported, appliedLive);
+}
 
-                // auto select all interfaces
-                this.selectAllInterfaces();
-            } catch (e) {
-                this.clearSelectedFile();
-                DialogUtils.alert(this.$t("interfaces.failed_parse_config"));
-                console.error(e);
-            }
-        },
-        isInterfaceSelected(name) {
-            return this.selectedInterfaces.includes(name);
-        },
-        selectInterface(name) {
-            if (!this.isInterfaceSelected(name)) {
-                this.selectedInterfaces.push(name);
-            }
-        },
-        deselectInterface(name) {
-            this.selectedInterfaces = this.selectedInterfaces.filter((selectedInterfaceName) => {
-                return selectedInterfaceName !== name;
-            });
-        },
-        toggleSelectedInterface(name) {
-            if (this.isInterfaceSelected(name)) {
-                this.deselectInterface(name);
-            } else {
-                this.selectInterface(name);
-            }
-        },
-        selectAllInterfaces() {
-            this.selectedInterfaces = this.importableInterfaces.map((i) => i.name);
-        },
-        deselectAllInterfaces() {
-            this.selectedInterfaces = [];
-        },
-        async importSelectedInterfaces() {
-            // ensure user selected a file to import from
-            if (!this.selectedFile) {
-                DialogUtils.alert(this.$t("interfaces.select_config_file"));
-                return;
-            }
+function clearSelectedFile() {
+    selectedFile.value = null;
+    if (fileInput.value) {
+        fileInput.value.value = null;
+    }
+}
 
-            // ensure user selected some interfaces
-            if (this.selectedInterfaces.length === 0) {
-                DialogUtils.alert(this.$t("interfaces.select_at_least_one"));
-                return;
-            }
+async function onFileSelected(event) {
+    // get selected file
+    const file = event.target.files[0];
+    if (!file) {
+        return;
+    }
 
-            try {
-                // import interfaces
-                const response = await window.api.post(apiPath("/reticulum/interfaces/import"), {
-                    config: await this.selectedFile.text(),
-                    selected_interface_names: this.selectedInterfaces,
-                });
+    // update ui
+    selectedFile.value = file;
+    importableInterfaces.value = [];
+    selectedInterfaces.value = [];
 
-                // dismiss modal. Report whether the backend attached the
-                // imported interfaces live or a restart is still needed
-                this.dismiss(true, response?.data?.applied_live === true);
+    try {
+        // fetch preview of interfaces to import
+        const response = await window.api.post(apiPath("/reticulum/interfaces/import-preview"), {
+            config: await file.text(),
+        });
 
-                // tell user interfaces were imported
-                DialogUtils.alert(this.$t("interfaces.import_success"));
-            } catch (e) {
-                const message = e.response?.data?.message || this.$t("interfaces.failed_import_all");
-                DialogUtils.alert(message);
-                console.error(e);
-            }
-        },
-        formatFrequency(hz) {
-            return Utils.formatFrequency(hz);
-        },
-    },
-};
+        // ensure there are some interfaces available to import
+        if (!response.data.interfaces || response.data.interfaces.length === 0) {
+            clearSelectedFile();
+            DialogUtils.alert(t("interfaces.no_interfaces_found_config"));
+            return;
+        }
+
+        // update ui
+        importableInterfaces.value = response.data.interfaces;
+
+        // auto select all interfaces
+        selectAllInterfaces();
+    } catch (e) {
+        clearSelectedFile();
+        DialogUtils.alert(t("interfaces.failed_parse_config"));
+        console.error(e);
+    }
+}
+
+function isInterfaceSelected(name) {
+    return selectedInterfaces.value.includes(name);
+}
+
+function selectInterface(name) {
+    if (!isInterfaceSelected(name)) {
+        selectedInterfaces.value.push(name);
+    }
+}
+
+function deselectInterface(name) {
+    selectedInterfaces.value = selectedInterfaces.value.filter((selectedInterfaceName) => {
+        return selectedInterfaceName !== name;
+    });
+}
+
+function toggleSelectedInterface(name) {
+    if (isInterfaceSelected(name)) {
+        deselectInterface(name);
+    } else {
+        selectInterface(name);
+    }
+}
+
+function selectAllInterfaces() {
+    selectedInterfaces.value = importableInterfaces.value.map((i) => i.name);
+}
+
+function deselectAllInterfaces() {
+    selectedInterfaces.value = [];
+}
+
+async function importSelectedInterfaces() {
+    // ensure user selected a file to import from
+    if (!selectedFile.value) {
+        DialogUtils.alert(t("interfaces.select_config_file"));
+        return;
+    }
+
+    // ensure user selected some interfaces
+    if (selectedInterfaces.value.length === 0) {
+        DialogUtils.alert(t("interfaces.select_at_least_one"));
+        return;
+    }
+
+    try {
+        // import interfaces
+        const response = await window.api.post(apiPath("/reticulum/interfaces/import"), {
+            config: await selectedFile.value.text(),
+            selected_interface_names: selectedInterfaces.value,
+        });
+
+        // dismiss modal. Report whether the backend attached the
+        // imported interfaces live or a restart is still needed
+        dismiss(true, response?.data?.applied_live === true);
+
+        // tell user interfaces were imported
+        DialogUtils.alert(t("interfaces.import_success"));
+    } catch (e) {
+        const message = e.response?.data?.message || t("interfaces.failed_import_all");
+        DialogUtils.alert(message);
+        console.error(e);
+    }
+}
+
+function formatFrequency(hz) {
+    return Utils.formatFrequency(hz);
+}
+
+defineExpose({
+    isShowing,
+    selectedFile,
+    importableInterfaces,
+    selectedInterfaces,
+    show,
+    dismiss,
+    clearSelectedFile,
+    onFileSelected,
+    isInterfaceSelected,
+    selectInterface,
+    deselectInterface,
+    toggleSelectedInterface,
+    selectAllInterfaces,
+    deselectAllInterfaces,
+    importSelectedInterfaces,
+    formatFrequency,
+});
 </script>
