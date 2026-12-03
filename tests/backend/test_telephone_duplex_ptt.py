@@ -81,3 +81,30 @@ def test_call_end_resets_mute_and_ptt_state():
     assert tm.receive_muted is False
     assert tm.ptt_active is False
     assert tm.call_stats == {}
+
+
+def test_ringing_callback_exception_does_not_escape_lxst_callback():
+    tm = TelephoneManager(identity=MagicMock())
+    tm.register_ringing_callback(MagicMock(side_effect=RuntimeError("ui failed")))
+
+    tm.on_telephone_ringing(MagicMock())
+
+    assert tm.call_is_incoming is True
+
+
+def test_established_callback_exception_does_not_escape_lxst_callback():
+    tm, _telephone, _packetizer = _manager_with_call()
+    tm.register_established_callback(MagicMock(side_effect=RuntimeError("ui failed")))
+
+    tm.on_telephone_call_established(MagicMock())
+
+    assert tm.call_was_established is True
+
+
+def test_ended_callback_exception_does_not_escape_lxst_callback():
+    tm, _telephone, _packetizer = _manager_with_call()
+    tm.register_ended_callback(MagicMock(side_effect=RuntimeError("ui failed")))
+
+    tm.on_telephone_call_ended(MagicMock())
+
+    assert tm.ptt_active is False

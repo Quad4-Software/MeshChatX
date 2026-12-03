@@ -635,6 +635,13 @@ class TelephoneManager:
         if ended:
             self.register_ended_callback(ended)
 
+    @staticmethod
+    def _invoke_user_callback(callback, *args):
+        try:
+            callback(*args)
+        except Exception as e:
+            RNS.log(f"TelephoneManager: Error in callback: {e}", RNS.LOG_ERROR)
+
     def on_telephone_ringing(self, caller_identity: RNS.Identity):
         if self.initiation_status:
             # Outbound dial in flight: still surface the incoming ring, but do
@@ -642,7 +649,7 @@ class TelephoneManager:
             self._update_initiation_status("Ringing...")
             self._pending_incoming_caller = caller_identity
             if self.on_ringing_callback:
-                self.on_ringing_callback(caller_identity)
+                self._invoke_user_callback(self.on_ringing_callback, caller_identity)
             return
 
         self.call_start_time = time.time()
@@ -650,7 +657,7 @@ class TelephoneManager:
         self.call_was_established = False
         self._call_end_recorded = False
         if self.on_ringing_callback:
-            self.on_ringing_callback(caller_identity)
+            self._invoke_user_callback(self.on_ringing_callback, caller_identity)
 
     def on_telephone_call_established(self, caller_identity: RNS.Identity):
         # Update start time to when it was actually established for duration calculation
@@ -666,7 +673,7 @@ class TelephoneManager:
         }
 
         if self.on_established_callback:
-            self.on_established_callback(caller_identity)
+            self._invoke_user_callback(self.on_established_callback, caller_identity)
 
     def on_telephone_call_ended(self, caller_identity: RNS.Identity):
         if self._call_end_recorded:
@@ -688,7 +695,7 @@ class TelephoneManager:
         self._reset_call_audio_controls()
 
         if self.on_ended_callback:
-            self.on_ended_callback(caller_identity)
+            self._invoke_user_callback(self.on_ended_callback, caller_identity)
 
     def start_recording(self):
         # Disabled for now as LXST does not have a Tee to use
