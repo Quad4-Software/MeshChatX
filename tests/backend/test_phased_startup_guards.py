@@ -53,6 +53,7 @@ def _make_deferred_app(mock_identity, temp_dir, **kwargs):
             identity=mock_identity,
             storage_dir=temp_dir,
             reticulum_config_dir=temp_dir,
+            reticulum_config_dir_explicit=True,
             defer_network_setup=True,
             **kwargs,
         )
@@ -386,6 +387,7 @@ def test_background_setup_marks_ready_before_deferred_finishes(mock_identity, te
             identity=mock_identity,
             storage_dir=temp_dir,
             reticulum_config_dir=temp_dir,
+            reticulum_config_dir_explicit=True,
             defer_network_setup=True,
         )
         app.session_secret_key = "secret"

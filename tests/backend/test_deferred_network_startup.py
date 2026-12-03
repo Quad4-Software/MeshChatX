@@ -46,6 +46,7 @@ def _make_deferred_app(mock_identity, temp_dir, **kwargs):
             identity=mock_identity,
             storage_dir=temp_dir,
             reticulum_config_dir=temp_dir,
+            reticulum_config_dir_explicit=True,
             defer_network_setup=True,
             **kwargs,
         )
@@ -61,6 +62,7 @@ def test_deferred_init_skips_reticulum_until_background_setup(mock_identity, tem
             identity=mock_identity,
             storage_dir=temp_dir,
             reticulum_config_dir=temp_dir,
+            reticulum_config_dir_explicit=True,
             defer_network_setup=True,
         )
         assert app._network_ready is False
@@ -96,6 +98,7 @@ def test_background_network_setup_marks_ready(mock_identity, temp_dir):
             identity=mock_identity,
             storage_dir=temp_dir,
             reticulum_config_dir=temp_dir,
+            reticulum_config_dir_explicit=True,
             defer_network_setup=True,
         )
         app.session_secret_key = "test-secret"
@@ -194,6 +197,7 @@ def test_immediate_init_still_sets_up_network(mock_identity, temp_dir):
             identity=mock_identity,
             storage_dir=temp_dir,
             reticulum_config_dir=temp_dir,
+            reticulum_config_dir_explicit=True,
             defer_network_setup=False,
         )
         mock_setup.assert_called_once_with(mock_identity)
@@ -214,6 +218,7 @@ def test_network_setup_failure_sets_failed_status(mock_identity, temp_dir):
             identity=mock_identity,
             storage_dir=temp_dir,
             reticulum_config_dir=temp_dir,
+            reticulum_config_dir_explicit=True,
             defer_network_setup=True,
         )
         app.start_network_setup_in_background()
@@ -253,6 +258,7 @@ def test_double_start_network_setup_is_idempotent(mock_identity, temp_dir):
             identity=mock_identity,
             storage_dir=temp_dir,
             reticulum_config_dir=temp_dir,
+            reticulum_config_dir_explicit=True,
             defer_network_setup=True,
         )
         app.session_secret_key = "secret"
@@ -312,6 +318,7 @@ def test_session_secret_persisted_after_background_setup(mock_identity, temp_dir
             identity=mock_identity,
             storage_dir=temp_dir,
             reticulum_config_dir=temp_dir,
+            reticulum_config_dir_explicit=True,
             defer_network_setup=True,
         )
         app.session_secret_key = "persisted-secret"
@@ -534,6 +541,7 @@ def test_concurrent_status_payload_reads_during_setup(mock_identity, temp_dir):
             identity=mock_identity,
             storage_dir=temp_dir,
             reticulum_config_dir=temp_dir,
+            reticulum_config_dir_explicit=True,
             defer_network_setup=True,
         )
         app.session_secret_key = "secret"
