@@ -4,7 +4,7 @@
 # One workflow run per tag keeps the release graph immutable.
 #
 # Pinned first-party actions (bump tag and SHA together when upgrading):
-#   actions/checkout@v6.0.1            3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1        5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0          949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0     cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2   9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2               55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0          de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1   2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0 SLSA generator: SHA-pin this reusable workflow. Nested composite actions inside
+#   actions/checkout@v7.0.1            3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1        5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0          949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0     cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2   9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2               55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0          de7274f081f381c8f8158605e0321c36c376e2e6 # v7.0.1   2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0 SLSA generator: SHA-pin this reusable workflow. Nested composite actions inside
 # generator_generic_slsa3.yml are tag-pinned at v2.1.0 (detect-workflow-js,
 # generate-builder, secure-download-artifact, secure-builder-checkout). Repo
 # Actions policy must allow slsa-framework/slsa-github-generator/.github/actions/*
@@ -165,12 +165,12 @@ jobs:
             MESHCHATX_FRONTEND_PREBUILT: "1"
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+              uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
             - name: Checkout
-              uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
 
@@ -205,7 +205,7 @@ jobs:
             # visualiser WASM step requires TinyGo. Without it both formats
             # were silently skipped as best effort.
             - name: Set up Go (desktop packaging)
-              uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
               env:
                   TMPDIR: ${{ runner.temp }}
               with:
@@ -262,12 +262,12 @@ jobs:
             id-token: write
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+              uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
             - name: Checkout
-              uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
 
@@ -325,12 +325,12 @@ jobs:
             MESHCHATX_FRONTEND_PREBUILT: "1"
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+              uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
             - name: Checkout
-              uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
 
@@ -421,7 +421,7 @@ jobs:
                   test -d meshchatx/public/reticulum-docs-bundled/current
 
             - name: Set up Go (Wails shell)
-              uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
               with:
                   go-version: "1.27.4"
                   cache: false
@@ -466,12 +466,12 @@ jobs:
             contents: write
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+              uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
             - name: Checkout
-              uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
 
@@ -650,7 +650,7 @@ jobs:
             # for powershell under the hardened runner.
             - name: Set up Go (Wails shell)
               if: matrix.label != 'windows'
-              uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
               with:
                   go-version: "1.27.4"
                   cache: false
@@ -692,12 +692,12 @@ jobs:
             hashes: ${{ steps.hash.outputs.hashes }}
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+              uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
             - name: Checkout
-              uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
 
@@ -769,12 +769,12 @@ jobs:
             has_subjects: ${{ steps.hash.outputs.has_subjects }}
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+              uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
             - name: Checkout
-              uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
 
@@ -841,12 +841,12 @@ jobs:
             contents: write
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+              uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
             - name: Checkout
-              uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
 
@@ -980,7 +980,7 @@ jobs:
         timeout-minutes: 20
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+              uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
