@@ -140,5 +140,5 @@ async function onImageInputChange(event: Event) {
     clearImageInput();
 }
 
-defineExpose({ clearImageInput });
+defineExpose({ addImage, clearImageInput });
 </script>
