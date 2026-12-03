@@ -50,9 +50,18 @@ def registered():
     return routes.table
 
 
+def _local_request(payload=None):
+    request = json_request(payload) if payload is not None else SimpleNamespace()
+    request.remote = "127.0.0.1"
+    request.headers = {}
+    return request
+
+
 @pytest.mark.asyncio
 async def test_config_choice_get(registered):
-    response = await registered[("GET", "/api/v1/reticulum/config-choice")](object())
+    response = await registered[("GET", "/api/v1/reticulum/config-choice")](
+        _local_request()
+    )
     data = json.loads(response.text)
     assert response.status == 200
     assert data["required"] is True
@@ -62,7 +71,7 @@ async def test_config_choice_get(registered):
 @pytest.mark.asyncio
 async def test_config_choice_post_valid(registered):
     response = await registered[("POST", "/api/v1/reticulum/config-choice")](
-        json_request({"mode": "private"})
+        _local_request({"mode": "private"})
     )
     data = json.loads(response.text)
     assert response.status == 200
@@ -72,7 +81,7 @@ async def test_config_choice_post_valid(registered):
 @pytest.mark.asyncio
 async def test_config_choice_post_invalid_mode_400(registered):
     response = await registered[("POST", "/api/v1/reticulum/config-choice")](
-        json_request({"mode": "bogus"})
+        _local_request({"mode": "bogus"})
     )
     assert response.status == 400
 
@@ -80,6 +89,23 @@ async def test_config_choice_post_invalid_mode_400(registered):
 @pytest.mark.asyncio
 async def test_config_choice_post_non_object_400(registered):
     response = await registered[("POST", "/api/v1/reticulum/config-choice")](
-        json_request([])
+        _local_request([])
     )
     assert response.status == 400
+
+
+@pytest.mark.asyncio
+async def test_config_choice_post_rejects_non_loopback_peer(registered):
+    request = _local_request({"mode": "private"})
+    request.remote = "192.0.2.10"
+    request.headers = {}
+    response = await registered[("POST", "/api/v1/reticulum/config-choice")](request)
+    assert response.status == 403
+
+
+@pytest.mark.asyncio
+async def test_config_choice_get_rejects_non_loopback_peer(registered):
+    request = _local_request()
+    request.remote = "192.0.2.10"
+    response = await registered[("GET", "/api/v1/reticulum/config-choice")](request)
+    assert response.status == 403
