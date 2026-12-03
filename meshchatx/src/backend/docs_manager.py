@@ -1002,7 +1002,10 @@ class DocsManager:
                         continue
                     if not _docs_zip_member_is_safe(member):
                         continue
-                    _extract_capped(zip_ref, zip_ref.getinfo(member), temp_extract)
+                    info = zip_ref.getinfo(member)
+                    if info.is_dir():
+                        continue
+                    _extract_capped(zip_ref, info, temp_extract)
 
                 src_path = os.path.join(temp_extract, root_folder, "docs")
                 for item in os.listdir(src_path):

@@ -153,6 +153,25 @@ def test_get_status_reports_bundled_and_user_flags(docs_manager):
     assert status["has_user_docs"] is False
 
 
+def test_upload_zip_accepts_explicit_directory_entries(docs_manager):
+    import io
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("reticulum_website-main/", "")
+        zf.writestr("reticulum_website-main/docs/", "")
+        zf.writestr(
+            "reticulum_website-main/docs/index.html",
+            "<html>uploaded</html>",
+        )
+
+    assert docs_manager.upload_zip(buf.getvalue(), "v-dirs") is True
+    resolved = docs_manager.find_docs_file("index.html")
+    assert resolved is not None
+    with open(resolved) as fh:
+        assert "uploaded" in fh.read()
+
+
 def test_upload_zip_extracts_and_switches_version(docs_manager):
     payload = _make_docs_zip(
         files={
