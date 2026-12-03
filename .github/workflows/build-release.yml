@@ -100,7 +100,7 @@ env:
     PYTHON_VERSION: "3.15"
     NODE_VERSION: "24"
     UV_VERSION: "0.13.5"
-    PNPM_VERSION: "12.15.0"
+    PNPM_VERSION: "12.24.0"
     COSIGN_VERSION: "3.1.3"
     # Official .deb from aquasecurity/trivy releases. Scripts/ci/setup-trivy.sh verifies
     # checksums.txt (sigstore) + .deb SHA256 + .deb (sigstore). Bump with upstream tags.
@@ -115,7 +115,7 @@ jobs:
         with:
             artifact_name: meshchatx-frontend-release-${{ github.run_id }}-${{ github.run_attempt }}
             retention_days: 7
-            pnpm_version: "12.15.0"
+            pnpm_version: "12.24.0"
 
     frontend-android:
         name: Build frontend (Android / Python 3.11)
@@ -127,7 +127,7 @@ jobs:
             artifact_name: meshchatx-frontend-android-rel-${{ github.run_id }}-${{ github.run_attempt }}
             retention_days: 7
             python_version: "3.11"
-            pnpm_version: "12.15.0"
+            pnpm_version: "12.24.0"
 
     android-release:
         name: Android APKs (tag)

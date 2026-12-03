@@ -21,7 +21,7 @@ inputs:
     pnpm-version:
         description: pnpm version installed globally via npm
         required: false
-        default: "12.15.0"
+        default: "12.24.0"
     task-version:
         description: go-task version installed from GitHub releases
         required: false

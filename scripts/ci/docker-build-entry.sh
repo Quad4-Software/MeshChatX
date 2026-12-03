@@ -7,7 +7,7 @@ set -euo pipefail
 cd /src
 
 export UV_VERSION="${UV_VERSION:-0.13.5}"
-export PNPM_VERSION="${PNPM_VERSION:-12.15.0}"
+export PNPM_VERSION="${PNPM_VERSION:-12.24.0}"
 export WAILS3_VERSION="${WAILS3_VERSION:-v3.1.0}"
 
 apt-get update -y
