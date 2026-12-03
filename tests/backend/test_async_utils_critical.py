@@ -216,3 +216,24 @@ async def test_pending_futures_list_sheds_completed_entries():
     with AsyncUtils._futures_lock:
         still_pending = [f for f in AsyncUtils._pending_futures if not f.done()]
     assert len(still_pending) == 0
+
+
+@pytest.mark.asyncio
+async def test_run_async_forgets_future_that_finished_before_registration(monkeypatch):
+    import concurrent.futures
+
+    AsyncUtils.set_main_loop(asyncio.get_running_loop())
+    finished = concurrent.futures.Future()
+    finished.set_result(None)
+    coroutines = []
+
+    def already_finished(coroutine, _loop):
+        coroutines.append(coroutine)
+        return finished
+
+    monkeypatch.setattr(asyncio, "run_coroutine_threadsafe", already_finished)
+
+    AsyncUtils.run_async(_noop())
+    coroutines[0].close()
+
+    assert finished not in AsyncUtils._pending_futures

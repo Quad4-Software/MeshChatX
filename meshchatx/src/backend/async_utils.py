@@ -165,11 +165,10 @@ class AsyncUtils:
                 coroutine,
                 loop,
             )
-            # add_done_callback must run outside _futures_lock: when the
-            # future is already done the callback fires inline, and
-            # _forget_future re-enters the lock. A plain Lock would
-            # self-deadlock here and wedge every producer behind it.
-            future.add_done_callback(AsyncUtils._forget_future)
+            # Register before adding the done callback. A future that finishes
+            # in between still fires add_done_callback inline, and the callback
+            # can then remove the registered entry. The callback stays outside
+            # _futures_lock because _forget_future re-enters that lock.
             with AsyncUtils._futures_lock:
                 AsyncUtils._pending_futures.append(future)
                 if (
@@ -179,6 +178,7 @@ class AsyncUtils:
                     AsyncUtils._pending_futures = [
                         f for f in AsyncUtils._pending_futures if not f.done()
                     ]
+            future.add_done_callback(AsyncUtils._forget_future)
             return
 
         with AsyncUtils._futures_lock:
