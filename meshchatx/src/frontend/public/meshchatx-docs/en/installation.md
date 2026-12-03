@@ -13,12 +13,6 @@ MeshChatX can be installed in several ways. All release artifacts that ship the 
 
 **Browsers for the web UI:** Safari 16.4+, Chrome 111+, Firefox 128+.
 
-## Reticulum configuration directory
-
-When MeshChatX starts for the first time and finds an existing Reticulum configuration, it asks which configuration to use. The private option keeps MeshChatX settings separate and leaves the existing config unchanged. The copy option copies only the existing `config` file into the MeshChatX profile. The shared option uses the existing directory directly, and MeshChatX may edit that file or become the shared Reticulum instance.
-
-Use `--reticulum-config-dir PATH` to choose a directory explicitly. Use `--data-dir PATH` for a portable layout with MeshChatX storage and Reticulum config under one root. Either choice skips the first-run prompt.
-
 ## Choose an install method
 
 | Method                     | Frontend included | Best for                                 |
