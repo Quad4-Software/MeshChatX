@@ -87,6 +87,8 @@ def build_request(
     request = MagicMock()
     request.match_info = match_info or {}
     request.query = _Query(query)
+    request.remote = "127.0.0.1"
+    request.headers = {}
     return request
 
 
