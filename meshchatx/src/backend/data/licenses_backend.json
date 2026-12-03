@@ -55,7 +55,7 @@
     },
     {
         "name": "bleak",
-        "version": "3.0.2",
+        "version": "3.1.0",
         "author": "Henrik Blidh",
         "license": "MIT"
     },
@@ -67,7 +67,7 @@
     },
     {
         "name": "certifi",
-        "version": "2026.10.23",
+        "version": "2026.11.20",
         "author": "Kenneth Reitz",
         "license": "MPL-2.0"
     },
@@ -109,7 +109,7 @@
     },
     {
         "name": "httpx",
-        "version": "0.28.1",
+        "version": "0.29.0",
         "author": "Tom Christie <tom@tomchristie.com>",
         "license": "BSD-3-Clause"
     },
@@ -157,7 +157,7 @@
     },
     {
         "name": "numpy",
-        "version": "2.5.4",
+        "version": "2.5.5",
         "author": "Travis E. Oliphant et al.",
         "license": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0"
     },
@@ -241,7 +241,7 @@
     },
     {
         "name": "wasmtime",
-        "version": "50.0.1",
+        "version": "51.0.0",
         "author": "The Wasmtime Project Developers <hello@bytecodealliance.org>",
         "license": "Apache-2.0 WITH LLVM-exception"
     },

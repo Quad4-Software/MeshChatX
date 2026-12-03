@@ -31,13 +31,13 @@ audioop-lts 0.2.2
 bcrypt 5.0.0
   License: Apache-2.0
   Author: The Python Cryptographic Authority developers <cryptography-dev@python.org>
-bleak 3.0.2
+bleak 3.1.0
   License: MIT
   Author: Henrik Blidh
 cborx 0.2.6
   License: 0BSD
   Author: Quad4
-certifi 2026.10.23
+certifi 2026.11.20
   License: MPL-2.0
   Author: Kenneth Reitz
 cffi 2.1.1
@@ -58,7 +58,7 @@ h11 0.16.0
 httpcore 1.0.9
   License: BSD-3-Clause
   Author: Tom Christie <tom@tomchristie.com>
-httpx 0.28.1
+httpx 0.29.0
   License: BSD-3-Clause
   Author: Tom Christie <tom@tomchristie.com>
 idna 3.20
@@ -82,7 +82,7 @@ miniaudio 1.71
 multidict 7.2.1
   License: Apache-2.0
   Author: Andrew Svetlov <andrew.svetlov@gmail.com>
-numpy 2.5.4
+numpy 2.5.5
   License: BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
   Author: Travis E. Oliphant et al.
 packaging 26.3
@@ -124,7 +124,7 @@ seccompy 0.2.0
 service-identity 26.1.0
   License: MIT
   Author: Hynek Schlawack <hs@ox.cx>
-wasmtime 50.0.1
+wasmtime 51.0.0
   License: Apache-2.0 WITH LLVM-exception
   Author: The Wasmtime Project Developers <hello@bytecodealliance.org>
 websockets 17.4
