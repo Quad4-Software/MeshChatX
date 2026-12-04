@@ -117,6 +117,34 @@ describe("pluginUiDescriptor", () => {
         expect(frame.props("src")).toBe("");
     });
 
+    it("recursively renders nested plugin nodes and forwards exact action payloads", async () => {
+        const wrapper = mount(PluginSlotNode, {
+            props: {
+                node: {
+                    type: "column",
+                    children: [
+                        {
+                            type: "section",
+                            title: "Nested section",
+                            children: [
+                                {
+                                    type: "row",
+                                    children: [{ type: "button", id: "deep-action", label: "Run deep action" }],
+                                },
+                            ],
+                        },
+                    ],
+                },
+                pluginId: "com.example.test",
+            },
+        });
+
+        expect(wrapper.text()).toContain("Nested section");
+        await wrapper.get("button").trigger("click");
+
+        expect(wrapper.emitted("action")).toEqual([["deep-action"]]);
+    });
+
     it("knows reviewed host widgets", () => {
         expect(isKnownHostWidget("IssueStackView")).toBe(true);
         expect(isKnownHostWidget("EvilWidget")).toBe(false);

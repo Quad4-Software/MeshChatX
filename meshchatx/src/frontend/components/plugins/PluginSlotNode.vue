@@ -294,163 +294,160 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed } from "vue";
 import PluginHtmlFrame from "./PluginHtmlFrame.vue";
 import { resolveHostWidget } from "../../js/plugins/pluginHostWidgets.js";
 import { sanitizePluginAssetSrc } from "../../js/plugins/pluginUiDescriptor.js";
+defineOptions({ name: "PluginSlotNode" });
 
-export default {
-    name: "PluginSlotNode",
-    components: { PluginHtmlFrame },
-    props: {
-        node: {
-            type: Object,
-            required: true,
-        },
-        pluginId: {
-            type: String,
-            default: "",
-        },
-        allowedWidgets: {
-            type: Array,
-            default: () => [],
-        },
-        allowHtmlFrame: {
-            type: Boolean,
-            default: false,
-        },
+const props = defineProps({
+    node: {
+        type: Object,
+        required: true,
     },
-    emits: ["action", "input"],
-    computed: {
-        textClass() {
-            const variant = this.node.variant || "body";
-            const map = {
-                title: "text-xl font-bold tracking-tight text-sem-fg",
-                subtitle: "text-base font-semibold text-sem-fg",
-                body: "text-sm leading-relaxed text-sem-fg",
-                caption: "text-xs text-sem-fg-muted",
-                mono: "font-mono text-xs text-sem-fg break-all",
-                stat: "text-sm font-medium text-sem-fg",
+    pluginId: {
+        type: String,
+        default: "",
+    },
+    allowedWidgets: {
+        type: Array,
+        default: () => [],
+    },
+    allowHtmlFrame: {
+        type: Boolean,
+        default: false,
+    },
+});
+
+defineEmits(["action", "input"]);
+
+const textClass = computed(() => {
+    const variant = props.node.variant || "body";
+    const map = {
+        title: "text-xl font-bold tracking-tight text-sem-fg",
+        subtitle: "text-base font-semibold text-sem-fg",
+        body: "text-sm leading-relaxed text-sem-fg",
+        caption: "text-xs text-sem-fg-muted",
+        mono: "font-mono text-xs text-sem-fg break-all",
+        stat: "text-sm font-medium text-sem-fg",
+    };
+    return map[variant] || map.body;
+});
+const buttonClass = computed(() => {
+    return actionButtonClass(props.node);
+});
+const rowClass = computed(() => {
+    const variant = props.node.variant || "default";
+    if (variant === "path") {
+        return "grid grid-cols-1 sm:grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1.35fr)_auto] gap-x-4 gap-y-2 items-center px-4 py-3 text-sm";
+    }
+    if (variant === "announce") {
+        return "grid grid-cols-1 sm:grid-cols-[auto_minmax(0,0.75fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-x-4 gap-y-2 items-center px-4 py-3 text-sm";
+    }
+    if (variant === "card") {
+        return "grid grid-cols-1 sm:grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1.35fr)_auto] gap-x-4 gap-y-2 items-center px-4 py-3 text-sm bg-sem-surface";
+    }
+    if (variant === "announce-card") {
+        return "grid grid-cols-1 sm:grid-cols-[auto_minmax(0,0.75fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-x-4 gap-y-2 items-center px-4 py-3 text-sm bg-sem-surface";
+    }
+    return "flex flex-wrap items-center gap-3 text-sm";
+});
+const badgeClass = computed(() => {
+    const variant = props.node.variant || "muted";
+    const map = {
+        success: "bg-sem-success/15 text-sem-success",
+        danger: "bg-sem-danger/15 text-sem-danger",
+        warning: "bg-sem-warning/15 text-sem-warning",
+        info: "bg-sem-info/15 text-sem-info",
+        muted: "bg-sem-surface-muted text-sem-fg-muted",
+    };
+    return map[variant] || map.muted;
+});
+const selectOptions = computed(() => {
+    const options = props.node.options || [];
+    return options.map((opt) => {
+        if (opt && typeof opt === "object") {
+            return {
+                value: String(opt.value ?? ""),
+                label: String(opt.label ?? opt.value ?? ""),
             };
-            return map[variant] || map.body;
-        },
-        buttonClass() {
-            return this.actionButtonClass(this.node);
-        },
-        rowClass() {
-            const variant = this.node.variant || "default";
-            if (variant === "path") {
-                return "grid grid-cols-1 sm:grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1.35fr)_auto] gap-x-4 gap-y-2 items-center px-4 py-3 text-sm";
-            }
-            if (variant === "announce") {
-                return "grid grid-cols-1 sm:grid-cols-[auto_minmax(0,0.75fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-x-4 gap-y-2 items-center px-4 py-3 text-sm";
-            }
-            if (variant === "card") {
-                return "grid grid-cols-1 sm:grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1.35fr)_auto] gap-x-4 gap-y-2 items-center px-4 py-3 text-sm bg-sem-surface";
-            }
-            if (variant === "announce-card") {
-                return "grid grid-cols-1 sm:grid-cols-[auto_minmax(0,0.75fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-x-4 gap-y-2 items-center px-4 py-3 text-sm bg-sem-surface";
-            }
-            return "flex flex-wrap items-center gap-3 text-sm";
-        },
-        badgeClass() {
-            const variant = this.node.variant || "muted";
-            const map = {
-                success: "bg-sem-success/15 text-sem-success",
-                danger: "bg-sem-danger/15 text-sem-danger",
-                warning: "bg-sem-warning/15 text-sem-warning",
-                info: "bg-sem-info/15 text-sem-info",
-                muted: "bg-sem-surface-muted text-sem-fg-muted",
-            };
-            return map[variant] || map.muted;
-        },
-        selectOptions() {
-            const options = this.node.options || [];
-            return options.map((opt) => {
-                if (opt && typeof opt === "object") {
-                    return {
-                        value: String(opt.value ?? ""),
-                        label: String(opt.label ?? opt.value ?? ""),
-                    };
-                }
-                return { value: String(opt), label: String(opt) };
-            });
-        },
-        progressPercent() {
-            const value = Number(this.node.value);
-            const max = Number(this.node.max);
-            const pct = Number.isFinite(value) ? (max > 0 ? (value / max) * 100 : value) : 0;
-            return Math.max(0, Math.min(100, pct));
-        },
-        codeStyle() {
-            if (this.node.maxHeight) {
-                return { maxHeight: String(this.node.maxHeight) };
-            }
-            return { maxHeight: "16rem" };
-        },
-        safeImageSrc() {
-            if (!this.pluginId || !this.node.src) {
-                return "";
-            }
-            return sanitizePluginAssetSrc(this.pluginId, this.node.src) || "";
-        },
-        tabItems() {
-            return (this.node.tabs || []).map((tab) => ({
-                id: String(tab.id || ""),
-                label: String(tab.label || tab.id || ""),
-            }));
-        },
-        activeTabId() {
-            return String(this.node.active || this.tabItems[0]?.id || "");
-        },
-        activeTabChildren() {
-            const panels = this.node.panels || [];
-            const match = panels.find((p) => String(p.id) === this.activeTabId);
-            if (match && Array.isArray(match.children)) {
-                return match.children;
-            }
-            if (match && match.type) {
-                return [match];
-            }
-            return [];
-        },
-        tableColumns() {
-            return (this.node.columns || []).map((c) => (typeof c === "string" ? c : String(c?.label || "")));
-        },
-        tableRows() {
-            return (this.node.rows || []).map((row) => {
-                if (Array.isArray(row)) {
-                    return row;
-                }
-                if (row && typeof row === "object" && Array.isArray(row.cells)) {
-                    return row.cells;
-                }
-                return [];
-            });
-        },
-        widgetComponent() {
-            if (this.node.type !== "widget") {
-                return null;
-            }
-            const name = this.node.name;
-            if (!this.allowedWidgets.includes(name)) {
-                return null;
-            }
-            return resolveHostWidget(name);
-        },
-    },
-    methods: {
-        actionButtonClass(action) {
-            const base =
-                "inline-flex items-center justify-center px-4 py-2 rounded-lg text-sm font-medium transition-colors focus:outline-hidden focus:ring-2 focus:ring-sem-focus/40 w-fit";
-            if (action.variant === "secondary") {
-                return `${base} secondary-chip border border-sem-border bg-sem-surface text-sem-fg hover:bg-sem-surface-muted`;
-            }
-            if (action.variant === "danger") {
-                return `${base} danger-chip border border-sem-danger/40 bg-sem-surface text-sem-danger hover:bg-sem-danger/10`;
-            }
-            return `${base} primary-chip bg-sem-action-primary text-sem-action-primary-text hover:bg-sem-action-primary-hover`;
-        },
-    },
-};
+        }
+        return { value: String(opt), label: String(opt) };
+    });
+});
+const progressPercent = computed(() => {
+    const value = Number(props.node.value);
+    const max = Number(props.node.max);
+    const pct = Number.isFinite(value) ? (max > 0 ? (value / max) * 100 : value) : 0;
+    return Math.max(0, Math.min(100, pct));
+});
+const codeStyle = computed(() => {
+    if (props.node.maxHeight) {
+        return { maxHeight: String(props.node.maxHeight) };
+    }
+    return { maxHeight: "16rem" };
+});
+const safeImageSrc = computed(() => {
+    if (!props.pluginId || !props.node.src) {
+        return "";
+    }
+    return sanitizePluginAssetSrc(props.pluginId, props.node.src) || "";
+});
+const tabItems = computed(() => {
+    return (props.node.tabs || []).map((tab) => ({
+        id: String(tab.id || ""),
+        label: String(tab.label || tab.id || ""),
+    }));
+});
+const activeTabId = computed(() => {
+    return String(props.node.active || tabItems.value[0]?.id || "");
+});
+const activeTabChildren = computed(() => {
+    const panels = props.node.panels || [];
+    const match = panels.find((p) => String(p.id) === activeTabId.value);
+    if (match && Array.isArray(match.children)) {
+        return match.children;
+    }
+    if (match && match.type) {
+        return [match];
+    }
+    return [];
+});
+const tableColumns = computed(() => {
+    return (props.node.columns || []).map((c) => (typeof c === "string" ? c : String(c?.label || "")));
+});
+const tableRows = computed(() => {
+    return (props.node.rows || []).map((row) => {
+        if (Array.isArray(row)) {
+            return row;
+        }
+        if (row && typeof row === "object" && Array.isArray(row.cells)) {
+            return row.cells;
+        }
+        return [];
+    });
+});
+const widgetComponent = computed(() => {
+    if (props.node.type !== "widget") {
+        return null;
+    }
+    const name = props.node.name;
+    if (!props.allowedWidgets.includes(name)) {
+        return null;
+    }
+    return resolveHostWidget(name);
+});
+
+function actionButtonClass(action) {
+    const base =
+        "inline-flex items-center justify-center px-4 py-2 rounded-lg text-sm font-medium transition-colors focus:outline-hidden focus:ring-2 focus:ring-sem-focus/40 w-fit";
+    if (action.variant === "secondary") {
+        return `${base} secondary-chip border border-sem-border bg-sem-surface text-sem-fg hover:bg-sem-surface-muted`;
+    }
+    if (action.variant === "danger") {
+        return `${base} danger-chip border border-sem-danger/40 bg-sem-surface text-sem-danger hover:bg-sem-danger/10`;
+    }
+    return `${base} primary-chip bg-sem-action-primary text-sem-action-primary-text hover:bg-sem-action-primary-hover`;
+}
 </script>
