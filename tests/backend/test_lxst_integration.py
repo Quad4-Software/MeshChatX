@@ -19,17 +19,6 @@ from LXST.Primitives import Telephony as LXSTTelephony
 from meshchatx.src.backend.telephone_manager import TelephoneManager
 
 
-class _DummyThread:
-    def __init__(self, target=None, daemon=None, args=(), kwargs=None, **_extra):
-        self.target = target
-        self.daemon = daemon
-        self.args = args
-        self.kwargs = kwargs or {}
-
-    def start(self):
-        return None
-
-
 class _DummyDestination:
     IN = 0
     OUT = 1
@@ -65,7 +54,6 @@ def _install_lxst_stubs(monkeypatch):
             _unwants_destination_type=lambda *_args, **_kwargs: True,
         ),
     )
-    monkeypatch.setattr(LXSTTelephony.threading, "Thread", _DummyThread)
 
 
 def _mock_identity():

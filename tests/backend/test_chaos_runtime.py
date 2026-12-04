@@ -44,7 +44,6 @@ def mock_rns():
             patch("RNS.Reticulum"),
             patch("RNS.Transport"),
             patch("RNS.Identity", MockIdentityClass),
-            patch("threading.Thread"),
             patch(
                 "asyncio.to_thread",
                 side_effect=lambda fn, *args, **kwargs: fn(*args, **kwargs),
