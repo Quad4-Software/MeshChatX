@@ -112,7 +112,8 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
 import { apiPath } from "../../js/constants";
@@ -120,183 +121,209 @@ import * as filesyncApi from "../../js/api/filesync.js";
 import DownloadUtils from "../../js/DownloadUtils";
 import DialogUtils from "../../js/DialogUtils";
 import Utils from "../../js/Utils";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "FilesyncFileManager",
-    components: {
-        MaterialDesignIcon,
-    },
-    props: {
-        syncDirectory: {
-            type: String,
-            default: "",
-        },
-    },
-    emits: ["open-folder"],
-    data() {
-        return {
-            busy: false,
-            currentPath: "",
-            parentPath: null,
-            entries: [],
-            newFolderName: "",
-        };
-    },
-    computed: {
-        breadcrumbLabel() {
-            if (!this.currentPath) {
-                return this.$t("rns_filesync.manager_root");
-            }
-            return this.currentPath;
-        },
-    },
-    watch: {
-        syncDirectory() {
-            this.currentPath = "";
-            this.refresh();
-        },
-    },
-    mounted() {
-        this.refresh();
-    },
-    methods: {
-        formatFileSize(bytes) {
-            return Utils.formatBytes(bytes || 0);
-        },
-        joinPath(base, name) {
-            const left = String(base || "").replace(/\/+$/, "");
-            const right = String(name || "").replace(/^\/+/, "");
-            if (!left) {
-                return right;
-            }
-            if (!right) {
-                return left;
-            }
-            return `${left}/${right}`;
-        },
-        async refresh() {
-            const requestId = (this._refreshSeq = (this._refreshSeq || 0) + 1);
-            this.busy = true;
-            try {
-                const params = {};
-                if (this.currentPath) {
-                    params.path = this.currentPath;
-                }
-                const response = await filesyncApi.getTree({ params });
-                if (requestId !== this._refreshSeq) {
-                    return;
-                }
-                const data = response?.data || {};
-                this.entries = Array.isArray(data.entries) ? data.entries : [];
-                this.currentPath = data.current != null ? String(data.current) : "";
-                this.parentPath = data.parent === undefined ? null : data.parent;
-            } catch (err) {
-                if (requestId !== this._refreshSeq) {
-                    return;
-                }
-                this.entries = [];
-                ToastUtils.error(err?.response?.data?.message || err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                if (requestId === this._refreshSeq) {
-                    this.busy = false;
-                }
-            }
-        },
-        enterDir(path) {
-            this.currentPath = String(path || "");
-            this.refresh();
-        },
-        goUp() {
-            if (this.parentPath === null || this.parentPath === undefined) {
-                return;
-            }
-            this.currentPath = this.parentPath === "" ? "" : String(this.parentPath);
-            this.refresh();
-        },
-        triggerUpload() {
-            this.$refs.fileInput?.click();
-        },
-        async onUploadSelected(event) {
-            const file = event?.target?.files?.[0];
-            if (!file) {
-                return;
-            }
-            this.busy = true;
-            try {
-                const formData = new FormData();
-                formData.append("file", file);
-                if (this.currentPath) {
-                    formData.append("path", this.currentPath);
-                }
-                await window.api.post(apiPath("/filesync/upload"), formData);
-                ToastUtils.success(this.$t("rns_filesync.upload_done"));
-                await this.refresh();
-            } catch (err) {
-                ToastUtils.error(err?.response?.data?.message || err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-                if (event?.target) {
-                    event.target.value = "";
-                }
-            }
-        },
-        async createFolder() {
-            const name = String(this.newFolderName || "").trim();
-            if (!name) {
-                return;
-            }
-            this.busy = true;
-            try {
-                const path = this.joinPath(this.currentPath, name);
-                await window.api.post(apiPath("/filesync/mkdir"), { path });
-                ToastUtils.success(this.$t("rns_filesync.browser_created"));
-                this.newFolderName = "";
-                await this.refresh();
-            } catch (err) {
-                ToastUtils.error(err?.response?.data?.message || err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-            }
-        },
-        async downloadEntry(entry) {
-            const path = entry?.path;
-            if (!path) {
-                return;
-            }
-            this.busy = true;
-            try {
-                const response = await filesyncApi.getContent({
-                    params: { path },
-                    responseType: "blob",
-                });
-                await DownloadUtils.downloadFromApiResponse(response, entry.name || "download");
-                ToastUtils.success(this.$t("rns_filesync.download_local_done"));
-            } catch (err) {
-                ToastUtils.error(err?.response?.data?.message || err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-            }
-        },
-        async deleteEntry(entry) {
-            const path = entry?.path;
-            if (!path) {
-                return;
-            }
-            const label = entry.name || path;
-            if (!(await DialogUtils.confirm(this.$t("rns_filesync.delete_confirm", { name: label })))) {
-                return;
-            }
-            this.busy = true;
-            try {
-                await filesyncApi.deleteEntry({ data: { path } });
-                ToastUtils.success(this.$t("rns_filesync.delete_done"));
-                await this.refresh();
-            } catch (err) {
-                ToastUtils.error(err?.response?.data?.message || err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-            }
-        },
-    },
-};
+defineOptions({ name: "FilesyncFileManager" });
+
+const props = withDefaults(
+    defineProps<{
+        syncDirectory?: string;
+    }>(),
+    {
+        syncDirectory: "",
+    }
+);
+
+defineEmits(["open-folder"]);
+
+const t = useTranslateUi();
+const busy = ref(false);
+const currentPath = ref("");
+const parentPath = ref<string | null>(null);
+const entries = ref<any[]>([]);
+const newFolderName = ref("");
+const fileInput = ref<HTMLInputElement | null>(null);
+let refreshSeq = 0;
+
+const breadcrumbLabel = computed(() => {
+    if (!currentPath.value) {
+        return t("rns_filesync.manager_root");
+    }
+    return currentPath.value;
+});
+
+watch(
+    () => props.syncDirectory,
+    () => {
+        currentPath.value = "";
+        refresh();
+    }
+);
+
+onMounted(() => {
+    refresh();
+});
+
+function formatFileSize(bytes) {
+    return Utils.formatBytes(bytes || 0);
+}
+
+function joinPath(base, name) {
+    const left = String(base || "").replace(/\/+$/, "");
+    const right = String(name || "").replace(/^\/+/, "");
+    if (!left) {
+        return right;
+    }
+    if (!right) {
+        return left;
+    }
+    return `${left}/${right}`;
+}
+
+async function refresh() {
+    const requestId = (refreshSeq += 1);
+    busy.value = true;
+    try {
+        const params: Record<string, string> = {};
+        if (currentPath.value) {
+            params.path = currentPath.value;
+        }
+        const response = await filesyncApi.getTree({ params });
+        if (requestId !== refreshSeq) {
+            return;
+        }
+        const data = response?.data || {};
+        entries.value = Array.isArray(data.entries) ? data.entries : [];
+        currentPath.value = data.current != null ? String(data.current) : "";
+        parentPath.value = data.parent === undefined ? null : data.parent;
+    } catch (err: any) {
+        if (requestId !== refreshSeq) {
+            return;
+        }
+        entries.value = [];
+        ToastUtils.error(err?.response?.data?.message || err?.message || t("rns_filesync.error"));
+    } finally {
+        if (requestId === refreshSeq) {
+            busy.value = false;
+        }
+    }
+}
+
+function enterDir(path) {
+    currentPath.value = String(path || "");
+    refresh();
+}
+
+function goUp() {
+    if (parentPath.value === null || parentPath.value === undefined) {
+        return;
+    }
+    currentPath.value = parentPath.value === "" ? "" : String(parentPath.value);
+    refresh();
+}
+
+function triggerUpload() {
+    fileInput.value?.click();
+}
+
+async function onUploadSelected(event) {
+    const file = event?.target?.files?.[0];
+    if (!file) {
+        return;
+    }
+    busy.value = true;
+    try {
+        const formData = new FormData();
+        formData.append("file", file);
+        if (currentPath.value) {
+            formData.append("path", currentPath.value);
+        }
+        await window.api.post(apiPath("/filesync/upload"), formData);
+        ToastUtils.success(t("rns_filesync.upload_done"));
+        await refresh();
+    } catch (err: any) {
+        ToastUtils.error(err?.response?.data?.message || err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+        if (event?.target) {
+            event.target.value = "";
+        }
+    }
+}
+
+async function createFolder() {
+    const name = String(newFolderName.value || "").trim();
+    if (!name) {
+        return;
+    }
+    busy.value = true;
+    try {
+        const path = joinPath(currentPath.value, name);
+        await window.api.post(apiPath("/filesync/mkdir"), { path });
+        ToastUtils.success(t("rns_filesync.browser_created"));
+        newFolderName.value = "";
+        await refresh();
+    } catch (err: any) {
+        ToastUtils.error(err?.response?.data?.message || err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function downloadEntry(entry) {
+    const path = entry?.path;
+    if (!path) {
+        return;
+    }
+    busy.value = true;
+    try {
+        const response = await filesyncApi.getContent({
+            params: { path },
+            responseType: "blob",
+        });
+        await DownloadUtils.downloadFromApiResponse(response, entry.name || "download");
+        ToastUtils.success(t("rns_filesync.download_local_done"));
+    } catch (err: any) {
+        ToastUtils.error(err?.response?.data?.message || err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function deleteEntry(entry) {
+    const path = entry?.path;
+    if (!path) {
+        return;
+    }
+    const label = entry.name || path;
+    if (!(await DialogUtils.confirm(t("rns_filesync.delete_confirm", { name: label })))) {
+        return;
+    }
+    busy.value = true;
+    try {
+        await filesyncApi.deleteEntry({ data: { path } });
+        ToastUtils.success(t("rns_filesync.delete_done"));
+        await refresh();
+    } catch (err: any) {
+        ToastUtils.error(err?.response?.data?.message || err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+    }
+}
+
+defineExpose({
+    busy,
+    currentPath,
+    parentPath,
+    entries,
+    newFolderName,
+    refresh,
+    enterDir,
+    goUp,
+    triggerUpload,
+    onUploadSelected,
+    createFolder,
+    downloadEntry,
+    deleteEntry,
+});
 </script>
