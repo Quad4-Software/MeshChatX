@@ -70,7 +70,8 @@ describe("linkifyGeoRefs properties", () => {
             for (let j = 0; j < len; j++) {
                 s += String.fromCharCode(Math.floor(rnd() * 0xffff));
             }
-            linkifyGeoRefs(s);
+            const out = linkifyGeoRefs(s);
+            expect(typeof out).toBe("string");
         }
     });
 

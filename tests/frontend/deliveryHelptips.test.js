@@ -240,7 +240,7 @@ describe("HelptipUtils integration", () => {
 
 describe("helptip policy bounds", () => {
     it("prunes stale entries and caps the tracked maps", async () => {
-        const { recordHelptipShownForPeer, resetHelptipPolicyForTests } =
+        const { recordHelptipShownForPeer, resetHelptipPolicyForTests, shouldShowHelptipForPeer } =
             await import("../../meshchatx/src/frontend/js/helptipPolicy.js");
         resetHelptipPolicyForTests();
         const stale = Date.now() - 60 * 1000;
@@ -249,7 +249,11 @@ describe("helptip policy bounds", () => {
         }
         // All entries are older than the 30s cooldown window: the next write
         // prunes them before inserting.
-        recordHelptipShownForPeer("peer-fresh", Date.now());
+        const now = Date.now();
+        recordHelptipShownForPeer("peer-fresh", now);
+        expect(shouldShowHelptipForPeer("peer-fresh", now)).toBe(false);
+        expect(shouldShowHelptipForPeer("peer-0", now)).toBe(true);
+        expect(shouldShowHelptipForPeer("peer-599", now)).toBe(true);
         resetHelptipPolicyForTests();
     });
 });

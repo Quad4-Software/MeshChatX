@@ -84,6 +84,8 @@ describe("ArchiveCard hostile mounts", () => {
             // A throw on null archive is a real robustness gap.
             throw new Error(`mount threw on null archive: ${e.message}`);
         }
+        expect(w.find("article").exists()).toBe(false);
+        expect(renderPreview).not.toHaveBeenCalled();
         w.unmount();
     });
 });

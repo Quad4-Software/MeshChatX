@@ -155,6 +155,10 @@ describe("libs/emitter", () => {
                 e.emit(type, { i });
             }
         }
+        for (const listeners of e.all.values()) {
+            expect(Array.isArray(listeners)).toBe(true);
+            expect(listeners.every((handler) => typeof handler === "function")).toBe(true);
+        }
     });
 });
 
