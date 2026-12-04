@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: 0BSD
 
 import os
+import shutil
 
 import pytest
 
@@ -163,3 +164,22 @@ def test_explicit_config_dir_precedes_marker_and_marker_used_without_explicit(
     )
     assert app_marker.reticulum_config_dir == str(marker_dir)
     assert app_marker._reticulum_config_choice_event.is_set()
+
+
+def test_copy_apply_with_unreadable_source_raises_value_error(tmp_path, monkeypatch):
+    storage = tmp_path / "storage"
+    storage.mkdir()
+    system = _system_config(tmp_path)
+
+    real_copyfile = shutil.copyfile
+
+    def deny_copy(src, dst):
+        raise PermissionError("permission denied")
+
+    monkeypatch.setattr(shutil, "copyfile", deny_copy)
+    try:
+        with pytest.raises(ValueError, match="unreadable"):
+            apply_choice("copy", storage, system)
+    finally:
+        monkeypatch.setattr(shutil, "copyfile", real_copyfile)
+    assert read_marker(storage) is None

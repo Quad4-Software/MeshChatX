@@ -136,7 +136,12 @@ def apply_choice(mode, storage_dir, system_dir):
             source = os.path.join(os.fspath(system_dir), "config")
             if not os.path.isfile(source):
                 raise ValueError("system reticulum config file is unavailable")
-            shutil.copyfile(source, os.path.join(resolved, "config"))
+            try:
+                shutil.copyfile(source, os.path.join(resolved, "config"))
+            except OSError as exc:
+                raise ValueError(
+                    "system reticulum config file is unreadable"
+                ) from exc
             os.chmod(os.path.join(resolved, "config"), 0o600)
     write_marker(storage_dir, mode, resolved)
     return resolved
