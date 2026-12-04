@@ -172,6 +172,36 @@ def test_upload_zip_accepts_explicit_directory_entries(docs_manager):
         assert "uploaded" in fh.read()
 
 
+def test_upload_zip_never_writes_outside_extraction(docs_manager, temp_dirs):
+    import io
+
+    storage_root, _docs_dir = temp_dirs
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("reticulum_website-main/docs/index.html", "<html>ok</html>")
+        zf.writestr("reticulum_website-main/docs/../../evil-traversal.txt", "nope")
+        zf.writestr("reticulum_website-main/../evil-sibling.txt", "nope")
+        link = zipfile.ZipInfo("reticulum_website-main/docs/evil-link")
+        link.external_attr = 0o120777 << 16
+        zf.writestr(link, "/etc/passwd")
+
+    before = set()
+    for base, _dirs, files in os.walk(storage_root):
+        for f in files:
+            before.add(os.path.join(base, f))
+
+    docs_manager.upload_zip(buf.getvalue(), "v-adversarial")
+
+    written = set()
+    for base, _dirs, files in os.walk(storage_root):
+        for f in files:
+            written.add(os.path.join(base, f))
+    new_files = written - before
+    assert not any("evil-traversal" in f for f in new_files)
+    assert not any("evil-sibling" in f for f in new_files)
+    assert not any("evil-link" in f for f in new_files)
+
+
 def test_upload_zip_extracts_and_switches_version(docs_manager):
     payload = _make_docs_zip(
         files={
