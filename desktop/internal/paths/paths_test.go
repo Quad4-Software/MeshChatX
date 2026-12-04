@@ -139,3 +139,77 @@ func mustWrite(t *testing.T, p string) {
 		t.Fatal(err)
 	}
 }
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReadReticulumConfigChoiceMarker(t *testing.T) {
+	storage := t.TempDir()
+	if got := ReadReticulumConfigChoiceMarker(storage); got != "" {
+		t.Fatalf("absent marker should return empty, got %q", got)
+	}
+	writeFile(t, filepath.Join(storage, "reticulum_config_choice.json"),
+		`{"mode":"private","path":"/x/private","version":1}`)
+	if got := ReadReticulumConfigChoiceMarker(storage); got != "/x/private" {
+		t.Fatalf("valid marker should return path, got %q", got)
+	}
+	writeFile(t, filepath.Join(storage, "reticulum_config_choice.json"), `not json`)
+	if got := ReadReticulumConfigChoiceMarker(storage); got != "" {
+		t.Fatalf("corrupt marker should return empty, got %q", got)
+	}
+	writeFile(t, filepath.Join(storage, "reticulum_config_choice.json"),
+		`{"mode":"bogus","path":"/x/private","version":1}`)
+	if got := ReadReticulumConfigChoiceMarker(storage); got != "" {
+		t.Fatalf("invalid mode should return empty, got %q", got)
+	}
+	writeFile(t, filepath.Join(storage, "reticulum_config_choice.json"),
+		`{"mode":"shared","path":"/x/shared","version":2}`)
+	if got := ReadReticulumConfigChoiceMarker(storage); got != "" {
+		t.Fatalf("wrong version should return empty, got %q", got)
+	}
+}
+
+func TestDefaultSystemReticulumConfigDir(t *testing.T) {
+	home := t.TempDir()
+	if got := DefaultSystemReticulumConfigDir(home); got != "" {
+		t.Fatalf("no config anywhere should return empty, got %q", got)
+	}
+	writeFile(t, filepath.Join(home, ".reticulum", "config"), "[reticulum]\n")
+	if got := DefaultSystemReticulumConfigDir(home); got != filepath.Join(home, ".reticulum") {
+		t.Fatalf("dot-reticulum should win when it is the only candidate, got %q", got)
+	}
+	writeFile(t, filepath.Join(home, ".config", "reticulum", "config"), "[reticulum]\n")
+	if got := DefaultSystemReticulumConfigDir(home); got != filepath.Join(home, ".config", "reticulum") {
+		t.Fatalf("xdg config should win over dot-reticulum, got %q", got)
+	}
+}
+
+func TestResolveEffectiveReticulumConfigDir(t *testing.T) {
+	home := t.TempDir()
+	storage := t.TempDir()
+	fallback := filepath.Join(home, ".reticulum")
+
+	if got := ResolveEffectiveReticulumConfigDir(storage, fallback, home, true); got != fallback {
+		t.Fatalf("explicit dir must never be overridden, got %q", got)
+	}
+	if got := ResolveEffectiveReticulumConfigDir(storage, fallback, home, false); got != fallback {
+		t.Fatalf("no marker and no system config should keep fallback, got %q", got)
+	}
+	writeFile(t, filepath.Join(home, ".config", "reticulum", "config"), "[reticulum]\n")
+	want := filepath.Join(home, ".config", "reticulum")
+	if got := ResolveEffectiveReticulumConfigDir(storage, fallback, home, false); got != want {
+		t.Fatalf("system config candidate should win over fallback, got %q want %q", got, want)
+	}
+	writeFile(t, filepath.Join(storage, "reticulum_config_choice.json"),
+		`{"mode":"private","path":"/x/private","version":1}`)
+	if got := ResolveEffectiveReticulumConfigDir(storage, fallback, home, false); got != "/x/private" {
+		t.Fatalf("marker should win over system candidate, got %q", got)
+	}
+}

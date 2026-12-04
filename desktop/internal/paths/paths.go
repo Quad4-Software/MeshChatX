@@ -3,6 +3,7 @@
 package paths
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -158,6 +159,72 @@ func ResolvePortableStorageRoots(argv []string, env map[string]string, homeDir s
 		reticulumConfigDir = filepath.Join(homeDir, ".reticulum")
 	}
 	return storageDir, reticulumConfigDir
+}
+
+
+// ReticulumConfigChoiceMarkerName mirrors the backend marker written by
+// meshchatx.src.backend.reticulum_config_choice.
+const ReticulumConfigChoiceMarkerName = "reticulum_config_choice.json"
+
+// ReadReticulumConfigChoiceMarker returns the config dir recorded in the
+// backend first-run choice marker, or "" when the marker is absent or invalid.
+func ReadReticulumConfigChoiceMarker(storageDir string) string {
+	if storageDir == "" {
+		return ""
+	}
+	data, err := os.ReadFile(filepath.Join(storageDir, ReticulumConfigChoiceMarkerName))
+	if err != nil {
+		return ""
+	}
+	var marker struct {
+		Version int    `json:"version"`
+		Mode    string `json:"mode"`
+		Path    string `json:"path"`
+	}
+	if json.Unmarshal(data, &marker) != nil {
+		return ""
+	}
+	if marker.Version != 1 {
+		return ""
+	}
+	switch marker.Mode {
+	case "private", "copy", "shared":
+	default:
+		return ""
+	}
+	return strings.TrimSpace(marker.Path)
+}
+
+// DefaultSystemReticulumConfigDir mirrors the backend default_system_config_dir:
+// the first candidate containing a config file, or "" when none exists.
+func DefaultSystemReticulumConfigDir(homeDir string) string {
+	candidates := []string{
+		"/etc/reticulum",
+		filepath.Join(homeDir, ".config", "reticulum"),
+		filepath.Join(homeDir, ".reticulum"),
+	}
+	for _, candidate := range candidates {
+		if st, err := os.Stat(filepath.Join(candidate, "config")); err == nil && !st.IsDir() {
+			return candidate
+		}
+	}
+	return ""
+}
+
+// ResolveEffectiveReticulumConfigDir refines the shell-side fallback so the
+// shell agrees with the backend when no explicit dir was given: the first-run
+// choice marker wins, then the system config candidates, then the fallback.
+func ResolveEffectiveReticulumConfigDir(storageDir, fallback, homeDir string, explicit bool) string {
+	if explicit {
+		return fallback
+	}
+	if p := ReadReticulumConfigChoiceMarker(storageDir); p != "" {
+		return p
+	}
+	if p := DefaultSystemReticulumConfigDir(homeDir); p != "" {
+		return p
+	}
+	return fallback
 }
 
 func envValue(env map[string]string, key string) string {

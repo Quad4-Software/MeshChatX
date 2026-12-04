@@ -175,6 +175,17 @@ func main() {
 	portableDir := strings.TrimSpace(os.Getenv("PORTABLE_EXECUTABLE_DIR"))
 	s.storageDir, s.reticulumDir = paths.ResolvePortableStorageRoots(
 		os.Args, environMap(), home, runtime.GOOS == "windows", portableDir)
+	// The backend is no longer told the config dir unless the user picked one,
+	// so it may resolve a first-run choice marker or a system Reticulum config
+	// instead of the home fallback. Mirror that resolution here or the path
+	// guard and crash screen would point at a dir the backend never uses.
+	explicitRnsDir := paths.HasArgvFlag(s.userArgs, "--reticulum-config-dir") ||
+		paths.HasArgvFlag(s.userArgs, "--data-dir") ||
+		os.Getenv("MESHCHAT_RETICULUM_CONFIG_DIR") != "" ||
+		os.Getenv("MESHCHAT_DATA_DIR") != "" ||
+		(runtime.GOOS == "windows" && portableDir != "")
+	s.reticulumDir = paths.ResolveEffectiveReticulumConfigDir(
+		s.storageDir, s.reticulumDir, home, explicitRnsDir)
 	s.downloadsDir = filepath.Join(home, "Downloads")
 
 	logDir := filepath.Join(s.storageDir, "logs")
