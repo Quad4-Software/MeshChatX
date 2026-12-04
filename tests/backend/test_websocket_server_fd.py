@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 from meshchatx.src.backend.interfaces.WebsocketServerInterface import (
     WebsocketServerInterface,
 )
+from tests.backend.support.thread_control import patch_nonstarting_thread
 
 
 def test_server_client_disconnect_removes_transport_interface():
@@ -54,9 +55,7 @@ def test_server_client_disconnect_removes_transport_interface():
     with (
         patch("RNS.Reticulum") as mock_rns,
         patch("RNS.Interfaces.Interface.Interface.get_config_obj", return_value=config),
-        patch(
-            "meshchatx.src.backend.interfaces.WebsocketServerInterface.threading.Thread",
-        ),
+        patch_nonstarting_thread(),
         patch("RNS.Transport") as mock_transport,
     ):
         mock_rns.get_instance.return_value = reticulum

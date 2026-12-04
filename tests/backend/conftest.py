@@ -26,6 +26,7 @@ from tests.backend.support.test_temp_dir import (
     TEST_COVERAGE_DIR,
     ensure_test_temp_dirs,
 )
+from tests.backend.support.thread_control import patch_nonstarting_thread
 
 pytest_plugins = ["tests.backend.lxmf_local_self_support"]
 
@@ -279,7 +280,7 @@ def mock_app(db, tmp_path, temp_db):
         stack.enter_context(
             patch("meshchatx.src.backend.identity_context.AnnounceManager"),
         )
-        stack.enter_context(patch("threading.Thread"))
+        stack.enter_context(patch_nonstarting_thread())
         # threading.Thread is mocked to prevent background threads, but that also
         # breaks asyncio.to_thread (used by the HTTP layer for DB queries). Run
         # those calls synchronously so integration tests do not hang waiting for a

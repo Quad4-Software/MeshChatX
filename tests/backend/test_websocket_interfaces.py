@@ -10,6 +10,7 @@ from meshchatx.src.backend.interfaces.WebsocketClientInterface import (
 from meshchatx.src.backend.interfaces.WebsocketServerInterface import (
     WebsocketServerInterface,
 )
+from tests.backend.support.thread_control import patch_nonstarting_thread
 
 
 class TestWebsocketInterfaces(unittest.TestCase):
@@ -53,9 +54,7 @@ class TestWebsocketInterfaces(unittest.TestCase):
         mock_get_config.return_value = config
 
         # We don't want it to actually try connecting in this basic test
-        with patch(
-            "meshchatx.src.backend.interfaces.WebsocketClientInterface.threading.Thread",
-        ):
+        with patch_nonstarting_thread():
             client = WebsocketClientInterface(self.owner, config)
             self.assertEqual(client.name, "test_ws_client")
             self.assertEqual(client.target_url, f"ws://127.0.0.1:{self.port}")
