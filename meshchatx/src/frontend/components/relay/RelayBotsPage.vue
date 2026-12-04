@@ -173,21 +173,36 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import Toggle from "../forms/Toggle.vue";
 import DialogUtils from "../../js/DialogUtils";
 import ToastUtils from "../../js/ToastUtils";
 import { apiPath } from "../../js/constants";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-const BTN_PRIMARY =
+defineOptions({ name: "RelayBotsPage" });
+
+withDefaults(
+    defineProps<{
+        knownHubs?: any[];
+    }>(),
+    {
+        knownHubs: () => [],
+    }
+);
+
+const t = useTranslateUi();
+
+const btnPrimary =
     "inline-flex items-center justify-center gap-1.5 rounded-lg bg-sem-action-primary px-3 py-2 text-sm font-semibold text-sem-action-primary-text transition hover:bg-sem-action-primary-hover disabled:opacity-50";
-const BTN_SECONDARY =
+const btnSecondary =
     "inline-flex items-center justify-center gap-1.5 rounded-lg border border-sem-border bg-sem-surface-raised px-3 py-2 text-sm font-medium text-sem-fg transition hover:bg-sem-surface-muted disabled:opacity-50";
-const BTN_ICON =
+const btnIcon =
     "inline-flex items-center justify-center rounded-lg p-2 text-sem-fg-muted transition hover:bg-sem-surface-muted hover:text-sem-fg";
 
-const DEFAULT_FORM = () => ({
+const defaultForm = () => ({
     name: "",
     nick: "",
     hubPick: "",
@@ -198,123 +213,130 @@ const DEFAULT_FORM = () => ({
     rateSeconds: 8,
 });
 
-export default {
-    name: "RelayBotsPage",
-    components: { MaterialDesignIcon, Toggle },
-    props: {
-        knownHubs: { type: Array, default: () => [] },
-    },
-    data() {
-        return {
-            btnPrimary: BTN_PRIMARY,
-            btnSecondary: BTN_SECONDARY,
-            btnIcon: BTN_ICON,
-            botsLoading: false,
-            bots: [],
-            creating: false,
-            showCreate: false,
-            form: DEFAULT_FORM(),
-            pollTimer: null,
-        };
-    },
-    computed: {
-        rrcBots() {
-            return this.bots.filter((b) => (b.template_id || b.template) === "rrc");
-        },
-        effectiveHubHash() {
-            return this.form.hubPick || this.form.hubCustom;
-        },
-    },
-    mounted() {
-        this.fetchBots();
-        this.pollTimer = setInterval(() => this.fetchBots({ quiet: true }), 5000);
-    },
-    beforeUnmount() {
-        if (this.pollTimer) clearInterval(this.pollTimer);
-    },
-    methods: {
-        formatHash(h) {
-            const s = String(h || "");
-            return s.length > 20 ? `${s.slice(0, 10)}…${s.slice(-8)}` : s;
-        },
-        parseRooms(csv) {
-            return String(csv || "")
-                .split(",")
-                .map((r) => r.trim().replace(/^#+/, ""))
-                .filter(Boolean);
-        },
-        async fetchBots({ quiet = false } = {}) {
-            if (!quiet) this.botsLoading = true;
-            try {
-                const res = await window.api.get(apiPath("/bots/status"));
-                this.bots = res?.data?.status?.bots || [];
-            } catch {
-                if (!quiet) this.bots = [];
-            } finally {
-                this.botsLoading = false;
-            }
-        },
-        resetCreate() {
-            this.form = DEFAULT_FORM();
-            this.showCreate = false;
-        },
-        async createBot() {
-            this.creating = true;
-            try {
-                await window.api.post(apiPath("/bots/start"), {
-                    template_id: "rrc",
-                    name: this.form.name,
-                    rrc: {
-                        hub: this.effectiveHubHash,
-                        rooms: this.parseRooms(this.form.roomsCsv),
-                        nick: this.form.nick || this.form.name,
-                        mention_only: this.form.mentionOnly,
-                        prefix: this.form.prefix || "!",
-                        rate_seconds: Math.max(0, Math.min(3600, Number(this.form.rateSeconds) || 8)),
-                    },
-                });
-                ToastUtils.success(this.$t("bots.bot_started"));
-                this.resetCreate();
-                await this.fetchBots({ quiet: true });
-            } catch (e) {
-                ToastUtils.error(e?.response?.data?.message || this.$t("bots.failed_to_start"));
-            } finally {
-                this.creating = false;
-            }
-        },
-        async startBot(bot) {
-            try {
-                await window.api.post(apiPath("/bots/start"), {
-                    template_id: "rrc",
-                    bot_id: bot.id,
-                    name: bot.name,
-                });
-                ToastUtils.success(this.$t("bots.bot_started"));
-            } catch (e) {
-                ToastUtils.error(e?.response?.data?.message || this.$t("bots.failed_to_start"));
-            }
-            await this.fetchBots({ quiet: true });
-        },
-        async stopBot(bot) {
-            try {
-                await window.api.post(apiPath("/bots/stop"), { bot_id: bot.id });
-                ToastUtils.success(this.$t("bots.bot_stopped"));
-            } catch (e) {
-                ToastUtils.error(e?.response?.data?.message || this.$t("bots.failed_to_stop"));
-            }
-            await this.fetchBots({ quiet: true });
-        },
-        async confirmDelete(bot) {
-            const ok = await DialogUtils.confirm(this.$t("relay_chat.bots_delete_confirm", { name: bot.name }));
-            if (!ok) return;
-            try {
-                await window.api.post(apiPath("/bots/delete"), { bot_id: bot.id });
-                ToastUtils.success(this.$t("bots.bot_deleted"));
-            } catch (e) {
-                ToastUtils.error(e?.response?.data?.message || this.$t("bots.failed_to_delete"));
-            }
-            await this.fetchBots({ quiet: true });
-        },
-    },
-};
+const botsLoading = ref(false);
+const bots = ref<any[]>([]);
+const creating = ref(false);
+const showCreate = ref(false);
+const form = reactive(defaultForm());
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+const rrcBots = computed(() => bots.value.filter((b) => (b.template_id || b.template) === "rrc"));
+const effectiveHubHash = computed(() => form.hubPick || form.hubCustom);
+
+onMounted(() => {
+    fetchBots();
+    pollTimer = setInterval(() => fetchBots({ quiet: true }), 5000);
+});
+
+onBeforeUnmount(() => {
+    if (pollTimer) clearInterval(pollTimer);
+});
+
+function formatHash(h) {
+    const s = String(h || "");
+    return s.length > 20 ? `${s.slice(0, 10)}…${s.slice(-8)}` : s;
+}
+
+function parseRooms(csv) {
+    return String(csv || "")
+        .split(",")
+        .map((r) => r.trim().replace(/^#+/, ""))
+        .filter(Boolean);
+}
+
+async function fetchBots({ quiet = false } = {}) {
+    if (!quiet) botsLoading.value = true;
+    try {
+        const res = await window.api.get(apiPath("/bots/status"));
+        bots.value = res?.data?.status?.bots || [];
+    } catch {
+        if (!quiet) bots.value = [];
+    } finally {
+        botsLoading.value = false;
+    }
+}
+
+function resetCreate() {
+    Object.assign(form, defaultForm());
+    showCreate.value = false;
+}
+
+async function createBot() {
+    creating.value = true;
+    try {
+        await window.api.post(apiPath("/bots/start"), {
+            template_id: "rrc",
+            name: form.name,
+            rrc: {
+                hub: effectiveHubHash.value,
+                rooms: parseRooms(form.roomsCsv),
+                nick: form.nick || form.name,
+                mention_only: form.mentionOnly,
+                prefix: form.prefix || "!",
+                rate_seconds: Math.max(0, Math.min(3600, Number(form.rateSeconds) || 8)),
+            },
+        });
+        ToastUtils.success(t("bots.bot_started"));
+        resetCreate();
+        await fetchBots({ quiet: true });
+    } catch (e: any) {
+        ToastUtils.error(e?.response?.data?.message || t("bots.failed_to_start"));
+    } finally {
+        creating.value = false;
+    }
+}
+
+async function startBot(bot) {
+    try {
+        await window.api.post(apiPath("/bots/start"), {
+            template_id: "rrc",
+            bot_id: bot.id,
+            name: bot.name,
+        });
+        ToastUtils.success(t("bots.bot_started"));
+    } catch (e: any) {
+        ToastUtils.error(e?.response?.data?.message || t("bots.failed_to_start"));
+    }
+    await fetchBots({ quiet: true });
+}
+
+async function stopBot(bot) {
+    try {
+        await window.api.post(apiPath("/bots/stop"), { bot_id: bot.id });
+        ToastUtils.success(t("bots.bot_stopped"));
+    } catch (e: any) {
+        ToastUtils.error(e?.response?.data?.message || t("bots.failed_to_stop"));
+    }
+    await fetchBots({ quiet: true });
+}
+
+async function confirmDelete(bot) {
+    const ok = await DialogUtils.confirm(t("relay_chat.bots_delete_confirm", { name: bot.name }));
+    if (!ok) return;
+    try {
+        await window.api.post(apiPath("/bots/delete"), { bot_id: bot.id });
+        ToastUtils.success(t("bots.bot_deleted"));
+    } catch (e: any) {
+        ToastUtils.error(e?.response?.data?.message || t("bots.failed_to_delete"));
+    }
+    await fetchBots({ quiet: true });
+}
+
+defineExpose({
+    botsLoading,
+    bots,
+    creating,
+    showCreate,
+    form,
+    rrcBots,
+    effectiveHubHash,
+    formatHash,
+    parseRooms,
+    fetchBots,
+    resetCreate,
+    createBot,
+    startBot,
+    stopBot,
+    confirmDelete,
+});
 </script>
