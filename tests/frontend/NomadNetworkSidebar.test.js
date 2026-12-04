@@ -269,6 +269,7 @@ describe("NomadNetworkSidebar.vue", () => {
         await wrapper.vm.$nextTick();
 
         const spinner = wrapper.find('[data-icon-name="loading"]');
+        expect(spinner.attributes("data-icon-name")).toBe("loading");
         expect(wrapper.findAll('[data-icon-name="loading"]')).toHaveLength(1);
     });
 
