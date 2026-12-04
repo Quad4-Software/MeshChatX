@@ -23,6 +23,12 @@ def patch_nonstarting_thread():
         def start(self):
             return None
 
+        def join(self, timeout=None):
+            return None
+
+        def is_alive(self):
+            return False
+
         @classmethod
         def assert_not_called(cls):
             assert not cls.calls
