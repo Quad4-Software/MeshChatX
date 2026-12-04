@@ -171,175 +171,181 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { ref, nextTick, onMounted } from "vue";
 import QRCode from "qrcode";
 import MaterialDesignIcon from "../../MaterialDesignIcon.vue";
 import ToastUtils from "../../../js/ToastUtils";
 import { apiPath } from "../../../js/constants";
 import Utils from "../../../js/Utils";
+import { useTranslateUi } from "../../../js/localeLoader.js";
 
-export default {
-    name: "PaperMessageModal",
-    components: { MaterialDesignIcon },
-    props: {
-        messageHash: {
-            type: String,
-            required: false,
-            default: null,
-        },
-        initialUri: {
-            type: String,
-            required: false,
-            default: null,
-        },
-        recipientHash: {
-            type: String,
-            required: false,
-            default: null,
-        },
+const t = useTranslateUi();
+
+const props = defineProps({
+    messageHash: {
+        type: String,
+        required: false,
+        default: null,
     },
-    emits: ["close"],
-    data() {
-        return {
-            uri: this.initialUri,
-            // No uri and no hash means there is nothing to load. Show the
-            // unavailable state instead of a spinner that never clears.
-            isLoading: !this.initialUri && Boolean(this.messageHash),
-            isSending: false,
-        };
+    initialUri: {
+        type: String,
+        required: false,
+        default: null,
     },
-    async mounted() {
-        if (!this.uri && this.messageHash) {
-            await this.fetchUri();
-        } else if (this.uri) {
-            this.$nextTick(() => {
-                this.renderQRCode();
+    recipientHash: {
+        type: String,
+        required: false,
+        default: null,
+    },
+});
+
+const emit = defineEmits(["close"]);
+
+const qrcode = ref(null);
+
+const uri = ref(props.initialUri);
+const isLoading = ref(!props.initialUri && Boolean(props.messageHash));
+const isSending = ref(false);
+
+onMounted(async () => {
+    if (!uri.value && props.messageHash) {
+        await fetchUri();
+    } else if (uri.value) {
+        nextTick(() => {
+            renderQRCode();
+        });
+    }
+});
+
+async function fetchUri() {
+    try {
+        isLoading.value = true;
+        const response = await window.api.get(apiPath(`/lxmf-messages/${props.messageHash}/uri`));
+        uri.value = response.data.uri;
+        if (uri.value) {
+            nextTick(() => {
+                renderQRCode();
             });
         }
-    },
-    methods: {
-        async fetchUri() {
-            try {
-                this.isLoading = true;
-                const response = await window.api.get(apiPath(`/lxmf-messages/${this.messageHash}/uri`));
-                this.uri = response.data.uri;
-                if (this.uri) {
-                    this.$nextTick(() => {
-                        this.renderQRCode();
-                    });
-                }
-            } catch (e) {
-                console.error("Failed to fetch message URI:", e);
-            } finally {
-                this.isLoading = false;
-            }
-        },
-        async renderQRCode() {
-            if (!this.uri || !this.$refs.qrcode) return;
+    } catch (e) {
+        console.error("Failed to fetch message URI:", e);
+    } finally {
+        isLoading.value = false;
+    }
+}
 
-            try {
-                await QRCode.toCanvas(this.$refs.qrcode, this.uri, {
-                    width: 256,
-                    margin: 2,
-                    color: {
-                        dark: "#000000",
-                        light: "#ffffff",
-                    },
-                    errorCorrectionLevel: "L",
-                });
+async function renderQRCode() {
+    if (!uri.value || !qrcode.value) return;
 
-                const el = this.$refs.qrcode;
-                if (el) {
-                    el.style.maxWidth = "100%";
-                    el.style.height = "auto";
-                    el.classList.add("rounded-lg");
-                }
-            } catch (err) {
-                console.error("Failed to render QR code:", err);
-                ToastUtils.error(this.$t("messages.failed_render_qr"));
-            }
-        },
-        close() {
-            this.$emit("close");
-        },
-        async copyUri() {
-            try {
-                await navigator.clipboard.writeText(this.uri);
-                ToastUtils.success(this.$t("messages.uri_copied"));
-            } catch {
-                ToastUtils.error(this.$t("messages.failed_copy_uri"));
-            }
-        },
-        downloadQRCode() {
-            const canvas = this.$refs.qrcode;
-            if (!canvas) return;
+    try {
+        await QRCode.toCanvas(qrcode.value, uri.value, {
+            width: 256,
+            margin: 2,
+            color: {
+                dark: "#000000",
+                light: "#ffffff",
+            },
+            errorCorrectionLevel: "L",
+        });
 
+        const el = qrcode.value;
+        if (el) {
+            el.style.maxWidth = "100%";
+            el.style.height = "auto";
+            el.classList.add("rounded-lg");
+        }
+    } catch (err) {
+        console.error("Failed to render QR code:", err);
+        ToastUtils.error(t("messages.failed_render_qr"));
+    }
+}
+
+function close() {
+    emit("close");
+}
+
+async function copyUri() {
+    try {
+        await navigator.clipboard.writeText(uri.value);
+        ToastUtils.success(t("messages.uri_copied"));
+    } catch {
+        ToastUtils.error(t("messages.failed_copy_uri"));
+    }
+}
+
+function downloadQRCode() {
+    const canvas = qrcode.value;
+    if (!canvas) return;
+
+    const dataUrl = canvas.toDataURL("image/png");
+    if (dataUrl) {
+        const link = document.createElement("a");
+        link.download = `lxmf-paper-message-${props.messageHash ? props.messageHash.substring(0, 8) : Date.now()}.png`;
+        link.href = dataUrl;
+        link.click();
+    }
+}
+
+async function sendPaperMessage() {
+    if (!props.recipientHash || !uri.value) return;
+
+    try {
+        isSending.value = true;
+
+        // build lxmf message
+        const lxmf_message = {
+            destination_hash: props.recipientHash,
+            content: `Please scan the attached Paper Message or manually ingest this URI: ${uri.value}`,
+            fields: {},
+        };
+
+        // get data url from canvas if available
+        const canvas = qrcode.value;
+        if (canvas) {
             const dataUrl = canvas.toDataURL("image/png");
-            if (dataUrl) {
-                const link = document.createElement("a");
-                link.download = `lxmf-paper-message-${this.messageHash ? this.messageHash.substring(0, 8) : Date.now()}.png`;
-                link.href = dataUrl;
-                link.click();
-            }
-        },
-        async sendPaperMessage() {
-            if (!this.recipientHash || !this.uri) return;
+            const imageBytes = dataUrl.split(",")[1];
+            lxmf_message.fields.image = {
+                image_type: "png",
+                image_bytes: imageBytes,
+                name: "paper_message_qr.png",
+            };
+        }
 
-            try {
-                this.isSending = true;
+        // send message
+        const response = await window.api.post(apiPath("/lxmf-messages/send"), {
+            delivery_method: "opportunistic",
+            lxmf_message: lxmf_message,
+        });
 
-                // build lxmf message
-                const lxmf_message = {
-                    destination_hash: this.recipientHash,
-                    content: `Please scan the attached Paper Message or manually ingest this URI: ${this.uri}`,
-                    fields: {},
-                };
+        if (response.data.lxmf_message) {
+            ToastUtils.success(t("messages.paper_message_sent"));
+            close();
+        } else {
+            ToastUtils.error(response.data.message || "Failed to send paper message");
+        }
+    } catch (err) {
+        console.error("Failed to send paper message:", err);
+        ToastUtils.error(t("messages.failed_send_paper"));
+    } finally {
+        isSending.value = false;
+    }
+}
 
-                // get data url from canvas if available
-                const canvas = this.$refs.qrcode;
-                if (canvas) {
-                    const dataUrl = canvas.toDataURL("image/png");
-                    const imageBytes = dataUrl.split(",")[1];
-                    lxmf_message.fields.image = {
-                        image_type: "png",
-                        image_bytes: imageBytes,
-                        name: "paper_message_qr.png",
-                    };
-                }
+function printQRCode() {
+    const canvas = qrcode.value;
+    if (!canvas) return;
 
-                // send message
-                const response = await window.api.post(apiPath("/lxmf-messages/send"), {
-                    delivery_method: "opportunistic",
-                    lxmf_message: lxmf_message,
-                });
+    const dataUrl = canvas.toDataURL("image/png");
+    if (!dataUrl) return;
 
-                if (response.data.lxmf_message) {
-                    ToastUtils.success(this.$t("messages.paper_message_sent"));
-                    this.close();
-                } else {
-                    ToastUtils.error(response.data.message || "Failed to send paper message");
-                }
-            } catch (err) {
-                console.error("Failed to send paper message:", err);
-                ToastUtils.error(this.$t("messages.failed_send_paper"));
-            } finally {
-                this.isSending = false;
-            }
-        },
-        printQRCode() {
-            const canvas = this.$refs.qrcode;
-            if (!canvas) return;
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+        ToastUtils.error("Pop-up blocked. Please allow pop-ups to print.");
+        return;
+    }
 
-            const dataUrl = canvas.toDataURL("image/png");
-            if (!dataUrl) return;
-
-            const printWindow = window.open("", "_blank");
-            if (!printWindow) {
-                ToastUtils.error("Pop-up blocked. Please allow pop-ups to print.");
-                return;
-            }
-
-            printWindow.document.write(`
+    printWindow.document.write(`
                 <html>
                     <head>
                         <title>LXMF Paper Message</title>
@@ -353,16 +359,14 @@ export default {
                     <body>
                         <h1>LXMF Paper Message</h1>
                         <img src="${Utils.escapeHtml(dataUrl)}" />
-                        <div class="hash">Message Hash: ${Utils.escapeHtml(this.messageHash || "")}</div>
+                        <div class="hash">Message Hash: ${Utils.escapeHtml(props.messageHash || "")}</div>
                         <p>Scan this code with an LXMF-compatible app to read the message.</p>
                         <script>window.onload = () => { window.print(); window.close(); }</scr' + 'ipt>
                     </body>
                 </html>
             `);
-            printWindow.document.close();
-        },
-    },
-};
+    printWindow.document.close();
+}
 </script>
 
 <style scoped>

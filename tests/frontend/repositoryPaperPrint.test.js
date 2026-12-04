@@ -4,15 +4,76 @@
  * References for repository URL href guards and paper print HTML escaping.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import LinkUtils from "@/js/LinkUtils.js";
 import Utils from "@/js/Utils.js";
 import RepositoryServerPage from "@/components/tools/RepositoryServerPage.vue";
 import PaperMessagePage from "@/components/tools/PaperMessagePage.vue";
 import PaperMessageModal from "@/components/messages/modals/PaperMessageModal.vue";
 
+vi.mock("qrcode", () => ({
+    default: {
+        toCanvas: vi.fn(() => Promise.resolve()),
+    },
+}));
+
+function mountRepository(rawUrl) {
+    window.api = {
+        get: vi.fn((url) => {
+            if (url === "/api/v1/repository-server/status") {
+                return Promise.resolve({
+                    data: {
+                        http: {
+                            running: true,
+                            host: "127.0.0.1",
+                            port: 8787,
+                            url: rawUrl,
+                        },
+                    },
+                });
+            }
+            if (url === "/api/v1/repository-server/list") {
+                return Promise.resolve({ data: [] });
+            }
+            return Promise.resolve({ data: {} });
+        }),
+        post: vi.fn(() => Promise.resolve({ data: { ok: true } })),
+    };
+    return mount(RepositoryServerPage, {
+        global: {
+            mocks: { $t: (key) => key },
+            stubs: {
+                MaterialDesignIcon: { template: "<span/>", props: ["iconName"] },
+                ToolsPageHeader: { template: "<div><slot name='actions'/></div>" },
+            },
+        },
+    });
+}
+
+function mountPaperModal(messageHash) {
+    return mount(PaperMessageModal, {
+        props: {
+            messageHash,
+            initialUri: "lxmf://paper",
+            recipientHash: "aa".repeat(16),
+        },
+        global: {
+            mocks: { $t: (key) => key },
+            stubs: {
+                MaterialDesignIcon: { template: "<span/>", props: ["iconName"] },
+            },
+        },
+    });
+}
+
 describe("repository URL and print XSS references", () => {
-    it("browserRepoUrl only returns http(s) without credentials", () => {
+    afterEach(() => {
+        delete window.api;
+        vi.restoreAllMocks();
+    });
+
+    it("browser repository links only render http(s) URLs without credentials", async () => {
         const cases = [
             ["javascript:alert(1)", null],
             ["data:text/html,x", null],
@@ -23,23 +84,69 @@ describe("repository URL and print XSS references", () => {
             ["https://example.com/repo", "https://example.com/repo"],
         ];
         for (const [raw, expected] of cases) {
-            const href = RepositoryServerPage.computed.browserRepoUrl.call({
-                status: { http: { url: raw } },
-            });
-            expect(href).toBe(expected);
-            if (expected) {
-                expect(LinkUtils.httpUrlHrefOrNull(href)).toBe(href);
+            const wrapper = mountRepository(raw);
+            await flushPromises();
+            const link = wrapper.find('a[target="_blank"]');
+            if (expected == null) {
+                expect(link.exists(), raw).toBe(false);
+            } else {
+                expect(link.attributes("href"), raw).toBe(expected);
+                expect(LinkUtils.httpUrlHrefOrNull(link.attributes("href"))).toBe(expected);
             }
+            wrapper.unmount();
         }
     });
 
-    it("browserRepoUrl rewrites 0.0.0.0 then still requires http(s)", () => {
-        const href = RepositoryServerPage.computed.browserRepoUrl.call({
-            status: { http: { url: "http://0.0.0.0:9999/x" } },
-        });
+    it("browser repository links rewrite 0.0.0.0 and still require http(s)", async () => {
+        const wrapper = mountRepository("http://0.0.0.0:9999/x");
+        await flushPromises();
+
+        const href = wrapper.get('a[target="_blank"]').attributes("href");
         expect(href).toMatch(/^http:\/\/[^/]+:9999\/x$/);
         expect(href).not.toContain("0.0.0.0");
         expect(LinkUtils.httpUrlHrefOrNull(href)).toBe(href);
+    });
+
+    it("starts the repository HTTP server with the exact form values", async () => {
+        window.api = {
+            get: vi.fn((url) => {
+                if (url === "/api/v1/repository-server/status") {
+                    return Promise.resolve({
+                        data: { http: { running: false, last_host: "127.0.0.1", last_port: 8787 } },
+                    });
+                }
+                if (url === "/api/v1/repository-server/list") {
+                    return Promise.resolve({ data: [] });
+                }
+                return Promise.resolve({ data: {} });
+            }),
+            post: vi.fn(() => Promise.resolve({ data: { ok: true } })),
+        };
+        const wrapper = mount(RepositoryServerPage, {
+            global: {
+                mocks: { $t: (key) => key },
+                stubs: {
+                    MaterialDesignIcon: { template: "<span/>", props: ["iconName"] },
+                    ToolsPageHeader: { template: "<div><slot name='actions'/></div>" },
+                },
+            },
+        });
+        await flushPromises();
+        expect(wrapper.text()).toContain("tools.repository_server.start_http");
+        expect(wrapper.text()).toContain("tools.repository_server.host_label");
+        await wrapper.get('input[type="text"]').setValue("0.0.0.0");
+        await wrapper.get('input[inputmode="numeric"]').setValue("9999");
+        const startButton = wrapper
+            .findAll("button")
+            .find((button) => button.text().includes("tools.repository_server.start_http"));
+
+        await startButton.trigger("click");
+        await flushPromises();
+
+        expect(window.api.post).toHaveBeenCalledWith("/api/v1/repository-server/http/start", {
+            host: "0.0.0.0",
+            port: 9999,
+        });
     });
 
     it("PaperMessagePage printQRCode escapes destinationHash in document.write", () => {
@@ -70,7 +177,12 @@ describe("repository URL and print XSS references", () => {
         openSpy.mockRestore();
     });
 
-    it("PaperMessageModal printQRCode escapes messageHash in document.write", () => {
+    it("PaperMessageModal printQRCode escapes messageHash in document.write", async () => {
+        const messageHash = "</div><img src=x onerror=alert(1)>";
+        const wrapper = mountPaperModal(messageHash);
+        await flushPromises();
+        const canvas = wrapper.get("canvas");
+        canvas.element.toDataURL = () => "data:image/png;base64,abc";
         const writes = [];
         const printWindow = {
             document: {
@@ -78,23 +190,26 @@ describe("repository URL and print XSS references", () => {
                 close: vi.fn(),
             },
         };
-        const openSpy = vi.spyOn(window, "open").mockReturnValue(printWindow);
-        const ctx = {
-            $refs: {
-                qrcode: {
-                    toDataURL: () => "data:image/png;base64,abc",
-                },
-            },
-            messageHash: "</div><img src=x onerror=alert(1)>",
-            $t: (k) => k,
-        };
-        PaperMessageModal.methods.printQRCode.call(ctx);
+        vi.spyOn(window, "open").mockReturnValue(printWindow);
+        const printButton = wrapper.findAll("button").find((button) => button.text() === "Print");
+
+        await printButton.trigger("click");
+
         expect(writes.length).toBe(1);
         const html = writes[0];
         const hashLine = html.match(/Message Hash:\s*([^<]*)/);
-        expect(hashLine?.[1]).toBe(Utils.escapeHtml(ctx.messageHash));
+        expect(hashLine?.[1]).toBe(Utils.escapeHtml(messageHash));
         expect(html).toContain("&lt;img");
         expect(html).not.toMatch(/Message Hash:\s*<\/div><img/i);
-        openSpy.mockRestore();
+    });
+
+    it("PaperMessageModal emits close without a payload from the rendered close button", async () => {
+        const wrapper = mountPaperModal("aa".repeat(16));
+        await flushPromises();
+        expect(wrapper.text()).toContain("Paper Message");
+        expect(wrapper.text()).toContain("lxmf://paper");
+        await wrapper.find("button").trigger("click");
+
+        expect(wrapper.emitted("close")).toEqual([[]]);
     });
 });
