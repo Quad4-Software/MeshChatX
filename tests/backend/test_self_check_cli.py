@@ -8,6 +8,7 @@ import pytest
 import RNS
 
 from meshchatx.meshchat import ReticulumMeshChat, main
+from tests.backend.support.thread_control import patch_nonstarting_thread
 
 
 @pytest.fixture
@@ -40,7 +41,7 @@ def mock_rns():
         patch("RNS.Reticulum") as mock_reticulum,
         patch("RNS.Transport") as mock_transport,
         patch("RNS.Identity", MockIdentityClass),
-        patch("threading.Thread"),
+        patch_nonstarting_thread(),
         patch("LXMF.LXMRouter"),
         patch.object(ReticulumMeshChat, "announce_loop", return_value=None),
         patch.object(

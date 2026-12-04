@@ -11,6 +11,7 @@ import RNS
 
 from meshchatx.meshchat import ReticulumMeshChat
 from meshchatx.src.backend.meshchat_utils import parse_lxmf_icon_appearance
+from tests.backend.support.thread_control import patch_nonstarting_thread
 
 
 @pytest.mark.parametrize(
@@ -60,7 +61,7 @@ def mock_rns():
             patch("RNS.Transport"),
             patch("RNS.Identity", MockIdentityClass),
             patch("RNS.Destination"),
-            patch("threading.Thread"),
+            patch_nonstarting_thread(),
             patch("meshchatx.src.backend.identity_context.Database"),
             patch("meshchatx.src.backend.identity_context.ConfigManager"),
             patch("meshchatx.src.backend.identity_context.MessageHandler"),

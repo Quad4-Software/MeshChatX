@@ -15,6 +15,7 @@ import pytest
 import RNS
 
 from meshchatx.meshchat import ReticulumMeshChat
+from tests.backend.support.thread_control import patch_nonstarting_thread
 
 
 @pytest.fixture
@@ -38,7 +39,7 @@ def mock_rns():
             patch("RNS.Reticulum"),
             patch("RNS.Transport"),
             patch("RNS.Identity", MockIdentityClass),
-            patch("threading.Thread"),
+            patch_nonstarting_thread(),
             # threading.Thread is mocked, so asyncio.to_thread can never
             # spawn an executor thread. Run those calls synchronously.
             patch(

@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from meshchatx.src.backend.voicemail_manager import VoicemailManager
+from tests.backend.support.thread_control import patch_nonstarting_thread
 
 
 @pytest.fixture
@@ -236,7 +237,7 @@ def test_start_voicemail_session(mock_deps, temp_dir):
     mock_tel.audio_input = MagicMock()
 
     # Mocking threading.Thread to run the job synchronously for testing
-    with patch("threading.Thread") as mock_thread, patch("time.sleep"):
+    with patch_nonstarting_thread() as mock_thread, patch("time.sleep"):
         vm.start_voicemail_session(mock_caller)
 
         # Verify answer was called
@@ -273,7 +274,7 @@ def test_voicemail_session_sets_active_flag(mock_deps, temp_dir):
     mock_tel.answer.return_value = True
     mock_tel.audio_input = MagicMock()
 
-    with patch("threading.Thread"), patch("time.sleep"):
+    with patch_nonstarting_thread(), patch("time.sleep"):
         vm.start_voicemail_session(mock_caller)
         assert mock_tel_manager.is_voicemail_session_active is True
 
@@ -294,7 +295,7 @@ def test_handle_incoming_skips_when_lxmf_destination_blocked(mock_deps, temp_dir
         {"destination_hash": lxmf_dest, "identity_hash": caller_hash},
     ]
 
-    with patch("threading.Thread") as mock_thread:
+    with patch_nonstarting_thread() as mock_thread:
         vm.handle_incoming_call(mock_caller)
         mock_thread.assert_not_called()
 
@@ -329,7 +330,7 @@ def test_greeting_source_plays_timed(mock_deps, temp_dir):
     mock_deps["OpusFileSource"].return_value.running = False
 
     with (
-        patch("threading.Thread") as mock_thread,
+        patch_nonstarting_thread() as mock_thread,
         patch("time.sleep"),
         patch("meshchatx.src.backend.voicemail_manager.LXST"),
     ):

@@ -10,6 +10,7 @@ import pytest
 import RNS
 
 from meshchatx.meshchat import ReticulumMeshChat
+from tests.backend.support.thread_control import patch_nonstarting_thread
 
 
 @pytest.fixture
@@ -66,7 +67,7 @@ def mock_app(temp_dir):
         stack.enter_context(patch("RNS.Identity", MockIdentityClass))
         stack.enter_context(patch("RNS.Reticulum"))
         stack.enter_context(patch("RNS.Transport"))
-        stack.enter_context(patch("threading.Thread"))
+        stack.enter_context(patch_nonstarting_thread())
         stack.enter_context(
             patch.object(
                 ReticulumMeshChat,

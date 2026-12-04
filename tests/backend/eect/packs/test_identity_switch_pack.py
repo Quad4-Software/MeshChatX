@@ -14,6 +14,7 @@ from meshchatx.meshchat import ReticulumMeshChat
 from meshchatx.src.backend.identity_context import IdentityContext
 from tests.backend.eect.asserts import assert_identity_paths_isolated
 from tests.backend.eect.harness import eect_scenario
+from tests.backend.support.thread_control import patch_nonstarting_thread
 
 pytestmark = pytest.mark.eect
 
@@ -32,7 +33,7 @@ def mock_rns(tmp_path):
             patch("RNS.Reticulum"),
             patch("RNS.Transport"),
             patch("RNS.Identity", MockIdentityClass),
-            patch("threading.Thread"),
+            patch_nonstarting_thread(),
             # threading.Thread is mocked, so asyncio.to_thread can never
             # spawn an executor thread. Run those calls synchronously.
             patch(

@@ -22,11 +22,12 @@ from tests.backend.api_json_contract_schemas import (
     TELEPHONE_VOICEMAILS_ENVELOPE_SCHEMA,
     assert_matches_schema,
 )
+from tests.backend.support.thread_control import patch_nonstarting_thread
 
 
 @pytest.fixture(autouse=True)
 def _stub_threads_for_http_contract_tests():
-    with patch("threading.Thread"):
+    with patch_nonstarting_thread():
         yield
 
 

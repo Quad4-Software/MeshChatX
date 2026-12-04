@@ -9,6 +9,7 @@ import RNS
 
 from meshchatx import meshchat as meshchat_mod
 from meshchatx.meshchat import ReticulumMeshChat
+from tests.backend.support.thread_control import patch_nonstarting_thread
 
 
 @pytest.fixture
@@ -32,7 +33,7 @@ def mock_rns():
         patch("RNS.Reticulum") as mock_reticulum,
         patch("RNS.Transport") as mock_transport,
         patch("RNS.Identity", MockIdentityClass),
-        patch("threading.Thread") as mock_thread,
+        patch_nonstarting_thread() as mock_thread,
         patch("LXMF.LXMRouter") as mock_lxmf_router,
         patch("meshchatx.meshchat.get_file_path", return_value="/tmp/mock_path"),
         patch.object(ReticulumMeshChat, "announce_loop", return_value=None),

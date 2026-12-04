@@ -24,6 +24,7 @@ from tests.backend.http_api_response_registry import (
     is_excluded_json_get_route,
     registered_get_paths,
 )
+from tests.backend.support.thread_control import patch_nonstarting_thread
 
 _FIXTURE = Path(__file__).resolve().parent / "fixtures" / "http_api_routes.json"
 
@@ -89,7 +90,7 @@ def contract_app(mock_rns_minimal, temp_dir):
         mock_net_instance.bytes_recv = 0
         mock_net_instance.packets_sent = 0
         mock_net_instance.packets_recv = 0
-        with patch("threading.Thread"):
+        with patch_nonstarting_thread():
             app = bootstrap_contract_app(make_contract_app(temp_dir, mock_rns_minimal))
         yield app
 
