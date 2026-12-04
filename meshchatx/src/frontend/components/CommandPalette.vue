@@ -127,7 +127,9 @@
     </transition>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import MaterialDesignIcon from "./MaterialDesignIcon.vue";
 import LxmfUserIcon from "./LxmfUserIcon.vue";
 
@@ -136,211 +138,224 @@ import { apiPath, EMITTER_EVENTS } from "../js/constants";
 import * as announcesApi from "../js/api/announces.js";
 import ToastUtils from "../js/ToastUtils";
 import { listCommands } from "../js/registries/commandRegistry";
+import { useTranslateUi } from "../js/localeLoader.js";
+
+defineOptions({ name: "CommandPalette" });
 
 const MAX_VISIBLE_RESULTS = 50;
 
-export default {
-    name: "CommandPalette",
-    components: { MaterialDesignIcon, LxmfUserIcon },
-    data() {
-        return {
-            isOpen: false,
-            query: "",
-            highlightedId: null,
-            peers: [],
-            contacts: [],
-        };
-    },
-    computed: {
-        activeDescendantId() {
-            return this.highlightedId ? `palette-item-${this.highlightedId}` : null;
-        },
-        actions() {
-            return listCommands();
-        },
-        allResults() {
-            const results = this.actions.map((action) => ({
-                ...action,
-                title: this.$t(`command_palette.${action.title}`),
-                description: this.$t(`command_palette.${action.description}`),
-            }));
+const t = useTranslateUi();
+const route = useRoute();
+const router = useRouter();
 
-            // add peers
-            if (Array.isArray(this.peers)) {
-                for (const peer of this.peers) {
-                    if (!peer || !peer.destination_hash) continue;
-                    results.push({
-                        id: `peer-${peer.destination_hash}`,
-                        title: peer.custom_display_name ?? peer.display_name,
-                        description: peer.destination_hash,
-                        icon: peer.lxmf_user_icon?.icon_name ?? "account",
-                        iconForeground: peer.lxmf_user_icon?.foreground_colour,
-                        iconBackground: peer.lxmf_user_icon?.background_colour,
-                        type: "peer",
-                        peer: peer,
-                    });
-                }
-            }
+const isOpen = ref(false);
+const query = ref("");
+const highlightedId = ref<string | null>(null);
+const peers = ref<any[]>([]);
+const contacts = ref<any[]>([]);
+const input = ref<HTMLInputElement | null>(null);
 
-            // add contacts
-            if (Array.isArray(this.contacts)) {
-                for (const contact of this.contacts) {
-                    if (!contact) continue;
-                    results.push({
-                        id: `contact-${contact.id}`,
-                        title: contact.name,
-                        description: this.$t("app.call") + ` ${contact.remote_identity_hash}`,
-                        icon: "phone",
-                        type: "contact",
-                        contact: contact,
-                    });
-                }
-            }
+const actions = computed(() => listCommands());
+const allResults = computed(() => {
+    const results: any[] = actions.value.map((action) => ({
+        ...action,
+        title: t(`command_palette.${action.title}`),
+        description: t(`command_palette.${action.description}`),
+    }));
 
-            return results;
-        },
-        filteredResults() {
-            let results;
-            if (!this.query) {
-                results = this.allResults.filter((r) => r.type === "navigation" || r.type === "action");
-            } else {
-                const q = this.query.toLowerCase();
-                results = this.allResults.filter(
-                    (r) =>
-                        String(r.title ?? "")
-                            .toLowerCase()
-                            .includes(q) ||
-                        String(r.description ?? "")
-                            .toLowerCase()
-                            .includes(q)
-                );
-            }
-            // A broad match over a large address book must not mount hundreds
-            // of dropdown rows.
-            return results.slice(0, MAX_VISIBLE_RESULTS);
-        },
-        groupedResults() {
-            const groups = {};
-            for (const result of this.filteredResults) {
-                const groupName =
-                    result.type === "peer"
-                        ? "group_recent"
-                        : result.type === "contact"
-                          ? "group_contacts"
-                          : "group_actions";
-                if (!groups[groupName]) groups[groupName] = [];
-                groups[groupName].push(result);
-            }
-            return groups;
-        },
-    },
-    watch: {
-        filteredResults: {
-            handler(newResults) {
-                if (
-                    newResults.length > 0 &&
-                    (!this.highlightedId || !newResults.find((r) => r.id === this.highlightedId))
-                ) {
-                    this.highlightedId = newResults[0].id;
-                }
-            },
-            immediate: true,
-        },
-    },
-    mounted() {
-        GlobalEmitter.on(EMITTER_EVENTS.OPEN_COMMAND_PALETTE, this.open);
-    },
-    beforeUnmount() {
-        GlobalEmitter.off(EMITTER_EVENTS.OPEN_COMMAND_PALETTE, this.open);
-    },
-    methods: {
-        async toggle() {
-            if (this.isOpen) {
-                this.close();
-            } else {
-                await this.open();
-            }
-        },
-        async open() {
-            this.query = "";
-            this.isOpen = true;
-            this.loadPeersAndContacts();
-            this.$nextTick(() => {
-                this.$refs.input?.focus();
+    if (Array.isArray(peers.value)) {
+        for (const peer of peers.value) {
+            if (!peer || !peer.destination_hash) continue;
+            results.push({
+                id: `peer-${peer.destination_hash}`,
+                title: peer.custom_display_name ?? peer.display_name,
+                description: peer.destination_hash,
+                icon: peer.lxmf_user_icon?.icon_name ?? "account",
+                iconForeground: peer.lxmf_user_icon?.foreground_colour,
+                iconBackground: peer.lxmf_user_icon?.background_colour,
+                type: "peer",
+                peer: peer,
             });
-        },
-        close() {
-            this.isOpen = false;
-        },
-        async loadPeersAndContacts() {
-            try {
-                const peerResponse = await announcesApi.listAnnounces({
-                    params: { aspect: "lxmf.delivery", limit: 20 },
-                });
-                this.peers = peerResponse.data.announces;
+        }
+    }
 
-                const contactResponse = await window.api.get(apiPath("/telephone/contacts"), {
-                    params: { limit: 100 },
-                });
-                this.contacts =
-                    contactResponse.data?.contacts ?? (Array.isArray(contactResponse.data) ? contactResponse.data : []);
-            } catch (e) {
-                console.error("Failed to load command palette data:", e);
-            }
-        },
-        moveHighlight(step) {
-            if (this.filteredResults.length === 0) return;
-            const index = this.filteredResults.findIndex((r) => r.id === this.highlightedId);
-            let nextIndex = index + step;
-            if (nextIndex < 0) nextIndex = this.filteredResults.length - 1;
-            if (nextIndex >= this.filteredResults.length) nextIndex = 0;
-            this.highlightedId = this.filteredResults[nextIndex].id;
-        },
-        executeAction() {
-            const result = this.filteredResults.find((r) => r.id === this.highlightedId);
-            if (result) {
-                void this.executeResult(result);
-            }
-        },
-        async executeResult(result) {
-            this.close();
-            if (result.type === "navigation") {
-                this.$router.push(result.route);
-            } else if (result.type === "peer") {
-                this.$router.push({ name: "messages", params: { destinationHash: result.peer.destination_hash } });
-            } else if (result.type === "contact") {
-                this.dialContact(result.contact.remote_identity_hash);
-            } else if (result.type === "action") {
-                if (result.action === "sync") {
-                    GlobalEmitter.emit(EMITTER_EVENTS.SYNC_PROPAGATION_NODE);
-                } else if (result.action === "compose") {
-                    try {
-                        await this.$router.push({ name: "messages" });
-                    } catch {
-                        // already on messages, or navigation aborted
-                    }
-                    GlobalEmitter.emit(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE);
-                } else if (result.action === "show-tutorial") {
-                    GlobalEmitter.emit(EMITTER_EVENTS.SHOW_TUTORIAL);
-                } else if (result.action === "show-changelog") {
-                    GlobalEmitter.emit(EMITTER_EVENTS.SHOW_CHANGELOG);
-                } else if (result.action === "toggle-sidebar") {
-                    GlobalEmitter.emit(EMITTER_EVENTS.KEYBOARD_SHORTCUT, "toggle_sidebar");
-                }
-            }
-        },
-        async dialContact(hash) {
-            try {
-                await window.api.post(apiPath(`/telephone/call/${hash}`));
-                if (this.$route.name !== "call") {
-                    this.$router.push({ name: "call" });
-                }
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || "Failed to initiate call");
-            }
-        },
+    if (Array.isArray(contacts.value)) {
+        for (const contact of contacts.value) {
+            if (!contact) continue;
+            results.push({
+                id: `contact-${contact.id}`,
+                title: contact.name,
+                description: t("app.call") + ` ${contact.remote_identity_hash}`,
+                icon: "phone",
+                type: "contact",
+                contact: contact,
+            });
+        }
+    }
+
+    return results;
+});
+const filteredResults = computed(() => {
+    let results;
+    if (!query.value) {
+        results = allResults.value.filter((r) => r.type === "navigation" || r.type === "action");
+    } else {
+        const q = query.value.toLowerCase();
+        results = allResults.value.filter(
+            (r) =>
+                String(r.title ?? "")
+                    .toLowerCase()
+                    .includes(q) ||
+                String(r.description ?? "")
+                    .toLowerCase()
+                    .includes(q)
+        );
+    }
+    return results.slice(0, MAX_VISIBLE_RESULTS);
+});
+const groupedResults = computed(() => {
+    const groups: Record<string, any[]> = {};
+    for (const result of filteredResults.value) {
+        const groupName =
+            result.type === "peer" ? "group_recent" : result.type === "contact" ? "group_contacts" : "group_actions";
+        if (!groups[groupName]) groups[groupName] = [];
+        groups[groupName].push(result);
+    }
+    return groups;
+});
+const activeDescendantId = computed(() => (highlightedId.value ? `palette-item-${highlightedId.value}` : null));
+
+watch(
+    filteredResults,
+    (newResults) => {
+        if (newResults.length > 0 && (!highlightedId.value || !newResults.find((r) => r.id === highlightedId.value))) {
+            highlightedId.value = newResults[0].id;
+        }
     },
-};
+    { immediate: true }
+);
+
+onMounted(() => {
+    GlobalEmitter.on(EMITTER_EVENTS.OPEN_COMMAND_PALETTE, open);
+});
+
+onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.OPEN_COMMAND_PALETTE, open);
+});
+
+async function toggle() {
+    if (isOpen.value) {
+        close();
+    } else {
+        await open();
+    }
+}
+
+async function open() {
+    query.value = "";
+    isOpen.value = true;
+    loadPeersAndContacts();
+    nextTick(() => {
+        input.value?.focus();
+    });
+}
+
+function close() {
+    isOpen.value = false;
+}
+
+async function loadPeersAndContacts() {
+    try {
+        const peerResponse = await announcesApi.listAnnounces({
+            params: { aspect: "lxmf.delivery", limit: 20 },
+        });
+        peers.value = peerResponse.data.announces;
+
+        const contactResponse = await window.api.get(apiPath("/telephone/contacts"), {
+            params: { limit: 100 },
+        });
+        contacts.value =
+            contactResponse.data?.contacts ?? (Array.isArray(contactResponse.data) ? contactResponse.data : []);
+    } catch (e) {
+        console.error("Failed to load command palette data:", e);
+    }
+}
+
+function moveHighlight(step) {
+    if (filteredResults.value.length === 0) return;
+    const index = filteredResults.value.findIndex((r) => r.id === highlightedId.value);
+    let nextIndex = index + step;
+    if (nextIndex < 0) nextIndex = filteredResults.value.length - 1;
+    if (nextIndex >= filteredResults.value.length) nextIndex = 0;
+    highlightedId.value = filteredResults.value[nextIndex].id;
+}
+
+function executeAction() {
+    const result = filteredResults.value.find((r) => r.id === highlightedId.value);
+    if (result) {
+        void executeResult(result);
+    }
+}
+
+async function executeResult(result) {
+    close();
+    if (result.type === "navigation") {
+        router.push(result.route);
+    } else if (result.type === "peer") {
+        router.push({ name: "messages", params: { destinationHash: result.peer.destination_hash } });
+    } else if (result.type === "contact") {
+        dialContact(result.contact.remote_identity_hash);
+    } else if (result.type === "action") {
+        if (result.action === "sync") {
+            GlobalEmitter.emit(EMITTER_EVENTS.SYNC_PROPAGATION_NODE);
+        } else if (result.action === "compose") {
+            try {
+                await router.push({ name: "messages" });
+            } catch {
+                // already on messages, or navigation aborted
+            }
+            GlobalEmitter.emit(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE);
+        } else if (result.action === "show-tutorial") {
+            GlobalEmitter.emit(EMITTER_EVENTS.SHOW_TUTORIAL);
+        } else if (result.action === "show-changelog") {
+            GlobalEmitter.emit(EMITTER_EVENTS.SHOW_CHANGELOG);
+        } else if (result.action === "toggle-sidebar") {
+            GlobalEmitter.emit(EMITTER_EVENTS.KEYBOARD_SHORTCUT, "toggle_sidebar");
+        }
+    }
+}
+
+async function dialContact(hash) {
+    try {
+        await window.api.post(apiPath(`/telephone/call/${hash}`));
+        if (route.name !== "call") {
+            router.push({ name: "call" });
+        }
+    } catch (e: any) {
+        ToastUtils.error(e.response?.data?.message || "Failed to initiate call");
+    }
+}
+
+defineExpose({
+    isOpen,
+    query,
+    highlightedId,
+    peers,
+    contacts,
+    activeDescendantId,
+    actions,
+    allResults,
+    filteredResults,
+    groupedResults,
+    toggle,
+    open,
+    close,
+    loadPeersAndContacts,
+    moveHighlight,
+    executeAction,
+    executeResult,
+    dialContact,
+});
 </script>
 
 <style scoped>

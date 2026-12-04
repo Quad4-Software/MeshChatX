@@ -12,9 +12,20 @@ import {
 } from "../../meshchatx/src/frontend/js/registries/registerCoreContributions";
 import { postInstallPromptRegistry } from "../../meshchatx/src/frontend/js/registries/postInstallPromptRegistry";
 
+const routerMock = vi.hoisted(() => ({ push: vi.fn() }));
+const routeState = vi.hoisted(() => ({ name: "messages" }));
+
+vi.mock("vue-router", async (importOriginal) => {
+    const actual = await importOriginal();
+    return {
+        ...actual,
+        useRouter: () => routerMock,
+        useRoute: () => routeState,
+    };
+});
+
 describe("CommandPalette.vue", () => {
     let axiosMock;
-    let routerMock;
 
     beforeEach(() => {
         resetCoreContributionsForTests();
@@ -31,13 +42,11 @@ describe("CommandPalette.vue", () => {
                     contacts: [],
                 },
             }),
+            post: vi.fn().mockResolvedValue({ data: {} }),
         };
         window.api = axiosMock;
 
-        routerMock = {
-            push: vi.fn(),
-        };
-
+        routerMock.push.mockReset();
         GlobalEmitter.off("sync-propagation-node");
     });
 
@@ -48,12 +57,11 @@ describe("CommandPalette.vue", () => {
     });
 
     const mountCommandPalette = (route = { name: "messages" }) => {
+        Object.assign(routeState, route);
         return mount(CommandPalette, {
             global: {
                 mocks: {
                     $t: (key) => key,
-                    $router: routerMock,
-                    $route: route,
                 },
                 stubs: {
                     MaterialDesignIcon: { template: '<div class="mdi"></div>' },
@@ -302,11 +310,11 @@ describe("CommandPalette.vue", () => {
         wrapper.vm.isOpen = true;
         await wrapper.vm.$nextTick();
 
-        const executeSpy = vi.spyOn(wrapper.vm, "executeAction");
         const input = wrapper.find("input");
         await input.trigger("keydown.enter");
 
-        expect(executeSpy).toHaveBeenCalled();
+        expect(routerMock.push).toHaveBeenCalled();
+        expect(wrapper.vm.isOpen).toBe(false);
     });
 
     it("groups results by type", async () => {
