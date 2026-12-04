@@ -168,7 +168,8 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed } from "vue";
 import Utils from "../../js/Utils";
 import { fromNow } from "../../libs/datetime.js";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
@@ -177,173 +178,173 @@ import LxmfUserIcon from "../LxmfUserIcon.vue";
 import ConversationDropDownMenu from "./ConversationDropDownMenu.vue";
 import DropDownMenu from "../DropDownMenu.vue";
 import DropDownMenuItem from "../DropDownMenuItem.vue";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "ConversationPeerHeader",
-    components: {
-        MaterialDesignIcon,
-        IconButton,
-        LxmfUserIcon,
-        ConversationDropDownMenu,
-        DropDownMenu,
-        DropDownMenuItem,
+defineOptions({ name: "ConversationPeerHeader" });
+
+const props = defineProps({
+    selectedPeer: {
+        type: Object,
+        required: true,
     },
-    props: {
-        selectedPeer: {
-            type: Object,
-            required: true,
-        },
-        compactPeerActions: {
-            type: Boolean,
-            default: false,
-        },
-        hasFailedOrCancelledMessages: {
-            type: Boolean,
-            default: false,
-        },
-        messageIconStyle: {
-            type: Object,
-            default: () => ({}),
-        },
-        selectedPeerPath: {
-            type: Object,
-            default: null,
-        },
-        peerPathSnapshot: {
-            type: Object,
-            default: null,
-        },
-        peerPathLoading: {
-            type: Boolean,
-            default: false,
-        },
-        peerPathWarming: {
-            type: Boolean,
-            default: false,
-        },
-        selectedPeerSignalMetrics: {
-            type: Object,
-            default: null,
-        },
-        selectedPeerLxmfStampInfo: {
-            type: Object,
-            default: null,
-        },
-        pathfinderInProgress: {
-            type: Boolean,
-            default: false,
-        },
+    compactPeerActions: {
+        type: Boolean,
+        default: false,
     },
-    emits: [
-        "edit-display-name",
-        "copy-hash",
-        "destination-path-click",
-        "signal-metrics-click",
-        "stamp-info-click",
-        "conversation-deleted",
-        "popout",
-        "retry-failed",
-        "open-telemetry-history",
-        "start-call",
-        "share-contact",
-        "close",
-        "path-finder-quick",
-        "path-finder-force",
-        "path-finder-drop",
-    ],
-    computed: {
-        destinationDisplay() {
-            return Utils.formatDestinationHash(this.selectedPeer?.destination_hash);
-        },
-        peerPathBusy() {
-            return this.pathfinderInProgress || this.peerPathWarming;
-        },
-        showPeerPathRow() {
-            return (
-                this.peerPathBusy ||
-                this.peerPathLoading ||
-                this.selectedPeerPath != null ||
-                (this.peerPathSnapshot != null && !this.selectedPeerPath)
-            );
-        },
-        peerPathRowLabel() {
-            if (this.peerPathBusy) {
-                return this.$t("messages.outbound_pathfinding_short");
-            }
-            if (this.peerPathLoading && !this.selectedPeerPath) {
-                return this.$t("messages.path_loading");
-            }
-            if (this.selectedPeerPath) {
-                let label =
-                    this.selectedPeerPath.hops === 0 || this.selectedPeerPath.hops === 1
-                        ? this.$t("messages.direct")
-                        : this.$t("messages.hops_away", { count: this.selectedPeerPath.hops });
-                if (this.peerPathSnapshot?.path_stale) {
-                    label += ` (${this.$t("messages.path_stale_label")})`;
-                } else if (this.peerPathSnapshot?.path_unresponsive) {
-                    label += ` (${this.$t("messages.path_unresponsive_label")})`;
-                }
-                return label;
-            }
-            return this.$t("messages.path_no_route");
-        },
-        peerPathRowClass() {
-            const base = "cursor-pointer hover:text-sem-fg hover:text-sem-fg";
-            if (this.peerPathBusy) {
-                return `${base} text-sem-accent`;
-            }
-            if (!this.selectedPeerPath) {
-                return `${base} text-sem-warning`;
-            }
-            if (this.peerPathSnapshot?.path_stale || this.peerPathSnapshot?.path_unresponsive) {
-                return `${base} text-sem-warning`;
-            }
-            return base;
-        },
-        peerPathRowTitle() {
-            if (this.peerPathBusy) {
-                return this.$t("messages.outbound_pathfinding_tooltip");
-            }
-            if (!this.selectedPeerPath) {
-                return this.$t("messages.path_no_route_hint");
-            }
-            return this.$t("messages.path_info_title");
-        },
-        lxmfHasOutboundTicket() {
-            return this.selectedPeerLxmfStampInfo?.outbound_ticket_expiry != null;
-        },
-        lxmfStampTicketExpiryMs() {
-            const e = this.selectedPeerLxmfStampInfo?.outbound_ticket_expiry;
-            if (e == null) {
-                return null;
-            }
-            const n = Number(e);
-            if (!Number.isFinite(n)) {
-                return null;
-            }
-            return n * 1000;
-        },
-        lxmfStampTicketValid() {
-            const ms = this.lxmfStampTicketExpiryMs;
-            if (ms == null) {
-                return false;
-            }
-            return ms > Date.now();
-        },
-        lxmfStampTicketExpiresRelative() {
-            const ms = this.lxmfStampTicketExpiryMs;
-            if (ms == null) {
-                return "";
-            }
-            return fromNow(ms);
-        },
+    hasFailedOrCancelledMessages: {
+        type: Boolean,
+        default: false,
     },
-    methods: {
-        onPeerPathRowClick() {
-            if (this.selectedPeerPath) {
-                this.$emit("destination-path-click", this.selectedPeerPath);
-            }
-        },
+    messageIconStyle: {
+        type: Object,
+        default: () => ({}),
     },
-};
+    selectedPeerPath: {
+        type: Object,
+        default: null,
+    },
+    peerPathSnapshot: {
+        type: Object,
+        default: null,
+    },
+    peerPathLoading: {
+        type: Boolean,
+        default: false,
+    },
+    peerPathWarming: {
+        type: Boolean,
+        default: false,
+    },
+    selectedPeerSignalMetrics: {
+        type: Object,
+        default: null,
+    },
+    selectedPeerLxmfStampInfo: {
+        type: Object,
+        default: null,
+    },
+    pathfinderInProgress: {
+        type: Boolean,
+        default: false,
+    },
+});
+
+const emit = defineEmits([
+    "edit-display-name",
+    "copy-hash",
+    "destination-path-click",
+    "signal-metrics-click",
+    "stamp-info-click",
+    "conversation-deleted",
+    "popout",
+    "retry-failed",
+    "open-telemetry-history",
+    "start-call",
+    "share-contact",
+    "close",
+    "path-finder-quick",
+    "path-finder-force",
+    "path-finder-drop",
+]);
+
+const t = useTranslateUi();
+
+const destinationDisplay = computed(() => Utils.formatDestinationHash(props.selectedPeer?.destination_hash));
+const peerPathBusy = computed(() => props.pathfinderInProgress || props.peerPathWarming);
+const showPeerPathRow = computed(
+    () =>
+        peerPathBusy.value ||
+        props.peerPathLoading ||
+        props.selectedPeerPath != null ||
+        (props.peerPathSnapshot != null && !props.selectedPeerPath)
+);
+const peerPathRowLabel = computed(() => {
+    if (peerPathBusy.value) {
+        return t("messages.outbound_pathfinding_short");
+    }
+    if (props.peerPathLoading && !props.selectedPeerPath) {
+        return t("messages.path_loading");
+    }
+    if (props.selectedPeerPath) {
+        let label =
+            props.selectedPeerPath.hops === 0 || props.selectedPeerPath.hops === 1
+                ? t("messages.direct")
+                : t("messages.hops_away", { count: props.selectedPeerPath.hops });
+        if (props.peerPathSnapshot?.path_stale) {
+            label += ` (${t("messages.path_stale_label")})`;
+        } else if (props.peerPathSnapshot?.path_unresponsive) {
+            label += ` (${t("messages.path_unresponsive_label")})`;
+        }
+        return label;
+    }
+    return t("messages.path_no_route");
+});
+const peerPathRowClass = computed(() => {
+    const base = "cursor-pointer hover:text-sem-fg hover:text-sem-fg";
+    if (peerPathBusy.value) {
+        return `${base} text-sem-accent`;
+    }
+    if (!props.selectedPeerPath) {
+        return `${base} text-sem-warning`;
+    }
+    if (props.peerPathSnapshot?.path_stale || props.peerPathSnapshot?.path_unresponsive) {
+        return `${base} text-sem-warning`;
+    }
+    return base;
+});
+const peerPathRowTitle = computed(() => {
+    if (peerPathBusy.value) {
+        return t("messages.outbound_pathfinding_tooltip");
+    }
+    if (!props.selectedPeerPath) {
+        return t("messages.path_no_route_hint");
+    }
+    return t("messages.path_info_title");
+});
+const lxmfHasOutboundTicket = computed(() => props.selectedPeerLxmfStampInfo?.outbound_ticket_expiry != null);
+const lxmfStampTicketExpiryMs = computed(() => {
+    const e = props.selectedPeerLxmfStampInfo?.outbound_ticket_expiry;
+    if (e == null) {
+        return null;
+    }
+    const n = Number(e);
+    if (!Number.isFinite(n)) {
+        return null;
+    }
+    return n * 1000;
+});
+const lxmfStampTicketValid = computed(() => {
+    const ms = lxmfStampTicketExpiryMs.value;
+    if (ms == null) {
+        return false;
+    }
+    return ms > Date.now();
+});
+const lxmfStampTicketExpiresRelative = computed(() => {
+    const ms = lxmfStampTicketExpiryMs.value;
+    if (ms == null) {
+        return "";
+    }
+    return fromNow(ms);
+});
+
+function onPeerPathRowClick() {
+    if (props.selectedPeerPath) {
+        emit("destination-path-click", props.selectedPeerPath);
+    }
+}
+
+defineExpose({
+    destinationDisplay,
+    peerPathBusy,
+    showPeerPathRow,
+    peerPathRowLabel,
+    peerPathRowClass,
+    peerPathRowTitle,
+    lxmfHasOutboundTicket,
+    lxmfStampTicketExpiryMs,
+    lxmfStampTicketValid,
+    lxmfStampTicketExpiresRelative,
+    onPeerPathRowClick,
+});
 </script>
