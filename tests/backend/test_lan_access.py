@@ -188,6 +188,9 @@ async def test_put_rejected_without_auth(mock_app):
         payload = await response.json()
         if response.status == 400:
             assert payload.get("code") == "lan_auth_required"
+            # Canonical error shape: every API error carries both keys.
+            assert payload.get("error")
+            assert payload.get("message") == payload.get("error")
         assert load_lan_access(mock_app.storage_dir)["enabled"] is False
 
 
