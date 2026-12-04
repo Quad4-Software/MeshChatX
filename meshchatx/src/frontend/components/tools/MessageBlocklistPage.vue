@@ -209,180 +209,180 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { ref, onMounted } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
 import ToastUtils from "../../js/ToastUtils";
 import DownloadUtils from "../../js/DownloadUtils";
 import DialogUtils from "../../js/DialogUtils";
 import { apiPath } from "../../js/constants";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
 function newEntryId() {
     return Math.random().toString(16).slice(2, 18);
 }
 
-export default {
-    name: "MessageBlocklistPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-    },
-    data() {
-        return {
-            enabled: false,
-            blocklist: {
-                scope: "non_contacts",
-                match_peer_fields: false,
-                match_message: true,
-                entries: [],
-            },
-            isSaving: false,
+const t = useTranslateUi();
+
+const importFileInput = ref(null);
+
+const enabled = ref(false);
+const blocklist = ref({
+    scope: "non_contacts",
+    match_peer_fields: false,
+    match_message: true,
+    entries: [],
+});
+const isSaving = ref(false);
+
+onMounted(async () => {
+    await reload();
+});
+
+function mapFromApi(raw) {
+    const scope = raw.scope === "contacts" || raw.scope === "non_contacts" ? raw.scope : "everyone";
+    const match_peer_fields = !!raw.match_peer_fields;
+    const match_message = raw.match_message !== false;
+    const entries = Array.isArray(raw.entries)
+        ? raw.entries.map((e) => ({
+              id: e.id || newEntryId(),
+              enabled: e.enabled !== false,
+              text: e.text || "",
+              match_mode: e.match_mode === "regex" ? "regex" : "substring",
+          }))
+        : [];
+    return {
+        scope,
+        match_peer_fields,
+        match_message: match_peer_fields || match_message ? match_message : true,
+        entries,
+    };
+}
+
+function normalizeForSave() {
+    const match_peer_fields = !!blocklist.value.match_peer_fields;
+    const match_message = !!blocklist.value.match_message;
+    const targets_ok = match_peer_fields || match_message;
+    return {
+        scope:
+            blocklist.value.scope === "contacts" || blocklist.value.scope === "non_contacts"
+                ? blocklist.value.scope
+                : "everyone",
+        match_peer_fields: targets_ok ? match_peer_fields : false,
+        match_message: targets_ok ? match_message : true,
+        entries: (blocklist.value.entries || []).map((e) => ({
+            id: e.id,
+            enabled: !!e.enabled,
+            text: String(e.text || "").trim(),
+            match_mode: e.match_mode === "regex" ? "regex" : "substring",
+        })),
+    };
+}
+
+function addEntry() {
+    blocklist.value.entries.push({
+        id: newEntryId(),
+        enabled: true,
+        text: "",
+        match_mode: "substring",
+    });
+}
+
+function removeEntry(index) {
+    blocklist.value.entries.splice(index, 1);
+}
+
+async function reload() {
+    try {
+        const res = await window.api.get(apiPath("/lxmf/message-blocklist"));
+        enabled.value = !!res.data.enabled;
+        blocklist.value = mapFromApi(res.data.blocklist || {});
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("tools.message_blocklist.load_failed"));
+    }
+}
+
+async function save() {
+    isSaving.value = true;
+    try {
+        const payload = {
+            enabled: enabled.value,
+            blocklist: normalizeForSave(),
         };
-    },
-    async mounted() {
-        await this.reload();
-    },
-    methods: {
-        mapFromApi(raw) {
-            const scope = raw.scope === "contacts" || raw.scope === "non_contacts" ? raw.scope : "everyone";
-            const match_peer_fields = !!raw.match_peer_fields;
-            const match_message = raw.match_message !== false;
-            const entries = Array.isArray(raw.entries)
-                ? raw.entries.map((e) => ({
-                      id: e.id || newEntryId(),
-                      enabled: e.enabled !== false,
-                      text: e.text || "",
-                      match_mode: e.match_mode === "regex" ? "regex" : "substring",
-                  }))
-                : [];
-            return {
-                scope,
-                match_peer_fields,
-                match_message: match_peer_fields || match_message ? match_message : true,
-                entries,
-            };
-        },
-        normalizeForSave() {
-            const match_peer_fields = !!this.blocklist.match_peer_fields;
-            const match_message = !!this.blocklist.match_message;
-            const targets_ok = match_peer_fields || match_message;
-            return {
-                scope:
-                    this.blocklist.scope === "contacts" || this.blocklist.scope === "non_contacts"
-                        ? this.blocklist.scope
-                        : "everyone",
-                match_peer_fields: targets_ok ? match_peer_fields : false,
-                match_message: targets_ok ? match_message : true,
-                entries: (this.blocklist.entries || []).map((e) => ({
-                    id: e.id,
-                    enabled: !!e.enabled,
-                    text: String(e.text || "").trim(),
-                    match_mode: e.match_mode === "regex" ? "regex" : "substring",
-                })),
-            };
-        },
-        addEntry() {
-            this.blocklist.entries.push({
-                id: newEntryId(),
-                enabled: true,
-                text: "",
-                match_mode: "substring",
-            });
-        },
-        removeEntry(index) {
-            this.blocklist.entries.splice(index, 1);
-        },
-        async reload() {
-            try {
-                const res = await window.api.get(apiPath("/lxmf/message-blocklist"));
-                this.enabled = !!res.data.enabled;
-                this.blocklist = this.mapFromApi(res.data.blocklist || {});
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("tools.message_blocklist.load_failed"));
-            }
-        },
-        async save() {
-            this.isSaving = true;
-            try {
-                const payload = {
-                    enabled: this.enabled,
-                    blocklist: this.normalizeForSave(),
-                };
-                const res = await window.api.put(apiPath("/lxmf/message-blocklist"), payload);
-                this.enabled = !!res.data.enabled;
-                this.blocklist = this.mapFromApi(res.data.blocklist || {});
-                ToastUtils.success(this.$t("tools.message_blocklist.saved"));
-            } catch (e) {
-                const msg =
-                    (e.response && e.response.data && e.response.data.message) ||
-                    e.message ||
-                    this.$t("tools.message_blocklist.save_failed");
-                ToastUtils.error(msg);
-            } finally {
-                this.isSaving = false;
-            }
-        },
-        async onEnabledChange() {
-            try {
-                await window.api.put(apiPath("/lxmf/message-blocklist"), {
-                    enabled: this.enabled,
-                    blocklist: this.normalizeForSave(),
-                });
-                ToastUtils.success(
-                    this.enabled
-                        ? this.$t("tools.message_blocklist.enabled_toast")
-                        : this.$t("tools.message_blocklist.disabled_toast")
-                );
-            } catch {
-                this.enabled = !this.enabled;
-                ToastUtils.error(this.$t("tools.message_blocklist.save_failed"));
-            }
-        },
-        async exportList() {
-            try {
-                const res = await window.api.get(apiPath("/lxmf/message-blocklist/export"));
-                const blob = new Blob([JSON.stringify(res.data, null, 2)], {
-                    type: "application/json",
-                });
-                await DownloadUtils.downloadFile("meshchatx_message_blocklist.json", blob);
-                ToastUtils.success(this.$t("tools.message_blocklist.exported"));
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("tools.message_blocklist.export_failed"));
-            }
-        },
-        triggerImport() {
-            this.$refs.importFileInput?.click();
-        },
-        async onImportFile(event) {
-            const file = event.target.files && event.target.files[0];
-            event.target.value = "";
-            if (!file) {
-                return;
-            }
-            const merge = await DialogUtils.confirm(this.$t("tools.message_blocklist.import_merge_confirm"));
-            try {
-                const text = await file.text();
-                const document = JSON.parse(text);
-                const res = await window.api.post(apiPath("/lxmf/message-blocklist/import"), {
-                    document,
-                    merge,
-                });
-                this.blocklist = this.mapFromApi(res.data.blocklist || {});
-                ToastUtils.success(
-                    merge
-                        ? this.$t("tools.message_blocklist.imported_merge")
-                        : this.$t("tools.message_blocklist.imported_replace")
-                );
-            } catch (e) {
-                const msg =
-                    (e.response && e.response.data && e.response.data.message) ||
-                    e.message ||
-                    this.$t("tools.message_blocklist.import_failed");
-                ToastUtils.error(msg);
-            }
-        },
-    },
-};
+        const res = await window.api.put(apiPath("/lxmf/message-blocklist"), payload);
+        enabled.value = !!res.data.enabled;
+        blocklist.value = mapFromApi(res.data.blocklist || {});
+        ToastUtils.success(t("tools.message_blocklist.saved"));
+    } catch (e) {
+        const msg =
+            (e.response && e.response.data && e.response.data.message) ||
+            e.message ||
+            t("tools.message_blocklist.save_failed");
+        ToastUtils.error(msg);
+    } finally {
+        isSaving.value = false;
+    }
+}
+
+async function onEnabledChange() {
+    try {
+        await window.api.put(apiPath("/lxmf/message-blocklist"), {
+            enabled: enabled.value,
+            blocklist: normalizeForSave(),
+        });
+        ToastUtils.success(
+            enabled.value ? t("tools.message_blocklist.enabled_toast") : t("tools.message_blocklist.disabled_toast")
+        );
+    } catch {
+        enabled.value = !enabled.value;
+        ToastUtils.error(t("tools.message_blocklist.save_failed"));
+    }
+}
+
+async function exportList() {
+    try {
+        const res = await window.api.get(apiPath("/lxmf/message-blocklist/export"));
+        const blob = new Blob([JSON.stringify(res.data, null, 2)], {
+            type: "application/json",
+        });
+        await DownloadUtils.downloadFile("meshchatx_message_blocklist.json", blob);
+        ToastUtils.success(t("tools.message_blocklist.exported"));
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("tools.message_blocklist.export_failed"));
+    }
+}
+
+function triggerImport() {
+    importFileInput.value?.click();
+}
+
+async function onImportFile(event) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (!file) {
+        return;
+    }
+    const merge = await DialogUtils.confirm(t("tools.message_blocklist.import_merge_confirm"));
+    try {
+        const text = await file.text();
+        const document = JSON.parse(text);
+        const res = await window.api.post(apiPath("/lxmf/message-blocklist/import"), {
+            document,
+            merge,
+        });
+        blocklist.value = mapFromApi(res.data.blocklist || {});
+        ToastUtils.success(
+            merge ? t("tools.message_blocklist.imported_merge") : t("tools.message_blocklist.imported_replace")
+        );
+    } catch (e) {
+        const msg =
+            (e.response && e.response.data && e.response.data.message) ||
+            e.message ||
+            t("tools.message_blocklist.import_failed");
+        ToastUtils.error(msg);
+    }
+}
 </script>

@@ -169,214 +169,217 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { ref, computed, onMounted } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
 import DialogUtils from "../../js/DialogUtils";
 import LinkUtils from "../../js/LinkUtils.js";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
 import { apiPath } from "../../js/constants";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "RepositoryServerPage",
-    components: { MaterialDesignIcon, ToolsPageHeader },
-    data() {
-        return {
-            loading: true,
-            httpBusy: false,
-            httpHost: "127.0.0.1",
-            httpPort: "8787",
-            status: null,
-            entries: [],
-            lastUploadError: null,
-        };
-    },
-    computed: {
-        httpRunning() {
-            return Boolean(this.status?.http?.running);
-        },
-        browserRepoUrl() {
-            const raw = this.status?.http?.url;
-            if (!raw) {
-                return null;
-            }
-            let candidate = String(raw).trim();
-            try {
-                const parsed = new URL(candidate);
-                if (parsed.hostname === "0.0.0.0" && typeof window !== "undefined" && window.location?.hostname) {
-                    parsed.hostname = window.location.hostname;
-                }
-                candidate = parsed.toString();
-            } catch {
-                // Fall through to http(s) allowlist below.
-            }
-            return LinkUtils.httpUrlHrefOrNull(candidate);
-        },
-    },
-    async mounted() {
-        await this.loadAll();
-    },
-    methods: {
-        syncHttpFormFromStatus() {
-            const h = this.status?.http;
-            if (!h) {
-                return;
-            }
-            if (h.running) {
-                if (h.host) {
-                    this.httpHost = h.host;
-                }
-                if (h.port != null) {
-                    this.httpPort = String(h.port);
-                }
-            } else if (h.last_host) {
-                this.httpHost = h.last_host;
-                this.httpPort = h.last_port != null ? String(h.last_port) : "8787";
-            }
-        },
-        formatBytes(n) {
-            if (n < 1024) return `${n} B`;
-            if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-            return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-        },
-        httpErrorToast(errKey, detail) {
-            const map = {
-                invalid_host: this.$t("tools.repository_server.http_err_invalid_host"),
-                invalid_port: this.$t("tools.repository_server.http_err_invalid_port"),
-                already_running: this.$t("tools.repository_server.http_err_already_running"),
-                bind_failed: this.$t("tools.repository_server.http_err_bind_failed"),
-            };
-            let msg = map[errKey] || this.$t("tools.repository_server.http_err_generic");
-            if (errKey === "bind_failed" && detail) {
-                msg = `${msg}: ${detail}`;
-            } else if (!map[errKey] && detail) {
-                msg = `${msg}: ${detail}`;
-            }
-            ToastUtils.error(msg);
-        },
-        async loadAll() {
-            this.loading = true;
-            this.lastUploadError = null;
-            try {
-                const [s, list] = await Promise.all([
-                    window.api.get(apiPath("/repository-server/status")),
-                    window.api.get(apiPath("/repository-server/list")),
-                ]);
-                this.status = s.data;
-                this.entries = Array.isArray(list.data) ? list.data : [];
-                this.syncHttpFormFromStatus();
-            } catch (e) {
-                ToastUtils.error(this.$t("tools.repository_server.load_failed"));
-                console.error(e);
-            } finally {
-                this.loading = false;
-            }
-        },
-        buildHttpBody() {
-            const body = {};
-            const host = (this.httpHost || "").trim();
-            if (host) {
-                body.host = host;
-            }
-            const portRaw = (this.httpPort || "").trim();
-            if (portRaw !== "") {
-                const p = parseInt(portRaw, 10);
-                if (!Number.isFinite(p)) {
-                    return { error: "invalid_port" };
-                }
-                body.port = p;
-            }
-            return { body };
-        },
-        async startHttp() {
-            const built = this.buildHttpBody();
-            if (built.error === "invalid_port") {
-                this.httpErrorToast("invalid_port");
-                return;
-            }
-            this.httpBusy = true;
-            try {
-                const { data } = await window.api.post(apiPath("/repository-server/http/start"), built.body || {});
-                if (!data.ok) {
-                    this.httpErrorToast(data.error, data.message);
-                } else {
-                    ToastUtils.success(this.$t("tools.repository_server.http_started"));
-                }
-                await this.loadAll();
-            } catch (e) {
-                ToastUtils.error(this.$t("tools.repository_server.http_err_generic"));
-                console.error(e);
-            } finally {
-                this.httpBusy = false;
-            }
-        },
-        async stopHttp() {
-            this.httpBusy = true;
-            try {
-                await window.api.post(apiPath("/repository-server/http/stop"));
-                ToastUtils.success(this.$t("tools.repository_server.http_stopped"));
-                await this.loadAll();
-            } catch (e) {
-                ToastUtils.error(this.$t("tools.repository_server.http_err_generic"));
-                console.error(e);
-            } finally {
-                this.httpBusy = false;
-            }
-        },
-        async restartHttp() {
-            const built = this.buildHttpBody();
-            if (built.error === "invalid_port") {
-                this.httpErrorToast("invalid_port");
-                return;
-            }
-            this.httpBusy = true;
-            try {
-                const { data } = await window.api.post(apiPath("/repository-server/http/restart"), built.body || {});
-                if (!data.ok) {
-                    this.httpErrorToast(data.error, data.message);
-                } else {
-                    ToastUtils.success(this.$t("tools.repository_server.http_restarted"));
-                }
-                await this.loadAll();
-            } catch (e) {
-                ToastUtils.error(this.$t("tools.repository_server.http_err_generic"));
-                console.error(e);
-            } finally {
-                this.httpBusy = false;
-            }
-        },
-        async onUpload(ev) {
-            const input = ev.target;
-            const file = input.files && input.files[0];
-            input.value = "";
-            if (!file) return;
-            this.lastUploadError = null;
-            const form = new FormData();
-            form.append("file", file, file.name);
-            try {
-                await window.api.post(apiPath("/repository-server/upload"), form);
-                ToastUtils.success(this.$t("tools.repository_server.upload_ok"));
-                await this.loadAll();
-            } catch (e) {
-                this.lastUploadError =
-                    e.response?.data?.error || e.message || this.$t("tools.repository_server.upload_failed");
-                ToastUtils.error(this.$t("tools.repository_server.upload_failed"));
-            }
-        },
-        async deleteUpload(name) {
-            if (!(await DialogUtils.confirm(this.$t("tools.repository_server.delete_confirm", { name })))) {
-                return;
-            }
-            try {
-                const enc = encodeURIComponent(name);
-                await window.api.delete(apiPath(`/repository-server/upload/${enc}`));
-                ToastUtils.success(this.$t("tools.repository_server.delete_ok"));
-                await this.loadAll();
-            } catch (e) {
-                ToastUtils.error(this.$t("tools.repository_server.delete_failed"));
-                console.error(e);
-            }
-        },
-    },
-};
+const t = useTranslateUi();
+
+const loading = ref(true);
+const httpBusy = ref(false);
+const httpHost = ref("127.0.0.1");
+const httpPort = ref("8787");
+const status = ref(null);
+const entries = ref([]);
+const lastUploadError = ref(null);
+
+const httpRunning = computed(() => {
+    return Boolean(status.value?.http?.running);
+});
+const browserRepoUrl = computed(() => {
+    const raw = status.value?.http?.url;
+    if (!raw) {
+        return null;
+    }
+    let candidate = String(raw).trim();
+    try {
+        const parsed = new URL(candidate);
+        if (parsed.hostname === "0.0.0.0" && typeof window !== "undefined" && window.location?.hostname) {
+            parsed.hostname = window.location.hostname;
+        }
+        candidate = parsed.toString();
+    } catch {
+        // Fall through to http(s) allowlist below.
+    }
+    return LinkUtils.httpUrlHrefOrNull(candidate);
+});
+
+onMounted(async () => {
+    await loadAll();
+});
+
+function syncHttpFormFromStatus() {
+    const h = status.value?.http;
+    if (!h) {
+        return;
+    }
+    if (h.running) {
+        if (h.host) {
+            httpHost.value = h.host;
+        }
+        if (h.port != null) {
+            httpPort.value = String(h.port);
+        }
+    } else if (h.last_host) {
+        httpHost.value = h.last_host;
+        httpPort.value = h.last_port != null ? String(h.last_port) : "8787";
+    }
+}
+
+function formatBytes(n) {
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function httpErrorToast(errKey, detail) {
+    const map = {
+        invalid_host: t("tools.repository_server.http_err_invalid_host"),
+        invalid_port: t("tools.repository_server.http_err_invalid_port"),
+        already_running: t("tools.repository_server.http_err_already_running"),
+        bind_failed: t("tools.repository_server.http_err_bind_failed"),
+    };
+    let msg = map[errKey] || t("tools.repository_server.http_err_generic");
+    if (errKey === "bind_failed" && detail) {
+        msg = `${msg}: ${detail}`;
+    } else if (!map[errKey] && detail) {
+        msg = `${msg}: ${detail}`;
+    }
+    ToastUtils.error(msg);
+}
+
+async function loadAll() {
+    loading.value = true;
+    lastUploadError.value = null;
+    try {
+        const [s, list] = await Promise.all([
+            window.api.get(apiPath("/repository-server/status")),
+            window.api.get(apiPath("/repository-server/list")),
+        ]);
+        status.value = s.data;
+        entries.value = Array.isArray(list.data) ? list.data : [];
+        syncHttpFormFromStatus();
+    } catch (e) {
+        ToastUtils.error(t("tools.repository_server.load_failed"));
+        console.error(e);
+    } finally {
+        loading.value = false;
+    }
+}
+
+function buildHttpBody() {
+    const body = {};
+    const host = (httpHost.value || "").trim();
+    if (host) {
+        body.host = host;
+    }
+    const portRaw = (httpPort.value || "").trim();
+    if (portRaw !== "") {
+        const p = parseInt(portRaw, 10);
+        if (!Number.isFinite(p)) {
+            return { error: "invalid_port" };
+        }
+        body.port = p;
+    }
+    return { body };
+}
+
+async function startHttp() {
+    const built = buildHttpBody();
+    if (built.error === "invalid_port") {
+        httpErrorToast("invalid_port");
+        return;
+    }
+    httpBusy.value = true;
+    try {
+        const { data } = await window.api.post(apiPath("/repository-server/http/start"), built.body || {});
+        if (!data.ok) {
+            httpErrorToast(data.error, data.message);
+        } else {
+            ToastUtils.success(t("tools.repository_server.http_started"));
+        }
+        await loadAll();
+    } catch (e) {
+        ToastUtils.error(t("tools.repository_server.http_err_generic"));
+        console.error(e);
+    } finally {
+        httpBusy.value = false;
+    }
+}
+
+async function stopHttp() {
+    httpBusy.value = true;
+    try {
+        await window.api.post(apiPath("/repository-server/http/stop"));
+        ToastUtils.success(t("tools.repository_server.http_stopped"));
+        await loadAll();
+    } catch (e) {
+        ToastUtils.error(t("tools.repository_server.http_err_generic"));
+        console.error(e);
+    } finally {
+        httpBusy.value = false;
+    }
+}
+
+async function restartHttp() {
+    const built = buildHttpBody();
+    if (built.error === "invalid_port") {
+        httpErrorToast("invalid_port");
+        return;
+    }
+    httpBusy.value = true;
+    try {
+        const { data } = await window.api.post(apiPath("/repository-server/http/restart"), built.body || {});
+        if (!data.ok) {
+            httpErrorToast(data.error, data.message);
+        } else {
+            ToastUtils.success(t("tools.repository_server.http_restarted"));
+        }
+        await loadAll();
+    } catch (e) {
+        ToastUtils.error(t("tools.repository_server.http_err_generic"));
+        console.error(e);
+    } finally {
+        httpBusy.value = false;
+    }
+}
+
+async function onUpload(ev) {
+    const input = ev.target;
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (!file) return;
+    lastUploadError.value = null;
+    const form = new FormData();
+    form.append("file", file, file.name);
+    try {
+        await window.api.post(apiPath("/repository-server/upload"), form);
+        ToastUtils.success(t("tools.repository_server.upload_ok"));
+        await loadAll();
+    } catch (e) {
+        lastUploadError.value = e.response?.data?.error || e.message || t("tools.repository_server.upload_failed");
+        ToastUtils.error(t("tools.repository_server.upload_failed"));
+    }
+}
+
+async function deleteUpload(name) {
+    if (!(await DialogUtils.confirm(t("tools.repository_server.delete_confirm", { name })))) {
+        return;
+    }
+    try {
+        const enc = encodeURIComponent(name);
+        await window.api.delete(apiPath(`/repository-server/upload/${enc}`));
+        ToastUtils.success(t("tools.repository_server.delete_ok"));
+        await loadAll();
+    } catch (e) {
+        ToastUtils.error(t("tools.repository_server.delete_failed"));
+        console.error(e);
+    }
+}
 </script>

@@ -1,7 +1,6 @@
-import { mount } from "@vue/test-utils";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import MessageBlocklistPage from "@/components/tools/MessageBlocklistPage.vue";
-import { createRouter, createWebHistory } from "vue-router";
 import ToastUtils from "../../meshchatx/src/frontend/js/ToastUtils";
 
 vi.mock("../../meshchatx/src/frontend/js/ToastUtils", () => ({
@@ -25,12 +24,25 @@ vi.mock("../../meshchatx/src/frontend/js/DownloadUtils", () => ({
     },
 }));
 
-describe("MessageBlocklistPage.vue", () => {
-    const router = createRouter({
-        history: createWebHistory(),
-        routes: [{ path: "/tools", name: "tools", component: { template: "<div/>" } }],
+function mountPage() {
+    return mount(MessageBlocklistPage, {
+        global: {
+            mocks: { $t: (key) => key },
+            stubs: {
+                MaterialDesignIcon: { template: "<span/>", props: ["iconName"] },
+                ToolsPageHeader: { template: "<div/>" },
+            },
+        },
     });
+}
 
+function buttonWithText(wrapper, text) {
+    const button = wrapper.findAll("button").find((candidate) => candidate.text().includes(text));
+    expect(button, `button containing ${text}`).toBeTruthy();
+    return button;
+}
+
+describe("MessageBlocklistPage.vue", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         global.api.get = vi.fn((url) => {
@@ -87,76 +99,63 @@ describe("MessageBlocklistPage.vue", () => {
         window.api = global.api;
     });
 
-    it("loads blocklist from the API", async () => {
-        const wrapper = mount(MessageBlocklistPage, {
-            global: {
-                plugins: [router],
-                mocks: { $t: (k) => k },
-                stubs: {
-                    MaterialDesignIcon: { template: "<span/>", props: ["iconName"] },
-                    ToolsPageHeader: { template: "<div/>" },
-                    RouterLink: { template: "<a><slot/></a>", props: ["to"] },
-                },
-            },
-        });
-        await Promise.resolve();
-        await wrapper.vm.$nextTick();
-        await Promise.resolve();
+    it("loads blocklist entries and the enabled state from the API", async () => {
+        const wrapper = mountPage();
+        await flushPromises();
+
         expect(global.api.get).toHaveBeenCalledWith("/api/v1/lxmf/message-blocklist");
-        expect(wrapper.vm.blocklist.entries.length).toBe(1);
-        expect(wrapper.vm.enabled).toBe(false);
+        expect(wrapper.text()).toContain("tools.message_blocklist.entries_heading");
+        const enabledToggle = wrapper.get('input[type="checkbox"]');
+        expect(enabledToggle.element.checked).toBe(false);
+        const entryText = wrapper.get('input[type="text"]');
+        expect(entryText.element.value).toBe("spam");
+        expect(wrapper.get("select").element.value).toBe("non_contacts");
     });
 
-    it("saves blocklist via PUT", async () => {
-        const wrapper = mount(MessageBlocklistPage, {
-            global: {
-                plugins: [router],
-                mocks: { $t: (k) => k },
-                stubs: {
-                    MaterialDesignIcon: { template: "<span/>", props: ["iconName"] },
-                    ToolsPageHeader: { template: "<div/>" },
-                    RouterLink: { template: "<a><slot/></a>", props: ["to"] },
-                },
+    it("saves the edited blocklist with the exact PUT payload", async () => {
+        const wrapper = mountPage();
+        await flushPromises();
+        await wrapper.get('input[type="text"]').setValue("spam caller");
+
+        await buttonWithText(wrapper, "tools.message_blocklist.save").trigger("click");
+        await flushPromises();
+
+        expect(global.api.put).toHaveBeenCalledWith("/api/v1/lxmf/message-blocklist", {
+            enabled: false,
+            blocklist: {
+                scope: "non_contacts",
+                match_peer_fields: false,
+                match_message: true,
+                entries: [{ id: "e1", enabled: true, text: "spam caller", match_mode: "substring" }],
             },
         });
-        await Promise.resolve();
-        await wrapper.vm.$nextTick();
-        await Promise.resolve();
-        await wrapper.vm.save();
+        expect(ToastUtils.success).toHaveBeenCalledWith("tools.message_blocklist.saved");
+    });
+
+    it("adds an empty entry through the UI and includes it in the save payload", async () => {
+        const wrapper = mountPage();
+        await flushPromises();
+        expect(wrapper.findAll('input[type="text"]')).toHaveLength(1);
+
+        await buttonWithText(wrapper, "tools.message_blocklist.add_entry").trigger("click");
+
+        const textInputs = wrapper.findAll('input[type="text"]');
+        expect(textInputs).toHaveLength(2);
+        expect(textInputs[1].element.value).toBe("");
+
+        await buttonWithText(wrapper, "tools.message_blocklist.save").trigger("click");
+        await flushPromises();
+
         expect(global.api.put).toHaveBeenCalledWith(
             "/api/v1/lxmf/message-blocklist",
             expect.objectContaining({
-                enabled: false,
                 blocklist: expect.objectContaining({
-                    entries: expect.arrayContaining([
-                        expect.objectContaining({ text: "spam", match_mode: "substring" }),
-                    ]),
+                    entries: [
+                        { id: "e1", enabled: true, text: "spam", match_mode: "substring" },
+                        expect.objectContaining({ enabled: true, text: "", match_mode: "substring" }),
+                    ],
                 }),
             })
         );
-        expect(ToastUtils.success).toHaveBeenCalled();
-    });
-
-    it("adds an empty entry that save still posts", async () => {
-        const wrapper = mount(MessageBlocklistPage, {
-            global: {
-                plugins: [router],
-                mocks: { $t: (k) => k },
-                stubs: {
-                    MaterialDesignIcon: { template: "<span/>", props: ["iconName"] },
-                    ToolsPageHeader: { template: "<div/>" },
-                    RouterLink: { template: "<a><slot/></a>", props: ["to"] },
-                },
-            },
-        });
-        await Promise.resolve();
-        await wrapper.vm.$nextTick();
-        await Promise.resolve();
-        const before = wrapper.vm.blocklist.entries.length;
-        wrapper.vm.addEntry();
-        expect(wrapper.vm.blocklist.entries.length).toBe(before + 1);
-        expect(wrapper.vm.blocklist.entries.at(-1).text).toBe("");
-        await wrapper.vm.save();
-        expect(global.api.put).toHaveBeenCalled();
     });
 });

@@ -1,7 +1,6 @@
-import { mount } from "@vue/test-utils";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import SieveFiltersPage from "@/components/tools/SieveFiltersPage.vue";
-import { createRouter, createWebHistory } from "vue-router";
 import ToastUtils from "../../meshchatx/src/frontend/js/ToastUtils";
 
 vi.mock("../../meshchatx/src/frontend/js/ToastUtils", () => ({
@@ -13,12 +12,31 @@ vi.mock("../../meshchatx/src/frontend/js/ToastUtils", () => ({
     },
 }));
 
-describe("SieveFiltersPage.vue", () => {
-    const router = createRouter({
-        history: createWebHistory(),
-        routes: [{ path: "/tools", name: "tools", component: { template: "<div/>" } }],
+function mountPage() {
+    return mount(SieveFiltersPage, {
+        global: {
+            mocks: { $t: (key) => key },
+            stubs: {
+                MaterialDesignIcon: { template: "<span/>", props: ["iconName"] },
+                ToolsPageHeader: { template: "<div/>" },
+                SieveFlowNetwork: { template: "<div class='sieve-flow-stub'/>" },
+            },
+        },
     });
+}
 
+function buttonWithText(wrapper, text) {
+    const button = wrapper.findAll("button").find((candidate) => candidate.text().includes(text));
+    expect(button, `button containing ${text}`).toBeTruthy();
+    return button;
+}
+
+async function savePage(wrapper) {
+    await buttonWithText(wrapper, "tools.sieve_filters.save").trigger("click");
+    await flushPromises();
+}
+
+describe("SieveFiltersPage.vue", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         global.api.get = vi.fn((url) => {
@@ -60,102 +78,123 @@ describe("SieveFiltersPage.vue", () => {
         window.api = global.api;
     });
 
-    it("loads filters and folders from the API", async () => {
-        const wrapper = mount(SieveFiltersPage, {
-            global: {
-                plugins: [router],
-                mocks: { $t: (k) => k },
-                stubs: {
-                    MaterialDesignIcon: { template: "<span/>", props: ["iconName"] },
-                    SieveFlowNetwork: { template: "<div class='sieve-flow-stub'/>" },
-                    RouterLink: { template: "<a><slot/></a>", props: ["to"] },
-                },
-            },
-        });
-        await Promise.resolve();
-        await wrapper.vm.$nextTick();
-        await Promise.resolve();
-        expect(global.api.get).toHaveBeenCalled();
-        expect(wrapper.vm.filters.length).toBe(1);
-        expect(wrapper.vm.filters[0].terms).toEqual(["spam"]);
-        expect(wrapper.vm.folders.length).toBe(1);
+    it("loads filter rules and folder choices from the API", async () => {
+        const wrapper = mountPage();
+        await flushPromises();
+
+        expect(global.api.get).toHaveBeenCalledWith("/api/v1/lxmf/sieve-filters");
+        expect(global.api.get).toHaveBeenCalledWith("/api/v1/lxmf/folders");
+        expect(wrapper.text()).toContain("tools.sieve_filters.rules_heading");
+        expect(wrapper.get("textarea").element.value).toBe("spam");
+
+        const actionSelect = wrapper.findAll("select").at(2);
+        await actionSelect.setValue("folder");
+
+        expect(wrapper.text()).toContain("Inbox");
+        expect(wrapper.findAll("select").at(3).element.value).toBe("1");
     });
 
-    it("saves filters via PUT", async () => {
-        const wrapper = mount(SieveFiltersPage, {
-            global: {
-                plugins: [router],
-                mocks: { $t: (k) => k },
-                stubs: {
-                    MaterialDesignIcon: { template: "<span/>", props: ["iconName"] },
-                    SieveFlowNetwork: { template: "<div/>" },
-                    RouterLink: { template: "<a><slot/></a>", props: ["to"] },
+    it("saves filters with the exact PUT payload", async () => {
+        const wrapper = mountPage();
+        await flushPromises();
+
+        await savePage(wrapper);
+
+        expect(global.api.put).toHaveBeenCalledWith("/api/v1/lxmf/sieve-filters", {
+            filters: [
+                {
+                    id: "r1",
+                    enabled: true,
+                    scope: "everyone",
+                    terms: ["spam"],
+                    action: "ignore",
+                    folder_id: null,
+                    match_peer_fields: true,
+                    match_message: false,
+                    match_mode: "substring",
                 },
-            },
+            ],
         });
-        await Promise.resolve();
-        await wrapper.vm.$nextTick();
-        await Promise.resolve();
-        await wrapper.vm.save();
+        expect(ToastUtils.success).toHaveBeenCalledWith("tools.sieve_filters.saved");
+    });
+
+    it("adds a rule, edits its terms, and reorders it through the UI", async () => {
+        const wrapper = mountPage();
+        await flushPromises();
+        expect(wrapper.findAll("textarea")).toHaveLength(1);
+
+        await buttonWithText(wrapper, "tools.sieve_filters.add_rule").trigger("click");
+        expect(wrapper.findAll("textarea")).toHaveLength(2);
+        await wrapper.findAll("textarea").at(1).setValue("second");
+        const moveUpButtons = wrapper.findAll('button[title="tools.sieve_filters.move_up"]');
+        await moveUpButtons.at(1).trigger("click");
+
+        expect(wrapper.findAll("textarea").at(0).element.value).toBe("second");
+        expect(wrapper.findAll("textarea").at(1).element.value).toBe("spam");
+
+        await savePage(wrapper);
         expect(global.api.put).toHaveBeenCalledWith(
             "/api/v1/lxmf/sieve-filters",
             expect.objectContaining({
-                filters: expect.arrayContaining([
-                    expect.objectContaining({
-                        match_peer_fields: true,
-                        match_message: false,
-                        match_mode: "substring",
-                    }),
-                ]),
+                filters: [
+                    expect.objectContaining({ terms: ["second"] }),
+                    expect.objectContaining({ id: "r1", terms: ["spam"] }),
+                ],
             })
         );
-        expect(ToastUtils.success).toHaveBeenCalled();
     });
 
-    it("adds a rule and reorders first-match priority", async () => {
-        const wrapper = mount(SieveFiltersPage, {
-            global: {
-                plugins: [router],
-                mocks: { $t: (k) => k },
-                stubs: {
-                    MaterialDesignIcon: { template: "<span/>", props: ["iconName"] },
-                    SieveFlowNetwork: { template: "<div/>" },
-                    RouterLink: { template: "<a><slot/></a>", props: ["to"] },
-                },
-            },
+    it("normalizes empty match targets in the save payload", async () => {
+        const wrapper = mountPage();
+        await flushPromises();
+        const peerCheckbox = wrapper.findAll('input[type="checkbox"]').at(1);
+        expect(peerCheckbox.element.checked).toBe(true);
+
+        await peerCheckbox.setChecked(false);
+        await savePage(wrapper);
+
+        expect(global.api.put).toHaveBeenCalledWith(
+            "/api/v1/lxmf/sieve-filters",
+            expect.objectContaining({
+                filters: [expect.objectContaining({ match_peer_fields: true, match_message: false })],
+            })
+        );
+    });
+
+    it("normalizes the legacy block action to hide when saving", async () => {
+        global.api.get = vi.fn((url) => {
+            if (url.includes("sieve-filters")) {
+                return Promise.resolve({
+                    data: {
+                        filters: [{ id: "r1", enabled: true, terms: ["spam"], action: "block", folder_id: null }],
+                    },
+                });
+            }
+            if (url.includes("folders")) {
+                return Promise.resolve({ data: [] });
+            }
+            return Promise.resolve({ data: {} });
         });
-        await Promise.resolve();
-        await wrapper.vm.$nextTick();
-        await Promise.resolve();
-        expect(wrapper.vm.filters.length).toBe(1);
-        wrapper.vm.addRule();
-        expect(wrapper.vm.filters.length).toBe(2);
-        wrapper.vm.filters[1].terms = ["second"];
-        wrapper.vm.moveRule(1, -1);
-        expect(wrapper.vm.filters[0].terms).toEqual(["second"]);
-        expect(wrapper.vm.mapRuleFromApi({ action: "block", terms: ["x"] }).action).toBe("hide");
-        const bothOff = { match_peer_fields: false, match_message: false };
-        wrapper.vm.onMatchTargetsChange(bothOff);
-        expect(bothOff.match_peer_fields).toBe(true);
+        const wrapper = mountPage();
+        await flushPromises();
+
+        await savePage(wrapper);
+
+        expect(global.api.put).toHaveBeenCalledWith(
+            "/api/v1/lxmf/sieve-filters",
+            expect.objectContaining({
+                filters: [expect.objectContaining({ action: "hide" })],
+            })
+        );
     });
 
     it("toasts API errors on save", async () => {
         global.api.put = vi.fn(() => Promise.reject({ response: { data: { message: "Unknown folder_id 9" } } }));
-        const wrapper = mount(SieveFiltersPage, {
-            global: {
-                plugins: [router],
-                mocks: { $t: (k) => k },
-                stubs: {
-                    MaterialDesignIcon: { template: "<span/>", props: ["iconName"] },
-                    SieveFlowNetwork: { template: "<div/>" },
-                    RouterLink: { template: "<a><slot/></a>", props: ["to"] },
-                },
-            },
-        });
-        await Promise.resolve();
-        await wrapper.vm.$nextTick();
-        await Promise.resolve();
-        await wrapper.vm.save();
+        const wrapper = mountPage();
+        await flushPromises();
+
+        await savePage(wrapper);
+
         expect(ToastUtils.error).toHaveBeenCalledWith("Unknown folder_id 9");
     });
 });

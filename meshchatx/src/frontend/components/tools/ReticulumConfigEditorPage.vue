@@ -177,211 +177,199 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { ref, computed, nextTick, onMounted } from "vue";
 import { useInterfaceChangesStore } from "../../js/stores/interfaceChangesStore.js";
-
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
 import DialogUtils from "../../js/DialogUtils";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
 import { apiPath } from "../../js/constants";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "ReticulumConfigEditorPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-    },
-    beforeRouteLeave(to, from, next) {
-        if (!this.isDirty) {
-            next();
-            return;
-        }
-        DialogUtils.confirm(this.$t("tools.reticulum_config_editor.confirm_leave")).then((ok) => {
-            next(!!ok);
+const t = useTranslateUi();
+
+const content = ref("");
+const originalContent = ref("");
+const configPath = ref("");
+const loading = ref(false);
+const saving = ref(false);
+const resetting = ref(false);
+const reloadingRns = ref(false);
+const hasSavedChanges = ref(false);
+const showVersions = ref(false);
+const versions = ref([]);
+const versionsLoading = ref(false);
+const restoringVersionId = ref(null);
+
+const isDirty = computed(() => {
+    return content.value !== originalContent.value;
+});
+const showRestartReminder = computed(() => {
+    return hasSavedChanges.value || useInterfaceChangesStore().hasPendingInterfaceChanges;
+});
+
+onMounted(async () => {
+    await loadConfig();
+});
+
+async function loadConfig() {
+    if (loading.value) return;
+    try {
+        loading.value = true;
+        const response = await window.api.get(apiPath("/reticulum/config/raw"));
+        content.value = response.data.content || "";
+        originalContent.value = content.value;
+        configPath.value = response.data.path || "";
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.reticulum_config_editor.failed_load"));
+    } finally {
+        loading.value = false;
+    }
+}
+
+async function saveConfig() {
+    if (saving.value || !isDirty.value) return;
+    try {
+        saving.value = true;
+        ToastUtils.loading(t("tools.reticulum_config_editor.saving"), 0, "rns-config-save");
+        const response = await window.api.put(apiPath("/reticulum/config/raw"), {
+            content: content.value,
         });
-    },
-    data() {
-        return {
-            content: "",
-            originalContent: "",
-            configPath: "",
-            loading: false,
-            saving: false,
-            resetting: false,
-            reloadingRns: false,
-            hasSavedChanges: false,
-            showVersions: false,
-            versions: [],
-            versionsLoading: false,
-            restoringVersionId: null,
-        };
-    },
-    computed: {
-        isDirty() {
-            return this.content !== this.originalContent;
-        },
-        showRestartReminder() {
-            return this.hasSavedChanges || useInterfaceChangesStore().hasPendingInterfaceChanges;
-        },
-    },
-    async mounted() {
-        await this.loadConfig();
-    },
-    methods: {
-        async loadConfig() {
-            if (this.loading) return;
-            try {
-                this.loading = true;
-                const response = await window.api.get(apiPath("/reticulum/config/raw"));
-                this.content = response.data.content || "";
-                this.originalContent = this.content;
-                this.configPath = response.data.path || "";
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.reticulum_config_editor.failed_load"));
-            } finally {
-                this.loading = false;
-            }
-        },
-        async saveConfig() {
-            if (this.saving || !this.isDirty) return;
-            try {
-                this.saving = true;
-                ToastUtils.loading(this.$t("tools.reticulum_config_editor.saving"), 0, "rns-config-save");
-                const response = await window.api.put(apiPath("/reticulum/config/raw"), {
-                    content: this.content,
-                });
-                this.originalContent = this.content;
-                this.configPath = response.data.path || this.configPath;
-                this.hasSavedChanges = true;
-                useInterfaceChangesStore().hasPendingInterfaceChanges = true;
-                ToastUtils.success(response.data.message || this.$t("tools.reticulum_config_editor.saved"));
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.reticulum_config_editor.failed_save"));
-            } finally {
-                ToastUtils.dismiss("rns-config-save");
-                this.saving = false;
-            }
-        },
-        async restoreDefaults() {
-            if (this.resetting) return;
-            const confirmed = await DialogUtils.confirm(this.$t("tools.reticulum_config_editor.confirm_restore"));
-            if (!confirmed) return;
-            try {
-                this.resetting = true;
-                ToastUtils.loading(this.$t("tools.reticulum_config_editor.restoring"), 0, "rns-config-restore");
-                const response = await window.api.post(apiPath("/reticulum/config/reset"));
-                this.content = response.data.content || "";
-                this.originalContent = this.content;
-                this.configPath = response.data.path || this.configPath;
-                this.hasSavedChanges = true;
-                useInterfaceChangesStore().hasPendingInterfaceChanges = true;
-                ToastUtils.success(response.data.message || this.$t("tools.reticulum_config_editor.restored"));
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.reticulum_config_editor.failed_restore"));
-            } finally {
-                ToastUtils.dismiss("rns-config-restore");
-                this.resetting = false;
-            }
-        },
-        discardChanges() {
-            if (!this.isDirty) return;
-            this.content = this.originalContent;
-        },
-        async reloadRns() {
-            if (this.reloadingRns) return;
-            try {
-                this.reloadingRns = true;
-                ToastUtils.loading(this.$t("app.reloading_rns"), 0, "rns-config-reload");
-                const response = await window.api.post(apiPath("/reticulum/reload"));
-                ToastUtils.success(response.data.message || this.$t("tools.reticulum_config_editor.restart_done"));
-                this.hasSavedChanges = false;
-                useInterfaceChangesStore().hasPendingInterfaceChanges = false;
-                if (useInterfaceChangesStore().modifiedInterfaceNames?.clear) {
-                    useInterfaceChangesStore().modifiedInterfaceNames.clear();
-                }
-                await this.loadConfig();
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.reticulum_config_editor.failed_restart"));
-            } finally {
-                ToastUtils.dismiss("rns-config-reload");
-                this.reloadingRns = false;
-            }
-        },
-        async toggleVersions() {
-            this.showVersions = !this.showVersions;
-            if (this.showVersions) {
-                await this.loadVersions();
-            }
-        },
-        async loadVersions() {
-            if (this.versionsLoading) return;
-            try {
-                this.versionsLoading = true;
-                const response = await window.api.get(apiPath("/reticulum/config/versions"));
-                this.versions = Array.isArray(response.data?.versions) ? response.data.versions : [];
-            } catch (e) {
-                this.versions = [];
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.reticulum_config_editor.failed_versions"));
-            } finally {
-                this.versionsLoading = false;
-            }
-        },
-        formatVersionTime(iso) {
-            const date = new Date(iso);
-            if (Number.isNaN(date.getTime())) {
-                return iso || "";
-            }
-            return date.toLocaleString();
-        },
-        async previewVersion(version) {
-            try {
-                const response = await window.api.get(
-                    apiPath(`/reticulum/config/versions/${encodeURIComponent(version.id)}`)
-                );
-                const content = response.data?.version?.content;
-                if (typeof content === "string") {
-                    this.content = content;
-                }
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.reticulum_config_editor.failed_versions"));
-            }
-        },
-        async restoreVersion(version) {
-            if (this.restoringVersionId != null) return;
-            const confirmed = await DialogUtils.confirm(
-                this.$t("tools.reticulum_config_editor.confirm_restore_version")
-            );
-            if (!confirmed) return;
-            try {
-                this.restoringVersionId = version.id;
-                const response = await window.api.post(
-                    apiPath(`/reticulum/config/versions/${encodeURIComponent(version.id)}/restore`)
-                );
-                this.content = response.data.content || "";
-                this.originalContent = this.content;
-                this.configPath = response.data.path || this.configPath;
-                this.hasSavedChanges = true;
-                useInterfaceChangesStore().hasPendingInterfaceChanges = true;
-                ToastUtils.success(response.data.message || this.$t("tools.reticulum_config_editor.restored"));
-                await this.loadVersions();
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.reticulum_config_editor.failed_restore"));
-            } finally {
-                this.restoringVersionId = null;
-            }
-        },
-        insertTab(event) {
-            const target = event.target;
-            const start = target.selectionStart;
-            const end = target.selectionEnd;
-            const before = this.content.substring(0, start);
-            const after = this.content.substring(end);
-            this.content = `${before}  ${after}`;
-            this.$nextTick(() => {
-                target.selectionStart = target.selectionEnd = start + 2;
-            });
-        },
-    },
-};
+        originalContent.value = content.value;
+        configPath.value = response.data.path || configPath.value;
+        hasSavedChanges.value = true;
+        useInterfaceChangesStore().hasPendingInterfaceChanges = true;
+        ToastUtils.success(response.data.message || t("tools.reticulum_config_editor.saved"));
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.reticulum_config_editor.failed_save"));
+    } finally {
+        ToastUtils.dismiss("rns-config-save");
+        saving.value = false;
+    }
+}
+
+async function restoreDefaults() {
+    if (resetting.value) return;
+    const confirmed = await DialogUtils.confirm(t("tools.reticulum_config_editor.confirm_restore"));
+    if (!confirmed) return;
+    try {
+        resetting.value = true;
+        ToastUtils.loading(t("tools.reticulum_config_editor.restoring"), 0, "rns-config-restore");
+        const response = await window.api.post(apiPath("/reticulum/config/reset"));
+        content.value = response.data.content || "";
+        originalContent.value = content.value;
+        configPath.value = response.data.path || configPath.value;
+        hasSavedChanges.value = true;
+        useInterfaceChangesStore().hasPendingInterfaceChanges = true;
+        ToastUtils.success(response.data.message || t("tools.reticulum_config_editor.restored"));
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.reticulum_config_editor.failed_restore"));
+    } finally {
+        ToastUtils.dismiss("rns-config-restore");
+        resetting.value = false;
+    }
+}
+
+function discardChanges() {
+    if (!isDirty.value) return;
+    content.value = originalContent.value;
+}
+
+async function reloadRns() {
+    if (reloadingRns.value) return;
+    try {
+        reloadingRns.value = true;
+        ToastUtils.loading(t("app.reloading_rns"), 0, "rns-config-reload");
+        const response = await window.api.post(apiPath("/reticulum/reload"));
+        ToastUtils.success(response.data.message || t("tools.reticulum_config_editor.restart_done"));
+        hasSavedChanges.value = false;
+        useInterfaceChangesStore().hasPendingInterfaceChanges = false;
+        if (useInterfaceChangesStore().modifiedInterfaceNames?.clear) {
+            useInterfaceChangesStore().modifiedInterfaceNames.clear();
+        }
+        await loadConfig();
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.reticulum_config_editor.failed_restart"));
+    } finally {
+        ToastUtils.dismiss("rns-config-reload");
+        reloadingRns.value = false;
+    }
+}
+
+async function toggleVersions() {
+    showVersions.value = !showVersions.value;
+    if (showVersions.value) {
+        await loadVersions();
+    }
+}
+
+async function loadVersions() {
+    if (versionsLoading.value) return;
+    try {
+        versionsLoading.value = true;
+        const response = await window.api.get(apiPath("/reticulum/config/versions"));
+        versions.value = Array.isArray(response.data?.versions) ? response.data.versions : [];
+    } catch (e) {
+        versions.value = [];
+        ToastUtils.error(e.response?.data?.error || t("tools.reticulum_config_editor.failed_versions"));
+    } finally {
+        versionsLoading.value = false;
+    }
+}
+
+function formatVersionTime(iso) {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) {
+        return iso || "";
+    }
+    return date.toLocaleString();
+}
+
+async function previewVersion(version) {
+    try {
+        const response = await window.api.get(apiPath(`/reticulum/config/versions/${encodeURIComponent(version.id)}`));
+        const nextContent = response.data?.version?.content;
+        if (typeof nextContent === "string") {
+            content.value = nextContent;
+        }
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.reticulum_config_editor.failed_versions"));
+    }
+}
+
+async function restoreVersion(version) {
+    if (restoringVersionId.value != null) return;
+    const confirmed = await DialogUtils.confirm(t("tools.reticulum_config_editor.confirm_restore_version"));
+    if (!confirmed) return;
+    try {
+        restoringVersionId.value = version.id;
+        const response = await window.api.post(
+            apiPath(`/reticulum/config/versions/${encodeURIComponent(version.id)}/restore`)
+        );
+        content.value = response.data.content || "";
+        originalContent.value = content.value;
+        configPath.value = response.data.path || configPath.value;
+        hasSavedChanges.value = true;
+        useInterfaceChangesStore().hasPendingInterfaceChanges = true;
+        ToastUtils.success(response.data.message || t("tools.reticulum_config_editor.restored"));
+        await loadVersions();
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.reticulum_config_editor.failed_restore"));
+    } finally {
+        restoringVersionId.value = null;
+    }
+}
+
+function insertTab(event) {
+    const target = event.target;
+    const start = target.selectionStart;
+    const end = target.selectionEnd;
+    const before = content.value.substring(0, start);
+    const after = content.value.substring(end);
+    content.value = `${before}  ${after}`;
+    nextTick(() => {
+        target.selectionStart = target.selectionEnd = start + 2;
+    });
+}
 </script>

@@ -81,13 +81,28 @@ describe("ReticulumConfigEditorPage.vue", () => {
         });
     };
 
+    function buttonWithText(wrapper, text) {
+        const button = wrapper.findAll("button").find((candidate) => candidate.text().includes(text));
+        expect(button, `button containing ${text}`).toBeTruthy();
+        return button;
+    }
+
+    function editorValue(wrapper) {
+        return wrapper.get("textarea").element.value;
+    }
+
+    async function openVersions(wrapper) {
+        await buttonWithText(wrapper, "tools.reticulum_config_editor.versions").trigger("click");
+        await flushPromises();
+    }
+
     it("loads the current config on mount and shows the path", async () => {
         const wrapper = mountPage();
         await flushPromises();
 
         expect(axiosMock.get).toHaveBeenCalledWith("/api/v1/reticulum/config/raw");
-        expect(wrapper.vm.content).toBe(SAMPLE_CONFIG);
-        expect(wrapper.vm.originalContent).toBe(SAMPLE_CONFIG);
+        expect(editorValue(wrapper)).toBe(SAMPLE_CONFIG);
+        expect(wrapper.text()).not.toContain("tools.reticulum_config_editor.unsaved");
         expect(wrapper.text()).toContain(CONFIG_PATH);
         expect(wrapper.text()).toContain("tools.reticulum_config_editor.title");
         const editorShell = wrapper.find(".relative.flex-1");
@@ -98,12 +113,11 @@ describe("ReticulumConfigEditorPage.vue", () => {
     it("marks the editor as dirty when the textarea changes", async () => {
         const wrapper = mountPage();
         await flushPromises();
-        expect(wrapper.vm.isDirty).toBe(false);
+        expect(buttonWithText(wrapper, "tools.reticulum_config_editor.save").attributes("disabled")).toBeDefined();
 
-        const textarea = wrapper.find("textarea");
-        await textarea.setValue(SAMPLE_CONFIG + "\n# my edit\n");
+        await wrapper.find("textarea").setValue(SAMPLE_CONFIG + "\n# my edit\n");
 
-        expect(wrapper.vm.isDirty).toBe(true);
+        expect(buttonWithText(wrapper, "tools.reticulum_config_editor.save").attributes("disabled")).toBeUndefined();
         expect(wrapper.text()).toContain("tools.reticulum_config_editor.unsaved");
     });
 
@@ -113,12 +127,10 @@ describe("ReticulumConfigEditorPage.vue", () => {
 
         const newContent = SAMPLE_CONFIG + "\n# edit\n";
         await wrapper.find("textarea").setValue(newContent);
-        await wrapper.vm.saveConfig();
+        await buttonWithText(wrapper, "tools.reticulum_config_editor.save").trigger("click");
         await flushPromises();
 
         expect(axiosMock.put).toHaveBeenCalledWith("/api/v1/reticulum/config/raw", { content: newContent });
-        expect(wrapper.vm.hasSavedChanges).toBe(true);
-        expect(wrapper.vm.showRestartReminder).toBe(true);
         expect(useInterfaceChangesStore().hasPendingInterfaceChanges).toBe(true);
         expect(wrapper.text()).toContain("tools.reticulum_config_editor.restart_required");
     });
@@ -126,7 +138,8 @@ describe("ReticulumConfigEditorPage.vue", () => {
     it("does not save when the editor is not dirty", async () => {
         const wrapper = mountPage();
         await flushPromises();
-        await wrapper.vm.saveConfig();
+
+        expect(buttonWithText(wrapper, "tools.reticulum_config_editor.save").attributes("disabled")).toBeDefined();
         expect(axiosMock.put).not.toHaveBeenCalled();
     });
 
@@ -135,14 +148,14 @@ describe("ReticulumConfigEditorPage.vue", () => {
         const wrapper = mountPage();
         await flushPromises();
 
-        await wrapper.vm.restoreDefaults();
+        await buttonWithText(wrapper, "tools.reticulum_config_editor.restore_defaults").trigger("click");
         await flushPromises();
 
         expect(DialogUtils.confirm).toHaveBeenCalled();
         expect(axiosMock.post).toHaveBeenCalledWith("/api/v1/reticulum/config/reset");
-        expect(wrapper.vm.content).toBe(DEFAULT_CONFIG);
-        expect(wrapper.vm.originalContent).toBe(DEFAULT_CONFIG);
-        expect(wrapper.vm.hasSavedChanges).toBe(true);
+        expect(editorValue(wrapper)).toBe(DEFAULT_CONFIG);
+        expect(wrapper.text()).not.toContain("tools.reticulum_config_editor.unsaved");
+        expect(wrapper.text()).toContain("tools.reticulum_config_editor.restart_required");
         expect(useInterfaceChangesStore().hasPendingInterfaceChanges).toBe(true);
     });
 
@@ -151,24 +164,26 @@ describe("ReticulumConfigEditorPage.vue", () => {
         const wrapper = mountPage();
         await flushPromises();
 
-        await wrapper.vm.restoreDefaults();
+        await buttonWithText(wrapper, "tools.reticulum_config_editor.restore_defaults").trigger("click");
         await flushPromises();
 
         expect(axiosMock.post).not.toHaveBeenCalledWith("/api/v1/reticulum/config/reset");
-        expect(wrapper.vm.content).toBe(SAMPLE_CONFIG);
+        expect(editorValue(wrapper)).toBe(SAMPLE_CONFIG);
     });
 
     it("reloads RNS and clears the restart banner", async () => {
         const wrapper = mountPage();
         await flushPromises();
-        wrapper.vm.hasSavedChanges = true;
-        await wrapper.vm.$nextTick();
+        await wrapper.find("textarea").setValue(SAMPLE_CONFIG + "\n# edit\n");
+        await buttonWithText(wrapper, "tools.reticulum_config_editor.save").trigger("click");
+        await flushPromises();
+        expect(wrapper.text()).toContain("tools.reticulum_config_editor.restart_required");
 
-        await wrapper.vm.reloadRns();
+        await buttonWithText(wrapper, "tools.reticulum_config_editor.restart_now").trigger("click");
         await flushPromises();
 
         expect(axiosMock.post).toHaveBeenCalledWith("/api/v1/reticulum/reload");
-        expect(wrapper.vm.hasSavedChanges).toBe(false);
+        expect(wrapper.text()).not.toContain("tools.reticulum_config_editor.restart_required");
         expect(useInterfaceChangesStore().hasPendingInterfaceChanges).toBe(false);
     });
 
@@ -177,11 +192,12 @@ describe("ReticulumConfigEditorPage.vue", () => {
         await flushPromises();
 
         await wrapper.find("textarea").setValue("[reticulum]\n[interfaces]\n# changed");
-        expect(wrapper.vm.isDirty).toBe(true);
+        expect(wrapper.text()).toContain("tools.reticulum_config_editor.unsaved");
 
-        wrapper.vm.discardChanges();
-        expect(wrapper.vm.content).toBe(SAMPLE_CONFIG);
-        expect(wrapper.vm.isDirty).toBe(false);
+        await buttonWithText(wrapper, "tools.reticulum_config_editor.discard").trigger("click");
+
+        expect(editorValue(wrapper)).toBe(SAMPLE_CONFIG);
+        expect(wrapper.text()).not.toContain("tools.reticulum_config_editor.unsaved");
     });
 
     it("shows an error toast when load fails", async () => {
@@ -190,7 +206,7 @@ describe("ReticulumConfigEditorPage.vue", () => {
         });
         const wrapper = mountPage();
         await flushPromises();
-        expect(wrapper.vm.content).toBe("");
+        expect(editorValue(wrapper)).toBe("");
     });
 
     it("loads versions when the versions panel is toggled", async () => {
@@ -214,12 +230,10 @@ describe("ReticulumConfigEditorPage.vue", () => {
         const wrapper = mountPage();
         await flushPromises();
 
-        expect(wrapper.vm.showVersions).toBe(false);
-        await wrapper.vm.toggleVersions();
-        await flushPromises();
+        expect(wrapper.text()).not.toContain("before save");
+        await openVersions(wrapper);
 
         expect(axiosMock.get).toHaveBeenCalledWith("/api/v1/reticulum/config/versions");
-        expect(wrapper.vm.versions).toHaveLength(1);
         expect(wrapper.text()).toContain("before save");
     });
 
@@ -237,19 +251,26 @@ describe("ReticulumConfigEditorPage.vue", () => {
         });
         const wrapper = mountPage();
         await flushPromises();
-        await wrapper.vm.toggleVersions();
+        await openVersions(wrapper);
+
+        await buttonWithText(wrapper, "tools.reticulum_config_editor.preview").trigger("click");
         await flushPromises();
 
-        await wrapper.vm.previewVersion({ id: "v1" });
-        await flushPromises();
-
-        expect(wrapper.vm.content).toBe(DEFAULT_CONFIG);
-        expect(wrapper.vm.isDirty).toBe(true);
+        expect(editorValue(wrapper)).toBe(DEFAULT_CONFIG);
+        expect(wrapper.text()).toContain("tools.reticulum_config_editor.unsaved");
         expect(axiosMock.put).not.toHaveBeenCalled();
     });
 
     it("restores a version after confirmation and marks restart pending", async () => {
         DialogUtils.confirm.mockResolvedValue(true);
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/reticulum/config/versions") {
+                return Promise.resolve({
+                    data: { versions: [{ id: "v1", created_at: "", label: "x", size: 1 }] },
+                });
+            }
+            return Promise.resolve({ data: { content: SAMPLE_CONFIG, path: CONFIG_PATH } });
+        });
         axiosMock.post.mockImplementation((url) => {
             if (url === "/api/v1/reticulum/config/versions/v1/restore") {
                 return Promise.resolve({
@@ -260,27 +281,37 @@ describe("ReticulumConfigEditorPage.vue", () => {
         });
         const wrapper = mountPage();
         await flushPromises();
+        await openVersions(wrapper);
 
-        await wrapper.vm.restoreVersion({ id: "v1" });
+        await buttonWithText(wrapper, "tools.reticulum_config_editor.restore_version").trigger("click");
         await flushPromises();
 
         expect(DialogUtils.confirm).toHaveBeenCalled();
         expect(axiosMock.post).toHaveBeenCalledWith("/api/v1/reticulum/config/versions/v1/restore");
-        expect(wrapper.vm.content).toBe(DEFAULT_CONFIG);
-        expect(wrapper.vm.isDirty).toBe(false);
-        expect(wrapper.vm.hasSavedChanges).toBe(true);
+        expect(editorValue(wrapper)).toBe(DEFAULT_CONFIG);
+        expect(wrapper.text()).not.toContain("tools.reticulum_config_editor.unsaved");
+        expect(wrapper.text()).toContain("tools.reticulum_config_editor.restart_required");
         expect(useInterfaceChangesStore().hasPendingInterfaceChanges).toBe(true);
     });
 
     it("does not restore a version when the user cancels", async () => {
         DialogUtils.confirm.mockResolvedValue(false);
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/reticulum/config/versions") {
+                return Promise.resolve({
+                    data: { versions: [{ id: "v1", created_at: "", label: "x", size: 1 }] },
+                });
+            }
+            return Promise.resolve({ data: { content: SAMPLE_CONFIG, path: CONFIG_PATH } });
+        });
         const wrapper = mountPage();
         await flushPromises();
+        await openVersions(wrapper);
 
-        await wrapper.vm.restoreVersion({ id: "v1" });
+        await buttonWithText(wrapper, "tools.reticulum_config_editor.restore_version").trigger("click");
         await flushPromises();
 
         expect(axiosMock.post).not.toHaveBeenCalledWith("/api/v1/reticulum/config/versions/v1/restore");
-        expect(wrapper.vm.content).toBe(SAMPLE_CONFIG);
+        expect(editorValue(wrapper)).toBe(SAMPLE_CONFIG);
     });
 });

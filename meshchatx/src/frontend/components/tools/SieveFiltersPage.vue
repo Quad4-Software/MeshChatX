@@ -237,12 +237,14 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { ref, computed, onMounted } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SieveFlowNetwork from "./internal/SieveFlowNetwork.vue";
 import ToastUtils from "../../js/ToastUtils";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
 import { apiPath } from "../../js/constants";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
 function newRuleId() {
     if (typeof crypto !== "undefined" && crypto.randomUUID) {
@@ -251,167 +253,167 @@ function newRuleId() {
     return `r-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-export default {
-    name: "SieveFiltersPage",
-    components: {
-        MaterialDesignIcon,
-        SieveFlowNetwork,
-        ToolsPageHeader,
-    },
-    data() {
+const t = useTranslateUi();
+
+const filters = ref([]);
+const folders = ref([]);
+const isSaving = ref(false);
+
+const flowLabels = computed(() => {
+    return {
+        sourceNode: t("tools.sieve_filters.flow_source"),
+        sourceHint: t("tools.sieve_filters.flow_source_hint"),
+        rulePrefix: t("tools.sieve_filters.flow_if"),
+        hide: t("tools.sieve_filters.flow_hide"),
+        ignore: t("tools.sieve_filters.action_ignore"),
+        banish: t("tools.sieve_filters.flow_banish"),
+        folder: t("tools.sieve_filters.flow_folder"),
+        noRules: t("tools.sieve_filters.flow_no_rules"),
+        graphScopeEveryone: t("tools.sieve_filters.graph_scope_everyone"),
+        graphScopeContacts: t("tools.sieve_filters.graph_scope_contacts"),
+        graphScopeNonContacts: t("tools.sieve_filters.graph_scope_non_contacts"),
+        graphMatchPeer: t("tools.sieve_filters.graph_match_peer"),
+        graphMatchMessage: t("tools.sieve_filters.graph_match_message"),
+        graphMatchModeSubstring: t("tools.sieve_filters.graph_match_mode_substring"),
+        graphMatchModeRegex: t("tools.sieve_filters.graph_match_mode_regex"),
+    };
+});
+
+onMounted(() => {
+    reload();
+});
+
+function termsText(rule) {
+    return (rule.terms || []).join("\n");
+}
+
+function onTermsInput(rule, e) {
+    const raw = (e.target && e.target.value) || "";
+    rule.terms = raw
+        .split(/[\n,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+}
+
+function onActionChange(rule) {
+    if (rule.action === "folder" && folders.value.length && (rule.folder_id == null || rule.folder_id === "")) {
+        rule.folder_id = folders.value[0].id;
+    }
+    if (rule.action !== "folder") {
+        rule.folder_id = null;
+    }
+}
+
+function onMatchTargetsChange(rule) {
+    if (!rule.match_peer_fields && !rule.match_message) {
+        rule.match_peer_fields = true;
+    }
+}
+
+function mapRuleFromApi(r) {
+    let action = r.action || "ignore";
+    if (action === "block") {
+        action = "hide";
+    }
+    return {
+        id: r.id || newRuleId(),
+        enabled: r.enabled !== false,
+        scope: r.scope === "contacts" || r.scope === "non_contacts" ? r.scope : "everyone",
+        terms: Array.isArray(r.terms) ? [...r.terms] : [],
+        action,
+        folder_id: r.folder_id ?? null,
+        match_peer_fields: r.match_peer_fields !== false,
+        match_message: !!r.match_message,
+        match_mode: r.match_mode === "regex" ? "regex" : "substring",
+    };
+}
+
+function addRule() {
+    const base = {
+        id: newRuleId(),
+        enabled: true,
+        scope: "everyone",
+        terms: [],
+        action: "ignore",
+        folder_id: folders.value.length ? folders.value[0].id : null,
+        match_peer_fields: true,
+        match_message: false,
+        match_mode: "substring",
+    };
+    filters.value.push(base);
+}
+
+function removeRule(index) {
+    filters.value.splice(index, 1);
+}
+
+function moveRule(index, delta) {
+    const j = index + delta;
+    if (j < 0 || j >= filters.value.length) {
+        return;
+    }
+    const copy = filters.value.slice();
+    const t = copy[index];
+    copy[index] = copy[j];
+    copy[j] = t;
+    filters.value = copy;
+}
+
+function normalizeForSave() {
+    return filters.value.map((r) => {
+        const scope = r.scope === "contacts" || r.scope === "non_contacts" ? r.scope : "everyone";
+        const match_peer_fields = r.match_peer_fields !== false;
+        const match_message = !!r.match_message;
+        const targets_ok = match_peer_fields || match_message;
         return {
-            filters: [],
-            folders: [],
-            isSaving: false,
+            id: r.id,
+            enabled: !!r.enabled,
+            scope,
+            terms: Array.isArray(r.terms) ? r.terms : [],
+            action: r.action === "block" ? "hide" : r.action,
+            folder_id: r.action === "folder" ? r.folder_id : null,
+            match_peer_fields: targets_ok ? match_peer_fields : true,
+            match_message: targets_ok ? match_message : false,
+            match_mode: r.match_mode === "regex" ? "regex" : "substring",
         };
-    },
-    computed: {
-        flowLabels() {
-            return {
-                sourceNode: this.$t("tools.sieve_filters.flow_source"),
-                sourceHint: this.$t("tools.sieve_filters.flow_source_hint"),
-                rulePrefix: this.$t("tools.sieve_filters.flow_if"),
-                hide: this.$t("tools.sieve_filters.flow_hide"),
-                ignore: this.$t("tools.sieve_filters.action_ignore"),
-                banish: this.$t("tools.sieve_filters.flow_banish"),
-                folder: this.$t("tools.sieve_filters.flow_folder"),
-                noRules: this.$t("tools.sieve_filters.flow_no_rules"),
-                graphScopeEveryone: this.$t("tools.sieve_filters.graph_scope_everyone"),
-                graphScopeContacts: this.$t("tools.sieve_filters.graph_scope_contacts"),
-                graphScopeNonContacts: this.$t("tools.sieve_filters.graph_scope_non_contacts"),
-                graphMatchPeer: this.$t("tools.sieve_filters.graph_match_peer"),
-                graphMatchMessage: this.$t("tools.sieve_filters.graph_match_message"),
-                graphMatchModeSubstring: this.$t("tools.sieve_filters.graph_match_mode_substring"),
-                graphMatchModeRegex: this.$t("tools.sieve_filters.graph_match_mode_regex"),
-            };
-        },
-    },
-    mounted() {
-        this.reload();
-    },
-    methods: {
-        termsText(rule) {
-            return (rule.terms || []).join("\n");
-        },
-        onTermsInput(rule, e) {
-            const raw = (e.target && e.target.value) || "";
-            rule.terms = raw
-                .split(/[\n,]+/)
-                .map((s) => s.trim())
-                .filter(Boolean);
-        },
-        onActionChange(rule) {
-            if (rule.action === "folder" && this.folders.length && (rule.folder_id == null || rule.folder_id === "")) {
-                rule.folder_id = this.folders[0].id;
-            }
-            if (rule.action !== "folder") {
-                rule.folder_id = null;
-            }
-        },
-        onMatchTargetsChange(rule) {
-            if (!rule.match_peer_fields && !rule.match_message) {
-                rule.match_peer_fields = true;
-            }
-        },
-        mapRuleFromApi(r) {
-            let action = r.action || "ignore";
-            if (action === "block") {
-                action = "hide";
-            }
-            return {
-                id: r.id || newRuleId(),
-                enabled: r.enabled !== false,
-                scope: r.scope === "contacts" || r.scope === "non_contacts" ? r.scope : "everyone",
-                terms: Array.isArray(r.terms) ? [...r.terms] : [],
-                action,
-                folder_id: r.folder_id ?? null,
-                match_peer_fields: r.match_peer_fields !== false,
-                match_message: !!r.match_message,
-                match_mode: r.match_mode === "regex" ? "regex" : "substring",
-            };
-        },
-        addRule() {
-            const base = {
-                id: newRuleId(),
-                enabled: true,
-                scope: "everyone",
-                terms: [],
-                action: "ignore",
-                folder_id: this.folders.length ? this.folders[0].id : null,
-                match_peer_fields: true,
-                match_message: false,
-                match_mode: "substring",
-            };
-            this.filters.push(base);
-        },
-        removeRule(index) {
-            this.filters.splice(index, 1);
-        },
-        moveRule(index, delta) {
-            const j = index + delta;
-            if (j < 0 || j >= this.filters.length) {
-                return;
-            }
-            const copy = this.filters.slice();
-            const t = copy[index];
-            copy[index] = copy[j];
-            copy[j] = t;
-            this.filters = copy;
-        },
-        normalizeForSave() {
-            return this.filters.map((r) => {
-                const scope = r.scope === "contacts" || r.scope === "non_contacts" ? r.scope : "everyone";
-                const match_peer_fields = r.match_peer_fields !== false;
-                const match_message = !!r.match_message;
-                const targets_ok = match_peer_fields || match_message;
-                return {
-                    id: r.id,
-                    enabled: !!r.enabled,
-                    scope,
-                    terms: Array.isArray(r.terms) ? r.terms : [],
-                    action: r.action === "block" ? "hide" : r.action,
-                    folder_id: r.action === "folder" ? r.folder_id : null,
-                    match_peer_fields: targets_ok ? match_peer_fields : true,
-                    match_message: targets_ok ? match_message : false,
-                    match_mode: r.match_mode === "regex" ? "regex" : "substring",
-                };
-            });
-        },
-        async reload() {
-            try {
-                const [fRes, foldersRes] = await Promise.all([
-                    window.api.get(apiPath("/lxmf/sieve-filters")),
-                    window.api.get(apiPath("/lxmf/folders")),
-                ]);
-                const raw = fRes.data.filters || [];
-                this.filters = raw.map((r) => this.mapRuleFromApi(r));
-                this.folders = foldersRes.data || [];
-                this.onActionChangeForAll();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("tools.sieve_filters.load_failed"));
-            }
-        },
-        onActionChangeForAll() {
-            this.filters.forEach((r) => this.onActionChange(r));
-        },
-        async save() {
-            this.isSaving = true;
-            try {
-                const payload = { filters: this.normalizeForSave() };
-                const res = await window.api.put(apiPath("/lxmf/sieve-filters"), payload);
-                this.filters = (res.data.filters || []).map((r) => this.mapRuleFromApi(r));
-                ToastUtils.success(this.$t("tools.sieve_filters.saved"));
-            } catch (e) {
-                const msg =
-                    (e.response && e.response.data && e.response.data.message) ||
-                    e.message ||
-                    this.$t("tools.sieve_filters.save_failed");
-                ToastUtils.error(msg);
-            } finally {
-                this.isSaving = false;
-            }
-        },
-    },
-};
+    });
+}
+
+async function reload() {
+    try {
+        const [fRes, foldersRes] = await Promise.all([
+            window.api.get(apiPath("/lxmf/sieve-filters")),
+            window.api.get(apiPath("/lxmf/folders")),
+        ]);
+        const raw = fRes.data.filters || [];
+        filters.value = raw.map((r) => mapRuleFromApi(r));
+        folders.value = foldersRes.data || [];
+        onActionChangeForAll();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("tools.sieve_filters.load_failed"));
+    }
+}
+
+function onActionChangeForAll() {
+    filters.value.forEach((r) => onActionChange(r));
+}
+
+async function save() {
+    isSaving.value = true;
+    try {
+        const payload = { filters: normalizeForSave() };
+        const res = await window.api.put(apiPath("/lxmf/sieve-filters"), payload);
+        filters.value = (res.data.filters || []).map((r) => mapRuleFromApi(r));
+        ToastUtils.success(t("tools.sieve_filters.saved"));
+    } catch (e) {
+        const msg =
+            (e.response && e.response.data && e.response.data.message) ||
+            e.message ||
+            t("tools.sieve_filters.save_failed");
+        ToastUtils.error(msg);
+    } finally {
+        isSaving.value = false;
+    }
+}
 </script>
