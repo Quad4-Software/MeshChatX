@@ -1737,6 +1737,7 @@ import {
 } from "../../js/webAudioMicPermission";
 import { useCallAudioDevices } from "../../js/call/useCallAudioDevices.js";
 import { ensureAudioContextRunning } from "../../js/audioContextUtils.js";
+import { createLinearResampler } from "../../js/telephonePcmResampler.js";
 import { opusFrameSamples, schedulePlaybackTime } from "../../js/telephonePlaybackScheduler.js";
 import RingtoneEditor from "./audio/RingtoneEditor.vue";
 import CallPhonebookTab from "./tabs/CallPhonebookTab.vue";
@@ -2590,10 +2591,7 @@ export default {
                             numberOfOutputs: 1,
                             channelCount: 1,
                             processorOptions: {
-                                frameSamples: opusFrameSamples(
-                                    this.webAudioFrameMs || 20,
-                                    this.audioCtx.sampleRate || 48000
-                                ),
+                                frameSamples: opusFrameSamples(this.webAudioFrameMs || 20, 48000),
                             },
                         });
                         processor.port.onmessage = (event) => {
@@ -2625,6 +2623,7 @@ export default {
                     }
                     try {
                         const scriptNode = this.audioCtx.createScriptProcessor(4096, 1, 1);
+                        const scriptResampler = createLinearResampler(this.audioCtx.sampleRate || 48000, 48000);
                         scriptNode.onaudioprocess = (e) => {
                             const ch0 = e.inputBuffer.getChannelData(0);
                             if (!ch0 || ch0.length === 0) {
@@ -2633,7 +2632,7 @@ export default {
                             const level = this.computeSignalLevel(ch0, 1);
                             this.localAudioTarget = Math.max(this.localAudioTarget, level);
                             this.localAudioLevel = Math.max(this.localAudioLevel, this.localAudioTarget);
-                            sendMicPcmToWs(floatChannelToInt16PcmBuffer(ch0));
+                            sendMicPcmToWs(floatChannelToInt16PcmBuffer(scriptResampler.process(ch0)));
                         };
                         captureInput.connect(scriptNode);
                         this.audioProcessor = scriptNode;
@@ -2667,7 +2666,7 @@ export default {
                                 this.webAudioFrameMs = msg.frame_ms;
                                 if (this.audioWorkletNode) {
                                     this.audioWorkletNode.port.postMessage({
-                                        frameSamples: opusFrameSamples(msg.frame_ms, this.audioCtx.sampleRate || 48000),
+                                        frameSamples: opusFrameSamples(msg.frame_ms, 48000),
                                     });
                                 }
                             }
