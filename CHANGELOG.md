@@ -20,6 +20,7 @@
 - Calls: browser microphone audio is now sent in codec-sized chunks instead of 128-sample fragments, and received audio is scheduled on a small jitter buffer. This reduces call CPU use and prevents gaps when a frame arrives late.
 - Call: microphone audio is resampled to 48 kHz before it is sent, so calls no longer sound pitched or sped up in browsers that ignore the requested audio context rate.
 - Messages: the mobile image picker works again. The image button exposes the method the conversation view calls after its script setup migration.
+- Desktop: a download link whose address uses a scripting scheme (for example `javascript:` mixed case or padded with whitespace) no longer navigates. The desktop shell now swallows the click.
 
 ## [4.12.2] - 2026-11-27 [released]
 

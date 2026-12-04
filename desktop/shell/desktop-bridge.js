@@ -838,7 +838,22 @@
         }
         var href = anchor.getAttribute("href") || "";
         var name = anchor.getAttribute("download") || "";
-        if (!href || href.indexOf("javascript:") === 0 || href.indexOf("data:") === 0) {
+        // Scheme checks ignore letter case and strip leading non-letter
+        // characters, otherwise padding like " JavaScript:" slips past.
+        var schemeProbe = href.replace(/^[^a-zA-Z]+/, "").toLowerCase();
+        if (!href) {
+            return;
+        }
+        if (schemeProbe.indexOf("javascript:") === 0 || schemeProbe.indexOf("vbscript:") === 0) {
+            // A scripting scheme behind a download anchor is never legitimate.
+            // Swallow the click so the browser cannot navigate to it.
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
+        if (schemeProbe.indexOf("data:") === 0) {
+            // data: download links are legitimate client-generated files and
+            // the webview handles them natively.
             return;
         }
         event.preventDefault();

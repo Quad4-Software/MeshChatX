@@ -266,3 +266,55 @@ describe("desktop bridge navigation guards", () => {
         expect(metaNodes[1].removed).toBe(false);
     });
 });
+
+function clickDownload(listeners, href, sandbox) {
+    const calls = { prevented: 0, stopped: 0 };
+    const anchor = {
+        getAttribute: (name) => (name === "href" ? href : name === "download" ? "file.bin" : null),
+    };
+    const evt = {
+        target: { closest: (sel) => (sel === "a[download]" ? anchor : null) },
+        preventDefault: () => (calls.prevented += 1),
+        stopPropagation: () => (calls.stopped += 1),
+    };
+    for (const fn of listeners.click) {
+        fn(evt);
+    }
+    return calls;
+}
+
+describe("desktop bridge download click scheme guard", () => {
+    it("swallows javascript: download clicks regardless of case or whitespace", () => {
+        const { sandbox, listeners } = loadBridge();
+        let fetches = 0;
+        sandbox.fetch = () => {
+            fetches += 1;
+            return Promise.reject(new Error("unreachable"));
+        };
+        for (const href of ["javascript:alert(1)", "  JavaScript:alert(1)", "\tJAVASCRIPT:alert(1)", "vbscript:x"]) {
+            const calls = clickDownload(listeners, href, sandbox);
+            expect(calls.prevented, href).toBe(1);
+            expect(calls.stopped, href).toBe(1);
+        }
+        expect(fetches).toBe(0);
+    });
+
+    it("passes data: downloads through to the webview without intercepting", () => {
+        const { listeners } = loadBridge();
+        const calls = clickDownload(listeners, "data:text/plain;base64,aGVsbG8=", null);
+        expect(calls.prevented).toBe(0);
+        expect(calls.stopped).toBe(0);
+    });
+
+    it("intercepts ordinary http download links", () => {
+        const { sandbox, listeners } = loadBridge();
+        let fetches = 0;
+        sandbox.fetch = () => {
+            fetches += 1;
+            return Promise.reject(new Error("stop here"));
+        };
+        const calls = clickDownload(listeners, "/files/archive.zip", sandbox);
+        expect(calls.prevented).toBe(1);
+        expect(fetches).toBe(1);
+    });
+});
