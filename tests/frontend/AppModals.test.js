@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import App from "../../meshchatx/src/frontend/components/App.vue";
 import { appPackageVersion } from "./fixtures/repoPackageVersion.js";
 import { createRouter, createWebHashHistory } from "vue-router";
@@ -132,9 +132,9 @@ describe("App.vue Modals", () => {
         });
 
         await router.isReady();
-        await new Promise((resolve) => setTimeout(resolve, 200));
-
-        expect(wrapper.vm.$refs.tutorialModal.visible).toBe(true);
+        await vi.waitFor(() => {
+            expect(wrapper.vm.$refs.tutorialModal.visible).toBe(true);
+        });
     });
 
     it("should show changelog modal if version changed", async () => {
@@ -180,9 +180,9 @@ describe("App.vue Modals", () => {
         });
 
         await router.isReady();
-        await new Promise((resolve) => setTimeout(resolve, 200));
-
-        expect(wrapper.vm.$refs.changelogModal.visible).toBe(true);
+        await vi.waitFor(() => {
+            expect(wrapper.vm.$refs.changelogModal.visible).toBe(true);
+        });
     });
 
     it("should show post-install prompt before changelog when one is pending", async () => {
@@ -250,10 +250,10 @@ describe("App.vue Modals", () => {
         });
 
         await router.isReady();
-        await new Promise((resolve) => setTimeout(resolve, 250));
-
-        expect(wrapper.vm.$refs.postInstallPromptHost.visible).toBe(true);
-        expect(wrapper.vm.$refs.changelogModal.visible).toBe(false);
+        await vi.waitFor(() => {
+            expect(wrapper.vm.$refs.postInstallPromptHost.visible).toBe(true);
+            expect(wrapper.vm.$refs.changelogModal.visible).toBe(false);
+        });
 
         clearPromptSeenState();
         postInstallPromptRegistry.clear();
@@ -288,7 +288,7 @@ describe("App.vue Modals", () => {
         });
 
         await router.isReady();
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await flushPromises();
 
         const err = new Error("autoplay blocked");
         err.name = "NotAllowedError";
@@ -333,7 +333,7 @@ describe("App.vue Modals", () => {
         });
 
         await router.isReady();
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await flushPromises();
 
         const playRingtone = vi.spyOn(wrapper.vm, "playRingtone").mockImplementation(() => {});
         wrapper.vm.ringtoneAutoplayBlocked = true;

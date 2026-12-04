@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import LicensesPage from "@/components/licenses/LicensesPage.vue";
 
@@ -35,7 +35,7 @@ describe("LicensesPage.vue", () => {
             },
         });
 
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await flushPromises();
         await wrapper.vm.$nextTick();
 
         expect(window.api.get).toHaveBeenCalledWith("/api/v1/licenses");
@@ -64,7 +64,7 @@ describe("LicensesPage.vue", () => {
             },
         });
 
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await flushPromises();
         await wrapper.vm.$nextTick();
 
         await wrapper.find('input[type="search"]').setValue("keep-be");

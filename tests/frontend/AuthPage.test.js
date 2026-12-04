@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import AuthPage from "../../meshchatx/src/frontend/components/auth/AuthPage.vue";
 
@@ -96,7 +96,7 @@ describe("AuthPage.vue", () => {
 
         const wrapper = mountAuthPage();
         await wrapper.vm.$nextTick();
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await flushPromises();
 
         expect(wrapper.vm.isSetup).toBe(true);
         expect(wrapper.text()).toContain("Initial Setup");
@@ -149,7 +149,7 @@ describe("AuthPage.vue", () => {
 
         const wrapper = mountAuthPage();
         await wrapper.vm.$nextTick();
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await flushPromises();
 
         wrapper.vm.password = "short";
         wrapper.vm.confirmPassword = "short";
@@ -172,7 +172,7 @@ describe("AuthPage.vue", () => {
 
         const wrapper = mountAuthPage();
         await wrapper.vm.$nextTick();
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await flushPromises();
 
         wrapper.vm.password = "password123";
         wrapper.vm.confirmPassword = "password456";
@@ -195,14 +195,14 @@ describe("AuthPage.vue", () => {
 
         const wrapper = mountAuthPage();
         await wrapper.vm.$nextTick();
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await flushPromises();
 
         wrapper.vm.password = "password123";
         wrapper.vm.confirmPassword = "password123";
         await wrapper.vm.$nextTick();
         await wrapper.vm.handleSubmit();
         await wrapper.vm.$nextTick();
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await flushPromises();
 
         expect(axiosMock.post).toHaveBeenCalledWith("/api/v1/auth/setup", {
             password: "password123",
@@ -344,7 +344,7 @@ describe("AuthPage.vue", () => {
 
         const wrapper = mountAuthPage();
         await wrapper.vm.$nextTick();
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await flushPromises();
 
         wrapper.vm.password = "password123";
         wrapper.vm.confirmPassword = "password456";

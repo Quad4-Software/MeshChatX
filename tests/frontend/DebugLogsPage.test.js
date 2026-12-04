@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import DebugLogsPage from "@/components/debug/DebugLogsPage.vue";
 
@@ -46,7 +46,7 @@ describe("DebugLogsPage.vue", () => {
             },
         });
 
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await flushPromises();
         await wrapper.vm.$nextTick();
 
         const container = wrapper.find(".flex-1.overflow-auto.font-mono");
@@ -69,11 +69,19 @@ describe("DebugLogsPage.vue", () => {
             },
         });
 
-        const searchInput = wrapper.find("input[placeholder='debug.search_logs_placeholder']");
-        await searchInput.setValue("error");
-
-        // Wait for debounce (500ms)
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        vi.useFakeTimers();
+        try {
+            const searchInput = wrapper.find("input[placeholder='debug.search_logs_placeholder']");
+            await searchInput.setValue("error");
+            await vi.advanceTimersByTimeAsync(499);
+            expect(
+                window.api.get.mock.calls.some((call) => call[1]?.params?.search === "error"),
+                "search request must not fire before the debounce delay"
+            ).toBe(false);
+            await vi.advanceTimersByTimeAsync(1);
+        } finally {
+            vi.useRealTimers();
+        }
 
         expect(window.api.get).toHaveBeenCalledWith(
             expect.stringContaining("/api/v1/debug/logs"),
@@ -100,7 +108,7 @@ describe("DebugLogsPage.vue", () => {
             },
         });
 
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await flushPromises();
 
         const nextButton = wrapper.findAll("button").find((b) => b.text().includes("Next"));
         await nextButton.trigger("click");
@@ -149,13 +157,13 @@ describe("DebugLogsPage.vue", () => {
             },
         });
 
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await flushPromises();
         await wrapper.vm.$nextTick();
 
         const accessTab = wrapper.findAll("button").find((b) => b.text().includes("debug.tab_access_attempts"));
-        expect(accessTab).toBeTruthy();
+        expect(accessTab?.text()).toContain("debug.tab_access_attempts");
         await accessTab.trigger("click");
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await flushPromises();
         await wrapper.vm.$nextTick();
 
         expect(window.api.get).toHaveBeenCalledWith(
@@ -187,11 +195,11 @@ describe("DebugLogsPage.vue", () => {
             },
         });
 
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await flushPromises();
         await wrapper.vm.$nextTick();
 
         const row = wrapper.findAll(".border-b").find((r) => r.text().includes("Boom"));
-        expect(row).toBeTruthy();
+        expect(row?.text()).toContain("web_protocol");
         await row.trigger("click");
 
         expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(1);
