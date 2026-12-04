@@ -682,7 +682,11 @@ def test_manual_connect_resets_attempts(tmp_path, monkeypatch):
     manager = make_manager(tmp_path)
     hub = manager.add_hub(bytes(range(16)))
     hub._reconnect_attempts = 7
-    monkeypatch.setattr(hub, "_connect_worker", lambda: None)
+
+    def connect_worker(epoch=None):
+        assert epoch is not None
+
+    monkeypatch.setattr(hub, "_connect_worker", connect_worker)
     hub.connect()
     assert hub._reconnect_attempts == 0
     assert hub.status == RRCHub.STATUS_CONNECTING
@@ -719,7 +723,11 @@ def test_timer_reconnect_preserves_attempts(tmp_path, monkeypatch):
     hub = manager.add_hub(bytes(range(16)))
     hub.auto_reconnect = True
     hub._reconnect_attempts = 7
-    monkeypatch.setattr(hub, "_connect_worker", lambda: None)
+
+    def connect_worker(epoch=None):
+        assert epoch is not None
+
+    monkeypatch.setattr(hub, "_connect_worker", connect_worker)
     hub._fire_reconnect()
     assert hub._reconnect_attempts == 7
     assert hub.status == RRCHub.STATUS_CONNECTING
