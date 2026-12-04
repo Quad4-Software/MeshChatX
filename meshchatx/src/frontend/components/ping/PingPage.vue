@@ -151,195 +151,201 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import DialogUtils from "../../js/DialogUtils";
 import { apiPath } from "../../js/constants";
 import * as pingApi from "../../js/api/ping.js";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "PingPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-    },
-    data() {
-        return {
-            isRunning: false,
-            destinationHash: null,
-            timeout: 10,
-            seq: 0,
-            pingResults: [],
-            abortController: null,
-            lastPingSummary: null,
-            currentSessionId: 0,
-        };
-    },
-    beforeUnmount() {
-        this.stop();
-    },
-    mounted() {
-        if (this.$route.query.hash) {
-            this.destinationHash = this.$route.query.hash;
-            if (this.$route.query.autostart === "1" || this.$route.query.autostart === "true") {
-                this.start();
-            }
+defineOptions({ name: "PingPage" });
+
+const t = useTranslateUi();
+const route = useRoute();
+
+const isRunning = ref(false);
+const destinationHash = ref<string | null>(null);
+const timeout = ref(10);
+const seq = ref(0);
+const pingResults = ref<string[]>([]);
+const abortController = ref<AbortController | null>(null);
+const lastPingSummary = ref<any>(null);
+const currentSessionId = ref(0);
+
+onBeforeUnmount(() => {
+    stop();
+});
+
+onMounted(() => {
+    if (route.query.hash) {
+        destinationHash.value = route.query.hash as string;
+        if (route.query.autostart === "1" || route.query.autostart === "true") {
+            start();
         }
-    },
-    methods: {
-        async start() {
-            // do nothing if already running
-            if (this.isRunning) {
-                return;
+    }
+});
+
+async function start() {
+    if (isRunning.value) {
+        return;
+    }
+
+    if (destinationHash.value == null || destinationHash.value.length !== 32) {
+        DialogUtils.alert(t("ping.invalid_hash"));
+        return;
+    }
+
+    if (timeout.value == null || timeout.value < 1 || timeout.value > 600) {
+        DialogUtils.alert(t("ping.timeout_must_be_number"));
+        return;
+    }
+
+    seq.value = 0;
+    isRunning.value = true;
+    currentSessionId.value++;
+    const sessionId = currentSessionId.value;
+    abortController.value = new AbortController();
+
+    while (isRunning.value && currentSessionId.value === sessionId) {
+        await ping();
+
+        if (isRunning.value && currentSessionId.value === sessionId) {
+            await sleep(1000);
+        }
+    }
+}
+
+async function stop() {
+    isRunning.value = false;
+    if (abortController.value) {
+        abortController.value.abort();
+    }
+}
+
+async function clear() {
+    pingResults.value = [];
+    lastPingSummary.value = null;
+}
+
+async function sleep(millis) {
+    return new Promise((resolve) => setTimeout(resolve, millis));
+}
+
+async function ping() {
+    try {
+        seq.value++;
+
+        const response = await pingApi.postLxmfDelivery(
+            destinationHash.value,
+            {},
+            {
+                signal: abortController.value?.signal,
+                params: {
+                    timeout: timeout.value,
+                },
             }
+        );
 
-            // simple check to ensure destination hash is valid
-            if (this.destinationHash == null || this.destinationHash.length !== 32) {
-                DialogUtils.alert(this.$t("ping.invalid_hash"));
-                return;
+        const pingResult = response.data.ping_result;
+        const rttMilliseconds = (pingResult.rtt * 1000).toFixed(3);
+        const rttDurationString = `${rttMilliseconds}ms`;
+
+        const info = [
+            `seq=${seq.value}`,
+            `duration=${rttDurationString}`,
+            `hops_there=${pingResult.hops_there}`,
+            `hops_back=${pingResult.hops_back}`,
+        ];
+
+        if (pingResult.rssi != null) {
+            info.push(`rssi=${pingResult.rssi}dBm`);
+        }
+
+        if (pingResult.snr != null) {
+            info.push(`snr=${pingResult.snr}dB`);
+        }
+
+        if (pingResult.quality != null) {
+            info.push(`quality=${pingResult.quality}%`);
+        }
+
+        info.push(`via=${pingResult.receiving_interface}`);
+
+        addPingResult(info.join(" "));
+        lastPingSummary.value = {
+            duration: rttDurationString,
+            hopsThere: pingResult.hops_there,
+            hopsBack: pingResult.hops_back,
+            rssi: pingResult.rssi,
+            snr: pingResult.snr,
+            quality: pingResult.quality,
+            via: pingResult.receiving_interface,
+        };
+    } catch (e: any) {
+        if (window.api.isCancel?.(e)) {
+            return;
+        }
+
+        const message = e.response?.data?.message ?? e.message ?? String(e);
+        console.warn("Ping failed:", message);
+        addPingResult(`seq=${seq.value} error=${message}`);
+        lastPingSummary.value = {
+            error: typeof message === "string" ? message : JSON.stringify(message),
+        };
+    }
+}
+
+async function dropPath() {
+    if (destinationHash.value == null || destinationHash.value.length !== 32) {
+        DialogUtils.alert(t("ping.invalid_hash"));
+        return;
+    }
+
+    try {
+        const response = await window.api.post(apiPath(`/destination/${destinationHash.value}/drop-path`));
+        DialogUtils.alert(response.data.message);
+    } catch (e: any) {
+        console.log(e);
+        const message = e.response?.data?.message ?? `Failed to drop path: ${e}`;
+        DialogUtils.alert(message);
+    }
+}
+
+function addPingResult(result) {
+    pingResults.value.push(result);
+    scrollPingResultsToBottom();
+}
+
+function scrollPingResultsToBottom() {
+    nextTick(() => {
+        setTimeout(() => {
+            const container = document.getElementById("results");
+            if (container) {
+                container.scrollTop = container.scrollHeight;
             }
+        }, 0);
+    });
+}
 
-            // simple check to ensure destination hash is valid
-            if (this.timeout == null || this.timeout < 1 || this.timeout > 600) {
-                DialogUtils.alert(this.$t("ping.timeout_must_be_number"));
-                return;
-            }
-
-            // we are now running ping
-            this.seq = 0;
-            this.isRunning = true;
-            this.currentSessionId++;
-            const sessionId = this.currentSessionId;
-            this.abortController = new AbortController();
-
-            // run ping until stopped
-            while (this.isRunning && this.currentSessionId === sessionId) {
-                // run ping
-                await this.ping();
-
-                // wait a bit before running next ping
-                if (this.isRunning && this.currentSessionId === sessionId) {
-                    await this.sleep(1000);
-                }
-            }
-        },
-        async stop() {
-            this.isRunning = false;
-            if (this.abortController) {
-                this.abortController.abort();
-            }
-        },
-        async clear() {
-            this.pingResults = [];
-            this.lastPingSummary = null;
-        },
-        async sleep(millis) {
-            return new Promise((resolve) => setTimeout(resolve, millis));
-        },
-        async ping() {
-            try {
-                this.seq++;
-
-                // ping destination
-                const response = await pingApi.postLxmfDelivery(
-                    this.destinationHash,
-                    {},
-                    {
-                        signal: this.abortController.signal,
-                        params: {
-                            timeout: this.timeout,
-                        },
-                    }
-                );
-
-                const pingResult = response.data.ping_result;
-                const rttMilliseconds = (pingResult.rtt * 1000).toFixed(3);
-                const rttDurationString = `${rttMilliseconds}ms`;
-
-                const info = [
-                    `seq=${this.seq}`,
-                    `duration=${rttDurationString}`,
-                    `hops_there=${pingResult.hops_there}`,
-                    `hops_back=${pingResult.hops_back}`,
-                ];
-
-                // add rssi if available
-                if (pingResult.rssi != null) {
-                    info.push(`rssi=${pingResult.rssi}dBm`);
-                }
-
-                // add snr if available
-                if (pingResult.snr != null) {
-                    info.push(`snr=${pingResult.snr}dB`);
-                }
-
-                // add signal quality if available
-                if (pingResult.quality != null) {
-                    info.push(`quality=${pingResult.quality}%`);
-                }
-
-                // add receiving interface
-                info.push(`via=${pingResult.receiving_interface}`);
-
-                // update ui
-                this.addPingResult(info.join(" "));
-                this.lastPingSummary = {
-                    duration: rttDurationString,
-                    hopsThere: pingResult.hops_there,
-                    hopsBack: pingResult.hops_back,
-                    rssi: pingResult.rssi,
-                    snr: pingResult.snr,
-                    quality: pingResult.quality,
-                    via: pingResult.receiving_interface,
-                };
-            } catch (e) {
-                // ignore cancelled error
-                if (window.api.isCancel?.(e)) {
-                    return;
-                }
-
-                // add ping error to results
-                const message = e.response?.data?.message ?? e.message ?? String(e);
-                console.warn("Ping failed:", message);
-                this.addPingResult(`seq=${this.seq} error=${message}`);
-                this.lastPingSummary = {
-                    error: typeof message === "string" ? message : JSON.stringify(message),
-                };
-            }
-        },
-        async dropPath() {
-            // simple check to ensure destination hash is valid
-            if (this.destinationHash == null || this.destinationHash.length !== 32) {
-                DialogUtils.alert(this.$t("ping.invalid_hash"));
-                return;
-            }
-
-            try {
-                const response = await window.api.post(apiPath(`/destination/${this.destinationHash}/drop-path`));
-                DialogUtils.alert(response.data.message);
-            } catch (e) {
-                console.log(e);
-                const message = e.response?.data?.message ?? `Failed to drop path: ${e}`;
-                DialogUtils.alert(message);
-            }
-        },
-        addPingResult(result) {
-            this.pingResults.push(result);
-            this.scrollPingResultsToBottom();
-        },
-        scrollPingResultsToBottom: function () {
-            // next tick waits for the ui to have the new elements added
-            this.$nextTick(() => {
-                // set timeout with zero millis seems to fix issue where it doesn't scroll all the way to the bottom...
-                setTimeout(() => {
-                    const container = document.getElementById("results");
-                    if (container) {
-                        container.scrollTop = container.scrollHeight;
-                    }
-                }, 0);
-            });
-        },
-    },
-};
+defineExpose({
+    isRunning,
+    destinationHash,
+    timeout,
+    seq,
+    pingResults,
+    abortController,
+    lastPingSummary,
+    currentSessionId,
+    start,
+    stop,
+    clear,
+    sleep,
+    ping,
+    dropPath,
+    addPingResult,
+    scrollPingResultsToBottom,
+});
 </script>

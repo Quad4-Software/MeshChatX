@@ -1,5 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
 import PingPage from "@/components/ping/PingPage.vue";
 import DialogUtils from "@/js/DialogUtils";
 
@@ -9,6 +10,20 @@ vi.mock("@/js/DialogUtils", () => ({
     },
 }));
 
+const pingResponse = {
+    data: {
+        ping_result: {
+            rtt: 0.1234,
+            hops_there: 1,
+            hops_back: 1,
+            rssi: -50,
+            snr: 5,
+            quality: 100,
+            receiving_interface: "UDP",
+        },
+    },
+};
+
 describe("PingPage.vue", () => {
     let axiosMock;
 
@@ -16,6 +31,7 @@ describe("PingPage.vue", () => {
         axiosMock = {
             get: vi.fn(),
             post: vi.fn(),
+            isCancel: vi.fn(() => false),
         };
         window.api = axiosMock;
     });
@@ -25,12 +41,18 @@ describe("PingPage.vue", () => {
         vi.clearAllMocks();
     });
 
-    const mountPingPage = (query = {}) => {
-        return mount(PingPage, {
+    const mountPingPage = async (query = {}) => {
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [{ path: "/", component: PingPage }],
+        });
+        await router.push({ path: "/", query });
+        await router.isReady();
+        const wrapper = mount(PingPage, {
             global: {
+                plugins: [router],
                 mocks: {
                     $t: (key, params) => key + (params ? JSON.stringify(params) : ""),
-                    $route: { query },
                 },
                 stubs: {
                     MaterialDesignIcon: {
@@ -40,55 +62,46 @@ describe("PingPage.vue", () => {
                 },
             },
         });
+        return wrapper;
     };
 
-    it("renders the ping page", () => {
-        const wrapper = mountPingPage();
+    const fillHash = async (wrapper, hash = "a".repeat(32)) => {
+        await wrapper.find("input[type='text']").setValue(hash);
+    };
+
+    it("renders the ping page", async () => {
+        const wrapper = await mountPingPage();
         expect(wrapper.text()).toContain("ping.title");
     });
 
     it("shows alert for invalid hash when starting", async () => {
-        const wrapper = mountPingPage();
+        const wrapper = await mountPingPage();
         await wrapper.find("button").trigger("click");
         expect(DialogUtils.alert).toHaveBeenCalledWith("ping.invalid_hash");
     });
 
     it("pings and displays results", async () => {
-        axiosMock.post.mockResolvedValue({
-            data: {
-                ping_result: {
-                    rtt: 0.1234,
-                    hops_there: 1,
-                    hops_back: 1,
-                    rssi: -50,
-                    snr: 5,
-                    quality: 100,
-                    receiving_interface: "UDP",
-                },
-            },
-        });
+        axiosMock.post.mockResolvedValue(pingResponse);
+        const wrapper = await mountPingPage();
+        await fillHash(wrapper);
 
-        const wrapper = mountPingPage();
-        await wrapper.setData({ destinationHash: "a".repeat(32) });
+        const startButton = wrapper.findAll("button").find((b) => b.text().includes("ping.start_ping"));
+        await startButton.trigger("click");
+        await vi.waitFor(() => expect(wrapper.text()).toContain("duration=123.400ms"));
+        await wrapper.vm.stop();
 
-        // Mock sleep to resolve immediately
-        wrapper.vm.sleep = vi.fn().mockResolvedValue();
-
-        // Start pinging, but make sure it stops
-        const pingSpy = vi.spyOn(wrapper.vm, "ping");
-
-        // We trigger start and then immediately set isRunning to false in the next microtask
-        wrapper.vm.start();
-        await vi.waitFor(() => expect(pingSpy).toHaveBeenCalled());
-        wrapper.vm.isRunning = false;
-
-        expect(wrapper.vm.pingResults.length).toBeGreaterThan(0);
-        expect(wrapper.vm.pingResults[0]).toContain("duration=123.400ms");
-        expect(wrapper.vm.pingResults[0]).toContain("rssi=-50dBm");
+        expect(wrapper.text()).toContain("rssi=-50dBm");
         expect(wrapper.text()).toContain("seq #1");
+        expect(axiosMock.post).toHaveBeenCalledWith(
+            `/api/v1/ping/${"a".repeat(32)}/lxmf.delivery`,
+            {},
+            expect.objectContaining({
+                params: { timeout: 10 },
+            })
+        );
     });
 
-    it("terminates previous loop when stop and start are called sequentially", async () => {
+    it("does not keep a stopped ping loop running after a restart", async () => {
         axiosMock.post.mockResolvedValue({
             data: {
                 ping_result: {
@@ -100,42 +113,38 @@ describe("PingPage.vue", () => {
             },
         });
 
-        const wrapper = mountPingPage();
-        await wrapper.setData({ destinationHash: "a".repeat(32) });
+        const wrapper = await mountPingPage();
+        await fillHash(wrapper);
 
-        // track calls
-        const pingSpy = vi.spyOn(wrapper.vm, "ping");
-
-        wrapper.vm.sleep = vi.fn().mockImplementation(() => new Promise((r) => setTimeout(r, 50)));
-
-        // Start 1st loop
         wrapper.vm.start();
-        await vi.waitFor(() => expect(pingSpy).toHaveBeenCalledTimes(1));
-
-        // Stop 1st loop and start 2nd loop immediately
-        wrapper.vm.stop();
+        await vi.waitFor(() => expect(axiosMock.post).toHaveBeenCalledTimes(1));
+        await wrapper.vm.stop();
         wrapper.vm.start();
+        await vi.waitFor(() => expect(axiosMock.post.mock.calls.length).toBeGreaterThanOrEqual(2));
+        await wrapper.vm.stop();
 
-        // Wait a bit to let any concurrent loop run if it existed
-        await new Promise((r) => setTimeout(r, 120));
-
-        // Total runs should be 1 from the first loop (before stop) and then continuing on the second loop.
-        // If the first loop did not terminate, they would both be calling ping,
-        // resulting in more calls than expected.
-        expect(pingSpy.mock.calls.length).toBeLessThanOrEqual(4);
-
-        wrapper.vm.stop();
+        const callsAfterStop = axiosMock.post.mock.calls.length;
+        await new Promise((resolve) => setTimeout(resolve, 1120));
+        expect(axiosMock.post.mock.calls.length).toBe(callsAfterStop);
     });
 
     it("calls drop path API", async () => {
         axiosMock.post.mockResolvedValue({ data: { message: "Path dropped" } });
-        const wrapper = mountPingPage();
-        await wrapper.setData({ destinationHash: "a".repeat(32) });
+        const wrapper = await mountPingPage();
+        await fillHash(wrapper);
 
         const dropButton = wrapper.findAll("button").find((b) => b.text().includes("ping.drop_path"));
         await dropButton.trigger("click");
 
         expect(axiosMock.post).toHaveBeenCalledWith(`/api/v1/destination/${"a".repeat(32)}/drop-path`);
         expect(DialogUtils.alert).toHaveBeenCalledWith("Path dropped");
+    });
+
+    it("uses the hash query and autostarts when requested", async () => {
+        axiosMock.post.mockResolvedValue(pingResponse);
+        const wrapper = await mountPingPage({ hash: "b".repeat(32), autostart: "1" });
+        await vi.waitFor(() => expect(axiosMock.post).toHaveBeenCalled());
+        await wrapper.vm.stop();
+        expect(wrapper.find("input[type='text']").element.value).toBe("b".repeat(32));
     });
 });
