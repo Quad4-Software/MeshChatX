@@ -2,6 +2,18 @@ import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import RNPathTracePage from "@/components/tools/RNPathTracePage.vue";
 
+const routerMock = vi.hoisted(() => ({ push: vi.fn() }));
+const routeState = vi.hoisted(() => ({ query: {} }));
+
+vi.mock("vue-router", async (importOriginal) => {
+    const actual = await importOriginal();
+    return {
+        ...actual,
+        useRouter: () => routerMock,
+        useRoute: () => routeState,
+    };
+});
+
 describe("RNPathTracePage.vue", () => {
     let axiosMock;
 
@@ -15,15 +27,15 @@ describe("RNPathTracePage.vue", () => {
     afterEach(() => {
         delete window.api;
         vi.clearAllMocks();
+        routeState.query = {};
     });
 
     const mountRNPathTracePage = (query = {}) => {
+        routeState.query = query;
         return mount(RNPathTracePage, {
             global: {
                 mocks: {
                     $t: (key) => key,
-                    $route: { query },
-                    $router: { push: vi.fn() },
                 },
                 stubs: {
                     MaterialDesignIcon: {

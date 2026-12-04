@@ -271,96 +271,121 @@
     </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
 import { apiPath } from "../../js/constants";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "RNPathTracePage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-    },
-    data() {
-        return {
-            destinationHash: "",
-            isLoading: false,
-            traceResult: null,
-            error: null,
-        };
-    },
-    computed: {
-        isValidHash() {
-            return /^[0-9a-f]{32}$/i.test(this.destinationHash);
-        },
-    },
-    mounted() {
-        if (this.$route.query.hash) {
-            this.destinationHash = this.$route.query.hash;
-            if (this.isValidHash) {
-                this.runTrace();
-            }
-        }
-    },
-    methods: {
-        async runTrace() {
-            if (!this.isValidHash) return;
+defineOptions({ name: "RNPathTracePage" });
 
-            this.isLoading = true;
-            this.error = null;
-            this.traceResult = null;
+const t = useTranslateUi();
+const route = useRoute();
+const router = useRouter();
 
-            try {
-                const res = await window.api.get(apiPath(`/rnpath/trace/${this.destinationHash}`));
-                if (res.data.error) {
-                    this.error = res.data.error;
-                } else {
-                    this.traceResult = res.data;
-                }
-            } catch (e) {
-                console.error(e);
-                this.error =
-                    e.response?.data?.error ||
-                    e.response?.data?.message ||
-                    "Failed to communicate with the backend handler.";
-            } finally {
-                this.isLoading = false;
-            }
-        },
-        getNodeClass(node) {
-            if (node.type === "local") return "bg-sem-action-primary text-sem-action-primary-text";
-            if (node.type === "destination") return "bg-sem-success text-white";
-            if (node.type === "unknown")
-                return "bg-sem-surface-muted text-gray-400 dark:text-sem-fg-secondary border-2 border-dashed border-sem-border shadow-none";
-            return "bg-sem-info text-white";
-        },
-        getNodeIcon(node) {
-            if (node.type === "local") return "home";
-            if (node.type === "destination") return "flag-variant";
-            if (node.type === "unknown") return "dots-horizontal";
-            return "router-wireless";
-        },
-        formatHash(hash) {
-            if (!hash) return "";
-            return hash.substring(0, 8) + "...";
-        },
-        pingDestination() {
-            this.$router.push({
-                name: "ping",
-                query: {
-                    hash: this.destinationHash,
-                    autostart: "1",
-                },
-            });
-        },
-        copyDestinationHash() {
-            if (this.destinationHash) {
-                navigator.clipboard.writeText(this.destinationHash);
-                ToastUtils.success(this.$t("common.copied"));
-            }
-        },
-    },
+const destinationHash = ref("");
+const isLoading = ref(false);
+type TraceNode = {
+    type?: string;
+    name?: string;
+    hash?: string;
+    interface?: string;
+    count?: number;
 };
+
+type TraceResult = {
+    path: TraceNode[];
+    [key: string]: any;
+};
+
+const traceResult = ref<TraceResult | null>(null);
+const error = ref<string | null>(null);
+
+const isValidHash = computed(() => /^[0-9a-f]{32}$/i.test(destinationHash.value));
+
+onMounted(() => {
+    if (route.query.hash) {
+        destinationHash.value = route.query.hash as string;
+        if (isValidHash.value) {
+            runTrace();
+        }
+    }
+});
+
+async function runTrace() {
+    if (!isValidHash.value) return;
+
+    isLoading.value = true;
+    error.value = null;
+    traceResult.value = null;
+
+    try {
+        const res = await window.api.get(apiPath(`/rnpath/trace/${destinationHash.value}`));
+        if (res.data.error) {
+            error.value = res.data.error;
+        } else {
+            traceResult.value = res.data;
+        }
+    } catch (e: any) {
+        console.error(e);
+        error.value =
+            e.response?.data?.error || e.response?.data?.message || "Failed to communicate with the backend handler.";
+    } finally {
+        isLoading.value = false;
+    }
+}
+
+function getNodeClass(node) {
+    if (node.type === "local") return "bg-sem-action-primary text-sem-action-primary-text";
+    if (node.type === "destination") return "bg-sem-success text-white";
+    if (node.type === "unknown")
+        return "bg-sem-surface-muted text-gray-400 dark:text-sem-fg-secondary border-2 border-dashed border-sem-border shadow-none";
+    return "bg-sem-info text-white";
+}
+
+function getNodeIcon(node) {
+    if (node.type === "local") return "home";
+    if (node.type === "destination") return "flag-variant";
+    if (node.type === "unknown") return "dots-horizontal";
+    return "router-wireless";
+}
+
+function formatHash(hash) {
+    if (!hash) return "";
+    return hash.substring(0, 8) + "...";
+}
+
+function pingDestination() {
+    router.push({
+        name: "ping",
+        query: {
+            hash: destinationHash.value,
+            autostart: "1",
+        },
+    });
+}
+
+function copyDestinationHash() {
+    if (destinationHash.value) {
+        navigator.clipboard.writeText(destinationHash.value);
+        ToastUtils.success(t("common.copied"));
+    }
+}
+
+defineExpose({
+    destinationHash,
+    isLoading,
+    traceResult,
+    error,
+    isValidHash,
+    runTrace,
+    getNodeClass,
+    getNodeIcon,
+    formatHash,
+    pingDestination,
+    copyDestinationHash,
+});
 </script>
