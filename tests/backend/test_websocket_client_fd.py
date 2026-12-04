@@ -9,6 +9,7 @@ import meshchatx.src.backend.interfaces.WebsocketClientInterface as ws_mod
 from meshchatx.src.backend.interfaces.WebsocketClientInterface import (
     WebsocketClientInterface,
 )
+from tests.backend.support.thread_control import patch_nonstarting_thread
 
 
 class _FakeWs:
@@ -31,7 +32,7 @@ def _make_client() -> WebsocketClientInterface:
     with (
         patch("RNS.Reticulum") as mock_rns,
         patch("RNS.Interfaces.Interface.Interface.get_config_obj", return_value=config),
-        patch.object(ws_mod.threading, "Thread"),
+        patch_nonstarting_thread(),
     ):
         mock_rns.get_instance.return_value = MagicMock(
             _default_ic_max_held_announces=MagicMock(return_value=256),
