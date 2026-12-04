@@ -1348,7 +1348,7 @@ describe("NomadNetworkPage.vue", () => {
             expect(wrapper.vm.isLoadingNodePage).toBe(false);
             expect(wrapper.vm.currentPageDownloadId).toBeNull();
             expect(wrapper.vm.nodePageContent).toContain("archive not found");
-            expect(ToastUtils.error).toHaveBeenCalled();
+            expect(ToastUtils.error).toHaveBeenCalledWith("nomadnet.failed_to_load_page");
             wrapper.unmount();
         });
 
