@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import signal
 import sqlite3
 from pathlib import Path
@@ -18,10 +19,27 @@ from meshchatx.src.backend.lifecycle import signal_shutdown as ss
 
 
 @pytest.fixture(autouse=True)
-def _reset_signal_shutdown_state():
+def _reset_signal_shutdown_state(monkeypatch):
+    import faulthandler
+
+    import meshchatx.src.backend.lifecycle.shutdown_progress as shutdown_progress
+
+    # The real handler arms a faulthandler hard-exit timer that nothing in the
+    # test disarms. It would fire twelve seconds later and kill the xdist
+    # worker in the middle of an unrelated test. Record the arming instead,
+    # and cancel any stray C-level timer as a second line of defense.
+    armed = []
+
+    def fake_arm_watchdog(seconds, **kwargs):
+        armed.append(seconds)
+        return lambda: None
+
+    monkeypatch.setattr(shutdown_progress, "arm_watchdog", fake_arm_watchdog)
     ss.reset_shutdown_state_for_tests()
     DatabaseProvider._instance = None
     yield
+    with contextlib.suppress(Exception):
+        faulthandler.cancel_dump_traceback_later()
     ss.reset_shutdown_state_for_tests()
     if DatabaseProvider._instance is not None:
         DatabaseProvider._instance.close_all()
