@@ -259,45 +259,37 @@
     </section>
 </template>
 
-<script>
+<script setup lang="ts">
 import Toggle from "../../forms/Toggle.vue";
 import BitrateInput from "../../forms/BitrateInput.vue";
 
-export default {
-    name: "BatterySettingsSection",
-    components: {
-        BitrateInput,
-        Toggle,
-    },
-    props: {
-        visible: {
-            type: Boolean,
-            default: true,
-        },
-        batterySaver: {
-            type: Object,
-            required: true,
-        },
-        batteryInterfaceRows: {
-            type: Array,
-            default: () => [],
-        },
-        batteryBitrateBusy: {
-            type: Boolean,
-            default: false,
-        },
-    },
-    emits: ["enabled-change", "patch", "bitrate-limit-change", "apply-bitrates", "restore-bitrates"],
-    methods: {
-        onBitrateInput(name, rawBps) {
-            const limits = { ...(this.batterySaver.interfaceBitrateLimits || {}) };
-            if (rawBps === "" || rawBps == null || Number.isNaN(Number(rawBps))) {
-                delete limits[name];
-            } else {
-                limits[name] = Math.max(0, Math.round(Number(rawBps)));
-            }
-            this.$emit("patch", { interfaceBitrateLimits: limits });
-        },
-    },
-};
+defineOptions({ name: "BatterySettingsSection" });
+
+const props = withDefaults(
+    defineProps<{
+        visible?: boolean;
+        batterySaver: Record<string, any>;
+        batteryInterfaceRows?: any[];
+        batteryBitrateBusy?: boolean;
+    }>(),
+    {
+        visible: true,
+        batteryInterfaceRows: () => [],
+        batteryBitrateBusy: false,
+    }
+);
+
+const emit = defineEmits(["enabled-change", "patch", "bitrate-limit-change", "apply-bitrates", "restore-bitrates"]);
+
+function onBitrateInput(name, rawBps) {
+    const limits = { ...(props.batterySaver.interfaceBitrateLimits || {}) };
+    if (rawBps === "" || rawBps == null || Number.isNaN(Number(rawBps))) {
+        delete limits[name];
+    } else {
+        limits[name] = Math.max(0, Math.round(Number(rawBps)));
+    }
+    emit("patch", { interfaceBitrateLimits: limits });
+}
+
+defineExpose({ onBitrateInput });
 </script>

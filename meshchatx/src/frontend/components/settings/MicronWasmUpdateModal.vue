@@ -122,7 +122,8 @@
     </AppModal>
 </template>
 
-<script>
+<script setup>
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import AppModal from "../AppModal.vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
@@ -150,200 +151,219 @@ import {
     pickWasmFileFromDataTransfer,
     pickWasmFileFromFileList,
 } from "../../js/micronWasmUpload.js";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "MicronWasmUpdateModal",
-    components: {
-        AppModal,
-        MaterialDesignIcon,
-    },
-    props: {
-        modelValue: { type: Boolean, default: false },
-    },
-    emits: ["update:modelValue", "saved"],
-    data() {
-        return {
-            busy: false,
-            formError: "",
-            currentInfo: null,
-            bundledReleaseLabel: bundledMicronWasmReleaseTag(),
-            dragDepth: 0,
-        };
-    },
-    computed: {
-        dragActive() {
-            return this.dragDepth > 0;
-        },
-        dropzoneClass() {
-            if (this.busy) {
-                return "border-sem-border bg-sem-surface-muted/30 opacity-80 dark:border-sem-border";
-            }
-            if (this.dragActive) {
-                return "border-sem-accent bg-sem-info/15 dark:border-sem-info dark:bg-sem-info/15";
-            }
-            return "border-sem-border bg-sem-surface-muted/40 hover:border-sem-accent/70 dark:border-sem-border cursor-pointer";
-        },
-    },
-    watch: {
-        modelValue(v) {
-            if (v) {
-                this.formError = "";
-                this.dragDepth = 0;
-                this.loadCurrentInfo();
-                document.addEventListener("paste", this.onWasmPaste);
-            } else {
-                document.removeEventListener("paste", this.onWasmPaste);
-            }
-        },
-    },
-    beforeUnmount() {
-        document.removeEventListener("paste", this.onWasmPaste);
-    },
-    methods: {
-        close() {
-            this.$emit("update:modelValue", false);
-        },
-        openFilePicker() {
-            if (this.busy) {
-                return;
-            }
-            this.$refs.fileInput?.click();
-        },
-        onDragEnter() {
-            if (this.busy) {
-                return;
-            }
-            this.dragDepth += 1;
-        },
-        onDragOver() {
-            if (this.busy) {
-                return;
-            }
-            this.dragDepth = Math.max(this.dragDepth, 1);
-        },
-        onDragLeave() {
-            this.dragDepth = Math.max(0, this.dragDepth - 1);
-        },
-        onDrop(event) {
-            this.dragDepth = 0;
-            if (this.busy) {
-                return;
-            }
-            const file = pickWasmFileFromDataTransfer(event.dataTransfer);
-            if (!file) {
-                this.formError = this.$t("settings.micron_wasm_update_err_not_wasm");
-                return;
-            }
-            this.installWasmFromFile(file);
-        },
-        onWasmPaste(event) {
-            if (!this.modelValue || this.busy) {
-                return;
-            }
-            const file = pickWasmFileFromClipboardEvent(event);
-            if (!file) {
-                return;
-            }
-            event.preventDefault();
-            this.installWasmFromFile(file);
-        },
-        async loadCurrentInfo() {
-            try {
-                const r = await getMicronWasmRuntimeOverride();
-                if (r && r.wasmBytes) {
-                    const normalized = normalizeMicronWasmReleaseTag(r.releaseTag);
-                    this.currentInfo = {
-                        releaseTag: normalized || r.releaseTag,
-                        byteLength: r.wasmBytes.byteLength,
-                    };
-                } else {
-                    this.currentInfo = null;
-                }
-            } catch (e) {
-                console.warn(e);
-                this.currentInfo = null;
-            }
-        },
-        onWasmFileSelected(ev) {
-            const file = pickWasmFileFromFileList(ev.target.files);
-            if (!file) {
-                if (ev.target.files && ev.target.files.length) {
-                    this.formError = this.$t("settings.micron_wasm_update_err_not_wasm");
-                }
-                ev.target.value = "";
-                return;
-            }
-            this.installWasmFromFile(file).finally(() => {
-                ev.target.value = "";
-            });
-        },
-        async installWasmFromFile(file) {
-            this.formError = "";
-            if (!isWasmUploadFile(file)) {
-                this.formError = this.$t("settings.micron_wasm_update_err_not_wasm");
-                return;
-            }
-            this.busy = true;
-            try {
-                const buf = await file.arrayBuffer();
-                if (buf.byteLength > MAX_WASM_OVERRIDE_BYTES) {
-                    this.formError = this.$t("settings.micron_wasm_update_err_too_large");
-                    return;
-                }
-                if (buf.byteLength < 4096) {
-                    this.formError = this.$t("settings.micron_wasm_update_err_too_small");
-                    return;
-                }
-                const wasmSri = await computeWasmSriSha384(buf);
-                const releaseTag =
-                    normalizeMicronWasmReleaseTag(file.name) || String(file.name || "").trim() || "upload";
-                await setMicronWasmRuntimeOverride({
-                    source: "upload",
-                    releaseTag,
-                    wasmSri,
-                    wasmBytes: buf,
-                    expectedSha256Hex: null,
-                });
-                refreshMicronWasmRuntimeOverrideCache();
-                invalidateNomadMicronWasmPreload();
-                const ok = await preloadNomadMicronWasm();
-                if (!ok) {
-                    await clearMicronWasmRuntimeOverride();
-                    refreshMicronWasmRuntimeOverrideCache();
-                    invalidateNomadMicronWasmPreload();
-                    this.formError = this.$t("settings.micron_wasm_update_err_activate_failed");
-                    return;
-                }
-                ToastUtils.success(this.$t("settings.micron_wasm_update_toast_uploaded"));
-                await this.loadCurrentInfo();
-                GlobalEmitter.emit(MICRON_WASM_OVERRIDE_CHANGED_EVENT);
-                this.$emit("saved");
-            } catch (e) {
-                this.formError = (e && e.message) || String(e);
-            } finally {
-                this.busy = false;
-            }
-        },
-        async onRevertBundled() {
-            this.formError = "";
-            this.busy = true;
-            try {
-                await clearMicronWasmRuntimeOverride();
-                refreshMicronWasmRuntimeOverrideCache();
-                invalidateNomadMicronWasmPreload();
-                await preloadNomadMicronWasm();
-                ToastUtils.success(this.$t("settings.micron_wasm_update_toast_reverted"));
-                await this.loadCurrentInfo();
-                GlobalEmitter.emit(MICRON_WASM_OVERRIDE_CHANGED_EVENT);
-                this.$emit("saved");
-            } catch (e) {
-                this.formError = (e && e.message) || String(e);
-            } finally {
-                this.busy = false;
-            }
-        },
-    },
-};
+defineOptions({ name: "MicronWasmUpdateModal" });
+
+const props = defineProps({
+    modelValue: { type: Boolean, default: false },
+});
+
+const emit = defineEmits(["update:modelValue", "saved"]);
+
+const t = useTranslateUi();
+const busy = ref(false);
+const formError = ref("");
+const currentInfo = ref(null);
+const bundledReleaseLabel = bundledMicronWasmReleaseTag();
+const dragDepth = ref(0);
+const fileInput = ref(null);
+
+const dragActive = computed(() => dragDepth.value > 0);
+const dropzoneClass = computed(() => {
+    if (busy.value) {
+        return "border-sem-border bg-sem-surface-muted/30 opacity-80 dark:border-sem-border";
+    }
+    if (dragActive.value) {
+        return "border-sem-accent bg-sem-info/15 dark:border-sem-info dark:bg-sem-info/15";
+    }
+    return "border-sem-border bg-sem-surface-muted/40 hover:border-sem-accent/70 dark:border-sem-border cursor-pointer";
+});
+
+watch(
+    () => props.modelValue,
+    (v) => {
+        if (v) {
+            formError.value = "";
+            dragDepth.value = 0;
+            loadCurrentInfo();
+            document.addEventListener("paste", onWasmPaste);
+        } else {
+            document.removeEventListener("paste", onWasmPaste);
+        }
+    }
+);
+
+onBeforeUnmount(() => {
+    document.removeEventListener("paste", onWasmPaste);
+});
+
+function close() {
+    emit("update:modelValue", false);
+}
+
+function openFilePicker() {
+    if (busy.value) {
+        return;
+    }
+    fileInput.value?.click();
+}
+
+function onDragEnter() {
+    if (busy.value) {
+        return;
+    }
+    dragDepth.value += 1;
+}
+
+function onDragOver() {
+    if (busy.value) {
+        return;
+    }
+    dragDepth.value = Math.max(dragDepth.value, 1);
+}
+
+function onDragLeave() {
+    dragDepth.value = Math.max(0, dragDepth.value - 1);
+}
+
+function onDrop(event) {
+    dragDepth.value = 0;
+    if (busy.value) {
+        return;
+    }
+    const file = pickWasmFileFromDataTransfer(event.dataTransfer);
+    if (!file) {
+        formError.value = t("settings.micron_wasm_update_err_not_wasm");
+        return;
+    }
+    installWasmFromFile(file);
+}
+
+function onWasmPaste(event) {
+    if (!props.modelValue || busy.value) {
+        return;
+    }
+    const file = pickWasmFileFromClipboardEvent(event);
+    if (!file) {
+        return;
+    }
+    event.preventDefault();
+    installWasmFromFile(file);
+}
+
+async function loadCurrentInfo() {
+    try {
+        const r = await getMicronWasmRuntimeOverride();
+        if (r && r.wasmBytes) {
+            const normalized = normalizeMicronWasmReleaseTag(r.releaseTag);
+            currentInfo.value = {
+                releaseTag: normalized || r.releaseTag,
+                byteLength: r.wasmBytes.byteLength,
+            };
+        } else {
+            currentInfo.value = null;
+        }
+    } catch (e) {
+        console.warn(e);
+        currentInfo.value = null;
+    }
+}
+
+function onWasmFileSelected(ev) {
+    const file = pickWasmFileFromFileList(ev.target.files);
+    if (!file) {
+        if (ev.target.files && ev.target.files.length) {
+            formError.value = t("settings.micron_wasm_update_err_not_wasm");
+        }
+        ev.target.value = "";
+        return;
+    }
+    installWasmFromFile(file).finally(() => {
+        ev.target.value = "";
+    });
+}
+
+async function installWasmFromFile(file) {
+    formError.value = "";
+    if (!isWasmUploadFile(file)) {
+        formError.value = t("settings.micron_wasm_update_err_not_wasm");
+        return;
+    }
+    busy.value = true;
+    try {
+        const buf = await file.arrayBuffer();
+        if (buf.byteLength > MAX_WASM_OVERRIDE_BYTES) {
+            formError.value = t("settings.micron_wasm_update_err_too_large");
+            return;
+        }
+        if (buf.byteLength < 4096) {
+            formError.value = t("settings.micron_wasm_update_err_too_small");
+            return;
+        }
+        const wasmSri = await computeWasmSriSha384(buf);
+        const releaseTag = normalizeMicronWasmReleaseTag(file.name) || String(file.name || "").trim() || "upload";
+        await setMicronWasmRuntimeOverride({
+            source: "upload",
+            releaseTag,
+            wasmSri,
+            wasmBytes: buf,
+            expectedSha256Hex: null,
+        });
+        refreshMicronWasmRuntimeOverrideCache();
+        invalidateNomadMicronWasmPreload();
+        const ok = await preloadNomadMicronWasm();
+        if (!ok) {
+            await clearMicronWasmRuntimeOverride();
+            refreshMicronWasmRuntimeOverrideCache();
+            invalidateNomadMicronWasmPreload();
+            formError.value = t("settings.micron_wasm_update_err_activate_failed");
+            return;
+        }
+        ToastUtils.success(t("settings.micron_wasm_update_toast_uploaded"));
+        await loadCurrentInfo();
+        GlobalEmitter.emit(MICRON_WASM_OVERRIDE_CHANGED_EVENT);
+        emit("saved");
+    } catch (e) {
+        formError.value = (e && e.message) || String(e);
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function onRevertBundled() {
+    formError.value = "";
+    busy.value = true;
+    try {
+        await clearMicronWasmRuntimeOverride();
+        refreshMicronWasmRuntimeOverrideCache();
+        invalidateNomadMicronWasmPreload();
+        await preloadNomadMicronWasm();
+        ToastUtils.success(t("settings.micron_wasm_update_toast_reverted"));
+        await loadCurrentInfo();
+        GlobalEmitter.emit(MICRON_WASM_OVERRIDE_CHANGED_EVENT);
+        emit("saved");
+    } catch (e) {
+        formError.value = (e && e.message) || String(e);
+    } finally {
+        busy.value = false;
+    }
+}
+
+defineExpose({
+    busy,
+    formError,
+    currentInfo,
+    dragActive,
+    close,
+    openFilePicker,
+    onDrop,
+    onWasmPaste,
+    loadCurrentInfo,
+    onWasmFileSelected,
+    installWasmFromFile,
+    onRevertBundled,
+});
 </script>
 
 <style scoped>
