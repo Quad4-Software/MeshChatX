@@ -2,13 +2,15 @@
 
 """Robustness tests for REST handlers (archives, bundled docs, lxmf send) and related WS paths."""
 
+import asyncio
 import json
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+import meshchatx.meshchat as meshchat_module
 from tests.backend.http_request_stubs import json_request
 
 
@@ -175,9 +177,10 @@ async def test_lxmf_messages_send_rejects_bad_image_field(mock_app):
 
 
 @pytest.mark.asyncio
-async def test_nomadnet_file_download_invalid_hex_does_not_raise(mock_app):
+async def test_nomadnet_file_download_invalid_hex_is_ignored(mock_app):
+    client = MagicMock()
     await mock_app.on_websocket_data_received(
-        MagicMock(),
+        client,
         {
             "type": "nomadnet.file.download",
             "nomadnet_file_download": {
@@ -186,12 +189,23 @@ async def test_nomadnet_file_download_invalid_hex_does_not_raise(mock_app):
             },
         },
     )
+    client.send_str.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_nomadnet_page_download_invalid_hex_does_not_raise(mock_app):
+async def test_nomadnet_page_download_invalid_hex_reports_failure(
+    mock_app, monkeypatch
+):
+    client = MagicMock()
+    client.send_str = AsyncMock()
+    scheduled = []
+
+    def schedule_now(coro):
+        scheduled.append(asyncio.create_task(coro))
+
+    monkeypatch.setattr(meshchat_module.AsyncUtils, "run_async", schedule_now)
     await mock_app.on_websocket_data_received(
-        MagicMock(),
+        client,
         {
             "type": "nomadnet.page.download",
             "nomadnet_page_download": {
@@ -200,6 +214,15 @@ async def test_nomadnet_page_download_invalid_hex_does_not_raise(mock_app):
             },
         },
     )
+    if scheduled:
+        await asyncio.gather(*scheduled)
+    client.send_str.assert_awaited_once()
+    payload = json.loads(client.send_str.await_args.args[0])
+    failure = payload["nomadnet_page_download"]
+    assert failure["status"] == "failure"
+    assert failure["failure_reason"] == "invalid_destination_hash"
+    assert failure["destination_hash"] == "not-hex"
+    assert failure["page_path"] == "/page/index.mu"
 
 
 @pytest.mark.asyncio
