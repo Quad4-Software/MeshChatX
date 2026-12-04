@@ -551,7 +551,8 @@ describe("App.vue sidebar identity label and announce control", () => {
         await wrapper.find("[data-testid=sidebar-nav-layout-save]").trigger("click");
         await flushPromises();
         const nav = wrapper.findComponent({ name: "AppSidebarNav" });
-        expect(nav.vm.navHoldArmed).toBe(false);
+        expect(nav.attributes("class")).not.toContain("select-none");
+        expect(nav.find('[draggable="true"]').exists()).toBe(false);
         const links = nav.findAllComponents({ name: "SidebarLink" });
         expect(links.length).toBeGreaterThan(0);
         for (const link of links) {

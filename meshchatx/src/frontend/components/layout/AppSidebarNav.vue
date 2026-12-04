@@ -237,141 +237,161 @@
     </nav>
 </template>
 
-<script>
+<script setup>
+import { toRef } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SidebarLink from "../SidebarLink.vue";
-import { navEditHoldMixin } from "../../js/appSidebarNavEditHold.js";
+import { useNavEditHold } from "../../js/useNavEditHold";
 
-export default {
-    name: "AppSidebarNav",
-    components: {
-        MaterialDesignIcon,
-        SidebarLink,
+const props = defineProps({
+    primaryNavGroups: {
+        type: Array,
+        required: true,
     },
-    mixins: [navEditHoldMixin],
-    props: {
-        primaryNavGroups: {
-            type: Array,
-            required: true,
-        },
-        moreNavItems: {
-            type: Array,
-            default: () => [],
-        },
-        isCollapsed: {
-            type: Boolean,
-            default: false,
-        },
-        isEditing: {
-            type: Boolean,
-            default: false,
-        },
-        isShowingMoreNav: {
-            type: Boolean,
-            default: false,
-        },
-        unreadConversationsCount: {
-            type: Number,
-            default: 0,
-        },
-        relayChatUnreadCount: {
-            type: Number,
-            default: 0,
-        },
-        missedCallsCount: {
-            type: Number,
-            default: 0,
-        },
+    moreNavItems: {
+        type: Array,
+        default: () => [],
     },
-    emits: ["more-toggle", "edit-start", "nav-reorder"],
-    methods: {
-        getNavBadgeCount(item) {
-            if (!item.badge?.source) {
-                return 0;
-            }
-            if (item.badge.source === "unreadConversationsCount") {
-                return this.unreadConversationsCount;
-            }
-            if (item.badge.source === "relayChatUnreadCount") {
-                return this.relayChatUnreadCount;
-            }
-            if (item.badge.source === "missedCallsCount") {
-                return this.missedCallsCount;
-            }
-            return 0;
-        },
-        formatNavBadgeCount(item) {
-            const count = this.getNavBadgeCount(item);
-            const cap = item.badge?.cap;
-            if (cap != null && count > cap) {
-                return `${cap}+`;
-            }
-            return String(count);
-        },
-        onItemDragStart(itemId, event) {
-            this.beginNavDrag("item", itemId, event);
-        },
-        onGroupDragStart(groupId, event) {
-            this.beginNavDrag("group", groupId, event);
-        },
-        onItemDragOver(itemId, event) {
-            this.setNavDragOver(`item:${itemId}`, event);
-        },
-        onItemDrop(itemId, event) {
-            if (this.draggingKind === "item" && this.draggingId && this.draggingId !== itemId) {
-                this.$emit("nav-reorder", {
-                    kind: "item",
-                    itemId: this.draggingId,
-                    target: { type: "item", id: itemId, position: this.dropPosition(event) },
-                });
-            } else if (this.draggingKind === "group" && this.draggingId) {
-                const group = this.primaryNavGroups.find((entry) => entry.items.some((item) => item.id === itemId));
-                if (group && group.id !== this.draggingId) {
-                    this.$emit("nav-reorder", {
-                        kind: "group",
-                        groupId: this.draggingId,
-                        beforeGroupId: group.id,
-                    });
-                }
-            }
-            this.clearNavDrag();
-        },
-        onGroupHeaderDrop(groupId) {
-            if (this.draggingKind === "item" && this.draggingId) {
-                this.$emit("nav-reorder", {
-                    kind: "item",
-                    itemId: this.draggingId,
-                    target: { type: "group-start", id: groupId },
-                });
-            } else if (this.draggingKind === "group" && this.draggingId && this.draggingId !== groupId) {
-                this.$emit("nav-reorder", {
-                    kind: "group",
-                    groupId: this.draggingId,
-                    beforeGroupId: groupId,
-                });
-            }
-            this.clearNavDrag();
-        },
-        onGroupListDrop(groupId) {
-            if (this.draggingKind === "item" && this.draggingId) {
-                this.$emit("nav-reorder", {
-                    kind: "item",
-                    itemId: this.draggingId,
-                    target: { type: "group-end", id: groupId },
-                });
-            }
-            this.clearNavDrag();
-        },
-        onMoreDrop() {
-            if (this.draggingKind === "item" && this.draggingId) {
-                this.$emit("nav-reorder", {
-                    kind: "item",
-                    itemId: this.draggingId,
-                    target: { type: "more-start" },
-                });
-            }
-            this.clearNavDrag();
-        },
+    isCollapsed: {
+        type: Boolean,
+        default: false,
     },
-};
+    isEditing: {
+        type: Boolean,
+        default: false,
+    },
+    isShowingMoreNav: {
+        type: Boolean,
+        default: false,
+    },
+    unreadConversationsCount: {
+        type: Number,
+        default: 0,
+    },
+    relayChatUnreadCount: {
+        type: Number,
+        default: 0,
+    },
+    missedCallsCount: {
+        type: Number,
+        default: 0,
+    },
+});
+
+const emit = defineEmits(["more-toggle", "edit-start", "nav-reorder"]);
+
+const {
+    draggingKind,
+    draggingId,
+    dragOverKey,
+    clearNavDrag,
+    onNavHoldPointerDown,
+    onNavHoldPointerMove,
+    onNavHoldPointerUp,
+    onNavHoldClickCapture,
+    onNavHoldContextMenu,
+    beginNavDrag,
+    setNavDragOver,
+    dropPosition,
+} = useNavEditHold({
+    isEditing: toRef(props, "isEditing"),
+    isCollapsed: toRef(props, "isCollapsed"),
+    onEditStart: () => emit("edit-start"),
+});
+
+function getNavBadgeCount(item) {
+    if (!item.badge?.source) {
+        return 0;
+    }
+    if (item.badge.source === "unreadConversationsCount") {
+        return props.unreadConversationsCount;
+    }
+    if (item.badge.source === "relayChatUnreadCount") {
+        return props.relayChatUnreadCount;
+    }
+    if (item.badge.source === "missedCallsCount") {
+        return props.missedCallsCount;
+    }
+    return 0;
+}
+
+function formatNavBadgeCount(item) {
+    const count = getNavBadgeCount(item);
+    const cap = item.badge?.cap;
+    if (cap != null && count > cap) {
+        return `${cap}+`;
+    }
+    return String(count);
+}
+
+function onItemDragStart(itemId, event) {
+    beginNavDrag("item", itemId, event);
+}
+
+function onGroupDragStart(groupId, event) {
+    beginNavDrag("group", groupId, event);
+}
+
+function onItemDragOver(itemId, event) {
+    setNavDragOver(`item:${itemId}`, event);
+}
+
+function onItemDrop(itemId, event) {
+    if (draggingKind.value === "item" && draggingId.value && draggingId.value !== itemId) {
+        emit("nav-reorder", {
+            kind: "item",
+            itemId: draggingId.value,
+            target: { type: "item", id: itemId, position: dropPosition(event) },
+        });
+    } else if (draggingKind.value === "group" && draggingId.value) {
+        const group = props.primaryNavGroups.find((entry) => entry.items.some((item) => item.id === itemId));
+        if (group && group.id !== draggingId.value) {
+            emit("nav-reorder", {
+                kind: "group",
+                groupId: draggingId.value,
+                beforeGroupId: group.id,
+            });
+        }
+    }
+    clearNavDrag();
+}
+
+function onGroupHeaderDrop(groupId) {
+    if (draggingKind.value === "item" && draggingId.value) {
+        emit("nav-reorder", {
+            kind: "item",
+            itemId: draggingId.value,
+            target: { type: "group-start", id: groupId },
+        });
+    } else if (draggingKind.value === "group" && draggingId.value && draggingId.value !== groupId) {
+        emit("nav-reorder", {
+            kind: "group",
+            groupId: draggingId.value,
+            beforeGroupId: groupId,
+        });
+    }
+    clearNavDrag();
+}
+
+function onGroupListDrop(groupId) {
+    if (draggingKind.value === "item" && draggingId.value) {
+        emit("nav-reorder", {
+            kind: "item",
+            itemId: draggingId.value,
+            target: { type: "group-end", id: groupId },
+        });
+    }
+    clearNavDrag();
+}
+
+function onMoreDrop() {
+    if (draggingKind.value === "item" && draggingId.value) {
+        emit("nav-reorder", {
+            kind: "item",
+            itemId: draggingId.value,
+            target: { type: "more-start" },
+        });
+    }
+    clearNavDrag();
+}
 </script>

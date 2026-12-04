@@ -64,11 +64,24 @@ function holdEvent(overrides = {}) {
         button: 0,
         clientX: 10,
         clientY: 10,
-        currentTarget: { setPointerCapture() {} },
-        preventDefault() {},
-        stopPropagation() {},
         ...overrides,
     };
+}
+
+function navItem(wrapper, id = "messages") {
+    return wrapper.get(`[data-nav-item-id="${id}"]`);
+}
+
+function dispatchHoldEvent(target, type, overrides = {}) {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    for (const [key, value] of Object.entries(holdEvent(overrides))) {
+        Object.defineProperty(event, key, { value });
+    }
+    target.element.dispatchEvent(event);
+}
+
+function holdNavItem(wrapper, id = "messages") {
+    dispatchHoldEvent(navItem(wrapper, id), "pointerdown");
 }
 
 describe("AppSidebarNav edit hold", () => {
@@ -79,7 +92,7 @@ describe("AppSidebarNav edit hold", () => {
     it("emits edit-start after a hold on an expanded nav item", async () => {
         vi.useFakeTimers();
         const wrapper = mountGrouped();
-        wrapper.vm.onNavHoldPointerDown(holdEvent());
+        holdNavItem(wrapper);
         await vi.advanceTimersByTimeAsync(NAV_EDIT_HOLD_MS);
         expect(wrapper.emitted("edit-start")).toHaveLength(1);
         wrapper.unmount();
@@ -102,7 +115,7 @@ describe("AppSidebarNav edit hold", () => {
     it("does not emit edit-start when the sidebar is collapsed", async () => {
         vi.useFakeTimers();
         const wrapper = mountGrouped({ isCollapsed: true });
-        wrapper.vm.onNavHoldPointerDown(holdEvent());
+        holdNavItem(wrapper);
         await vi.advanceTimersByTimeAsync(NAV_EDIT_HOLD_MS);
         expect(wrapper.emitted("edit-start")).toBeUndefined();
         wrapper.unmount();
@@ -111,8 +124,8 @@ describe("AppSidebarNav edit hold", () => {
     it("cancels hold when the pointer moves", async () => {
         vi.useFakeTimers();
         const wrapper = mountGrouped();
-        wrapper.vm.onNavHoldPointerDown(holdEvent());
-        wrapper.vm.onNavHoldPointerMove(holdEvent({ clientX: 40, clientY: 40 }));
+        holdNavItem(wrapper);
+        dispatchHoldEvent(navItem(wrapper), "pointermove", { clientX: 40, clientY: 40 });
         await vi.advanceTimersByTimeAsync(NAV_EDIT_HOLD_MS);
         expect(wrapper.emitted("edit-start")).toBeUndefined();
         wrapper.unmount();
@@ -121,8 +134,8 @@ describe("AppSidebarNav edit hold", () => {
     it("emits edit-start after a hold on a section header", async () => {
         vi.useFakeTimers();
         const wrapper = mountGrouped();
-        expect(wrapper.get('[data-group-id="communicate"]').exists()).toBe(true);
-        wrapper.vm.onNavHoldPointerDown(holdEvent());
+        const groupHeader = wrapper.get('[data-group-id="communicate"]');
+        dispatchHoldEvent(groupHeader, "pointerdown");
         await vi.advanceTimersByTimeAsync(NAV_EDIT_HOLD_MS);
         expect(wrapper.emitted("edit-start")).toHaveLength(1);
         wrapper.unmount();
@@ -185,16 +198,18 @@ describe("AppSidebarNav edit hold", () => {
             },
         });
         await wrapper.get('[data-nav-item-id="messages"]');
-        wrapper.vm.onNavHoldPointerDown(holdEvent());
+        holdNavItem(wrapper);
         await vi.advanceTimersByTimeAsync(NAV_EDIT_HOLD_MS);
         expect(wrapper.emitted("edit-start")).toHaveLength(1);
         wrapper.unmount();
     });
 
-    it("does not capture the pointer on hold", () => {
+    it("does not capture the pointer on hold", async () => {
         const wrapper = mountGrouped();
         const setPointerCapture = vi.fn();
-        wrapper.vm.onNavHoldPointerDown(holdEvent({ currentTarget: { setPointerCapture } }));
+        const item = navItem(wrapper);
+        item.element.setPointerCapture = setPointerCapture;
+        dispatchHoldEvent(item, "pointerdown");
         expect(setPointerCapture).not.toHaveBeenCalled();
         wrapper.unmount();
     });
@@ -202,27 +217,33 @@ describe("AppSidebarNav edit hold", () => {
     it("does not swallow clicks after edit mode ends", async () => {
         vi.useFakeTimers();
         const wrapper = mountGrouped();
-        wrapper.vm.onNavHoldPointerDown(holdEvent());
+        const item = navItem(wrapper);
+        dispatchHoldEvent(item, "pointerdown");
         await vi.advanceTimersByTimeAsync(NAV_EDIT_HOLD_MS);
-        expect(wrapper.vm.navHoldArmed).toBe(true);
         await wrapper.setProps({ isEditing: true });
         await wrapper.setProps({ isEditing: false });
-        expect(wrapper.vm.navHoldArmed).toBe(false);
-        const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
-        wrapper.vm.onNavHoldClickCapture(event);
-        expect(event.preventDefault).not.toHaveBeenCalled();
-        expect(event.stopPropagation).not.toHaveBeenCalled();
+        const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+        item.element.dispatchEvent(click);
+        expect(click.defaultPrevented).toBe(false);
         wrapper.unmount();
     });
 
     it("clears the hold click guard so later clicks can navigate", async () => {
         vi.useFakeTimers();
         const wrapper = mountGrouped();
-        wrapper.vm.onNavHoldPointerDown(holdEvent());
+        const item = navItem(wrapper);
+        dispatchHoldEvent(item, "pointerdown");
         await vi.advanceTimersByTimeAsync(NAV_EDIT_HOLD_MS);
-        expect(wrapper.vm.navHoldArmed).toBe(true);
+        const blockedClick = new MouseEvent("click", { bubbles: true, cancelable: true });
+        item.element.dispatchEvent(blockedClick);
+        expect(blockedClick.defaultPrevented).toBe(true);
+
+        dispatchHoldEvent(item, "pointerdown");
+        await vi.advanceTimersByTimeAsync(NAV_EDIT_HOLD_MS);
         await vi.advanceTimersByTimeAsync(NAV_EDIT_CLICK_GUARD_MS);
-        expect(wrapper.vm.navHoldArmed).toBe(false);
+        const laterClick = new MouseEvent("click", { bubbles: true, cancelable: true });
+        item.element.dispatchEvent(laterClick);
+        expect(laterClick.defaultPrevented).toBe(false);
         wrapper.unmount();
     });
 });
