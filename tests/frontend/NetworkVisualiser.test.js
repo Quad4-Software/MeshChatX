@@ -204,7 +204,7 @@ describe("NetworkVisualiser.vue", () => {
         const headerRow = wrapper
             .findAll("div")
             .find((d) => d.text().includes("Reticulum Mesh") && d.classes().includes("cursor-pointer"));
-        expect(headerRow).toBeDefined();
+        expect(headerRow?.text()).toContain("Reticulum Mesh");
         await headerRow.trigger("click");
         expect(wrapper.vm.isShowingControls).toBe(!before);
     });
@@ -221,7 +221,6 @@ describe("NetworkVisualiser.vue", () => {
         await wrapper.vm.$nextTick();
 
         const overlay = wrapper.find(".absolute.inset-0.z-20");
-        expect(overlay.exists()).toBe(true);
         expect(overlay.text()).toContain("Batch 2 / 4");
         expect(overlay.text()).toContain("50%");
     });
@@ -565,7 +564,7 @@ describe("NetworkVisualiser.vue", () => {
         const multiHopEdge = wrapper.vm.edges.get("eth0~node2");
         expect(multiHopEdge.color.color).toBe("#3b82f6");
         expect(multiHopEdge.width).toBeLessThan(directPeerEdge.width);
-        expect(wrapper.vm.network.redraw).toHaveBeenCalled();
+        expect(wrapper.vm.network.redraw).toHaveBeenCalledTimes(1);
     });
 
     it("creates interface nodes and edges from path table when interface-stats is empty", async () => {
@@ -679,7 +678,7 @@ describe("NetworkVisualiser.vue", () => {
         vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
         const setGraph = vi.fn();
-        const getCounts = vi.fn().mockReturnValue({ nodes: 3, edges: 2 });
+        const getCounts = vi.fn().mockReturnValue({ nodes: 2, edges: 1 });
         const getPositions = vi.fn().mockReturnValue({ me: { x: 0, y: 0 } });
         const scheduleSpy = vi.spyOn(wrapper.vm, "scheduleIconQueue");
         wrapper.vm.webglEngine = {
@@ -697,10 +696,13 @@ describe("NetworkVisualiser.vue", () => {
         wrapper.vm.pathTable = [];
         wrapper.vm.announces = {};
         await wrapper.vm.processVisualization();
-        expect(setGraph).toHaveBeenCalled();
-        expect(wrapper.vm.graphNodeCount).toBe(3);
-        expect(wrapper.vm.graphEdgeCount).toBe(2);
-        expect(scheduleSpy).toHaveBeenCalled();
+        expect(setGraph).toHaveBeenCalledTimes(1);
+        expect(setGraph.mock.calls[0][0]).toHaveLength(2);
+        expect(setGraph.mock.calls[0][1]).toHaveLength(1);
+        expect(setGraph.mock.calls[0][2]).toEqual({ preserveCamera: true });
+        expect(wrapper.vm.graphNodeCount).toBe(2);
+        expect(wrapper.vm.graphEdgeCount).toBe(1);
+        expect(scheduleSpy).toHaveBeenCalledTimes(1);
     });
 
     it("onAutoReload uses silent update without loading overlay", async () => {
@@ -783,7 +785,7 @@ describe("NetworkVisualiser.vue", () => {
         await wrapper.vm.processVisualization();
 
         const node = wrapper.vm.nodes.get("discovered~d1");
-        expect(node).toBeTruthy();
+        expect(node?.id).toBe("discovered~d1");
         expect(node.group).toBe("discovered");
         expect(node.image).toContain("interface_connected");
         // WASM parity: discovered nodes scatter on the 560-800 band.
@@ -791,7 +793,7 @@ describe("NetworkVisualiser.vue", () => {
         expect(r).toBeGreaterThanOrEqual(560);
         expect(r).toBeLessThanOrEqual(800);
         const edge = wrapper.vm.edges.get("me~discovered~d1");
-        expect(edge).toBeTruthy();
+        expect(edge?.id).toBe("me~discovered~d1");
         expect(edge.width).toBe(1);
         wrapper.unmount();
     });
@@ -843,9 +845,9 @@ describe("NetworkVisualiser.vue", () => {
 
         await wrapper.vm.processVisualization();
 
-        expect(wrapper.vm.nodes.get("discovered~dn")).toBeTruthy();
+        expect(wrapper.vm.nodes.get("discovered~dn")?.id).toBe("discovered~dn");
         // null hops bypass hop_max, matching the WASM builder.
-        expect(wrapper.vm.nodes.get("discovered~du")).toBeTruthy();
+        expect(wrapper.vm.nodes.get("discovered~du")?.id).toBe("discovered~du");
         expect(wrapper.vm.nodes.get("discovered~df")).toBeNull();
         expect(wrapper.vm.edges.get("me~discovered~df")).toBeNull();
         wrapper.unmount();
@@ -872,8 +874,10 @@ describe("NetworkVisualiser.vue", () => {
             { name: "Gamma", discovery_hash: "dc", hops: 1 },
         ];
         wrapper.vm.searchQuery = "10.20.0";
-        await vi.waitFor(() => expect(wrapper.vm.nodes.get("discovered~da")).toBeTruthy(), { timeout: 5000 });
-        expect(wrapper.vm.nodes.get("discovered~db")).toBeTruthy();
+        await vi.waitFor(() => expect(wrapper.vm.nodes.get("discovered~da")?.id).toBe("discovered~da"), {
+            timeout: 5000,
+        });
+        expect(wrapper.vm.nodes.get("discovered~db")?.id).toBe("discovered~db");
         expect(wrapper.vm.nodes.get("discovered~dc")).toBeNull();
         wrapper.unmount();
     });
@@ -895,11 +899,11 @@ describe("NetworkVisualiser.vue", () => {
         wrapper.vm.showDiscoveredInterfaces = true;
         wrapper.vm.discoveredInterfaces = [{ name: "eth0-peer", discovery_hash: "d9", hops: 1 }];
         wrapper.vm.searchQuery = "eth0";
-        await vi.waitFor(() => expect(wrapper.vm.nodes.get("eth0")).toBeTruthy(), { timeout: 5000 });
+        await vi.waitFor(() => expect(wrapper.vm.nodes.get("eth0")?.id).toBe("eth0"), { timeout: 5000 });
 
         expect(wrapper.vm.nodes.get("me")).toBeNull();
-        expect(wrapper.vm.nodes.get("eth0")).toBeTruthy();
-        expect(wrapper.vm.nodes.get("discovered~d9")).toBeTruthy();
+        expect(wrapper.vm.nodes.get("eth0")?.id).toBe("eth0");
+        expect(wrapper.vm.nodes.get("discovered~d9")?.id).toBe("discovered~d9");
         expect(wrapper.vm.edges.get("me~eth0")).toBeNull();
         expect(wrapper.vm.edges.get("me~discovered~d9")).toBeNull();
         wrapper.unmount();
@@ -928,7 +932,6 @@ describe("NetworkVisualiser.vue", () => {
 
         const spots = ["eth0", "wlan0", "tun0"].map((id) => wrapper.vm.nodes.get(id));
         for (const n of spots) {
-            expect(n).toBeTruthy();
             expect(Math.hypot(n.x, n.y)).toBeCloseTo(210, 1);
         }
         const unique = new Set(spots.map((n) => `${Math.round(n.x)},${Math.round(n.y)}`));

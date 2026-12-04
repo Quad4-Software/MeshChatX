@@ -29,7 +29,7 @@ describe("SRI (Subresource Integrity) Verification", () => {
             }
 
             const integrity = JSON.parse(readFileSync(integrityPath, "utf-8"));
-            expect(integrity.version).toBeTruthy();
+            expect(integrity.version).toBe("v1.3.0");
             expect(integrity.wasm).toMatch(/^sha384-[A-Za-z0-9+/=]+$/);
             expect(integrity.wasmExec).toMatch(/^sha384-[A-Za-z0-9+/=]+$/);
 
@@ -62,7 +62,7 @@ describe("SRI (Subresource Integrity) Verification", () => {
             }
 
             const integrity = JSON.parse(readFileSync(integrityPath, "utf-8"));
-            expect(integrity.version).toBeTruthy();
+            expect(integrity.version).toBe("1.2.0");
             expect(integrity.wasm).toMatch(/^sha384-[A-Za-z0-9+/=]+$/);
             expect(integrity.wasmExec).toMatch(/^sha384-[A-Za-z0-9+/=]+$/);
 
@@ -86,7 +86,7 @@ describe("SRI (Subresource Integrity) Verification", () => {
             }
 
             const integrity = JSON.parse(readFileSync(integrityPath, "utf-8"));
-            expect(integrity.version).toBeTruthy();
+            expect(integrity.version).toBe("1.0.0");
             expect(integrity.wasm).toMatch(/^sha384-[A-Za-z0-9+/=]+$/);
             expect(integrity.wasmExec).toMatch(/^sha384-[A-Za-z0-9+/=]+$/);
 
@@ -110,8 +110,7 @@ describe("SRI (Subresource Integrity) Verification", () => {
             expect(existsSync(integrityPath)).toBe(true);
 
             const integrity = JSON.parse(readFileSync(integrityPath, "utf-8"));
-            expect(integrity.version).toBeTruthy();
-            expect(integrity.files).toBeTruthy();
+            expect(integrity.version).toBe("local");
 
             const requiredFiles = [
                 "c2dec.wasm",
@@ -125,6 +124,7 @@ describe("SRI (Subresource Integrity) Verification", () => {
                 "processor.js",
                 "wav-encoder.js",
             ];
+            expect(Object.keys(integrity.files).sort()).toEqual([...requiredFiles].sort());
 
             for (const file of requiredFiles) {
                 expect(integrity.files[file]).toMatch(/^sha384-[A-Za-z0-9+/=]+$/);
@@ -146,8 +146,7 @@ describe("SRI (Subresource Integrity) Verification", () => {
             expect(existsSync(integrityPath)).toBe(true);
 
             const integrity = JSON.parse(readFileSync(integrityPath, "utf-8"));
-            expect(integrity.version).toBeTruthy();
-            expect(integrity.files).toBeTruthy();
+            expect(integrity.version).toBe("local");
 
             const requiredFiles = [
                 "zip.min.js",
@@ -157,6 +156,7 @@ describe("SRI (Subresource Integrity) Verification", () => {
                 "nrf52_dfu_flasher.js",
                 "rnode.js",
             ];
+            expect(Object.keys(integrity.files).sort()).toEqual([...requiredFiles].sort());
 
             for (const file of requiredFiles) {
                 expect(integrity.files[file]).toMatch(/^sha384-[A-Za-z0-9+/=]+$/);

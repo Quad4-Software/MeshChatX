@@ -105,7 +105,7 @@ describe("SendMessageButton Component", () => {
             },
         });
         const button = wrapper.find("button");
-        expect(button.attributes("disabled")).toBeDefined();
+        expect(button.element.disabled).toBe(true);
     });
 
     it("shows delivery method in button text", () => {
@@ -131,7 +131,7 @@ describe("SendMessageButton Component", () => {
         });
         const sendButton = wrapper.findAll("button")[0];
         await sendButton.trigger("click");
-        expect(wrapper.emitted("send")).toBeTruthy();
+        expect(wrapper.emitted("send")).toEqual([[]]);
     });
 
     it("opens dropdown menu when dropdown button is clicked", async () => {
@@ -160,8 +160,7 @@ describe("SendMessageButton Component", () => {
         wrapper.vm.showMenu();
         await wrapper.vm.$nextTick();
         wrapper.vm.setDeliveryMethod("direct");
-        expect(wrapper.emitted("delivery-method-changed")).toBeTruthy();
-        expect(wrapper.emitted("delivery-method-changed")[0]).toEqual(["direct"]);
+        expect(wrapper.emitted("delivery-method-changed")).toEqual([["direct"]]);
     });
 
     it("closes menu after selecting delivery method", async () => {
@@ -192,7 +191,7 @@ describe("SendMessageButton Component", () => {
         wrapper.vm.showMenu();
         await wrapper.vm.$nextTick();
         wrapper.vm.emitCommandOrRequest();
-        expect(wrapper.emitted("send-command-or-request")).toBeTruthy();
+        expect(wrapper.emitted("send-command-or-request")).toEqual([[]]);
         expect(wrapper.vm.isShowingMenu).toBe(false);
     });
 
@@ -209,7 +208,7 @@ describe("SendMessageButton Component", () => {
         wrapper.vm.showMenu();
         await wrapper.vm.$nextTick();
         wrapper.vm.emitPaperCompose();
-        expect(wrapper.emitted("send-paper-compose")).toBeTruthy();
+        expect(wrapper.emitted("send-paper-compose")).toEqual([[]]);
     });
 });
 
@@ -233,8 +232,7 @@ describe("Toggle Component", () => {
         });
         const input = wrapper.find("input");
         await input.setChecked(true);
-        expect(wrapper.emitted("update:modelValue")).toBeTruthy();
-        expect(wrapper.emitted("update:modelValue")[0]).toEqual([true]);
+        expect(wrapper.emitted("update:modelValue")).toEqual([[true]]);
     });
 
     it("reflects modelValue prop correctly", () => {
@@ -266,8 +264,8 @@ describe("Toggle Component", () => {
             },
         });
         const input = wrapper.find("input");
-        await input.trigger("change");
-        expect(wrapper.emitted("update:modelValue")).toBeTruthy();
+        await input.setChecked(true);
+        expect(wrapper.emitted("update:modelValue")).toEqual([[true]]);
     });
 });
 
@@ -323,7 +321,7 @@ describe("DropDownMenu Component", () => {
         await wrapper.vm.$nextTick();
         await wrapper.vm.$nextTick();
         const menuContent = document.body.querySelector(".menu-item");
-        expect(menuContent).toBeTruthy();
+        expect(menuContent?.textContent).toBe("Item 1");
     });
 
     it("hides menu when clicking outside", async () => {
@@ -352,7 +350,7 @@ describe("DropDownMenu Component", () => {
         wrapper.vm.showMenu();
         await wrapper.vm.$nextTick();
         await wrapper.vm.$nextTick();
-        expect(document.body.querySelector(".menu-item")).toBeTruthy();
+        expect(document.body.querySelector(".menu-item")?.textContent).toBe("Item 1");
         wrapper.vm.hideMenu();
         expect(wrapper.vm.isShowingMenu).toBe(false);
     });
@@ -452,10 +450,8 @@ describe("SettingsPage Component", () => {
         await wrapper.vm.getConfig();
         await wrapper.vm.$nextTick();
 
-        expect(wrapper.vm.config).toBeDefined();
-        expect(wrapper.vm.config.display_name).toBe("Test User");
+        expect(wrapper.vm.config?.display_name).toBe("Test User");
         const displayNameInput = wrapper.find('input[type="text"]');
-        expect(displayNameInput.exists()).toBe(true);
         expect(displayNameInput.element.value).toBe("Test User");
     });
 
@@ -484,7 +480,7 @@ describe("SettingsPage Component", () => {
         await wrapper.vm.$nextTick();
         wrapper.vm.onBanishedEffectEnabledChange(false);
         await wrapper.vm.$nextTick();
-        expect(axiosMock.patch).toHaveBeenCalled();
+        expect(axiosMock.patch).toHaveBeenCalledWith("/api/v1/config", { banished_effect_enabled: false });
     });
 
     it("updates banished text when input changes", async () => {
@@ -722,28 +718,22 @@ describe("SettingsPage Component", () => {
         expect(wrapper.text()).toContain("app.transport_shared_instance_notice");
     });
 
-    it("handles multiple toggle changes without errors", async () => {
+    it("saves stranger message toggles with exact payloads", async () => {
         const wrapper = mountSettingsPage();
         await wrapper.vm.$nextTick();
         await wrapper.vm.getConfig();
         await wrapper.vm.$nextTick();
 
-        if (!wrapper.vm.config) {
-            wrapper.vm.config = {
-                banished_effect_enabled: false,
-                auto_resend_failed_messages_when_announce_received: false,
-            };
-        }
-
         const toggles = wrapper.findAllComponents(Toggle);
-        for (const toggle of toggles.slice(0, 2)) {
-            try {
-                await toggle.vm.$emit("update:modelValue", true);
-                await wrapper.vm.$nextTick();
-            } catch (e) {}
-        }
+        await toggles[0].vm.$emit("update:modelValue", true);
+        await wrapper.vm.$nextTick();
+        await toggles[1].vm.$emit("update:modelValue", true);
+        await wrapper.vm.$nextTick();
 
-        expect(axiosMock.patch).toHaveBeenCalled();
+        expect(axiosMock.patch.mock.calls).toEqual([
+            ["/api/v1/config", { block_attachments_from_strangers: true }],
+            ["/api/v1/config", { block_all_from_strangers: true }],
+        ]);
     });
 });
 
@@ -769,7 +759,7 @@ describe("Button Interactions and Accessibility", () => {
         });
         const buttons = wrapper.findAll("button");
         buttons.forEach((button) => {
-            expect(button.attributes("disabled")).toBeDefined();
+            expect(button.element.disabled).toBe(true);
         });
     });
 
@@ -782,7 +772,7 @@ describe("Button Interactions and Accessibility", () => {
         });
         const input = wrapper.find("input");
         expect(input.attributes("id")).toBe("test-toggle");
-        await input.trigger("change");
-        expect(wrapper.emitted("update:modelValue")).toBeTruthy();
+        await input.setChecked(true);
+        expect(wrapper.emitted("update:modelValue")).toEqual([[true]]);
     });
 });

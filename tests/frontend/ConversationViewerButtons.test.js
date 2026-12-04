@@ -105,7 +105,7 @@ describe("ConversationViewer.vue button interactions", () => {
         const start = performance.now();
         const wrapper = mountViewer();
         const elapsed = performance.now() - start;
-        expect(wrapper.find(".flex").exists()).toBe(true);
+        expect(wrapper.text()).toContain("Test Peer");
         expect(elapsed).toBeLessThan(RENDER_THRESHOLD_MS);
     });
 
@@ -116,7 +116,7 @@ describe("ConversationViewer.vue button interactions", () => {
 
         await wrapper.vm.onBanishHeaderClick();
 
-        expect(DialogUtils.confirm).toHaveBeenCalled();
+        expect(DialogUtils.confirm).toHaveBeenCalledWith("messages.banish_confirm");
         expect(axiosMock.post).toHaveBeenCalledWith(
             "/api/v1/blocked-destinations",
             expect.objectContaining({ destination_hash: "a".repeat(32) })
@@ -151,7 +151,8 @@ describe("ConversationViewer.vue button interactions", () => {
         await wrapper.vm.$nextTick();
 
         const closeBtn = wrapper.find("[data-testid=conversation-close]");
-        expect(closeBtn.exists()).toBe(true);
+        expect(closeBtn.element.tagName).toBe("BUTTON");
+        expect(closeBtn.attributes("title")).toBe("common.close");
 
         await closeBtn.trigger("click");
 
@@ -183,7 +184,8 @@ describe("ConversationViewer.vue button interactions", () => {
         const menuEl = Array.from(document.body.querySelectorAll(".context-menu-panel")).find(
             (el) => el.textContent?.includes("messages.reply") && el.textContent?.includes("common.delete")
         );
-        expect(menuEl).toBeTruthy();
+        expect(menuEl?.textContent).toContain("messages.reply");
+        expect(menuEl?.textContent).toContain("common.delete");
 
         const replyBtn = menuEl?.querySelector("button");
         expect(replyBtn?.textContent).toContain("messages.reply");
@@ -257,7 +259,7 @@ describe("ConversationViewer.vue button interactions", () => {
         const deleteBtn = menuEl
             ? Array.from(menuEl.querySelectorAll("button")).find((b) => b.textContent.includes("common.delete"))
             : null;
-        expect(deleteBtn).toBeTruthy();
+        expect(deleteBtn?.textContent).toContain("common.delete");
 
         deleteBtn?.click();
         await wrapper.vm.$nextTick();
@@ -341,7 +343,7 @@ describe("ConversationViewer.vue button interactions", () => {
 
             wrapper.vm.onMobileAttachFiles();
 
-            expect(clickSpy).toHaveBeenCalled();
+            expect(clickSpy).toHaveBeenCalledWith();
             clickSpy.mockRestore();
         });
 
@@ -538,7 +540,7 @@ describe("ConversationViewer.vue button interactions", () => {
             const wrapper = mountViewer();
             wrapper.vm.newMessageText = "paper body";
             await wrapper.vm.generatePaperMessageFromComposition();
-            expect(sendSpy).toHaveBeenCalled();
+            expect(sendSpy).toHaveBeenCalledTimes(1);
             const payload = JSON.parse(sendSpy.mock.calls[0][0]);
             expect(payload.type).toBe("lxm.generate_paper_uri");
             expect(payload.destination_hash).toBe("a".repeat(32));
@@ -576,7 +578,7 @@ describe("ConversationViewer.vue button interactions", () => {
             wrapper.vm.showLocationActionMenu = true;
             const shareSpy = vi.spyOn(wrapper.vm, "shareLocation").mockResolvedValue(undefined);
             await wrapper.vm.selectSendLocation();
-            expect(shareSpy).toHaveBeenCalled();
+            expect(shareSpy).toHaveBeenCalledWith();
             expect(wrapper.vm.showLocationActionMenu).toBe(false);
             shareSpy.mockRestore();
         });
@@ -586,7 +588,7 @@ describe("ConversationViewer.vue button interactions", () => {
             wrapper.vm.showLocationActionMenu = true;
             const reqSpy = vi.spyOn(wrapper.vm, "requestLocation").mockResolvedValue(undefined);
             await wrapper.vm.selectRequestLocation();
-            expect(reqSpy).toHaveBeenCalled();
+            expect(reqSpy).toHaveBeenCalledWith();
             expect(wrapper.vm.showLocationActionMenu).toBe(false);
             reqSpy.mockRestore();
         });
@@ -648,7 +650,7 @@ describe("ConversationViewer.vue button interactions", () => {
             const wrapper = mountViewer();
             const sendSpy = vi.spyOn(wrapper.vm, "sendMessage").mockResolvedValue(undefined);
             await wrapper.vm.onComposerSendClick();
-            expect(sendSpy).toHaveBeenCalled();
+            expect(sendSpy).toHaveBeenCalledWith();
             sendSpy.mockRestore();
         });
 
@@ -663,7 +665,7 @@ describe("ConversationViewer.vue button interactions", () => {
             });
             const sendSpy = vi.spyOn(wrapper.vm, "sendMessage").mockResolvedValue(undefined);
             await wrapper.vm.shareLocation();
-            expect(sendSpy).toHaveBeenCalled();
+            expect(sendSpy).toHaveBeenCalledWith();
             expect(wrapper.vm.newMessageTelemetry).toMatchObject({
                 latitude: 12.34,
                 longitude: 56.78,
@@ -689,19 +691,20 @@ describe("ConversationViewer.vue button interactions", () => {
             await wrapper.vm.$nextTick();
 
             const clip = wrapper.findAll("button").find((b) => b.attributes("title") === "messages.attachments");
-            expect(clip).toBeTruthy();
+            expect(clip?.element.tagName).toBe("BUTTON");
+            expect(clip?.attributes("title")).toBe("messages.attachments");
 
             await wrapper.setData({ showMobileAttachmentMenu: true });
             await wrapper.vm.$nextTick();
 
             const holder = clip.element.parentElement;
             const menu = [...holder.children].find((el) => el !== clip.element && el.classList.contains("absolute"));
-            expect(menu).toBeTruthy();
+            expect(menu?.classList.contains("absolute")).toBe(true);
             // menu items outside this wrapper are swallowed as outside clicks
             expect(holder.contains(menu)).toBe(true);
 
             const acc = [...menu.querySelectorAll("button")].find((b) => b.textContent.includes("messages.add_image"));
-            expect(acc).toBeTruthy();
+            expect(acc?.textContent).toContain("messages.add_image");
             acc.click();
             await wrapper.vm.$nextTick();
 
@@ -742,7 +745,7 @@ describe("ConversationViewer.vue button interactions", () => {
             const acc = [...document.querySelectorAll("button")].find((b) =>
                 b.textContent.includes("messages.add_image")
             );
-            expect(acc).toBeTruthy();
+            expect(acc?.textContent).toContain("messages.add_image");
             // a tap is touchstart then click. the touchstart used to count as
             // an outside click and destroyed the menu before the click landed.
             acc.dispatchEvent(new Event("touchstart", { bubbles: true }));
@@ -758,7 +761,7 @@ describe("ConversationViewer.vue button interactions", () => {
         it("adjustTextareaHeight grows the composer textarea up to the 200px cap", () => {
             const wrapper = mountViewer();
             const ta = wrapper.find("#message-input").element;
-            expect(ta).toBeTruthy();
+            expect(ta.tagName).toBe("TEXTAREA");
 
             Object.defineProperty(ta, "scrollHeight", { value: 96, configurable: true });
             wrapper.vm.adjustTextareaHeight();

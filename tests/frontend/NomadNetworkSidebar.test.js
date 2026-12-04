@@ -94,9 +94,11 @@ describe("NomadNetworkSidebar.vue", () => {
         await wrapper.vm.$nextTick();
 
         const favouriteCard = wrapper.find(".favourite-card");
-        expect(favouriteCard.exists()).toBe(true);
+        expect(favouriteCard.text()).toContain("Test Favourite");
         const dotsBtn = favouriteCard.findComponent({ name: "IconButton" });
         expect(dotsBtn.exists()).toBe(true);
+        expect(dotsBtn.classes()).toContain("shrink-0");
+        expect(dotsBtn.find('[data-icon-name="dots-vertical"]').exists()).toBe(true);
 
         await dotsBtn.trigger("click");
         await wrapper.vm.$nextTick();
@@ -119,7 +121,7 @@ describe("NomadNetworkSidebar.vue", () => {
 
         const menuEls = document.body.querySelectorAll(".context-menu-panel");
         const menuEl = Array.from(menuEls).find((el) => el.textContent.includes("nomadnet.rename"));
-        expect(menuEl).toBeTruthy();
+        expect(menuEl?.textContent).toContain("nomadnet.rename");
         expect(menuEl.textContent).toContain("nomadnet.block_node");
         expect(menuEl.textContent).toContain("nomadnet.remove");
     });
@@ -133,8 +135,7 @@ describe("NomadNetworkSidebar.vue", () => {
         };
         await wrapper.vm.renameFavouriteFromContext();
 
-        expect(wrapper.emitted("rename-favourite")).toBeDefined();
-        expect(wrapper.emitted("rename-favourite")).toHaveLength(1);
+        expect(wrapper.emitted("rename-favourite")).toEqual([[defaultFavourite]]);
     });
 
     it("remove from favourite context menu emits remove-favourite", async () => {
@@ -146,8 +147,7 @@ describe("NomadNetworkSidebar.vue", () => {
         };
         await wrapper.vm.removeFavouriteFromContext();
 
-        expect(wrapper.emitted("remove-favourite")).toBeDefined();
-        expect(wrapper.emitted("remove-favourite")).toHaveLength(1);
+        expect(wrapper.emitted("remove-favourite")).toEqual([[defaultFavourite]]);
     });
 
     it("banish from favourite context menu calls API and emits block-status-changed", async () => {
@@ -163,15 +163,15 @@ describe("NomadNetworkSidebar.vue", () => {
 
         const menuEls = document.body.querySelectorAll(".context-menu-panel");
         const menuEl = Array.from(menuEls).find((el) => el.textContent.includes("nomadnet.rename"));
-        expect(menuEl).toBeTruthy();
+        expect(menuEl?.textContent).toContain("nomadnet.rename");
         const banishBtn = Array.from(menuEl.querySelectorAll("button")).find((b) =>
             b.textContent.includes("nomadnet.block_node")
         );
-        expect(banishBtn).toBeTruthy();
+        expect(banishBtn?.textContent).toContain("nomadnet.block_node");
         await banishBtn.click();
         await wrapper.vm.$nextTick();
 
-        expect(DialogUtils.confirm).toHaveBeenCalled();
+        expect(DialogUtils.confirm).toHaveBeenCalledWith("nomadnet.block_node_confirm");
         expect(axiosMock.post).toHaveBeenCalledWith(
             "/api/v1/blocked-destinations",
             expect.objectContaining({ destination_hash: defaultFavourite.destination_hash })
@@ -198,7 +198,7 @@ describe("NomadNetworkSidebar.vue", () => {
         await wrapper.vm.$nextTick();
 
         const announceCard = wrapper.find(".announce-card");
-        expect(announceCard.exists()).toBe(true);
+        expect(announceCard.text()).toContain("Test Node");
 
         await announceCard.trigger("contextmenu");
         await wrapper.vm.$nextTick();
@@ -232,7 +232,7 @@ describe("NomadNetworkSidebar.vue", () => {
         await wrapper.vm.blockAnnounceFromContext();
         await wrapper.vm.$nextTick();
 
-        expect(DialogUtils.confirm).toHaveBeenCalled();
+        expect(DialogUtils.confirm).toHaveBeenCalledWith("nomadnet.block_node_confirm");
         expect(axiosMock.post).toHaveBeenCalledWith(
             "/api/v1/blocked-destinations",
             expect.objectContaining({ destination_hash: defaultNode.identity_hash })
@@ -246,7 +246,8 @@ describe("NomadNetworkSidebar.vue", () => {
         await wrapper.vm.$nextTick();
 
         const input = wrapper.find('input[placeholder="nomadnet.enter_nomadnet_url"]');
-        expect(input.exists()).toBe(true);
+        expect(input.element.tagName).toBe("INPUT");
+        expect(input.attributes("placeholder")).toBe("nomadnet.enter_nomadnet_url");
         await input.setValue("abcd1234abcd1234abcd1234abcd1234:/page/index.mu");
         await input.trigger("keyup.enter");
 
@@ -268,7 +269,7 @@ describe("NomadNetworkSidebar.vue", () => {
         await wrapper.vm.$nextTick();
 
         const spinner = wrapper.find('[data-icon-name="loading"]');
-        expect(spinner.exists()).toBe(true);
+        expect(wrapper.findAll('[data-icon-name="loading"]')).toHaveLength(1);
     });
 
     it("does not show a search spinner when isSearchingNodes is false", async () => {
@@ -354,7 +355,8 @@ describe("NomadNetworkSidebar.vue", () => {
 
             // regression: the plain list must not mount alongside the virtual list
             expect(wrapper.find("div.h-full.overflow-y-auto.space-y-2").exists()).toBe(false);
-            expect(wrapper.find("div.h-full.overflow-y-auto.overflow-x-hidden").exists()).toBe(true);
+            const virtualList = wrapper.find("div.h-full.overflow-y-auto.overflow-x-hidden");
+            expect(virtualList.classes()).toContain("overflow-x-hidden");
             expect(wrapper.text()).not.toContain("nomadnet.no_announces_yet");
         });
 
@@ -368,14 +370,15 @@ describe("NomadNetworkSidebar.vue", () => {
             await openAnnouncesTab(wrapper);
 
             expect(wrapper.find("div.h-full.overflow-y-auto.space-y-2").exists()).toBe(false);
-            expect(wrapper.find('[data-icon-name="loading"]').exists()).toBe(true);
+            expect(wrapper.findAll('[data-icon-name="loading"]').length).toBeGreaterThan(0);
         });
 
         it("renders every announce card in the plain list below the virtualization threshold", async () => {
             const wrapper = mountSidebar({ nodes: makeNodes(5), totalNodesCount: 5 });
             await openAnnouncesTab(wrapper);
 
-            expect(wrapper.find("div.h-full.overflow-y-auto.space-y-2").exists()).toBe(true);
+            const plainList = wrapper.find("div.h-full.overflow-y-auto.space-y-2");
+            expect(plainList.classes()).toContain("space-y-2");
             expect(wrapper.findAll(".announce-card")).toHaveLength(5);
             expect(wrapper.text()).toContain("Node 4");
         });

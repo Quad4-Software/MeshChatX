@@ -114,7 +114,8 @@ describe("navigator.serial polyfill", () => {
     });
 
     it("is installed only when native serial is absent", () => {
-        expect(navigator.serial).toBeTruthy();
+        expect(navigator.serial).toEqual(expect.objectContaining({}));
+        expect(Object.getPrototypeOf(navigator.serial)).toBe(Object.prototype);
         expect(typeof navigator.serial.requestPort).toBe("function");
         expect(typeof navigator.serial.getPorts).toBe("function");
     });
@@ -126,9 +127,11 @@ describe("navigator.serial polyfill", () => {
         };
         const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 4292 }] });
         await flush();
-        expect(port).toBeTruthy();
+        expect(typeof port.open).toBe("function");
+        expect(typeof port.close).toBe("function");
         const call = lastCall("serial-request-port");
-        expect(call).toBeTruthy();
+        expect(Number.isInteger(call.id)).toBe(true);
+        expect(call.method).toBe("serial-request-port");
         expect(call.args[0].filters).toEqual([{ usbVendorId: 4292 }]);
         // token-gated: no raw path exposed for opening
         expect(port.path).toBeUndefined();
@@ -174,16 +177,18 @@ describe("navigator.serial polyfill", () => {
 
         await port.open({ baudRate: 115200 });
         await flush();
-        expect(port.readable).toBeTruthy();
-        expect(port.writable).toBeTruthy();
+        expect(port.readable).toBeInstanceOf(ReadableStream);
+        expect(port.writable).toBeInstanceOf(WritableStream);
 
         // write through the WritableStream
         const writer = port.writable.getWriter();
         await writer.write(new Uint8Array([1, 2, 3, 255]));
         await writer.close();
         await flush();
-        expect(lastCall("serial-write")).toBeTruthy();
-        expect(lastCall("serial-close")).toBeTruthy(); // writable close -> serial-close
+        expect(lastCall("serial-write").args[0]).toEqual(
+            expect.objectContaining({ token: "tok-2", data: expect.any(String) })
+        );
+        expect(lastCall("serial-close").args[0]).toEqual({ token: "tok-2" }); // writable close -> serial-close
 
         // read through the ReadableStream
         const reader = port.readable.getReader();
@@ -254,7 +259,7 @@ describe("navigator.serial polyfill", () => {
         expect(info.usbVendorId).toBe(4292);
         expect(info.usbProductId).toBe(60000);
         await port.forget();
-        expect(lastCall("serial-forget")).toBeTruthy();
+        expect(lastCall("serial-forget").args[0]).toEqual({ token: "tok-4" });
         expect(await navigator.serial.getPorts()).toHaveLength(0);
     });
 

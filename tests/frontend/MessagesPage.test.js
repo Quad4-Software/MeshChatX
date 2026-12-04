@@ -377,13 +377,19 @@ describe("MessagesPage.vue", () => {
             aspect: "lxmf.delivery",
             updated_at: new Date().toISOString(),
         });
-        expect(wrapper.vm.peers["live-peer"]).toBeTruthy();
+        expect(wrapper.vm.peers["live-peer"]).toEqual(
+            expect.objectContaining({
+                destination_hash: "live-peer",
+                display_name: "Live Peer",
+                aspect: "lxmf.delivery",
+            })
+        );
 
         pending[0].resolve({ data: { announces: [], total_count: 1 } });
         await flushPromises();
 
         // The wipe must happen before the await, so the live peer survives.
-        expect(wrapper.vm.peers["live-peer"]).toBeTruthy();
+        expect(wrapper.vm.peers["live-peer"].display_name).toBe("Live Peer");
     });
 
     it("resets announcesLoaded when the initial fetch fails so tab activation retries", async () => {
@@ -794,7 +800,7 @@ describe("MessagesPage.vue", () => {
         await wrapper.vm.getConversations();
         await flushPromises();
 
-        expect(dismissSpy).toHaveBeenCalled();
+        expect(dismissSpy).toHaveBeenCalledWith();
         expect(wrapper.vm.conversations.some((c) => c.destination_hash === destHash && c.is_unread === false)).toBe(
             true
         );
@@ -884,8 +890,8 @@ describe("MessagesPage.vue", () => {
             mark_all: true,
         });
         expect(GlobalEmitter.emit).toHaveBeenCalledWith("notifications-changed");
-        expect(getConversations).toHaveBeenCalled();
-        expect(NotificationUtils.clearAllMessageNotifications).toHaveBeenCalled();
+        expect(getConversations).toHaveBeenCalledWith();
+        expect(NotificationUtils.clearAllMessageNotifications).toHaveBeenCalledWith();
     });
 
     it("onBulkMarkAsRead does not notify bell when server rejects", async () => {
@@ -1050,7 +1056,7 @@ describe("MessagesPage announces silent refresh", () => {
         wrapper.vm.onAnnouncesTabActivated();
         await flushPromises();
         expect(announceApiCalls()).toHaveLength(1);
-        expect(wrapper.vm.peers[peerA.destination_hash]).toBeTruthy();
+        expect(wrapper.vm.peers[peerA.destination_hash]).toMatchObject(peerA);
 
         // a peer pushed over the websocket that the server page does not know yet
         wrapper.vm.updatePeerFromAnnounce(peerC);
@@ -1059,10 +1065,10 @@ describe("MessagesPage announces silent refresh", () => {
         await flushPromises();
 
         expect(announceApiCalls().length).toBeGreaterThanOrEqual(2);
-        expect(wrapper.vm.peers[peerB.destination_hash]).toBeTruthy();
+        expect(wrapper.vm.peers[peerB.destination_hash]).toMatchObject(peerB);
         // peerC was never in a server page: a wipe would have dropped it
-        expect(wrapper.vm.peers[peerC.destination_hash]).toBeTruthy();
-        expect(wrapper.vm.peers[peerA.destination_hash]).toBeTruthy();
+        expect(wrapper.vm.peers[peerC.destination_hash]).toMatchObject(peerC);
+        expect(wrapper.vm.peers[peerA.destination_hash]).toMatchObject(peerA);
         expect(wrapper.vm.totalPeersCount).toBe(2);
         wrapper.unmount();
     });
@@ -1085,7 +1091,7 @@ describe("MessagesPage announces silent refresh", () => {
         await flushPromises();
 
         expect(announceApiCalls().length).toBeGreaterThanOrEqual(2);
-        expect(wrapper.vm.peers[peerB.destination_hash]).toBeTruthy();
+        expect(wrapper.vm.peers[peerB.destination_hash]).toMatchObject(peerB);
 
         if (previousVisibility) {
             Object.defineProperty(document, "visibilityState", previousVisibility);

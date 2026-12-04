@@ -159,12 +159,13 @@ describe("NomadNetworkPage.vue", () => {
         await wrapper.vm.$nextTick();
 
         const pfButton = wrapper.find('[title="nomadnet.path_finder"]');
-        expect(pfButton.exists()).toBe(true);
+        expect(pfButton.element.tagName).toBe("BUTTON");
         let el = pfButton.element;
         while (el && !(el.classList.contains("hidden") && el.classList.contains("xl:block"))) {
             el = el.parentElement;
         }
-        expect(el, "path finder dropdown must stay hidden below xl").toBeTruthy();
+        expect(el?.classList.contains("hidden"), "path finder dropdown must stay hidden below xl").toBe(true);
+        expect(el?.classList.contains("xl:block")).toBe(true);
     });
 
     it("embedded browse tab keeps the tab and list when closing a node", () => {
@@ -175,8 +176,7 @@ describe("NomadNetworkPage.vue", () => {
 
         expect(wrapper.emitted("close-tab")).toBeUndefined();
         const navigations = wrapper.emitted("navigate");
-        expect(navigations).toBeTruthy();
-        expect(navigations[0][0].destinationHash).toBe("");
+        expect(navigations).toEqual([[{ destinationHash: "", pagePath: "", title: "" }]]);
         expect(wrapper.vm.selectedNode).toBe(null);
     });
 
@@ -186,7 +186,7 @@ describe("NomadNetworkPage.vue", () => {
 
         wrapper.vm.onCloseNodeViewer();
 
-        expect(wrapper.emitted("close-tab")).toBeTruthy();
+        expect(wrapper.emitted("close-tab")).toEqual([[]]);
         expect(wrapper.emitted("navigate")).toBeUndefined();
     });
 
@@ -501,7 +501,7 @@ describe("NomadNetworkPage.vue", () => {
             const wrapper = mountNomadNetworkPage();
             wrapper.vm.selectedNode = null;
             await expect(wrapper.vm.onNodePageUrlClick(":/page/index.mu")).resolves.toBeUndefined();
-            expect(ToastUtils.warning).toHaveBeenCalled();
+            expect(ToastUtils.warning).toHaveBeenCalledWith("nomadnet.select_node_to_browse");
         });
 
         it("does not re-run Micron conversion when only favourites list updates", async () => {
@@ -1420,7 +1420,24 @@ describe("NomadNetworkPage.vue", () => {
 
             expect(WebSocketConnection.send).toHaveBeenCalledTimes(2);
             expect(onFailure).not.toHaveBeenCalled();
-            expect(wrapper.vm.nomadnetPageDownloadCallbacks[`${hash}:${path}`]).toBeTruthy();
+            const queuedEntry = wrapper.vm.nomadnetPageDownloadCallbacks[`${hash}:${path}`];
+            expect(queuedEntry).toEqual(
+                expect.objectContaining({
+                    primary: true,
+                    sent: true,
+                    payload: expect.any(String),
+                })
+            );
+            expect(JSON.parse(queuedEntry.payload)).toEqual(
+                expect.objectContaining({
+                    type: "nomadnet.page.download",
+                    nomadnet_page_download: expect.objectContaining({
+                        destination_hash: hash,
+                        page_path: path,
+                        private: false,
+                    }),
+                })
+            );
             wrapper.unmount();
         });
 
@@ -1561,7 +1578,7 @@ describe("NomadNetworkPage.vue", () => {
                 display_name: "Node",
                 aspect: "nomadnetwork.node",
             });
-            expect(wrapper.vm.reloadNodePage).toHaveBeenCalled();
+            expect(wrapper.vm.reloadNodePage).toHaveBeenCalledTimes(1);
             expect(wrapper.vm.selectedNodeIdentifiesOnConnect).toBe(true);
             wrapper.unmount();
         });
@@ -1722,7 +1739,7 @@ describe("NomadNetworkPage.vue", () => {
             await wrapper.vm.$nextTick();
 
             const panel = document.body.querySelector(".dropdown-panel");
-            expect(panel).toBeTruthy();
+            expect(panel?.textContent).toContain("nomadnet.image_loading_policy_manual_short");
             const items = [...panel.querySelectorAll("div")].filter((el) =>
                 el.textContent.includes("nomadnet.image_loading_policy_manual_short")
             );
@@ -1907,8 +1924,8 @@ describe("NomadNetworkPage.vue", () => {
             expect(wrapper.vm.nomadFileDownloadChunkBuffers["dl-9"]).toBeUndefined();
             expect(wrapper.vm.nomadnetPageDownloadCallbacks["k1"]).toBeUndefined();
             expect(wrapper.vm.nomadnetFileDownloadCallbacks["k2"]).toBeUndefined();
-            expect(wrapper.vm.nomadnetPageDownloadCallbacks["keep"]).toBeDefined();
-            expect(cancelPendingSend).toHaveBeenCalled();
+            expect(wrapper.vm.nomadnetPageDownloadCallbacks["keep"]).toEqual({ downloadId: "other" });
+            expect(cancelPendingSend).toHaveBeenCalledTimes(1);
             wrapper.unmount();
         });
 
@@ -2020,8 +2037,8 @@ describe("NomadNetworkPage.vue", () => {
             wrapper.vm.resendInFlightNomadDownloads();
 
             expect(WebSocketConnection.send).not.toHaveBeenCalled();
-            expect(wrapper.vm.nomadnetPageDownloadCallbacks["p1"]).toBeDefined();
-            expect(wrapper.vm.nomadnetFileDownloadCallbacks["f1"]).toBeDefined();
+            expect(wrapper.vm.nomadnetPageDownloadCallbacks["p1"]).toEqual({ sent: false, payload: "{}" });
+            expect(wrapper.vm.nomadnetFileDownloadCallbacks["f1"]).toEqual({ sent: true });
             wrapper.unmount();
         });
     });
