@@ -188,9 +188,9 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import { useConfigStore } from "../../js/stores/configStore";
-
 import * as mdi from "@mdi/js";
 import LxmfUserIcon from "../LxmfUserIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
@@ -199,208 +199,202 @@ import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SearchInput from "../SearchInput.vue";
 import GlobalEmitter from "../../js/GlobalEmitter";
 import { apiPath, EMITTER_EVENTS } from "../../js/constants";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-export default {
-    name: "ProfileIconPage",
-    components: {
-        ColourPickerDropdown,
-        LxmfUserIcon,
-        MaterialDesignIcon,
-        SearchInput,
-    },
-    data() {
-        return {
-            config: null,
-            iconName: null,
-            iconForegroundColour: null,
-            iconBackgroundColour: null,
+const t = useTranslateUi();
 
-            originalIconName: null,
-            originalIconForegroundColour: null,
-            originalIconBackgroundColour: null,
+const config = ref(null);
+const iconName = ref(null);
+const iconForegroundColour = ref(null);
+const iconBackgroundColour = ref(null);
+const originalIconName = ref(null);
+const originalIconForegroundColour = ref(null);
+const originalIconBackgroundColour = ref(null);
+const search = ref("");
+const maxSearchResults = ref(200);
+const iconNames = ref([]);
+const isSaving = ref(false);
+const autoSaveTimeout = ref(null);
 
-            search: "",
-            maxSearchResults: 200,
-            iconNames: [],
+const searchedIconNames = computed(() => {
+    const searchLower = search.value.toLowerCase();
+    return iconNames.value
+        .filter((iconName) => {
+            return iconName.toLowerCase().includes(searchLower);
+        })
+        .slice(0, maxSearchResults.value);
+});
+const hasChanges = computed(() => {
+    return (
+        iconName.value !== originalIconName.value ||
+        iconForegroundColour.value !== originalIconForegroundColour.value ||
+        iconBackgroundColour.value !== originalIconBackgroundColour.value
+    );
+});
 
-            isSaving: false,
-            autoSaveTimeout: null,
-        };
-    },
-    computed: {
-        searchedIconNames() {
-            const searchLower = this.search.toLowerCase();
-            return this.iconNames
-                .filter((iconName) => {
-                    return iconName.toLowerCase().includes(searchLower);
-                })
-                .slice(0, this.maxSearchResults);
-        },
-        hasChanges() {
-            return (
-                this.iconName !== this.originalIconName ||
-                this.iconForegroundColour !== this.originalIconForegroundColour ||
-                this.iconBackgroundColour !== this.originalIconBackgroundColour
-            );
-        },
-    },
-    watch: {
-        config: {
-            handler() {
-                if (this.config) {
-                    this.iconName = this.config.lxmf_user_icon_name || null;
-                    this.iconForegroundColour = this.config.lxmf_user_icon_foreground_colour || "#6b7280";
-                    this.iconBackgroundColour = this.config.lxmf_user_icon_background_colour || "#e5e7eb";
+onMounted(() => {
+    getConfig();
 
-                    this.saveOriginalValues();
-                }
-            },
-            immediate: true,
-        },
-        iconForegroundColour() {
-            this.debouncedAutoSave();
-        },
-        iconBackgroundColour() {
-            this.debouncedAutoSave();
-        },
-        iconName() {
-            this.debouncedAutoSave();
-        },
-    },
-    mounted() {
-        this.getConfig();
+    iconNames.value = Object.keys(mdi).map((mdiIcon) => {
+        return mdiIcon
+            .replace(/^mdi/, "")
+            .replace(/([a-z])([A-Z])/g, "$1-$2")
+            .toLowerCase();
+    });
+});
 
-        this.iconNames = Object.keys(mdi).map((mdiIcon) => {
-            return mdiIcon
-                .replace(/^mdi/, "")
-                .replace(/([a-z])([A-Z])/g, "$1-$2")
-                .toLowerCase();
-        });
-    },
-    beforeUnmount() {
-        if (this.autoSaveTimeout) {
-            clearTimeout(this.autoSaveTimeout);
+onBeforeUnmount(() => {
+    if (autoSaveTimeout.value) {
+        clearTimeout(autoSaveTimeout.value);
+    }
+});
+
+watch(
+    config,
+    () => {
+        if (config.value) {
+            iconName.value = config.value.lxmf_user_icon_name || null;
+            iconForegroundColour.value = config.value.lxmf_user_icon_foreground_colour || "#6b7280";
+            iconBackgroundColour.value = config.value.lxmf_user_icon_background_colour || "#e5e7eb";
+
+            saveOriginalValues();
         }
     },
-    methods: {
-        saveOriginalValues() {
-            this.originalIconName = this.iconName;
-            this.originalIconForegroundColour = this.iconForegroundColour;
-            this.originalIconBackgroundColour = this.iconBackgroundColour;
-        },
-        debouncedAutoSave() {
-            if (this.autoSaveTimeout) {
-                clearTimeout(this.autoSaveTimeout);
-            }
+    { immediate: true }
+);
+watch(iconForegroundColour, () => {
+    debouncedAutoSave();
+});
+watch(iconBackgroundColour, () => {
+    debouncedAutoSave();
+});
+watch(iconName, () => {
+    debouncedAutoSave();
+});
 
-            this.autoSaveTimeout = setTimeout(() => {
-                if (this.hasChanges && this.iconName && this.iconForegroundColour && this.iconBackgroundColour) {
-                    this.saveChanges(true);
-                }
-            }, 1000);
-        },
-        async getConfig() {
-            try {
-                const response = await window.api.get(apiPath("/config"));
-                const next = response.data?.config;
-                if (next && typeof next === "object") {
-                    this.config = next;
-                    useConfigStore().mergeConfig(next);
-                }
-            } catch (e) {
-                ToastUtils.error(this.$t("messages.failed_load_config"));
-                console.error(e);
-            }
-        },
-        async updateConfig(config, silent = false) {
-            try {
-                const response = await window.api.patch(apiPath("/config"), config);
-                const next = response.data?.config;
-                if (!next || typeof next !== "object") {
-                    return false;
-                }
-                useConfigStore().mergeConfig(next);
-                this.config = next;
-                GlobalEmitter.emit(EMITTER_EVENTS.CONFIG_UPDATED, next);
-                this.saveOriginalValues();
+function saveOriginalValues() {
+    originalIconName.value = iconName.value;
+    originalIconForegroundColour.value = iconForegroundColour.value;
+    originalIconBackgroundColour.value = iconBackgroundColour.value;
+}
 
-                if (!silent) {
-                    ToastUtils.success(this.$t("messages.profile_icon_saved"));
-                }
-                return true;
-            } catch (e) {
-                if (!silent) {
-                    ToastUtils.error(this.$t("messages.failed_save_profile_icon"));
-                }
-                console.error(e);
-                return false;
-            }
-        },
-        async saveChanges(silent = false) {
-            if (!this.hasChanges) {
-                return;
-            }
+function debouncedAutoSave() {
+    if (autoSaveTimeout.value) {
+        clearTimeout(autoSaveTimeout.value);
+    }
 
-            if (!this.iconForegroundColour || !this.iconBackgroundColour) {
-                ToastUtils.warning(this.$t("messages.select_colors_warning"));
-                return;
-            }
+    autoSaveTimeout.value = setTimeout(() => {
+        if (hasChanges.value && iconName.value && iconForegroundColour.value && iconBackgroundColour.value) {
+            saveChanges(true);
+        }
+    }, 1000);
+}
 
-            if (!this.iconName) {
-                ToastUtils.warning(this.$t("messages.select_icon_warning"));
-                return;
-            }
+async function getConfig() {
+    try {
+        const response = await window.api.get(apiPath("/config"));
+        const next = response.data?.config;
+        if (next && typeof next === "object") {
+            config.value = next;
+            useConfigStore().mergeConfig(next);
+        }
+    } catch (e) {
+        ToastUtils.error(t("messages.failed_load_config"));
+        console.error(e);
+    }
+}
 
-            this.isSaving = true;
+async function updateConfig(configPatch, silent = false) {
+    try {
+        const response = await window.api.patch(apiPath("/config"), configPatch);
+        const next = response.data?.config;
+        if (!next || typeof next !== "object") {
+            return false;
+        }
+        useConfigStore().mergeConfig(next);
+        config.value = next;
+        GlobalEmitter.emit(EMITTER_EVENTS.CONFIG_UPDATED, next);
+        saveOriginalValues();
 
-            try {
-                const success = await this.updateConfig(
-                    {
-                        lxmf_user_icon_name: this.iconName,
-                        lxmf_user_icon_foreground_colour: this.iconForegroundColour,
-                        lxmf_user_icon_background_colour: this.iconBackgroundColour,
-                    },
-                    silent
-                );
+        if (!silent) {
+            ToastUtils.success(t("messages.profile_icon_saved"));
+        }
+        return true;
+    } catch (e) {
+        if (!silent) {
+            ToastUtils.error(t("messages.failed_save_profile_icon"));
+        }
+        console.error(e);
+        return false;
+    }
+}
 
-                if (success && !silent) {
-                    ToastUtils.success(this.$t("messages.profile_icon_saved"));
-                }
-            } finally {
-                this.isSaving = false;
-            }
-        },
-        resetChanges() {
-            if (!this.hasChanges) {
-                return;
-            }
+async function saveChanges(silent = false) {
+    if (!hasChanges.value) {
+        return;
+    }
 
-            this.iconName = this.originalIconName;
-            this.iconForegroundColour = this.originalIconForegroundColour;
-            this.iconBackgroundColour = this.originalIconBackgroundColour;
+    if (!iconForegroundColour.value || !iconBackgroundColour.value) {
+        ToastUtils.warning(t("messages.select_colors_warning"));
+        return;
+    }
 
-            ToastUtils.info(this.$t("messages.changes_reset"));
-        },
-        onIconClick(iconName) {
-            this.iconName = iconName;
-        },
-        async removeProfileIcon() {
-            this.isSaving = true;
+    if (!iconName.value) {
+        ToastUtils.warning(t("messages.select_icon_warning"));
+        return;
+    }
 
-            try {
-                const success = await this.updateConfig({
-                    lxmf_user_icon_name: null,
-                    lxmf_user_icon_foreground_colour: null,
-                    lxmf_user_icon_background_colour: null,
-                });
+    isSaving.value = true;
 
-                if (success) {
-                    ToastUtils.success(this.$t("messages.profile_icon_removed"));
-                }
-            } finally {
-                this.isSaving = false;
-            }
-        },
-    },
-};
+    try {
+        const success = await updateConfig(
+            {
+                lxmf_user_icon_name: iconName.value,
+                lxmf_user_icon_foreground_colour: iconForegroundColour.value,
+                lxmf_user_icon_background_colour: iconBackgroundColour.value,
+            },
+            silent
+        );
+
+        if (success && !silent) {
+            ToastUtils.success(t("messages.profile_icon_saved"));
+        }
+    } finally {
+        isSaving.value = false;
+    }
+}
+
+function resetChanges() {
+    if (!hasChanges.value) {
+        return;
+    }
+
+    iconName.value = originalIconName.value;
+    iconForegroundColour.value = originalIconForegroundColour.value;
+    iconBackgroundColour.value = originalIconBackgroundColour.value;
+
+    ToastUtils.info(t("messages.changes_reset"));
+}
+
+function onIconClick(nextIconName) {
+    iconName.value = nextIconName;
+}
+
+async function removeProfileIcon() {
+    isSaving.value = true;
+
+    try {
+        const success = await updateConfig({
+            lxmf_user_icon_name: null,
+            lxmf_user_icon_foreground_colour: null,
+            lxmf_user_icon_background_colour: null,
+        });
+
+        if (success) {
+            ToastUtils.success(t("messages.profile_icon_removed"));
+        }
+    } finally {
+        isSaving.value = false;
+    }
+}
 </script>
