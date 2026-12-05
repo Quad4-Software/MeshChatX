@@ -1,8 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import NomadNetworkSidebar, {
-    _resetNomadSidebarTabForTests,
-} from "@/components/nomadnetwork/NomadNetworkSidebar.vue";
+import NomadNetworkSidebar, { _resetNomadSidebarTabForTests } from "@/components/nomadnetwork/NomadNetworkSidebar.vue";
 import DialogUtils from "@/js/DialogUtils";
 import GlobalEmitter from "@/js/GlobalEmitter";
 import { _resetNomadFavouritesLayoutSaveStateForTests } from "@/js/nomadFavouritesLayoutStore.js";
