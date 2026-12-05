@@ -6,19 +6,19 @@ const { test, expect } = require("@playwright/test");
 // locally with the standard e2e stack.
 
 function installFlashRecorder() {
-    return page => page.addInitScript(() => {
-        window.__authSightings = [];
-        const scan = () => {
-            const authVisible =
-                location.hash.startsWith("#/auth") ||
-                !!document.querySelector("input[type=password]");
-            if (authVisible) {
-                window.__authSightings.push({ t: performance.now(), hash: location.hash });
-            }
+    return (page) =>
+        page.addInitScript(() => {
+            window.__authSightings = [];
+            const scan = () => {
+                const authVisible =
+                    location.hash.startsWith("#/auth") || !!document.querySelector("input[type=password]");
+                if (authVisible) {
+                    window.__authSightings.push({ t: performance.now(), hash: location.hash });
+                }
+                requestAnimationFrame(scan);
+            };
             requestAnimationFrame(scan);
-        };
-        requestAnimationFrame(scan);
-    });
+        });
 }
 
 test("login page never flashes on reload with auth disabled and a stray 401", async ({ page }) => {
