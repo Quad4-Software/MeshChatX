@@ -114,12 +114,25 @@ describe("NomadNetworkPage.vue", () => {
         });
     });
 
+    const mountedWrappers = [];
+
     afterEach(() => {
+        // Unmount every wrapper so composable teardown (retry timer
+        // cleanup, websocket unregistration) runs while window.api still
+        // exists. Leaked timers otherwise fire after jsdom teardown.
+        while (mountedWrappers.length) {
+            const wrapper = mountedWrappers.pop();
+            try {
+                wrapper.unmount();
+            } catch {
+                // already unmounted by the test itself
+            }
+        }
         delete window.api;
     });
 
     const mountNomadNetworkPage = (props = { destinationHash: "" }) => {
-        return mount(NomadNetworkPage, {
+        const wrapper = mount(NomadNetworkPage, {
             props,
             global: {
                 mocks: {
@@ -145,6 +158,8 @@ describe("NomadNetworkPage.vue", () => {
                 },
             },
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
     };
 
     it("displays 'No active node' by default", () => {
