@@ -1,0 +1,14 @@
+[
+    {
+        "route": "/changelog",
+        "tag": "div",
+        "cls": "tutorial-feature-desc",
+        "reason": "rotated accent card inside the tutorial modal bleeds a few px by design"
+    },
+    {
+        "route": "/nomadnetwork",
+        "tag": "span",
+        "cls": "block size-[14px]",
+        "reason": "svg icon box with intentional badge bleed"
+    }
+]

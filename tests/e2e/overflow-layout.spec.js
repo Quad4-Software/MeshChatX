@@ -195,6 +195,55 @@ const MEASURE = `(() => {
             if (spill.length >= 5) break;
         }
     }
+    // Invisible-clip scan: elements with overflow hidden or clip whose
+    // content is cut off without any visual signal. Deliberate truncation
+    // (text-overflow ellipsis) is excluded since the user sees the ellipsis,
+    // as are offscreen accessibility techniques and decorative bleeds.
+    const clip = [];
+    for (const el of els) {
+        const excess = el.scrollWidth - el.clientWidth;
+        if (excess <= 4 || el.clientWidth <= 2) continue;
+        const cs = getComputedStyle(el);
+        if (cs.overflowX !== "hidden" && cs.overflowX !== "clip") continue;
+        if (cs.textOverflow === "ellipsis") continue;
+        const r = el.getBoundingClientRect();
+        if (!r || r.width === 0 || r.height === 0) continue;
+        if (r.right <= 0 || r.bottom <= 0) continue;
+        if (r.left >= vw || r.top >= window.innerHeight) continue;
+        let childSpills = false;
+        for (const child of el.children) {
+            if (child.scrollWidth - child.clientWidth >= excess) {
+                childSpills = true;
+                break;
+            }
+        }
+        if (childSpills) continue;
+        const elRight = r.right;
+        let decorativeOnly = false;
+        let sawBleed = false;
+        for (const d of el.querySelectorAll("*")) {
+            if (d.getBoundingClientRect().right > elRight + 1) {
+                sawBleed = true;
+                let positioned = false;
+                for (let n = d; n && n !== el; n = n.parentElement) {
+                    const npos = getComputedStyle(n).position;
+                    if (npos === "absolute" || npos === "fixed") {
+                        positioned = true;
+                        break;
+                    }
+                }
+                if (!positioned) {
+                    decorativeOnly = false;
+                    break;
+                }
+                decorativeOnly = true;
+            }
+        }
+        if (decorativeOnly && sawBleed) continue;
+        const cls = typeof el.className === "string" ? el.className.slice(0, 90) : "";
+        clip.push({ tag: el.tagName.toLowerCase(), cls, sw: el.scrollWidth, cw: el.clientWidth });
+        if (clip.length >= 5) break;
+    }
     return {
         scrollWidth: doc.scrollWidth,
         clientWidth: doc.clientWidth,
@@ -202,6 +251,7 @@ const MEASURE = `(() => {
         viewportW: vw,
         wide,
         spill,
+        clip,
     };
 })()`;
 
@@ -246,6 +296,7 @@ test.describe("Overflow layout crawl", () => {
                     growth,
                     wide: second.wide,
                     spill: second.spill,
+                    clip: second.clip,
                 };
                 report.push(entry);
                 const safe = route.replaceAll("/", "_") || "root";
@@ -253,14 +304,29 @@ test.describe("Overflow layout crawl", () => {
             }
         }
         fs.writeFileSync("/tmp/overflow-shots/report.json", JSON.stringify({ report, consoleErrors }, null, 2));
+        const allowlist = JSON.parse(fs.readFileSync(__dirname + "/overflow-allowlist.json", "utf8"));
+        const allowlisted = (route, item) =>
+            allowlist.some(
+                (a) => (a.route === "*" || a.route === route) && item.cls.includes(a.cls) && item.tag === a.tag
+            );
         const bad = report.filter((entry) => entry.overX > 1);
         const growth = report.filter((entry) => entry.growth > 50);
         const spilling = report.filter((entry) => entry.spill && entry.spill.length > 0);
+        const clipped = report
+            .filter((entry) => entry.clip && entry.clip.length > 0)
+            .map((entry) => ({
+                viewport: entry.viewport,
+                route: entry.route,
+                clip: entry.clip.filter((item) => !allowlisted(entry.route, item)),
+            }))
+            .filter((entry) => entry.clip.length > 0);
         console.log("OVERFLOW entries:", JSON.stringify(bad.slice(0, 20), null, 1));
         console.log("GROWTH entries:", JSON.stringify(growth.slice(0, 10), null, 1));
         console.log("SPILL entries:", JSON.stringify(spilling.slice(0, 20), null, 1));
+        console.log("CLIP entries:", JSON.stringify(clipped.slice(0, 20), null, 1));
         console.log("CONSOLE errors:", JSON.stringify(consoleErrors.slice(0, 20), null, 1));
         expect(bad, `horizontal overflow on ${bad.length} route/viewport combos`).toEqual([]);
+        expect(clipped, `invisible content clips on ${clipped.length} route/viewport combos`).toEqual([]);
     });
 
     test("toast flood with hostile content never expands the page", async ({ page }) => {
