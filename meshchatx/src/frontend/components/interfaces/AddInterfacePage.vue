@@ -2336,7 +2336,9 @@
                             </div>
 
                             <!-- Footer Save Action -->
-                            <div class="pt-8 flex items-center justify-between gap-4 border-t border-sem-border">
+                            <div
+                                class="pt-8 flex flex-wrap items-center justify-between gap-4 border-t border-sem-border"
+                            >
                                 <button
                                     type="button"
                                     class="secondary-chip px-10! py-3! text-sm!"

@@ -7,8 +7,8 @@
                 <!-- Header with Preview -->
                 <div class="bg-sem-surface rounded-xl shadow-xs border border-sem-border">
                     <div class="p-6 border-b border-sem-border">
-                        <div class="flex items-center justify-between">
-                            <div>
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="min-w-0">
                                 <h2 class="text-xl font-bold text-sem-fg">Profile Icon Customizer</h2>
                                 <p class="text-sm text-sem-fg-muted mt-1">
                                     Customize your profile icon that appears in all your messages

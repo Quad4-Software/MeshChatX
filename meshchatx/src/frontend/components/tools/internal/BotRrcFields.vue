@@ -47,7 +47,7 @@
             </div>
         </div>
         <div class="flex items-center justify-between gap-3">
-            <label class="text-sm font-medium text-sem-fg">{{ $t("bots.rrc_mention_only") }}</label>
+            <label class="min-w-0 text-sm font-medium text-sem-fg">{{ $t("bots.rrc_mention_only") }}</label>
             <input
                 type="checkbox"
                 class="size-4 accent-sem-accent"

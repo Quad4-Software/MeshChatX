@@ -10,8 +10,8 @@
                 <div v-if="appInfo" class="about-section">
                     <div class="flex flex-col gap-8 lg:flex-row lg:items-center">
                         <!-- Logo & Title -->
-                        <div class="flex items-center gap-6">
-                            <img :src="logoUrl" class="h-20 w-20 shrink-0 object-contain" alt="" />
+                        <div class="flex items-center gap-4 sm:gap-6">
+                            <img :src="logoUrl" class="h-16 w-16 shrink-0 object-contain sm:h-20 sm:w-20" alt="" />
                             <div class="space-y-1">
                                 <div class="text-4xl font-black text-sem-fg leading-none tracking-tight">
                                     {{ $t("about.app_name") }}

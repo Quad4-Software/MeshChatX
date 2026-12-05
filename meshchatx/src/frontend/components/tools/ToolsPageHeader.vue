@@ -13,7 +13,7 @@
             <span class="hidden sm:inline truncate max-w-[8rem]">{{ resolvedBackLabel }}</span>
         </RouterLink>
 
-        <div class="flex items-center gap-2 min-w-0 flex-1 basis-0">
+        <div class="flex items-center gap-2 min-w-24 flex-1 basis-0">
             <div class="p-1.5 rounded-lg shrink-0" :class="iconWrapClass">
                 <MaterialDesignIcon :icon-name="icon" class="size-4 sm:size-5" :class="iconClass" />
             </div>
@@ -30,7 +30,7 @@
             </div>
         </div>
 
-        <div v-if="$slots.actions" class="flex items-center gap-2 shrink-0 ml-auto">
+        <div v-if="$slots.actions" class="flex max-w-full flex-wrap items-center gap-2 ml-auto">
             <slot name="actions" />
         </div>
     </div>
