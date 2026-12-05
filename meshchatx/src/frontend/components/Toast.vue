@@ -47,10 +47,10 @@
 
                 <!-- content -->
                 <div class="flex-1 mr-2 text-sm font-medium text-sem-fg min-w-0">
-                    <div>{{ toastMessage(toast.message) }}</div>
+                    <div class="break-words">{{ toastMessage(toast.message) }}</div>
                     <ul
                         v-if="toast.details && toast.details.length"
-                        class="mt-2.5 list-disc list-outside pl-4 space-y-1.5 text-xs font-normal text-sem-fg/80 leading-snug"
+                        class="mt-2.5 list-disc list-outside pl-4 space-y-1.5 text-xs font-normal text-sem-fg/80 leading-snug max-h-40 overflow-y-auto overflow-x-hidden break-words"
                     >
                         <li v-for="(line, index) in toast.details" :key="index">{{ line }}</li>
                     </ul>
