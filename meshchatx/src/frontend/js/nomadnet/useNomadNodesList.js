@@ -30,6 +30,7 @@ export function useNomadNodesList() {
     const nodesRefreshTimeout = ref(null);
     const nodesListAbortController = ref(null);
     const nodesLoadRetryCount = ref(0);
+    let disposed = false;
 
     function updateNodeFromAnnounce(announce) {
         const existing = nodes.value[announce.destination_hash];
@@ -120,6 +121,7 @@ export function useNomadNodesList() {
             // A failed first page must self-heal. Startup and identity
             // switch can outlast the HTTP retry window, and nothing else
             // refetches this list except typing in the search box.
+            if (disposed) return;
             if (!append && nodesLoadRetryCount.value < NODES_LOAD_MAX_RETRIES) {
                 const delay = Math.min(
                     NODES_LOAD_RETRY_BASE_MS * 2 ** nodesLoadRetryCount.value,
@@ -130,6 +132,7 @@ export function useNomadNodesList() {
                     clearTimeout(nodesRefreshTimeout.value);
                 }
                 nodesRefreshTimeout.value = setTimeout(() => {
+                    if (disposed) return;
                     getNomadnetworkNodeAnnounces();
                 }, delay);
             }
@@ -160,6 +163,7 @@ export function useNomadNodesList() {
 
     // A pending debounce must not fire after the component is gone.
     onUnmounted(() => {
+        disposed = true;
         if (nodesRefreshTimeout.value) {
             clearTimeout(nodesRefreshTimeout.value);
             nodesRefreshTimeout.value = null;

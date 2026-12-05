@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- NomadNet: leaving the network page no longer keeps retrying the node list in the background. A failed load that finished after you left the page used to schedule retries that kept calling the server until the retry cap.
 - Reticulum: the first-run configuration choice now requires a local client. A remote client can no longer choose or inspect the configuration mode before startup finishes.
 - Desktop: the shell now resolves the same Reticulum config directory the backend uses, including the first-run choice and a system Reticulum config. Revealing the config file from About and the crash screen paths were pointing at the home fallback the backend no longer used.
 - Reticulum: choosing to copy an unreadable system config now shows a clean error instead of a server failure.
