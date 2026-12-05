@@ -340,7 +340,13 @@ describe("MessageSendingFailures.test.js", () => {
         });
 
         expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("Failed to send image 2"), expect.anything());
-        expect(ToastUtils.error).toHaveBeenCalled();
+        // The failed trailing image becomes a retryable failed bubble backed
+        // by the stored bytes instead of a toast that forgets the image.
+        await vi.waitFor(() => {
+            const failed = wrapper.vm.chatItems.filter((item) => item.lxmf_message?.state === "failed");
+            expect(failed).toHaveLength(1);
+        });
+        expect(wrapper.vm._outboundJobsByPendingHash.size).toBe(1);
 
         consoleSpy.mockRestore();
     });

@@ -6541,9 +6541,7 @@ export default {
                                 text: "",
                                 fields: {},
                                 images: [{ ...image }],
-                                imagePreviewUrls: job.imagePreviewUrls?.[i]
-                                    ? [job.imagePreviewUrls[i]]
-                                    : [],
+                                imagePreviewUrls: job.imagePreviewUrls?.[i] ? [job.imagePreviewUrls[i]] : [],
                                 replyToHash: null,
                                 replyQuotedContent: null,
                                 myLxmfAddressHash: job.myLxmfAddressHash,
