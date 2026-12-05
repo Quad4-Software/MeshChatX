@@ -352,7 +352,11 @@ def test_nomadnet_page_and_file_request_loopback(loopback_pair):
     # response lands asynchronously through the link packet callback, which
     # RNS 1.6.2 batches on a serialized callback thread, so wait for it.
     deadline = time.time() + 15
-    while "page_ok" not in outcomes and "page_err" not in outcomes and time.time() < deadline:
+    while (
+        "page_ok" not in outcomes
+        and "page_err" not in outcomes
+        and time.time() < deadline
+    ):
         time.sleep(0.1)
     assert "page_ok" in outcomes, outcomes.get("page_err")
     assert "Hello from Bob's node" in outcomes["page_ok"]
@@ -369,7 +373,11 @@ def test_nomadnet_page_and_file_request_loopback(loopback_pair):
     )
     asyncio.run(file_dl.download(path_lookup_timeout=30, link_establishment_timeout=30))
     deadline = time.time() + 15
-    while "file_ok" not in outcomes and "file_err" not in outcomes and time.time() < deadline:
+    while (
+        "file_ok" not in outcomes
+        and "file_err" not in outcomes
+        and time.time() < deadline
+    ):
         time.sleep(0.1)
     assert "file_ok" in outcomes, outcomes.get("file_err")
     name, data = outcomes["file_ok"]
