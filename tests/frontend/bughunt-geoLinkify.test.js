@@ -25,7 +25,20 @@ describe("bughunt: linkifyGeoRefs overlap scan complexity", () => {
     });
 
     it("scales superlinearly across 8k->16k->32k", () => {
-        const t = (n) => timeMs(() => linkifyGeoRefs(Array.from({ length: n }, () => `FN20pr`).join(" ")));
+        // Minimum of several runs per size: contention noise only ever adds
+        // time, so the best run is the cleanest signal and the ratio cannot
+        // be flipped by a scheduling hiccup in a shared worker.
+        const t = (n) => {
+            const text = Array.from({ length: n }, () => `FN20pr`).join(" ");
+            let best = Infinity;
+            for (let i = 0; i < 3; i++) {
+                best = Math.min(
+                    best,
+                    timeMs(() => linkifyGeoRefs(text))
+                );
+            }
+            return best;
+        };
         const a = t(8000);
         const b = t(16000);
         const c = t(32000);

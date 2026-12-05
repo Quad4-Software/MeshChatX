@@ -3057,6 +3057,10 @@ describe("ConversationViewer.vue", () => {
 
         it("reloads the latest page near the bottom after the tail was trimmed", async () => {
             const wrapper = mountConversationViewer();
+            // flushPromises only drains microtasks, but initialLoad includes
+            // rAF and real-time work. While it is still active the re-anchor
+            // gate blocks by design, so wait for it to finish first.
+            await vi.waitFor(() => expect(wrapper.vm.initialLoadActive).toBe(false), { timeout: 5000 });
             await flushPromises();
             const initialLoad = vi.spyOn(wrapper.vm, "initialLoad").mockImplementation(() => {});
             wrapper.vm.chatWindowTailTrimmed = true;

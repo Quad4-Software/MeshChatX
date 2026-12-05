@@ -40,13 +40,23 @@ describe("ConversationViewer.vue scroll behavior", () => {
         };
     });
 
+    const mountedWrappers = [];
+
     afterEach(() => {
+        while (mountedWrappers.length) {
+            const wrapper = mountedWrappers.pop();
+            try {
+                wrapper.unmount();
+            } catch {
+                // already unmounted by the test itself
+            }
+        }
         delete window.api;
         WebSocketConnection.destroy();
     });
 
-    const mountViewer = () =>
-        mount(ConversationViewer, {
+    const mountViewer = () => {
+        const wrapper = mount(ConversationViewer, {
             props: {
                 selectedPeer: { destination_hash: "abcdabcdabcdabcdabcdabcdabcdabcd", display_name: "Peer" },
                 myLxmfAddressHash: "myhashmyhashmyhashmyhashmyhashmyha",
@@ -67,6 +77,9 @@ describe("ConversationViewer.vue scroll behavior", () => {
                 },
             },
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
+    };
 
     it("onMessagesScroll sets autoScrollOnNewMessage when near bottom (column-reverse)", () => {
         const wrapper = mountViewer();
@@ -165,6 +178,10 @@ describe("ConversationViewer.vue scroll behavior", () => {
 
     it("onMessagesScroll away from bottom cancels pending scroll-to-bottom settle", async () => {
         const wrapper = mountViewer();
+        // Wait for mount-time loading to quiesce: a fixed number of flushes
+        // is not enough when this test runs first in a cold worker, and the
+        // late completion bumps scrollBottomGen during the final assertions.
+        await vi.waitFor(() => expect(wrapper.vm.initialLoadActive).toBe(false), { timeout: 5000 });
         await flushPromises();
 
         const el = makeMessagesScrollTarget({

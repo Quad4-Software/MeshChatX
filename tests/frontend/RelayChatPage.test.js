@@ -124,12 +124,26 @@ describe("RelayChatPage.vue", () => {
         });
     });
 
+    const mountedWrappers = [];
+
     afterEach(() => {
+        while (mountedWrappers.length) {
+            const wrapper = mountedWrappers.pop();
+            try {
+                wrapper.unmount();
+            } catch {
+                // already unmounted by the test itself
+            }
+        }
         delete window.api;
         vi.restoreAllMocks();
     });
 
-    const mountPage = () => mount(RelayChatPage, { global: mountToolsPageGlobals() });
+    const mountPage = () => {
+        const wrapper = mount(RelayChatPage, { global: mountToolsPageGlobals() });
+        mountedWrappers.push(wrapper);
+        return wrapper;
+    };
 
     it("loads and renders hubs", async () => {
         const wrapper = mountPage();

@@ -42,12 +42,22 @@ describe("MessagesPage.vue", () => {
         });
     });
 
+    const mountedWrappers = [];
+
     afterEach(() => {
+        while (mountedWrappers.length) {
+            const wrapper = mountedWrappers.pop();
+            try {
+                wrapper.unmount();
+            } catch {
+                // already unmounted by the test itself
+            }
+        }
         delete window.api;
     });
 
     const mountMessagesPage = (props = { destinationHash: "" }) => {
-        return mount(MessagesPage, {
+        const wrapper = mount(MessagesPage, {
             props,
             global: {
                 mocks: {
@@ -70,6 +80,8 @@ describe("MessagesPage.vue", () => {
                 },
             },
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
     };
 
     it("fetches config and conversations on mount", async () => {
@@ -989,12 +1001,22 @@ describe("MessagesPage announces silent refresh", () => {
         window.api = axiosMock;
     });
 
+    const mountedWrappers = [];
+
     afterEach(() => {
+        while (mountedWrappers.length) {
+            const wrapper = mountedWrappers.pop();
+            try {
+                wrapper.unmount();
+            } catch {
+                // already unmounted by the test itself
+            }
+        }
         delete window.api;
     });
 
     const mountMessagesPage = (props = { destinationHash: "" }) => {
-        return mount(MessagesPage, {
+        const wrapper = mount(MessagesPage, {
             props,
             global: {
                 mocks: {
@@ -1017,6 +1039,8 @@ describe("MessagesPage announces silent refresh", () => {
                 },
             },
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
     };
 
     const mockAnnouncesPages = (pages) => {

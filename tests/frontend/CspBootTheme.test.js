@@ -11,6 +11,8 @@ const INLINE_SCRIPT_RE = /<script(?![^>]*\bsrc\s*=)[^>]*>/gi;
 const SCRIPT_SRC_RE = /<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi;
 
 describe("main app CSP and boot theme", () => {
+    const setupMatchMedia = window.matchMedia;
+
     beforeEach(() => {
         document.documentElement.className = "";
         delete document.documentElement.dataset.bootTheme;
@@ -25,6 +27,13 @@ describe("main app CSP and boot theme", () => {
         document.documentElement.style.colorScheme = "";
         window.localStorage.clear();
         delete window.MeshChatXAndroid;
+        // The dark-scheme tests replace matchMedia without restoring it,
+        // which flips the OS-scheme expectations of any later test in
+        // shuffled order.
+        Object.defineProperty(window, "matchMedia", {
+            writable: true,
+            value: setupMatchMedia,
+        });
     });
 
     it("index.html has no inline scripts (main CSP forbids unsafe-inline)", () => {

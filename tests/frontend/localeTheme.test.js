@@ -35,6 +35,7 @@ function runBootTheme(storedTheme, androidTheme = null) {
 }
 
 describe("localeTheme references", () => {
+    const setupMatchMedia = window.matchMedia;
     describe("expectedBootTheme vs boot-theme.js", () => {
         beforeEach(() => {
             document.documentElement.className = "";
@@ -46,6 +47,13 @@ describe("localeTheme references", () => {
             document.documentElement.className = "";
             window.localStorage.clear();
             delete window.MeshChatXAndroid;
+            // The prefers-color-scheme test replaces matchMedia without
+            // restoring it, which flips the light-scheme expectations of
+            // any later test in shuffled order.
+            Object.defineProperty(window, "matchMedia", {
+                writable: true,
+                value: setupMatchMedia,
+            });
         });
 
         it.each([
