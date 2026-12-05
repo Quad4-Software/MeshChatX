@@ -13,6 +13,8 @@
 - Desktop: the shell now resolves the same Reticulum config directory the backend uses, including the first-run choice and a system Reticulum config. Revealing the config file from About and the crash screen paths were pointing at the home fallback the backend no longer used.
 - Reticulum: choosing to copy an unreadable system config now shows a clean error instead of a server failure.
 - Messages: retrying a failed image, audio or file message no longer fails with "Invalid lxmf_message.fields" or drops the picture. The retry now re-sends the original attachment. If the attachment is no longer available the bubble stays and the app explains you need to attach it again.
+- Messages: when one image of a multi image message fails after the first went out, the failed image now appears as its own failed message you can retry instead of vanishing after a toast.
+- Toasts: long error text without spaces now wraps instead of overflowing, and long detail lists scroll inside a bounded height instead of growing without limit.
 - Reticulum docs: uploaded documentation archives with explicit directory entries now install correctly.
 - Calls: an error in a call notification callback no longer escapes into the LXST call event thread.
 - Backend: completed background websocket and event tasks no longer accumulate in the scheduler bookkeeping when they finish during registration.
