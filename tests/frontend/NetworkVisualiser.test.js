@@ -150,6 +150,12 @@ describe("NetworkVisualiser.vue", () => {
         delete window.api;
         globalThis.__MESHCHATX_TEST_VISUALISER_WASM_BUNDLED__ = false;
         vi.clearAllMocks();
+        // Several tests spyOn(NetworkVisualiser.methods, ...) on the shared
+        // component definition. clearAllMocks does not undo that, so without
+        // restoreAllMocks the no-op init leaks into later mounts in shuffled
+        // order. localStorage holds the persisted hop filter across tests.
+        vi.restoreAllMocks();
+        localStorage.clear();
     });
 
     const mountVisualiser = () => {

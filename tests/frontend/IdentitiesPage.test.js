@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import IdentitiesPage from "@/components/settings/IdentitiesPage.vue";
+import DialogUtils from "@/js/DialogUtils";
 import GlobalEmitter from "@/js/GlobalEmitter";
 
 // Mock dependencies
@@ -31,6 +32,10 @@ describe("IdentitiesPage.vue", () => {
     let axiosMock;
 
     beforeEach(() => {
+        // mockResolvedValue implementations survive clearAllMocks, so a test
+        // that makes confirm() resolve false would leak into later tests in
+        // shuffled order. Re-apply the default for every test.
+        DialogUtils.confirm.mockResolvedValue(true);
         axiosMock = {
             get: vi.fn().mockImplementation((url) => {
                 if (url === "/api/v1/identities") {

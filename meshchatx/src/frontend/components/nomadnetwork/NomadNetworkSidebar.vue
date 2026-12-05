@@ -859,6 +859,10 @@ import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 // (new tab, remount) reopens where the user left off instead of Favourites.
 let lastSidebarTab = "favourites";
 
+export function _resetNomadSidebarTabForTests() {
+    lastSidebarTab = "favourites";
+}
+
 export default {
     name: "NomadNetworkSidebar",
     components: {

@@ -1,6 +1,8 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import NomadNetworkSidebar from "@/components/nomadnetwork/NomadNetworkSidebar.vue";
+import NomadNetworkSidebar, {
+    _resetNomadSidebarTabForTests,
+} from "@/components/nomadnetwork/NomadNetworkSidebar.vue";
 import DialogUtils from "@/js/DialogUtils";
 import GlobalEmitter from "@/js/GlobalEmitter";
 import { _resetNomadFavouritesLayoutSaveStateForTests } from "@/js/nomadFavouritesLayoutStore.js";
@@ -33,6 +35,7 @@ describe("NomadNetworkSidebar.vue", () => {
     beforeEach(() => {
         _resetNomadFavouritesLayoutSaveStateForTests();
         _resetNomadFavouritesLayoutSharedStateForTests();
+        _resetNomadSidebarTabForTests();
         axiosMock = {
             get: vi.fn().mockResolvedValue({ data: { layout: null } }),
             put: vi.fn().mockImplementation((_url, body) => Promise.resolve({ data: body || {} })),

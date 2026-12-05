@@ -112,8 +112,17 @@ describe("contextMenuUtils", () => {
     });
 
     it("isTouchContextMenu falls back to a recent touchstart", () => {
-        window.dispatchEvent(new Event("touchstart"));
-        expect(isTouchContextMenu({})).toBe(true);
+        // Pin the touchstart at a fixed past time. The module remembers the
+        // timestamp at file scope with no reset, so a real-time dispatch
+        // would stay "recent" for whichever test runs next in shuffled order.
+        vi.useFakeTimers();
+        try {
+            vi.setSystemTime(new Date("2020-01-01T00:00:00Z"));
+            window.dispatchEvent(new Event("touchstart"));
+            expect(isTouchContextMenu({})).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("pointHitsSelectableText uses caretRangeFromPoint when available", () => {
