@@ -27,7 +27,10 @@
                             <h3 :id="titleId" class="text-xl font-black text-sem-fg mb-2">
                                 {{ $t("common.prompt_title") }}
                             </h3>
-                            <p :id="messageId" class="text-sem-fg-muted whitespace-pre-wrap leading-relaxed">
+                            <p
+                                :id="messageId"
+                                class="text-sem-fg-muted whitespace-pre-wrap leading-relaxed wrap-break-word max-h-[50dvh] overflow-y-auto"
+                            >
                                 {{ pendingPrompt.message }}
                             </p>
                         </div>
