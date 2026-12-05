@@ -31,6 +31,7 @@ overrides:
     brace-expansion: ">=5.0.9"
     browserslist: ">=4.16.5"
     cross-spawn: ">=7.1.1"
+    "minimatch@>=11.0.6": ">=11.0.10"
     debug: ">=4.3.1"
     "@babel/core": ">=7.29.6 <8"
     "@babel/traverse": ">=7.29.6 <8"
@@ -79,6 +80,7 @@ minimumReleaseAgeExclude:
     - "@puppeteer/browsers@3.0.6"
     - source-map-js@1.2.2
     - cross-spawn@7.1.1
+    - minimatch@11.0.10
 
 peerDependencyRules:
     allowedVersions:
