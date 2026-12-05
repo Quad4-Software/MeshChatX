@@ -40,7 +40,7 @@ def test_file_attachment_without_bytes_error_names_the_missing_key():
 
 
 def test_valid_image_still_builds():
-    image_field, audio_field, files_field, telemetry, commands = (
+    image_field, audio_field, files_field, _telemetry, _commands = (
         _lxmf_fields_to_send_parts(
             {"image": {"image_type": "png", "image_bytes": _PNG_B64}}
         )
