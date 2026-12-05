@@ -26,7 +26,7 @@
                     <h1 :id="headingId" class="text-xl font-bold text-sem-fg">
                         {{ resolvedTitle }}
                     </h1>
-                    <p :id="messageId" class="text-sm leading-relaxed text-sem-fg-muted">
+                    <p :id="messageId" class="text-sm leading-relaxed text-sem-fg-muted wrap-break-word">
                         {{ error.message }}
                     </p>
                 </div>

@@ -1126,7 +1126,7 @@
                                             v-model="snapshotName"
                                             type="text"
                                             :placeholder="$t('about.snapshot_placeholder')"
-                                            class="bg-sem-surface-muted px-4 py-2 rounded-xl text-sm border border-sem-border focus:outline-hidden focus:ring-2 focus:ring-sem-focus/20 flex-1 md:min-w-[200px]"
+                                            class="bg-sem-surface-muted px-4 py-2 rounded-xl text-sm border border-sem-border focus:outline-hidden focus:ring-2 focus:ring-sem-focus/20 flex-1 min-w-0 md:min-w-[200px]"
                                         />
                                         <button
                                             type="button"
