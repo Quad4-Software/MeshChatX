@@ -1005,7 +1005,7 @@ export default {
         },
         interfacesWithStats() {
             const results = [];
-            for (const [interfaceName, iface] of Object.entries(this.interfaces)) {
+            for (const [interfaceName, iface] of Object.entries(this.interfaces || {})) {
                 iface._name = interfaceName;
                 iface._stats = this.interfaceStats[interfaceName];
                 iface._restart_required = this.modifiedInterfaceNames.has(interfaceName);
