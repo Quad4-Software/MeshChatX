@@ -18,6 +18,7 @@
 - Dialogs: confirm and prompt dialogs with very long messages now wrap long text and scroll inside a bounded height, so the buttons stay reachable. Previously a long message pushed the dialog thousands of pixels past the screen edge.
 - Errors: the fatal error page wraps long error text instead of clipping it, and the snapshot name field on the About page no longer pushes the Create button off screen on narrow phones.
 - Settings: identity and LXMF address hashes now wrap on narrow phones instead of pushing the settings card past the screen edge, and segmented controls such as the theme picker wrap their segments instead of overflowing.
+- Messages: the peer address in the conversation header now truncates on narrow tablets instead of pushing past the header edge.
 - Reticulum docs: uploaded documentation archives with explicit directory entries now install correctly.
 - Calls: an error in a call notification callback no longer escapes into the LXST call event thread.
 - Backend: completed background websocket and event tasks no longer accumulate in the scheduler bookkeeping when they finish during registration.

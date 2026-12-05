@@ -35,7 +35,7 @@
             </div>
             <div class="text-xs text-sem-fg-muted mt-0.5 flex items-center gap-2 min-w-0">
                 <div
-                    class="cursor-pointer hover:text-sem-accent transition-colors truncate max-w-[min(40vw,12rem)] sm:max-w-none shrink-0"
+                    class="cursor-pointer hover:text-sem-accent transition-colors truncate max-w-[min(40vw,12rem)] sm:max-w-[16rem] lg:max-w-none min-w-0"
                     :title="selectedPeer.destination_hash"
                     @click="$emit('copy-hash', selectedPeer.destination_hash)"
                 >
