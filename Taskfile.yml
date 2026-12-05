@@ -478,6 +478,11 @@ tasks:
         cmds:
             - "{{.NPM}} exec vitest run --coverage --exclude tests/frontend/LoadTimePerformance.test.js --exclude tests/frontend/i18n.test.js"
 
+    test:frontend:shuffle:
+        desc: Run frontend unit tests in shuffled order to catch order dependent tests
+        cmds:
+            - "{{.NPM}} exec vitest run --sequence.shuffle --exclude tests/frontend/LoadTimePerformance.test.js --exclude tests/frontend/i18n.test.js"
+
     test:fe:ui:
         desc: Vitest UI runner for frontend unit tests
         cmds:

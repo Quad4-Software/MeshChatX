@@ -133,6 +133,9 @@ jobs:
                     - name: Frontend tests
                       id: frontend-tests
                       timeout: 45
+                    - name: Frontend tests shuffled
+                      id: frontend-tests-shuffle
+                      timeout: 45
                     - name: Localization tests
                       id: lang-tests
                       timeout: 20
@@ -169,6 +172,9 @@ jobs:
                       ;;
                     frontend-tests)
                       task test:frontend
+                      ;;
+                    frontend-tests-shuffle)
+                      task test:frontend:shuffle
                       ;;
                     lang-tests)
                       task test:lang
