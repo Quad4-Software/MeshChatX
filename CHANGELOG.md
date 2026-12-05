@@ -1,5 +1,9 @@
 ## [4.13.0] - unreleased
 
+### Changed
+
+- Reticulum stack: updated RNS to 1.6.2 and LXMF to 1.3.2. This activates full network stamp enforcement and moves all stamp types to the same universal format. Stamp difficulties are now consistent across all layers. Since LXMF used stamps with a higher per-point difficulty before, you may want to adjust your required stamp values up after installing this version.
+
 ### Added
 
 - Android: you can now open MeshChatX from another device on your network. Settings, under Android, has a new "Local network access" card. It is off by default. When on, the app also listens on your Wi-Fi address (all addresses, or one you pick) and you open `https://<phone-ip>:<port>` from a laptop browser. It only works once you have set a password, it is HTTPS only, and by default only private network addresses (home and office ranges) can connect. The card shows the URLs, the certificate fingerprint to compare against the browser warning, and asks you to restart the app to apply a change. Turning off the password turns network access off too. The app itself still talks to the loopback address, so nothing changes for the in-app view.

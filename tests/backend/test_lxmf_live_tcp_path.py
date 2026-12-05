@@ -123,6 +123,8 @@ _PONG_SCRIPT = textwrap.dedent(
     # them by default. 1.6.0 had them off and CI runners are slow).
     RNS.Transport.STAMP_DESTINATIONS = False
     RNS.Transport.STAMP_PRS = False
+    RNS.Transport.STAMPS_ENFORCED = False
+    RNS.Transport.LR_STAMPS_ENFORCED = False
     RNS.Reticulum(configdir=config_dir, loglevel=RNS.LOG_ERROR)
     identity = RNS.Identity()
     dest = RNS.Destination(
@@ -150,6 +152,8 @@ _PING_SCRIPT = textwrap.dedent(
     # them by default. 1.6.0 had them off and CI runners are slow).
     RNS.Transport.STAMP_DESTINATIONS = False
     RNS.Transport.STAMP_PRS = False
+    RNS.Transport.STAMPS_ENFORCED = False
+    RNS.Transport.LR_STAMPS_ENFORCED = False
     RNS.Reticulum(configdir=config_dir, loglevel=RNS.LOG_ERROR)
     identity = RNS.Identity()
     local = RNS.Destination(

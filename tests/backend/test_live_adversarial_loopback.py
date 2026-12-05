@@ -35,6 +35,8 @@ import RNS, LXMF
 config_dir, share_dir = sys.argv[1], sys.argv[2]
 RNS.Transport.STAMP_DESTINATIONS = False
 RNS.Transport.STAMP_PRS = False
+RNS.Transport.STAMPS_ENFORCED = False
+RNS.Transport.LR_STAMPS_ENFORCED = False
 RNS.Reticulum(configdir=config_dir, loglevel=RNS.LOG_ERROR)
 identity = RNS.Identity()
 lxmf_dest = RNS.Destination(identity, RNS.Destination.IN, RNS.Destination.SINGLE,
@@ -103,6 +105,8 @@ def hostile_pair(tmp_path_factory):
 
     RNS.Transport.STAMP_DESTINATIONS = False
     RNS.Transport.STAMP_PRS = False
+    RNS.Transport.STAMPS_ENFORCED = False
+    RNS.Transport.LR_STAMPS_ENFORCED = False
     reticulum = RNS.Reticulum(configdir=str(alice_dir), loglevel=RNS.LOG_ERROR)
     identity = RNS.Identity()
     yield {

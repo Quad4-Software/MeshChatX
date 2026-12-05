@@ -70,6 +70,8 @@ with open(_config_path, "w") as f:
 # them by default. 1.6.0 had them off and CI runners are slow).
 RNS.Transport.STAMP_DESTINATIONS = False
 RNS.Transport.STAMP_PRS = False
+RNS.Transport.STAMPS_ENFORCED = False
+RNS.Transport.LR_STAMPS_ENFORCED = False
 _reticulum = RNS.Reticulum(configdir=_tmpdir, loglevel=RNS.LOG_NONE)
 
 def _emit(data):

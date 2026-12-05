@@ -196,6 +196,8 @@ def run_hub(
     # them by default. 1.6.0 had them off and CI runners are slow).
     RNS.Transport.STAMP_DESTINATIONS = False
     RNS.Transport.STAMP_PRS = False
+    RNS.Transport.STAMPS_ENFORCED = False
+    RNS.Transport.LR_STAMPS_ENFORCED = False
     rns = RNS.Reticulum(configdir=config_dir, loglevel=RNS.LOG_ERROR)
     traffic = TrafficLog(os.path.join(share_dir, "hub_traffic.jsonl"))
 
@@ -268,6 +270,8 @@ def run_zombie(config_dir, share_dir, port, announce_interval):
     # them by default. 1.6.0 had them off and CI runners are slow).
     RNS.Transport.STAMP_DESTINATIONS = False
     RNS.Transport.STAMP_PRS = False
+    RNS.Transport.STAMPS_ENFORCED = False
+    RNS.Transport.LR_STAMPS_ENFORCED = False
     rns = RNS.Reticulum(configdir=config_dir, loglevel=RNS.LOG_ERROR)
     traffic = TrafficLog(os.path.join(share_dir, "hub_traffic.jsonl"))
 

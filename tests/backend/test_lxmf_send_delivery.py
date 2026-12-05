@@ -449,6 +449,8 @@ def test_lxmf_pack_preserves_pinned_timestamp_hash():
         # them by default. 1.6.0 had them off and CI runners are slow).
         RNS.Transport.STAMP_DESTINATIONS = False
         RNS.Transport.STAMP_PRS = False
+        RNS.Transport.STAMPS_ENFORCED = False
+        RNS.Transport.LR_STAMPS_ENFORCED = False
         RNS.Reticulum(configdir=tmpdir, loglevel=RNS.LOG_NONE)
         identity = RNS.Identity()
         dest = RNS.Destination(

@@ -23,6 +23,10 @@ _PUB_SCRIPT = textwrap.dedent(
     import time
 
     import RNS
+    RNS.Transport.STAMP_DESTINATIONS = False
+    RNS.Transport.STAMP_PRS = False
+    RNS.Transport.STAMPS_ENFORCED = False
+    RNS.Transport.LR_STAMPS_ENFORCED = False
 
     from meshchatx.src.backend.database import Database
     from meshchatx.src.backend.map_data_manager import MapDataManager
@@ -72,6 +76,8 @@ _PUB_SCRIPT = textwrap.dedent(
     # them by default. 1.6.0 had them off and CI runners are slow).
     RNS.Transport.STAMP_DESTINATIONS = False
     RNS.Transport.STAMP_PRS = False
+    RNS.Transport.STAMPS_ENFORCED = False
+    RNS.Transport.LR_STAMPS_ENFORCED = False
     RNS.Reticulum(configdir=config_dir, loglevel=RNS.LOG_ERROR)
     identity = RNS.Identity()
     db = Database(os.path.join(config_dir, "db.sqlite"))
@@ -153,6 +159,8 @@ _CLI_SCRIPT = textwrap.dedent(
     # them by default. 1.6.0 had them off and CI runners are slow).
     RNS.Transport.STAMP_DESTINATIONS = False
     RNS.Transport.STAMP_PRS = False
+    RNS.Transport.STAMPS_ENFORCED = False
+    RNS.Transport.LR_STAMPS_ENFORCED = False
     RNS.Reticulum(configdir=config_dir, loglevel=RNS.LOG_ERROR)
     identity = RNS.Identity()
     deadline = time.time() + 20

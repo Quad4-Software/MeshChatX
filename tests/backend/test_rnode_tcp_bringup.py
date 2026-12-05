@@ -209,6 +209,8 @@ def test_rnode_old_firmware_panics_are_contained(tmp_path, monkeypatch):
         # them by default. 1.6.0 had them off and CI runners are slow).
         RNS.Transport.STAMP_DESTINATIONS = False
         RNS.Transport.STAMP_PRS = False
+        RNS.Transport.STAMPS_ENFORCED = False
+        RNS.Transport.LR_STAMPS_ENFORCED = False
         RNS.Reticulum(configdir=str(tmp_path), loglevel=RNS.LOG_ERROR)
         try:
             iface = _find_rnode()[0]
@@ -242,6 +244,8 @@ def test_rnode_bt_port_translates_to_serial_target(tmp_path, monkeypatch):
         # them by default. 1.6.0 had them off and CI runners are slow).
         RNS.Transport.STAMP_DESTINATIONS = False
         RNS.Transport.STAMP_PRS = False
+        RNS.Transport.STAMPS_ENFORCED = False
+        RNS.Transport.LR_STAMPS_ENFORCED = False
         RNS.Reticulum(configdir=str(tmp_path), loglevel=RNS.LOG_ERROR)
         try:
             iface = _find_rnode()[0]
@@ -289,6 +293,8 @@ def test_rnode_bt_unresolvable_retries_without_panic(tmp_path, monkeypatch):
         # them by default. 1.6.0 had them off and CI runners are slow).
         RNS.Transport.STAMP_DESTINATIONS = False
         RNS.Transport.STAMP_PRS = False
+        RNS.Transport.STAMPS_ENFORCED = False
+        RNS.Transport.LR_STAMPS_ENFORCED = False
         RNS.Reticulum(configdir=str(tmp_path), loglevel=RNS.LOG_ERROR)
         try:
             iface = _find_rnode()[0]

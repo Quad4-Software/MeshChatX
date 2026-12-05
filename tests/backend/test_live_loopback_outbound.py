@@ -53,6 +53,8 @@ _BOB_SCRIPT = textwrap.dedent(
     # them by default. 1.6.0 had them off and CI runners are slow).
     RNS.Transport.STAMP_DESTINATIONS = False
     RNS.Transport.STAMP_PRS = False
+    RNS.Transport.STAMPS_ENFORCED = False
+    RNS.Transport.LR_STAMPS_ENFORCED = False
     RNS.Reticulum(configdir=config_dir, loglevel=RNS.LOG_ERROR)
 
     # LXMF delivery endpoint
@@ -164,6 +166,14 @@ def loopback_pair(tmp_path_factory, loopback_available):
     if not loopback_available:
         pytest.skip("Loopback TCP is blocked by local firewall/policy.")
     import RNS
+
+    # The in-process instance must match the stamp-free test
+    # peers: RNS 1.6.2 enforces stamps by default and would drop
+    # their unstamped announces and path traffic.
+    RNS.Transport.STAMP_DESTINATIONS = False
+    RNS.Transport.STAMP_PRS = False
+    RNS.Transport.STAMPS_ENFORCED = False
+    RNS.Transport.LR_STAMPS_ENFORCED = False
 
     tmp_path = tmp_path_factory.mktemp("loopback_pair")
     port = _free_port()
@@ -338,6 +348,12 @@ def test_nomadnet_page_and_file_request_loopback(loopback_pair):
         asyncio.run(
             page_dl.download(path_lookup_timeout=30, link_establishment_timeout=30)
         )
+    # download() returns once the link is up and the request is out. The
+    # response lands asynchronously through the link packet callback, which
+    # RNS 1.6.2 batches on a serialized callback thread, so wait for it.
+    deadline = time.time() + 15
+    while "page_ok" not in outcomes and "page_err" not in outcomes and time.time() < deadline:
+        time.sleep(0.1)
     assert "page_ok" in outcomes, outcomes.get("page_err")
     assert "Hello from Bob's node" in outcomes["page_ok"]
     # announce already delivered the path: no app request_path needed
@@ -352,6 +368,9 @@ def test_nomadnet_page_and_file_request_loopback(loopback_pair):
         private=True,
     )
     asyncio.run(file_dl.download(path_lookup_timeout=30, link_establishment_timeout=30))
+    deadline = time.time() + 15
+    while "file_ok" not in outcomes and "file_err" not in outcomes and time.time() < deadline:
+        time.sleep(0.1)
     assert "file_ok" in outcomes, outcomes.get("file_err")
     name, data = outcomes["file_ok"]
     assert name == "blob.bin"

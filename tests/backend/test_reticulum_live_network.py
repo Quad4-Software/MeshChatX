@@ -39,6 +39,8 @@ try:
     # them by default. 1.6.0 had them off and CI runners are slow).
     RNS.Transport.STAMP_DESTINATIONS = False
     RNS.Transport.STAMP_PRS = False
+    RNS.Transport.STAMPS_ENFORCED = False
+    RNS.Transport.LR_STAMPS_ENFORCED = False
     RNS.Reticulum(configdir=tmpdir, loglevel=RNS.LOG_ERROR)
 finally:
     RNS.exit(0)

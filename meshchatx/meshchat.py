@@ -454,11 +454,15 @@ def _apply_stamp_env_overrides() -> None:
     MESHCHAT_RNS_DISABLE_STAMPS=1 restores the RNS 1.6.0 defaults and skips
     PoW stamps on announces and path requests. E2E stacks enable it so
     loopback peers do not burn seconds per request on small CI runners.
-    Production launches never set it.
+    Production launches never set it. RNS 1.6.2 enforces stamps by default,
+    so the override also relaxes enforcement or the stack would drop its own
+    unstamped traffic.
     """
     if env_bool("MESHCHAT_RNS_DISABLE_STAMPS"):
         RNS.Transport.STAMP_DESTINATIONS = False
         RNS.Transport.STAMP_PRS = False
+        RNS.Transport.STAMPS_ENFORCED = False
+        RNS.Transport.LR_STAMPS_ENFORCED = False
 
 
 def _create_reticulum_instance(
