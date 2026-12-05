@@ -630,7 +630,7 @@ select option {
     @apply text-xs uppercase tracking-wide text-sem-fg-muted;
 }
 .address-card__value {
-    @apply text-sm text-sem-fg dark:text-white wrap-break-word pr-16;
+    @apply text-sm text-sem-fg dark:text-white wrap-anywhere pr-16;
 }
 .address-card__action {
     @apply absolute! top-3! right-3! inline-flex! items-center! gap-1! rounded-full! px-3! py-1! text-[10px]! font-bold! shadow-xs! transition-all!;

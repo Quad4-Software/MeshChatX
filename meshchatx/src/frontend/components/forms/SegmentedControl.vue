@@ -3,7 +3,7 @@
 <template>
     <div
         :id="id"
-        class="inline-flex gap-1 rounded-xl border border-sem-border bg-sem-surface-muted p-1"
+        class="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-sem-border bg-sem-surface-muted p-1"
         role="radiogroup"
         :aria-label="label"
     >

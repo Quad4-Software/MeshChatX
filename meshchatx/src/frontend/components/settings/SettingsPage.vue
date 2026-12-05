@@ -6125,7 +6125,7 @@ export default {
     @apply text-xs uppercase tracking-wide text-sem-fg-muted;
 }
 :deep(.address-card__value) {
-    @apply text-sm text-sem-fg wrap-break-word pr-16;
+    @apply text-sm text-sem-fg wrap-anywhere pr-16;
 }
 :deep(.address-card__action) {
     @apply absolute top-3 right-3 inline-flex items-center gap-1 rounded-full border border-sem-border px-3 py-1 text-xs font-semibold text-sem-fg bg-sem-surface hover:border-sem-accent transition;
