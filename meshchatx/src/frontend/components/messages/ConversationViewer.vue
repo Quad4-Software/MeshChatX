@@ -2581,6 +2581,8 @@ export default {
     },
     created() {
         this._outboundQueue = createOutboundQueue((job) => this._executeOutboundSendJob(job));
+        this._outboundJobsByPendingHash = new Map();
+        this._retryingPendingHashes = new Set();
         this._freshInboundFlowTimers = new Set();
         this.sendStatusUiMs = Date.now();
         this.lastDraftIdentityKey = this._draftIdentityKey();
@@ -2701,6 +2703,9 @@ export default {
         this.clearAudioAttachmentCache();
         this.revokeNewMessageAudioPreview();
         this._unmounted = true;
+        if (this._outboundJobsByPendingHash) {
+            this._outboundJobsByPendingHash.clear();
+        }
         this._outboundQueue?.clear();
         // Stop the recorder and release the mic. The resulting preview URL is
         // revoked once the stop settles, even when the stop itself fails.
@@ -5269,19 +5274,68 @@ export default {
             if (!hash) {
                 return;
             }
+            this._outboundJobsByPendingHash.delete(hash);
             this.chatItems = this.chatItems.filter((item) => !this._hexEqual(item.lxmf_message?.hash, hash));
             this._invalidateDisplayGroupsCache();
         },
         _failPendingOutboundPlaceholder(job, error) {
-            const hash = job?.pendingHash;
-            if (!hash) {
+            let hash = job?.pendingHash;
+            if (!job) {
                 return;
             }
-            const item = this.chatItems.find(
-                (chatItem) => chatItem.is_outbound && this._hexEqual(chatItem.lxmf_message?.hash, hash)
-            );
+            const item = hash
+                ? this.chatItems.find(
+                      (chatItem) => chatItem.is_outbound && this._hexEqual(chatItem.lxmf_message?.hash, hash)
+                  )
+                : null;
             if (!item?.lxmf_message) {
-                this.removePendingOutboundPlaceholder(hash);
+                if (hash) {
+                    // The bubble existed but is gone, for example the user
+                    // deleted it mid-send. Respect that and drop the job.
+                    this.removePendingOutboundPlaceholder(hash);
+                    return;
+                }
+                // Non-optimistic jobs (multi image, audio, files) never had a
+                // sending bubble. Create the failed bubble now so the send is
+                // not silently lost and retry can re-run the stored job.
+                hash = `pending-${uuidv4()}`;
+                job.pendingHash = hash;
+                this._outboundJobsByPendingHash.set(hash, job);
+                const pendingFields = {};
+                if (job.images?.length > 0) {
+                    const previewUrl = job.imagePreviewUrls?.[0] || this.lxmfDataUrlFromOutboundJobImage(job.images[0]);
+                    pendingFields.image = {
+                        image_type: job.images[0].image_type,
+                        image_size: job.images[0].image_size,
+                        _preview_url: previewUrl,
+                    };
+                }
+                const failedMessage = {
+                    hash,
+                    content: job.text,
+                    state: "failed",
+                    progress: 0,
+                    created_at: new Date().toISOString(),
+                    destination_hash: job.destinationHash,
+                    source_hash: job.myLxmfAddressHash,
+                    method: job.deliveryMethod || "unknown",
+                    fields: Object.keys(pendingFields).length > 0 ? pendingFields : undefined,
+                    reply_to_hash: job.replyToHash,
+                    _pendingPathfinding: false,
+                };
+                const detail = error?.response?.data?.message || error?.message;
+                if (detail) {
+                    failedMessage._send_error = String(detail);
+                }
+                this._pushChatItem({
+                    type: "lxmf_message",
+                    lxmf_message: failedMessage,
+                    is_outbound: true,
+                });
+                this._invalidateDisplayGroupsCache();
+                this.$nextTick(() => {
+                    this.scrollMessagesToBottom();
+                });
                 return;
             }
             const method = job?.deliveryMethod || item.lxmf_message.method || "unknown";
@@ -5312,8 +5366,11 @@ export default {
                 ) {
                     if (matchMessage) {
                         const key = this._outboundPendingMatchKey(item.lxmf_message);
-                        return !key || key !== matchKey;
+                        if (!key || key !== matchKey) {
+                            return true;
+                        }
                     }
+                    this._outboundJobsByPendingHash.delete(h);
                     return false;
                 }
                 return true;
@@ -6095,6 +6152,7 @@ export default {
                     await window.api.delete(apiPath(`/lxmf-messages/${hash}`));
                 }
 
+                this._outboundJobsByPendingHash.delete(hash);
                 // remove lxmf message from chat items using hash, as other pending items might not have an id yet
                 this.chatItems = this.chatItems.filter((item) => {
                     return !this._hexEqual(item.lxmf_message?.hash, hash);
@@ -6328,6 +6386,7 @@ export default {
                 if (job.canOptimisticPending) {
                     const pendingHash = `pending-${uuidv4()}`;
                     job.pendingHash = pendingHash;
+                    this._outboundJobsByPendingHash.set(pendingHash, job);
                     const pendingFields = {};
                     if (job.images.length > 0) {
                         const previewUrl =
@@ -6581,37 +6640,43 @@ export default {
                 return;
             }
 
-            await this.deleteChatItem(chatItem, false);
-
+            const storedJob = this._outboundJobsByPendingHash.get(hash);
+            if (!storedJob) {
+                // The placeholder only carries preview fields, never the real
+                // attachment bytes. Without the original job there is nothing
+                // honest to resend, so keep the bubble and explain.
+                DialogUtils.alert(this.$t("messages.retry_unavailable"));
+                return;
+            }
+            if (this._retryingPendingHashes.has(hash)) {
+                return;
+            }
+            this._retryingPendingHashes.add(hash);
             try {
-                const replyQuoted =
-                    chatItem.lxmf_message.fields?.reply_quoted_content ||
-                    (chatItem.lxmf_message.reply_to_hash &&
-                        this.getRepliedMessage(chatItem.lxmf_message.reply_to_hash)?.content);
-                const response = await window.api.post(apiPath("/lxmf-messages/send"), {
-                    lxmf_message: {
-                        destination_hash: chatItem.lxmf_message.destination_hash,
-                        content: chatItem.lxmf_message.content,
-                        reply_to_hash: chatItem.lxmf_message.reply_to_hash || null,
-                        reply_quoted_content: replyQuoted || null,
-                        fields: chatItem.lxmf_message.fields,
-                    },
-                });
-
-                if (!this.isLxmfMessageInUi(response.data.lxmf_message.hash)) {
-                    this._pushChatItem({
-                        type: "lxmf_message",
-                        lxmf_message: this.normalizeLxmfMessage(response.data.lxmf_message, true),
-                        is_outbound: true,
-                    });
-                    this._invalidateDisplayGroupsCache();
-                }
-
+                const retryJob = {
+                    destinationHash: storedJob.destinationHash,
+                    deliveryMethod: storedJob.deliveryMethod,
+                    text: storedJob.text,
+                    fields: { ...(storedJob.fields || {}) },
+                    images: (storedJob.images || []).map((image) => ({ ...image })),
+                    imagePreviewUrls: [...(storedJob.imagePreviewUrls || [])],
+                    replyToHash: storedJob.replyToHash,
+                    replyQuotedContent: storedJob.replyQuotedContent,
+                    myLxmfAddressHash: storedJob.myLxmfAddressHash,
+                    canOptimisticPending: storedJob.canOptimisticPending,
+                    cancelKey: storedJob.cancelKey,
+                    cancelled: false,
+                    dropped: false,
+                    messageHash: null,
+                    pendingHash: null,
+                };
+                this._outboundQueue.enqueue(retryJob);
+                // The replacement is queued, so the failed bubble can go.
+                this._outboundJobsByPendingHash.delete(hash);
+                await this.deleteChatItem(chatItem, false);
                 this.scrollMessagesToBottom();
-            } catch (e) {
-                const message = e.response?.data?.message ?? "failed to send message";
-                DialogUtils.alert(message);
-                console.log(e);
+            } finally {
+                this._retryingPendingHashes.delete(hash);
             }
         },
         async retryAllFailedOrCancelledMessages() {

@@ -2416,6 +2416,7 @@
         "delete_conversations_title": "Usuń rozmowy",
         "delete_message_confirm": "Usunąć tę wiadomość? Tej operacji nie można cofnąć.",
         "retry_failed_confirm": "Ponownie wysłać wszystkie {count} nieudane lub anulowane wiadomości?",
+        "retry_unavailable": "Nie można ponowić wysyłki tej wiadomości, ponieważ załącznik nie jest już dostępny. Załącz go ponownie i wyślij nową wiadomość.",
         "send_oversized_confirm": "Ta wiadomość ma rozmiar {size}. Odbiorcy z domyślnym limitem dostawy 900 KB mogą ją odrzucić. Wysłać mimo to?",
         "failed_delete_conversations": "Nie udało się usunąć rozmów",
         "failed_export_folders": "Nie udało się wyeksportować folderów",

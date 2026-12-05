@@ -2416,6 +2416,7 @@
         "delete_conversations_title": "Excluir conversas",
         "delete_message_confirm": "Excluir esta mensagem? Isso não pode ser desfeito.",
         "retry_failed_confirm": "Reenviar todas as {count} mensagens com falha ou canceladas?",
+        "retry_unavailable": "Não é possível tentar reenviar esta mensagem porque o anexo não está mais disponível. Anexe-o novamente e envie uma nova mensagem.",
         "send_oversized_confirm": "Esta mensagem tem {size}. Os destinatários com o limite padrão de entrega de 900 KB podem rejeitá-la. Enviar mesmo assim?",
         "failed_delete_conversations": "Falha ao excluir conversas",
         "failed_export_folders": "Falha ao exportar pastas",

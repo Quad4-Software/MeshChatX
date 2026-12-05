@@ -2416,6 +2416,7 @@
         "delete_conversations_title": "Supprimer les conversations",
         "delete_message_confirm": "Supprimer ce message ? Cette action est irréversible.",
         "retry_failed_confirm": "Renvoyer les {count} messages échoués ou annulés ?",
+        "retry_unavailable": "Ce message ne peut pas être renvoyé car sa pièce jointe n'est plus disponible. Ajoutez-la à nouveau et envoyez un nouveau message.",
         "send_oversized_confirm": "Ce message fait {size}. Les destinataires avec la limite par défaut de 900 Ko peuvent le refuser. Envoyer quand même ?",
         "failed_delete_conversations": "Impossible de supprimer les conversations",
         "failed_export_folders": "Impossible d'exporter les dossiers",

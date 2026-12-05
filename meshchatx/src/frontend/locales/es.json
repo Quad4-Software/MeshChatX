@@ -2416,6 +2416,7 @@
         "delete_conversations_title": "Eliminar conversaciones",
         "delete_message_confirm": "¿Eliminar este mensaje? Esto no se puede deshacer.",
         "retry_failed_confirm": "¿Reenviar los {count} mensajes fallidos o cancelados?",
+        "retry_unavailable": "No se puede reintentar este mensaje porque su adjunto ya no está disponible. Adjúntalo de nuevo y envía un mensaje nuevo.",
         "send_oversized_confirm": "Este mensaje ocupa {size}. Los destinatarios con el límite predeterminado de 900 KB pueden rechazarlo. ¿Enviar de todos modos?",
         "failed_delete_conversations": "Fallado para borrar conversaciones",
         "failed_export_folders": "Error al exportar carpetas",

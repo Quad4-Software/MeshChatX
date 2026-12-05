@@ -2428,6 +2428,7 @@
         "delete_conversations_title": "Delete conversations",
         "delete_message_confirm": "Delete this message? This cannot be undone.",
         "retry_failed_confirm": "Retry sending all {count} failed or cancelled messages?",
+        "retry_unavailable": "This message cannot be retried because its attachment is no longer available. Attach it again and send a new message.",
         "send_oversized_confirm": "This message is {size}. Recipients with the default 900 KB delivery limit may reject it. Send anyway?",
         "failed_delete_conversations": "Failed to delete conversations",
         "failed_export_folders": "Failed to export folders",

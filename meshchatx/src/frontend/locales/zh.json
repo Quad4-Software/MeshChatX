@@ -2416,6 +2416,7 @@
         "delete_conversations_title": "删除会话",
         "delete_message_confirm": "删除这条消息？此操作无法撤销。",
         "retry_failed_confirm": "重新发送全部 {count} 条失败或已取消的消息？",
+        "retry_unavailable": "由于附件不再可用，无法重发此消息。请重新添加附件并发送新消息。",
         "send_oversized_confirm": "这条消息大小为 {size}。使用默认 900 KB 投递上限的对端可能会拒绝。仍要发送吗？",
         "failed_delete_conversations": "删除对话失败",
         "failed_export_folders": "导出文件夹失败",

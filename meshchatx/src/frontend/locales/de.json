@@ -2416,6 +2416,7 @@
         "delete_conversations_title": "Unterhaltungen löschen",
         "delete_message_confirm": "Diese Nachricht löschen? Das kann nicht rückgängig gemacht werden.",
         "retry_failed_confirm": "Alle {count} fehlgeschlagenen oder abgebrochenen Nachrichten erneut senden?",
+        "retry_unavailable": "Diese Nachricht kann nicht wiederholt werden, weil der Anhang nicht mehr verfügbar ist. Füge ihn erneut bei und sende eine neue Nachricht.",
         "send_oversized_confirm": "Diese Nachricht ist {size}. Empfänger mit dem Standardlimit von 900 KB können sie ablehnen. Trotzdem senden?",
         "failed_delete_conversations": "Unterhaltungen konnten nicht gelöscht werden",
         "failed_export_folders": "Ordner konnten nicht exportiert werden",

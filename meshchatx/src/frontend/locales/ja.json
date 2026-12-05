@@ -2416,6 +2416,7 @@
         "delete_conversations_title": "会話を削除",
         "delete_message_confirm": "このメッセージを削除しますか？この操作は元に戻せません。",
         "retry_failed_confirm": "失敗またはキャンセルされた {count} 件のメッセージをすべて再送信しますか？",
+        "retry_unavailable": "このメッセージは添付ファイルが利用できなくなったため再送できません。再度添付して新しいメッセージを送信してください。",
         "send_oversized_confirm": "このメッセージのサイズは {size} です。デフォルトの 900 KB 配送上限の相手では拒否される可能性があります。それでも送信しますか？",
         "failed_delete_conversations": "会話の削除に失敗しました",
         "failed_export_folders": "フォルダーのエクスポートに失敗しました",

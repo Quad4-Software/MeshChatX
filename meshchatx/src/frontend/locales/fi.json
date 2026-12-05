@@ -2416,6 +2416,7 @@
         "delete_conversations_title": "Poista keskustelut",
         "delete_message_confirm": "Poistetaanko tämä viesti? Tätä ei voi perua.",
         "retry_failed_confirm": "Lähetetäänkö uudelleen kaikki {count} epäonnistunutta tai peruttua viestiä?",
+        "retry_unavailable": "Tätä viestiä ei voi yrittää uudelleen, koska sen liite ei ole enää saatavilla. Liitä se uudelleen ja lähetä uusi viesti.",
         "send_oversized_confirm": "Tämä viesti on {size}. Vastaanottajat, joilla on oletusraja 900 kt, voivat hylätä sen. Lähetetäänkö silti?",
         "failed_delete_conversations": "Keskustelujen poisto epäonnistui",
         "failed_export_folders": "Kansioiden vienti epäonnistui",

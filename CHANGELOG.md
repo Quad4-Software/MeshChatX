@@ -12,6 +12,7 @@
 - Reticulum: the first-run configuration choice now requires a local client. A remote client can no longer choose or inspect the configuration mode before startup finishes.
 - Desktop: the shell now resolves the same Reticulum config directory the backend uses, including the first-run choice and a system Reticulum config. Revealing the config file from About and the crash screen paths were pointing at the home fallback the backend no longer used.
 - Reticulum: choosing to copy an unreadable system config now shows a clean error instead of a server failure.
+- Messages: retrying a failed image, audio or file message no longer fails with "Invalid lxmf_message.fields" or drops the picture. The retry now re-sends the original attachment. If the attachment is no longer available the bubble stays and the app explains you need to attach it again.
 - Reticulum docs: uploaded documentation archives with explicit directory entries now install correctly.
 - Calls: an error in a call notification callback no longer escapes into the LXST call event thread.
 - Backend: completed background websocket and event tasks no longer accumulate in the scheduler bookkeeping when they finish during registration.

@@ -2416,6 +2416,7 @@
         "delete_conversations_title": "Gesprekken verwijderen",
         "delete_message_confirm": "Dit bericht verwijderen? Dit kan niet ongedaan worden gemaakt.",
         "retry_failed_confirm": "Alle {count} mislukte of geannuleerde berichten opnieuw verzenden?",
+        "retry_unavailable": "Dit bericht kan niet opnieuw worden verzonden omdat de bijlage niet meer beschikbaar is. Voeg deze opnieuw toe en verstuur een nieuw bericht.",
         "send_oversized_confirm": "Dit bericht is {size}. Ontvangers met de standaardlimiet van 900 KB kunnen het weigeren. Toch verzenden?",
         "failed_delete_conversations": "Kon gesprekken niet verwijderen",
         "failed_export_folders": "Exporteren van mappen is mislukt",
