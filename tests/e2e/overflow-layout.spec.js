@@ -201,6 +201,9 @@ const MEASURE = `(() => {
     // as are offscreen accessibility techniques and decorative bleeds.
     const clip = [];
     for (const el of els) {
+        // Native text controls scroll their own content horizontally when
+        // the value is longer than the box. Nothing is cut off invisibly.
+        if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT") continue;
         const excess = el.scrollWidth - el.clientWidth;
         if (excess <= 4 || el.clientWidth <= 2) continue;
         const cs = getComputedStyle(el);
