@@ -6531,16 +6531,30 @@ export default {
                             }
                         } catch (subError) {
                             console.error(`Failed to send image ${i + 1}:`, subError);
-                            const detail =
-                                subError?.response?.data?.message ||
-                                subError?.message ||
-                                this.$t("messages.failed_to_send");
-                            ToastUtils.error(
-                                this.$t("messages.failed_to_send_image", {
-                                    index: i + 1,
-                                    detail,
-                                })
-                            );
+                            // Surface the lost image as a retryable failed
+                            // bubble instead of a toast that forgets it. The
+                            // synthetic single image job carries the bytes so
+                            // retry can re-send them.
+                            const failedImageJob = {
+                                destinationHash: job.destinationHash,
+                                deliveryMethod: job.deliveryMethod,
+                                text: "",
+                                fields: {},
+                                images: [{ ...image }],
+                                imagePreviewUrls: job.imagePreviewUrls?.[i]
+                                    ? [job.imagePreviewUrls[i]]
+                                    : [],
+                                replyToHash: null,
+                                replyQuotedContent: null,
+                                myLxmfAddressHash: job.myLxmfAddressHash,
+                                canOptimisticPending: false,
+                                cancelKey: null,
+                                cancelled: false,
+                                dropped: false,
+                                messageHash: null,
+                                pendingHash: null,
+                            };
+                            this._failPendingOutboundPlaceholder(failedImageJob, subError);
                         }
                     }
                 }

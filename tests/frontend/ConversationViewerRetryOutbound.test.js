@@ -298,6 +298,56 @@ describe("ConversationViewer retry of failed optimistic sends", () => {
         wrapper.unmount();
     });
 
+    it("i) a failed subsequent image in a multi image send becomes a retryable failed bubble", async () => {
+        const wrapper = mountViewer();
+        await flushPromises();
+        const second = { image_type: "png", image_size: 70, image_bytes: PNG_B64, name: "two.png" };
+        const job = makeJob({
+            images: [makeJob().images[0], second],
+            canOptimisticPending: false,
+        });
+        let sendCount = 0;
+        window.api.post.mockImplementation((url) => {
+            if (String(url).includes("/lxmf-messages/send")) {
+                sendCount += 1;
+                if (sendCount === 1) {
+                    return Promise.resolve({
+                        data: { lxmf_message: { hash: "1".repeat(32), state: "sent" } },
+                    });
+                }
+                return Promise.reject({ response: { status: 500, data: { message: "no path" } } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+
+        await wrapper.vm._executeOutboundSendJob(job);
+        await flushPromises();
+        await flushPromises();
+
+        const failed = failedItems(wrapper);
+        expect(failed.length).toBe(1);
+        expect(wrapper.vm._outboundJobsByPendingHash.size).toBe(1);
+
+        window.api.post.mockImplementation((url) => {
+            if (String(url).includes("/lxmf-messages/send")) {
+                return Promise.resolve({
+                    data: { lxmf_message: { hash: "2".repeat(32), state: "sent" } },
+                });
+            }
+            return Promise.resolve({ data: {} });
+        });
+
+        await wrapper.vm.retrySendingMessage(failed[0]);
+        await flushPromises();
+        await flushPromises();
+
+        const posts = sendPosts(wrapper);
+        const lastPayload = posts[posts.length - 1][1];
+        expect(lastPayload.lxmf_message.fields.image.image_bytes).toBe(PNG_B64);
+        expect(failedItems(wrapper).length).toBe(0);
+        wrapper.unmount();
+    });
+
     it("h) server-backed resend failure keeps the original item", async () => {
         const wrapper = mountViewer();
         await flushPromises();
