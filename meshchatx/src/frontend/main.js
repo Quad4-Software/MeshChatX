@@ -367,18 +367,12 @@ pluginHost.attachRouter(router);
 
 window.api = createApiClient({
     onAuthError() {
-        const authStore = useAuthStore();
-        authStore.authenticated = false;
-        authStore.authEnabled = true;
-        authStore.authSessionResolved = true;
-        if (router.currentRoute.value.name !== "auth") {
-            router.push("/auth");
-        }
+        return handleApiAuthError(router, window.api);
     },
 });
 
 import { waitForMeshReady, waitForNetworkReady } from "./js/networkStartupWait.js";
-import { resolveAuthNavigation } from "./js/authSessionSync.js";
+import { handleApiAuthError, resolveAuthNavigation } from "./js/authSessionSync.js";
 import { reportFatalError, clearFatalError, default as fatalErrorState } from "./js/fatalErrorState.js";
 import { showBootSplashFatalError } from "./js/bootSplashError.js";
 import { applyRenderMode } from "./js/renderMode.js";

@@ -7,6 +7,7 @@ import {
     applyAuthStatusToStores,
     authNavigationTargetForStatus,
     fetchAuthStatus,
+    handleApiAuthError,
     resolveAuthNavigation,
 } from "../../meshchatx/src/frontend/js/authSessionSync.js";
 import { useAuthStore } from "../../meshchatx/src/frontend/js/stores/authStore.ts";
@@ -96,6 +97,74 @@ describe("authSessionSync", () => {
         const decision = await pending;
         expect(decision).toEqual({ allow: true });
         expect(useAuthStore().authSessionResolved).toBe(true);
+    });
+});
+
+describe("api auth errors", () => {
+    const makeRouter = (name = "messages") => ({
+        currentRoute: { value: { name } },
+        push: vi.fn().mockResolvedValue(undefined),
+    });
+    const apiWith = (data) => ({ get: vi.fn().mockResolvedValue({ data }) });
+
+    beforeEach(() => {
+        useAuthStore().authSessionResolved = false;
+        useAuthStore().authEnabled = false;
+        useAuthStore().authenticated = false;
+    });
+
+    it("does not show the login page when a stray 403 arrives and auth is disabled", async () => {
+        const router = makeRouter();
+        await handleApiAuthError(router, apiWith({ auth_enabled: false, authenticated: false }));
+        expect(router.push).not.toHaveBeenCalled();
+        expect(useAuthStore().authEnabled).toBe(false);
+    });
+
+    it("sends the user to the login page when the server says auth is on and the session is gone", async () => {
+        const router = makeRouter();
+        await handleApiAuthError(router, apiWith({ auth_enabled: true, authenticated: false }));
+        expect(router.push).toHaveBeenCalledWith("/auth");
+        expect(useAuthStore().authEnabled).toBe(true);
+        expect(useAuthStore().authenticated).toBe(false);
+    });
+
+    it("keeps the page when the session is still valid", async () => {
+        const router = makeRouter();
+        await handleApiAuthError(router, apiWith({ auth_enabled: true, authenticated: true }));
+        expect(router.push).not.toHaveBeenCalled();
+        expect(useAuthStore().authenticated).toBe(true);
+    });
+
+    it("does not push to auth when already on the auth page", async () => {
+        const router = makeRouter("auth");
+        await handleApiAuthError(router, apiWith({ auth_enabled: true, authenticated: false }));
+        expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it("keeps the page when the status check itself fails", async () => {
+        const router = makeRouter();
+        const api = { get: vi.fn().mockRejectedValue(Object.assign(new Error("x"), { response: { status: 403 } })) };
+        await handleApiAuthError(router, api);
+        expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it("runs one status check for a burst of errors", async () => {
+        const router = makeRouter();
+        const api = apiWith({ auth_enabled: true, authenticated: false });
+        await Promise.all([
+            handleApiAuthError(router, api),
+            handleApiAuthError(router, api),
+            handleApiAuthError(router, api),
+        ]);
+        expect(api.get).toHaveBeenCalledTimes(1);
+        expect(router.push).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets navigation through when the guard status fetch gets a 403", async () => {
+        const api = { get: vi.fn().mockRejectedValue(Object.assign(new Error("x"), { response: { status: 403 } })) };
+        expect(await resolveAuthNavigation({ name: "messages" }, api)).toEqual({ allow: true });
+        expect(useAuthStore().authenticated).toBe(false);
+        expect(useAuthStore().authEnabled).toBe(false);
     });
 });
 

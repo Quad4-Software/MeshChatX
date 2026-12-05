@@ -72,13 +72,40 @@ export async function resolveAuthNavigation(to, api) {
         const status = await fetchAuthStatus(api);
         applyAuthStatusToStores(status);
         return authNavigationTargetForStatus(to, status);
-    } catch (e) {
-        const authStore = useAuthStore();
-        authStore.authSessionResolved = true;
-        if (e.response?.status === 401 || e.response?.status === 403) {
-            authStore.authenticated = false;
-            return { redirect: "/auth" };
-        }
+    } catch {
+        useAuthStore().authSessionResolved = true;
         return { allow: true };
     }
+}
+
+let authErrorCheck = null;
+
+/**
+ * An API call came back 401 or 403. That alone does not mean auth is on:
+ * CSRF, allowlist and LAN rules also answer 403. Ask the server, which is
+ * the only authority, and only send the user to the login page when it says
+ * auth is enabled and the session is not authenticated.
+ * @param {{ currentRoute: { value: { name?: string | null } }, push: (path: string) => unknown }} router
+ * @param {import("./apiClient.js").createApiClient} api
+ * @returns {Promise<void>}
+ */
+export function handleApiAuthError(router, api) {
+    if (authErrorCheck) {
+        return authErrorCheck;
+    }
+    authErrorCheck = (async () => {
+        try {
+            const status = await fetchAuthStatus(api);
+            applyAuthStatusToStores(status);
+            const target = authNavigationTargetForStatus(router.currentRoute.value, status);
+            if ("redirect" in target && router.currentRoute.value.name !== "auth") {
+                await router.push(target.redirect);
+            }
+        } catch {
+            // Status unknown. Keep the current page instead of guessing.
+        } finally {
+            authErrorCheck = null;
+        }
+    })();
+    return authErrorCheck;
 }

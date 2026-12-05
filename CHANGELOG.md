@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- The login page no longer flashes on reload when authentication is off. A stray 401 or 403 now triggers a status check instead of a redirect.
 - NomadNet: leaving the network page no longer keeps retrying the node list in the background. A failed load that finished after you left the page used to schedule retries that kept calling the server until the retry cap.
 - Header: on narrow phones the top toolbar now wraps onto two rows instead of scrolling horizontally with no visible indication, so every button stays reachable.
 - Tools: page headers with many action buttons (micron editor, reticulum config editor and others) now wrap the actions below the title on narrow phones instead of clipping them, and the rnsh and rnx session headers wrap their controls instead of cutting off the session name.
