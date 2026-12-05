@@ -130,7 +130,16 @@ def _lxmf_fields_to_send_parts(fields):
 
     try:
         if "image" in fields and isinstance(fields.get("image"), dict):
-            image_bytes = base64.b64decode(fields["image"]["image_bytes"])
+            if "image_bytes" not in fields["image"]:
+                raise ValueError(
+                    "Invalid lxmf_message.fields: image.image_bytes is missing"
+                )
+            try:
+                image_bytes = base64.b64decode(fields["image"]["image_bytes"])
+            except (TypeError, binascii.Error) as decode_error:
+                raise ValueError(
+                    "Invalid lxmf_message.fields: image.image_bytes is not valid base64"
+                ) from decode_error
             detected = detect_image_format_from_magic(image_bytes)
             if detected is None or detected in {"webm", "tgs"}:
                 raise ValueError("Invalid image attachment")
@@ -138,6 +147,10 @@ def _lxmf_fields_to_send_parts(fields):
             image_field = LxmfImageField(image_type, image_bytes)
 
         if "audio" in fields and isinstance(fields.get("audio"), dict):
+            if "audio_bytes" not in fields["audio"]:
+                raise ValueError(
+                    "Invalid lxmf_message.fields: audio.audio_bytes is missing"
+                )
             audio_mode = fields["audio"]["audio_mode"]
             audio_bytes = base64.b64decode(fields["audio"]["audio_bytes"])
             audio_field = LxmfAudioField(audio_mode, audio_bytes)
@@ -151,6 +164,10 @@ def _lxmf_fields_to_send_parts(fields):
                 if not isinstance(file_attachment, dict):
                     continue
                 file_name = file_attachment["file_name"]
+                if "file_bytes" not in file_attachment:
+                    raise ValueError(
+                        "Invalid lxmf_message.fields: file_attachments.file_bytes is missing"
+                    )
                 file_bytes = base64.b64decode(file_attachment["file_bytes"])
                 file_attachments.append(
                     LxmfFileAttachment(file_name, file_bytes),
@@ -188,7 +205,11 @@ def _lxmf_fields_to_send_parts(fields):
                     except (ValueError, TypeError):
                         new_cmd[k] = v
                 commands.append(new_cmd)
-    except (KeyError, TypeError, ValueError, binascii.Error) as e:
+    except ValueError as e:
+        if str(e).startswith("Invalid lxmf_message.fields"):
+            raise
+        raise ValueError("Invalid lxmf_message.fields") from e
+    except (KeyError, TypeError, binascii.Error) as e:
         raise ValueError("Invalid lxmf_message.fields") from e
 
     return (
@@ -674,8 +695,8 @@ def register_lxmf_routes(routes, app):
                 telemetry_data,
                 commands,
             ) = _lxmf_fields_to_send_parts(fields)
-        except ValueError:
-            return http_bad_request("Invalid lxmf_message.fields")
+        except ValueError as fields_error:
+            return http_bad_request(str(fields_error))
 
         reply_to_hash = None
         if "reply_to_hash" in lm:
