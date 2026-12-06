@@ -1,4 +1,4 @@
-## [4.13.0] - unreleased
+## [4.13.0] - 2026-12-06 [released]
 
 ### Changed
 
