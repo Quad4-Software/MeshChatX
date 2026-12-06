@@ -161,6 +161,11 @@
                                     @reload="restartInterface(iface._name)"
                                 />
                             </div>
+                            <LoadingState
+                                v-else-if="!interfacesLoaded"
+                                :message="$t('common.loading')"
+                                root-class="py-10"
+                            />
                             <div
                                 v-else
                                 class="text-center py-10 px-4 text-gray-500 dark:text-sem-fg-secondary border border-dashed border-sem-border rounded-xl"
@@ -911,6 +916,7 @@ import Utils from "../../js/Utils";
 import ImportInterfacesModal from "./ImportInterfacesModal.vue";
 import DownloadUtils from "../../js/DownloadUtils";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
+import LoadingState from "../LoadingState.vue";
 import SearchInput from "../SearchInput.vue";
 import ToastUtils from "../../js/ToastUtils";
 import { copyTextToClipboard } from "../../js/clipboardUtils.js";
@@ -928,6 +934,7 @@ const DEFAULT_DISCOVERED_INTERFACES_CAP = 500;
 export default {
     name: "InterfacesPage",
     components: {
+        LoadingState,
         Toggle,
         ImportInterfacesModal,
         Interface,
@@ -946,6 +953,7 @@ export default {
     data() {
         return {
             interfaces: {},
+            interfacesLoaded: false,
             interfaceStats: {},
             reloadInterval: null,
             reloadingRns: false,
@@ -1248,6 +1256,8 @@ export default {
                 this.isReticulumRunning = appInfoResponse.data.app_info.is_reticulum_running;
             } catch {
                 // do nothing if failed to load interfaces
+            } finally {
+                this.interfacesLoaded = true;
             }
         },
         async updateInterfaceStats() {
