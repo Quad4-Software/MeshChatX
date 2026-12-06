@@ -96,6 +96,16 @@ describe("desktop packaging contracts", () => {
         expect(tools).toContain("appimagetool\tfile\thttps://github.com/AppImage/");
         expect(tools).toMatch(/[0-9a-f]{64}/);
         expect(build).toContain("sha256sum");
+
+        // Pins only stay valid when URLs are immutable: no moving release or branch.
+        for (const line of tools.split("\n").filter((l) => l && !l.startsWith("#"))) {
+            const [name, , ...rest] = line.split("\t");
+            const urls = rest.filter((c) => c.startsWith("http"));
+            expect(urls.length, name).toBe(2);
+            for (const url of urls) {
+                expect(url, name).not.toMatch(/\/download\/continuous\/|\/master\/|\/main\//);
+            }
+        }
         expect(build).toContain("ALLOW_UNPINNED_TOOLS");
 
         // Heavy scratch must stay out of the shared /tmp tmpfs.
