@@ -92,7 +92,7 @@ if (fs.existsSync(licensesBackendPath)) {
 
 const versionParts = version.split(".").map((n) => Number.parseInt(n, 10));
 if (versionParts.length === 3 && versionParts.every((n) => Number.isFinite(n))) {
-    const versionCode = versionParts[0] * 10000 + versionParts[1] * 1000 + versionParts[2];
+    const versionCode = versionParts[0] * 100000 + versionParts[1] * 1000 + versionParts[2];
     patchFile("android/app/build.gradle", (c) => {
         let x = c.replace(/versionCode \d+/, `versionCode ${versionCode}`);
         x = x.replace(/versionName "[^"]+"/, `versionName "${version}"`);

@@ -91,9 +91,9 @@ def test_android_gradle_version():
     )
 
     major, minor, patch = (int(part) for part in expected.split(".")[:3])
-    expected_code = major * 10000 + minor * 1000 + patch
+    expected_code = major * 100000 + minor * 1000 + patch
     version_code = int(_first(r"versionCode\s+(\d+)", rel))
     assert version_code == expected_code, (
         f"{rel}: versionCode {version_code} != {expected_code} "
-        f"(major*10000+minor*1000+patch for {expected})"
+        f"(major*100000+minor*1000+patch for {expected})"
     )
