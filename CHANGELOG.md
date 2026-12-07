@@ -1,3 +1,13 @@
+## [5.0.0] - unreleased
+
+### Fixed
+
+- Android: the HTTP Tunnel interface now works. The app never copied its bundled `HTTPInterface.py` into the Reticulum interfaces folder, because Android does not keep Python source files on disk, so Reticulum could not find the interface type. The same problem affected the bundled `AwareInterface.py`. The files are now shipped as data files and installed at startup. If a bundled module is missing, the log now says so instead of skipping it silently.
+
+### Changed
+
+- Android: the app version code now uses `major * 100000 + minor * 1000 + patch`. The old formula would have given 5.0.0 a lower code than 4.13.0, and Android refuses to install an update with a lower version code.
+
 ## [4.13.0] - 2026-12-06 [released]
 
 ### Changed

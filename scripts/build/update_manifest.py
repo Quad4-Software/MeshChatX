@@ -18,7 +18,7 @@ GitHub/Forgejo release under their plain names.
 Usage:
 
     python3 scripts/build/update_manifest.py build \
-        --assets dist/ --version 4.13.0 --channel stable \
+        --assets dist/ --version 5.0.0 --channel stable \
         --identity /path/to/release.rid --out release-assets/
 
     python3 scripts/build/update_manifest.py verify update-manifest-stable.rsm \
