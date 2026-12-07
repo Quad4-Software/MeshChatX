@@ -63,3 +63,18 @@ def test_backend_serves_wasm_mime_type():
 def test_csp_permits_wasm_eval():
     middleware = _read("meshchatx/src/backend/http/middleware.py")
     assert "wasm-unsafe-eval" in middleware
+
+
+def test_android_gradle_ships_interface_modules_as_data_files():
+    """Chaquopy drops .py sources from the APK, so interface installs need .src copies."""
+    gradle = _read("android/app/build.gradle")
+    block = re.search(
+        r'from\(new File\(meshchatSourceDir, "src/backend/data/interfaces"\)\)\s*\{(.*?)\n    \}',
+        gradle,
+        re.DOTALL,
+    )
+    assert block, "interface modules are no longer copied as .src data files"
+    assert 'include("*.py")' in block.group(1)
+    assert 'name + ".src"' in block.group(1)
+    store = _read("meshchatx/src/backend/interface_module_store.py")
+    assert 'BUNDLED_SOURCE_SUFFIX = ".src"' in store

@@ -91,3 +91,43 @@ def test_ensure_bundled_interface_modules_installs_http_interface(tmp_path):
 
     again = ensure_bundled_interface_modules(str(config_dir))
     assert again == []
+
+
+def test_ensure_bundled_interface_modules_installs_from_android_data_copy(
+    tmp_path,
+    monkeypatch,
+):
+    """Chaquopy never extracts .py files, so only the .py.src copy exists on disk."""
+    from meshchatx.src.backend import interface_module_store as store
+
+    bundled = tmp_path / "bundled"
+    bundled.mkdir()
+    (bundled / "FakeInterface.py.src").write_bytes(_VALID_SRC)
+    monkeypatch.setattr(store, "bundled_interface_modules_dir", lambda: str(bundled))
+    monkeypatch.setattr(store, "_BUNDLED_INTERFACE_MODULES", ("FakeInterface.py",))
+
+    config_dir = tmp_path / "reticulum"
+    config_dir.mkdir()
+    written = store.ensure_bundled_interface_modules(str(config_dir))
+
+    assert [w["filename"] for w in written] == ["FakeInterface.py"]
+    assert (config_dir / "interfaces" / "FakeInterface.py").read_bytes() == _VALID_SRC
+
+
+def test_ensure_bundled_interface_modules_warns_when_source_missing(
+    tmp_path,
+    monkeypatch,
+    caplog,
+):
+    from meshchatx.src.backend import interface_module_store as store
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setattr(store, "bundled_interface_modules_dir", lambda: str(empty))
+    monkeypatch.setattr(store, "_BUNDLED_INTERFACE_MODULES", ("FakeInterface.py",))
+
+    with caplog.at_level("WARNING"):
+        written = store.ensure_bundled_interface_modules(str(tmp_path))
+
+    assert written == []
+    assert "FakeInterface.py was not found" in caplog.text

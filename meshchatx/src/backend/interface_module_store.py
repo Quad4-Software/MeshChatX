@@ -5,14 +5,20 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import re
 
 from meshchatx.src.path_utils import atomic_write_bytes
 
+logger = logging.getLogger(__name__)
+
 _MODULE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _MAX_MODULE_BYTES = 512 * 1024
 _BUNDLED_INTERFACE_MODULES = ("HTTPInterface.py", "AwareInterface.py")
+# Chaquopy compiles app .py files into the APK and never extracts them, so the
+# Android build ships each bundled module again under this data-file suffix.
+BUNDLED_SOURCE_SUFFIX = ".src"
 
 
 def interface_modules_dir(reticulum_config_dir: str | None) -> str:
@@ -36,6 +42,9 @@ def resolve_bundled_interface_module_path(filename: str) -> str | None:
     packaged = os.path.join(bundled_interface_modules_dir(), stem_name)
     if os.path.isfile(packaged):
         return packaged
+    data_copy = packaged + BUNDLED_SOURCE_SUFFIX
+    if os.path.isfile(data_copy):
+        return data_copy
     # Dev checkout: vendor/rns_over_http next to the repo root.
     repo_vendor = os.path.abspath(
         os.path.join(
@@ -66,6 +75,10 @@ def ensure_bundled_interface_modules(reticulum_config_dir: str | None) -> list[d
     for filename in _BUNDLED_INTERFACE_MODULES:
         source_path = resolve_bundled_interface_module_path(filename)
         if source_path is None:
+            logger.warning(
+                "Bundled interface module %s was not found; it cannot be installed",
+                filename,
+            )
             continue
         try:
             with open(source_path, "rb") as handle:
@@ -94,7 +107,8 @@ def ensure_bundled_interface_modules(reticulum_config_dir: str | None) -> list[d
                     overwrite=True,
                 ),
             )
-        except ValueError:
+        except ValueError as exc:
+            logger.warning("Bundled interface module %s rejected: %s", filename, exc)
             continue
     return written
 
