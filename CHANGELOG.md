@@ -1,5 +1,9 @@
 ## [5.0.0] - unreleased
 
+### Added
+
+- NomadNet: file downloads keep running after you close the tab. A download icon on the browser bar draws a progress ring and opens a list of every download, with percent, speed, and time left. Failed downloads stay in the list so you can retry them. The bar at the bottom of the page shows the same progress for the tab you started the download from. Speed comes from the bytes the transfer reports, and time left is estimated from how fast the progress is moving. Closing the tab still stops the page load and any images that page was fetching. Switching identity stops active downloads. If the connection drops, the download is requested again.
+
 ### Fixed
 
 - Android: the HTTP Tunnel interface now works. The app never copied its bundled `HTTPInterface.py` into the Reticulum interfaces folder, because Android does not keep Python source files on disk, so Reticulum could not find the interface type. The same problem affected the bundled `AwareInterface.py`. The files are now shipped as data files and installed at startup. If a bundled module is missing, the log now says so instead of skipping it silently.

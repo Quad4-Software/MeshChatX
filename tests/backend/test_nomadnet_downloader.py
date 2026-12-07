@@ -12,6 +12,7 @@ from meshchatx.src.backend.nomadnet_downloader import (
     _nomadnet_links_lock,
     get_cached_active_link,
     nomadnet_cached_links,
+    progress_receipt_stats,
 )
 
 
@@ -584,3 +585,54 @@ def test_link_established_fails_when_request_send_fails():
     d.link_established(link)
 
     assert failures == ["Could not send request to node."]
+
+
+def test_progress_receipt_stats_uses_response_size_not_wire_bytes():
+    receipt = MagicMock()
+    receipt.progress = 0.25
+    receipt.response_size = 4000
+    receipt.response_transfer_size = 50
+    fraction, total, received = progress_receipt_stats(receipt)
+    assert fraction == 0.25
+    assert total == 4000
+    assert received == 50
+
+
+def test_progress_receipt_stats_reads_resource_total_size():
+    class Resource:
+        total_size = 800
+
+        def get_progress(self):
+            return 0.5
+
+    fraction, total, received = progress_receipt_stats(Resource())
+    assert fraction == 0.5
+    assert total == 800
+    assert received is None
+
+
+def test_on_progress_records_total_and_forwards_fraction():
+    on_progress = MagicMock()
+    d = NomadnetDownloader(
+        b"123", "/file/a", None, MagicMock(), MagicMock(), on_progress
+    )
+    receipt = MagicMock()
+    receipt.progress = 0.5
+    receipt.response_size = 200
+    d.on_progress(receipt)
+    assert d.last_progress_total_bytes == 200
+    assert d.last_progress_received_bytes is None
+    on_progress.assert_called_once_with(0.5)
+
+
+def test_on_progress_ignores_cancelled_transfer():
+    on_progress = MagicMock()
+    d = NomadnetDownloader(
+        b"123", "/file/a", None, MagicMock(), MagicMock(), on_progress
+    )
+    d.is_cancelled = True
+    receipt = MagicMock()
+    receipt.progress = 0.5
+    receipt.response_size = 200
+    d.on_progress(receipt)
+    on_progress.assert_not_called()

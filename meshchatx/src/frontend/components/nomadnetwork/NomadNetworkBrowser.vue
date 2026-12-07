@@ -62,6 +62,7 @@
                 >
                     <MaterialDesignIcon icon-name="incognito" class="size-4 min-[900px]:size-5" />
                 </button>
+                <NomadDownloadsMenu v-if="showTabStrip" />
                 <div v-if="historyEnabled" class="relative flex h-full items-center shrink-0">
                     <button
                         ref="historyBtn"
@@ -102,6 +103,7 @@
                     </button>
                 </div>
             </Teleport>
+            <NomadDownloadsMenu v-if="!showTabStrip" floating />
         </div>
 
         <div class="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
@@ -156,6 +158,7 @@ import { useConfigStore } from "../../js/stores/configStore";
 
 import NomadNetworkPage from "./NomadNetworkPage.vue";
 import NomadBrowserContextMenu from "./NomadBrowserContextMenu.vue";
+import NomadDownloadsMenu from "./NomadDownloadsMenu.vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import GlobalEmitter from "../../js/GlobalEmitter";
 import { EMITTER_EVENTS } from "../../js/constants";
@@ -170,6 +173,7 @@ export default {
     components: {
         NomadNetworkPage,
         NomadBrowserContextMenu,
+        NomadDownloadsMenu,
         MaterialDesignIcon,
     },
     provide() {

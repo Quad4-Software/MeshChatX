@@ -645,6 +645,28 @@ async def handle_nomadnet_file_download(app, client, data):
 
     # handle file download progress
     def on_file_download_progress(progress):
+        body = {
+            "status": "progress",
+            "progress": progress,
+            "destination_hash": destination_hash.hex(),
+            "file_path": file_path,
+        }
+        total = getattr(downloader, "last_progress_total_bytes", None)
+        received = getattr(downloader, "last_progress_received_bytes", None)
+        if isinstance(total, int) and total > 0:
+            try:
+                fraction = float(progress or 0.0)
+            except (TypeError, ValueError):
+                fraction = 0.0
+            if fraction > 1.0:
+                fraction = fraction / 100.0 if fraction <= 100.0 else 1.0
+            fraction = min(1.0, max(0.0, fraction))
+            body["bytes_total"] = total
+            body["bytes_received"] = int(total * fraction)
+        elif isinstance(received, int) and received > 0:
+            body["bytes_received"] = received
+        if request_data is not None:
+            body["data"] = request_data
         AsyncUtils.run_async(
             client.send_str(
                 json.dumps(
@@ -652,17 +674,7 @@ async def handle_nomadnet_file_download(app, client, data):
                         "type": WsInboundType.NOMADNET_FILE_DOWNLOAD,
                         "download_id": download_id,
                         **rid,
-                        "nomadnet_file_download": {
-                            "status": "progress",
-                            "progress": progress,
-                            "destination_hash": destination_hash.hex(),
-                            "file_path": file_path,
-                            **(
-                                {"data": request_data}
-                                if request_data is not None
-                                else {}
-                            ),
-                        },
+                        "nomadnet_file_download": body,
                     },
                 ),
             ),

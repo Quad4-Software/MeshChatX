@@ -39,6 +39,47 @@ _MIN_REQUEST_WATCHDOG_S = 30.0
 logger = logging.getLogger(__name__)
 
 
+def _positive_int(value) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and not value.is_integer():
+        return None
+    number = int(value)
+    if number > 0:
+        return number
+    return None
+
+
+def progress_receipt_stats(receipt) -> tuple[float, int | None, int | None]:
+    """Return fraction, file size, and wire bytes received.
+
+    response_size is the file size. response_transfer_size accumulates bytes
+    already moved on the link, so it is a received count and not a total.
+    """
+    if receipt is None:
+        return 0.0, None, None
+    progress = getattr(receipt, "progress", None)
+    total = getattr(receipt, "response_size", None)
+    if progress is None and callable(getattr(receipt, "get_progress", None)):
+        try:
+            progress = receipt.get_progress()
+        except Exception:
+            progress = 0.0
+    if total is None:
+        total = getattr(receipt, "total_size", None)
+    try:
+        fraction = float(progress or 0.0)
+    except (TypeError, ValueError):
+        fraction = 0.0
+    if fraction > 1.0:
+        fraction = fraction / 100.0 if fraction <= 100.0 else 1.0
+    fraction = min(1.0, max(0.0, fraction))
+    received = getattr(receipt, "response_transfer_size", None)
+    if received is None:
+        received = getattr(receipt, "size", None)
+    return fraction, _positive_int(total), _positive_int(received)
+
+
 def cached_link_count() -> int:
     with _nomadnet_links_lock:
         return len(nomadnet_cached_links)
@@ -239,6 +280,8 @@ class NomadnetDownloader:
         self._link_tx0 = None
         self._link_rx0 = None
         self.request_receipt = None
+        self.last_progress_total_bytes = None
+        self.last_progress_received_bytes = None
         self.is_cancelled = False
         self._outcome_delivered = False
         self._outcome_lock = threading.Lock()
@@ -607,7 +650,10 @@ class NomadnetDownloader:
     def on_progress(self, request_receipt):
         if self.is_cancelled or self._outcome_delivered:
             return
-        self.on_progress_update(request_receipt.progress)
+        fraction, total, received = progress_receipt_stats(request_receipt)
+        self.last_progress_total_bytes = total
+        self.last_progress_received_bytes = received
+        self.on_progress_update(fraction)
 
 
 class NomadnetPageDownloader(NomadnetDownloader):

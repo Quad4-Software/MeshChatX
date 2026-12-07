@@ -5,6 +5,7 @@ import MicronParser from "@/js/MicronParser.js";
 import NomadNetworkPage from "@/components/nomadnetwork/NomadNetworkPage.vue";
 import ToastUtils from "@/js/ToastUtils";
 import { dispatchWsEvent } from "@/js/registries/wsEventRegistry";
+import { nomadDownloads, resetNomadDownloadsForTests } from "@/js/nomadnet/nomadDownloadsManager.js";
 
 vi.mock("@/js/ToastUtils", () => ({
     default: {
@@ -96,6 +97,7 @@ describe("NomadNetworkPage.vue", () => {
             post: vi.fn(),
             delete: vi.fn(),
         };
+        resetNomadDownloadsForTests();
         window.api = axiosMock;
         wsMessageHandlers.length = 0;
         for (const key of Object.keys(wsEventHandlers)) {
@@ -2418,6 +2420,121 @@ describe("NomadNetworkPage.vue", () => {
             ).resolves.toBeUndefined();
             expect(updateSpy).not.toHaveBeenCalled();
             wrapper.unmount();
+        });
+    });
+
+    describe("file downloads manager", () => {
+        it("keeps a file download running and saves it after the tab unmounts", async () => {
+            const WebSocketConnection = (await import("@/js/WebSocketConnection")).default;
+            const DownloadUtils = (await import("@/js/DownloadUtils")).default;
+            const saveSpy = vi.spyOn(DownloadUtils, "downloadFromBase64").mockImplementation(() => {});
+            const wrapper = mountNomadNetworkPage({ destinationHash: "", embedded: true });
+            const hash = "ab".repeat(16);
+            wrapper.vm.selectedNode = { destination_hash: hash, display_name: "Node" };
+            wrapper.vm.nodePagePath = `${hash}:/page/index.mu`;
+            WebSocketConnection.send.mockClear();
+
+            await wrapper.vm.onNodePageUrlClick(`${hash}:/file/artifact`);
+            expect(wrapper.vm.activePageFileDownloads).toHaveLength(1);
+            expect(wrapper.vm.activePageFileDownloads[0].fileName).toBe("artifact");
+            expect(wrapper.vm.downloadEtaLabel(wrapper.vm.activePageFileDownloads[0])).toBe(
+                "nomadnet.download_time_unknown"
+            );
+            expect(wrapper.vm.nomadnetFileDownloadCallbacks).toEqual({});
+
+            const item = nomadDownloads.items[0];
+            await dispatchWsEvent("nomadnet.file.download", {
+                download_id: 15,
+                request_id: item.requestId,
+                nomadnet_file_download: {
+                    status: "started",
+                    destination_hash: hash,
+                    file_path: "/file/artifact",
+                },
+            });
+            WebSocketConnection.send.mockClear();
+            wrapper.unmount();
+
+            const sent = WebSocketConnection.send.mock.calls.map((call) => JSON.parse(call[0]));
+            expect(
+                sent.some((payload) => payload.type === "nomadnet.download.cancel" && payload.download_id === 15)
+            ).toBe(false);
+            expect(nomadDownloads.items[0].status).toBe("downloading");
+            nomadDownloads.items[0].startedAt = Date.now() - 10000;
+
+            await dispatchWsEvent("nomadnet.file.download", {
+                download_id: 15,
+                request_id: item.requestId,
+                nomadnet_file_download: {
+                    status: "progress",
+                    progress: 0.4,
+                    bytes_total: 1000,
+                    bytes_received: 400,
+                    destination_hash: hash,
+                    file_path: "/file/artifact",
+                },
+            });
+            expect(nomadDownloads.items[0].progress).toBeCloseTo(0.4);
+            expect(nomadDownloads.items[0].bytesPerSecond).toBeGreaterThan(0);
+
+            await dispatchWsEvent("nomadnet.file.download", {
+                download_id: 15,
+                request_id: item.requestId,
+                nomadnet_file_download: {
+                    status: "success",
+                    file_name: "artifact",
+                    file_bytes: "aGk=",
+                    destination_hash: hash,
+                    file_path: "/file/artifact",
+                },
+            });
+            expect(saveSpy).toHaveBeenCalledWith("artifact", "aGk=", { downloadId: 15 });
+            expect(nomadDownloads.items[0].status).toBe("complete");
+            saveSpy.mockRestore();
+        });
+
+        it("cancels an in-flight image download when the tab unmounts", async () => {
+            const WebSocketConnection = (await import("@/js/WebSocketConnection")).default;
+            const wrapper = mountNomadNetworkPage({ destinationHash: "", embedded: true });
+            wrapper.vm.nomadImageDownloadCallbacks[0] = {
+                destinationHash: "c".repeat(32),
+                filePath: "media/pic.png",
+                requestId: "img-late",
+                downloadId: null,
+            };
+            wrapper.vm.nomadnetFileDownloadCallbacks["c".repeat(32) + ":media/pic.png"] = {
+                requestId: "img-late",
+                sent: true,
+                downloadId: null,
+            };
+            WebSocketConnection.send.mockClear();
+            wrapper.unmount();
+
+            await dispatchWsEvent("nomadnet.file.download", {
+                download_id: 21,
+                request_id: "img-late",
+                nomadnet_file_download: {
+                    status: "started",
+                    destination_hash: "c".repeat(32),
+                    file_path: "media/pic.png",
+                },
+            });
+            const sent = WebSocketConnection.send.mock.calls.map((call) => JSON.parse(call[0]));
+            expect(sent).toContainEqual({
+                type: "nomadnet.download.cancel",
+                download_id: 21,
+                request_id: "img-late",
+            });
+        });
+
+        it("allows a second different file while one download is active", async () => {
+            const wrapper = mountNomadNetworkPage({ destinationHash: "", embedded: true });
+            const hash = "d".repeat(32);
+            await wrapper.vm.onNodePageUrlClick(`${hash}:/file/one.bin`);
+            await wrapper.vm.onNodePageUrlClick(`${hash}:/file/two.bin`);
+            expect(wrapper.vm.activePageFileDownloads.map((item) => item.fileName)).toEqual(["two.bin", "one.bin"]);
+            wrapper.unmount();
+            expect(nomadDownloads.items.filter((item) => item.status === "downloading")).toHaveLength(2);
         });
     });
 });

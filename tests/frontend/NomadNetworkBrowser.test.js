@@ -28,6 +28,18 @@ vi.mock("@/components/nomadnetwork/NomadNetworkPage.vue", () => ({
 import NomadNetworkBrowser from "@/components/nomadnetwork/NomadNetworkBrowser.vue";
 import ToastUtils from "@/js/ToastUtils";
 import { useConfigStore } from "@/js/stores/configStore";
+import {
+    resetNomadDownloadsForTests,
+    startNomadDownload,
+    nomadDownloads,
+} from "@/js/nomadnet/nomadDownloadsManager.js";
+import { dispatchWsEvent } from "@/js/registries/wsEventRegistry";
+
+vi.mock("@/js/WebSocketConnection", () => ({
+    default: {
+        send: vi.fn(() => true),
+    },
+}));
 
 vi.mock("@/js/ToastUtils", () => ({
     default: {
@@ -62,11 +74,15 @@ describe("NomadNetworkBrowser.vue", () => {
                 stubs: {
                     MaterialDesignIcon: MaterialDesignIconStub,
                 },
+                directives: {
+                    "click-outside": { mounted() {}, unmounted() {} },
+                },
             },
         });
     };
 
     beforeEach(() => {
+        resetNomadDownloadsForTests();
         localStorage.clear();
         routerReplace = undefined;
         routerPush = undefined;
@@ -683,5 +699,51 @@ describe("NomadNetworkBrowser.vue", () => {
         const afterNav = routerReplace.mock.calls[routerReplace.mock.calls.length - 1][0];
         expect(afterNav.params.destinationHash).toBe("");
         expect(afterNav.query?.path).toBeUndefined();
+    });
+
+    it("shows a downloads button with progress and retry for failures", async () => {
+        const WebSocketConnection = (await import("@/js/WebSocketConnection")).default;
+        WebSocketConnection.send.mockClear();
+        const hash = "a".repeat(32);
+        startNomadDownload({ destinationHash: hash, filePath: "/file/artifact" });
+        const requestId = nomadDownloads.items[0].requestId;
+
+        const wrapper = mountBrowser();
+        wrapper.vm.isWideViewport = true;
+        await wrapper.vm.$nextTick();
+
+        const button = wrapper.find(`[aria-label="nomadnet.downloads_active_count"]`);
+        expect(button.exists()).toBe(true);
+        expect(wrapper.find("svg circle").exists()).toBe(true);
+
+        await dispatchWsEvent("nomadnet.file.download", {
+            type: "nomadnet.file.download",
+            download_id: 4,
+            request_id: requestId,
+            nomadnet_file_download: {
+                status: "failure",
+                failure_reason: "request_failed",
+                destination_hash: hash,
+                file_path: "/file/artifact",
+            },
+        });
+        await wrapper.vm.$nextTick();
+
+        await button.trigger("click");
+        await wrapper.vm.$nextTick();
+        expect(document.body.textContent).toContain("artifact");
+        expect(document.body.textContent).toContain("nomadnet.download_retry");
+
+        const retry = [...document.body.querySelectorAll("button")].find(
+            (node) => node.textContent.trim() === "nomadnet.download_retry"
+        );
+        expect(retry).toBeTruthy();
+        WebSocketConnection.send.mockClear();
+        retry.click();
+        await wrapper.vm.$nextTick();
+        const resent = WebSocketConnection.send.mock.calls.map((call) => JSON.parse(call[0]));
+        expect(resent.some((payload) => payload.type === "nomadnet.file.download")).toBe(true);
+        expect(nomadDownloads.items[0].status).toBe("downloading");
+        wrapper.unmount();
     });
 });

@@ -482,6 +482,7 @@
                     >
                         <MaterialDesignIcon icon-name="arrow-right" class="size-5" />
                     </IconButton>
+                    <NomadDownloadsMenu v-if="!embedded" button-class="nomad-icon-btn" />
 
                     <!-- path ops stay in the mobile ⋯ menu; below xl they
                          would squeeze the URL input on narrow screens.
@@ -802,14 +803,23 @@
                     </Teleport>
                 </div>
 
-                <!-- file download bottom bar -->
-                <div v-if="isDownloadingNodeFile" class="flex w-full border-sem-border border-t p-2 text-sem-fg">
-                    <div class="my-auto mr-2">
+                <!-- file downloads keep running if this tab closes -->
+                <div
+                    v-if="activePageFileDownloads.length"
+                    class="flex w-full flex-col border-t border-sem-border text-sem-fg"
+                    aria-live="polite"
+                >
+                    <div
+                        v-for="item in activePageFileDownloads"
+                        :key="item.id"
+                        class="flex w-full items-center gap-2 px-2 py-2"
+                    >
                         <svg
-                            class="animate-spin h-5 w-5"
+                            class="h-5 w-5 shrink-0 animate-spin"
                             xmlns="http://www.w3.org/2000/svg"
                             fill="none"
                             viewBox="0 0 24 24"
+                            aria-hidden="true"
                         >
                             <circle
                                 class="opacity-25"
@@ -825,20 +835,40 @@
                                 d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                             ></path>
                         </svg>
+                        <div class="min-w-0 flex-1">
+                            <div class="truncate text-sm">
+                                {{
+                                    $t("nomadnet.downloading_file", {
+                                        name: item.fileName,
+                                        percent: downloadPercent(item),
+                                    })
+                                }}
+                                <span v-if="item.bytesPerSecond" class="text-sem-fg-muted">
+                                    · {{ formatBytesPerSecond(item.bytesPerSecond) }}
+                                </span>
+                                <span class="text-sem-fg-muted"> · {{ downloadEtaLabel(item) }}</span>
+                            </div>
+                            <div
+                                class="mt-1 h-1 overflow-hidden rounded-full bg-sem-surface-muted"
+                                role="progressbar"
+                                :aria-valuenow="downloadPercent(item)"
+                                aria-valuemin="0"
+                                aria-valuemax="100"
+                            >
+                                <div
+                                    class="h-full rounded-full bg-sem-accent transition-[width] duration-300"
+                                    :style="{ width: downloadPercent(item) + '%' }"
+                                ></div>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            class="my-auto shrink-0 cursor-pointer rounded-sm bg-sem-danger px-3 py-1 text-sm font-semibold text-white"
+                            @click="cancelNomadDownload(item.id)"
+                        >
+                            {{ $t("common.cancel") }}
+                        </button>
                     </div>
-                    <div class="my-auto flex-1">
-                        Downloading: {{ nodeFilePath }} ({{ nodeFileProgress }}%)
-                        <span v-if="nodeFileDownloadSpeed !== null" class="ml-2 text-sm">
-                            - {{ formatBytesPerSecond(nodeFileDownloadSpeed) }}
-                        </span>
-                    </div>
-                    <button
-                        type="button"
-                        class="my-auto text-white bg-sem-danger hover:bg-sem-danger dark:bg-sem-danger dark:hover:bg-sem-danger rounded-sm px-3 py-1 text-sm font-semibold cursor-pointer"
-                        @click="cancelFileDownload"
-                    >
-                        {{ $t("common.cancel") }}
-                    </button>
                 </div>
             </div>
 
@@ -937,7 +967,17 @@ import * as announcesApi from "../../js/api/announces.js";
 import * as favouritesApi from "../../js/api/favourites.js";
 import NomadNetworkSidebar from "./NomadNetworkSidebar.vue";
 import NomadBrowserContextMenu from "./NomadBrowserContextMenu.vue";
+import NomadDownloadsMenu from "./NomadDownloadsMenu.vue";
 import NomadCrashTab from "./NomadCrashTab.vue";
+import {
+    nomadDownloads,
+    startNomadDownload,
+    cancelNomadDownload,
+    abandonNomadDownload,
+    nomadDownloadsOwnsEvent,
+    displayDownloadEta,
+    formatDownloadEta,
+} from "../../js/nomadnet/nomadDownloadsManager.js";
 import Utils from "../../js/Utils";
 import DownloadUtils from "../../js/DownloadUtils";
 import AndroidDownloadBridge from "../../js/AndroidDownloadBridge";
@@ -986,6 +1026,7 @@ export default {
     components: {
         NomadNetworkSidebar,
         NomadBrowserContextMenu,
+        NomadDownloadsMenu,
         NomadCrashTab,
         ClickPopover,
         MaterialDesignIcon,
@@ -1066,13 +1107,7 @@ export default {
             // never collide with backend-minted transfer ids.
             archiveDownloadSeq: 0,
 
-            isDownloadingNodeFile: false,
-            nodeFilePath: null,
-            nodeFileProgress: 0,
-            nodeFileDownloadStartTime: null,
-            nodeFileLastProgressTime: null,
-            nodeFileLastProgressValue: 0,
-            nodeFileDownloadSpeed: null,
+            pageDownloadIds: [],
             currentFileDownloadId: null,
 
             nomadnetPageDownloadCallbacks: {},
@@ -1150,6 +1185,13 @@ export default {
                 !this.isFailedPageContent(this.nodePageContent) &&
                 !this.isCancelledPageContent(this.nodePageContent) &&
                 !this.pageRenderAborted
+            );
+        },
+        activePageFileDownloads() {
+            void nomadDownloads.now;
+            const ids = this.pageDownloadIds;
+            return nomadDownloads.items.filter(
+                (item) => ids.includes(item.id) && (item.status === "downloading" || item.status === "queued")
             );
         },
         showCancelledPageState() {
@@ -1644,7 +1686,7 @@ export default {
             entry?.cancelPendingSend?.();
         }
         this.nomadnetPageDownloadCallbacks = {};
-        this.nomadnetFileDownloadCallbacks = {};
+        this.releasePageOwnedFileTransfers();
         this.nomadImageDownloadCallbacks = {};
         this.teardownMultilineExpansion();
 
@@ -2428,6 +2470,10 @@ export default {
                     let nomadnetFileDownload = json.nomadnet_file_download;
                     const downloadId = json.download_id;
 
+                    if (nomadDownloadsOwnsEvent(json)) {
+                        break;
+                    }
+
                     if (!this.ownsNomadFileDownloadEvent(nomadnetFileDownload, downloadId)) {
                         break;
                     }
@@ -2595,6 +2641,9 @@ export default {
                     const downloadId = json.download_id;
                     delete this.nomadPageDownloadChunkBuffers[downloadId];
                     delete this.nomadFileDownloadChunkBuffers[downloadId];
+                    if (nomadDownloadsOwnsEvent(json)) {
+                        break;
+                    }
                     this.purgeDownloadCallbacksForId(downloadId);
                     AndroidDownloadBridge.cancelNotification(downloadId);
                     AndroidDownloadBridge.sessionEnd(downloadId);
@@ -2611,8 +2660,6 @@ export default {
                     // clear file download if it matches
                     if (this.currentFileDownloadId === downloadId) {
                         this.currentFileDownloadId = null;
-                        this.isDownloadingNodeFile = false;
-                        this.nodeFileDownloadSpeed = null;
                     }
 
                     break;
@@ -3278,19 +3325,11 @@ export default {
         cancelStaleImageDownloads() {
             for (const key of Object.keys(this.nomadImageDownloadCallbacks)) {
                 const context = this.nomadImageDownloadCallbacks[key];
-                if (context && context.downloadId != null) {
-                    WebSocketConnection.send(
-                        JSON.stringify({
-                            type: "nomadnet.download.cancel",
-                            download_id: context.downloadId,
-                            request_id: context.requestId,
-                        })
-                    );
-                    if (this.currentFileDownloadId === context.downloadId) {
+                if (context) {
+                    abandonNomadDownload(context.requestId, context.downloadId);
+                    if (this.currentFileDownloadId != null && this.currentFileDownloadId === context.downloadId) {
                         this.currentFileDownloadId = null;
                     }
-                }
-                if (context) {
                     // The image download also registered a file-callback
                     // entry. A late started event for it would hijack
                     // currentFileDownloadId from a real download.
@@ -4056,15 +4095,9 @@ export default {
                     return;
                 }
 
-                // download file
+                // download file into the shared downloads manager so it
+                // survives this tab closing
                 if (parsedUrl.path.startsWith("/file/") || parsedUrl.path.startsWith("/media/")) {
-                    // prevent simultaneous downloads
-                    if (this.isDownloadingNodeFile) {
-                        ToastUtils.warning(this.$t("nomadnet.existing_download_in_progress"));
-                        return;
-                    }
-
-                    // NomadNet file URLs may use backticks to separate path from parameters
                     let filePath = parsedUrl.path;
                     let fileData = parsedUrl.query;
                     const pathBacktickIndex = filePath.indexOf("`");
@@ -4073,77 +4106,18 @@ export default {
                         filePath = filePath.substring(0, pathBacktickIndex);
                     }
 
-                    // update ui
-                    this.isDownloadingNodeFile = true;
-                    this.nodeFilePath = filePath.split("/").pop();
-                    this.nodeFileProgress = 0;
-                    this.nodeFileDownloadStartTime = Date.now();
-                    this.nodeFileLastProgressTime = Date.now();
-                    this.nodeFileLastProgressValue = 0;
-                    this.nodeFileDownloadSpeed = null;
-
-                    // start file download
-                    this.downloadNomadNetFile(
+                    const started = startNomadDownload({
                         destinationHash,
                         filePath,
-                        fileData,
-                        (fileName, fileBytesBase64, downloadId) => {
-                            // Calculate final download speed based on actual file size
-                            if (this.nodeFileDownloadStartTime) {
-                                const totalTime = (Date.now() - this.nodeFileDownloadStartTime) / 1000; // seconds
-                                const fileSizeBytes = atob(fileBytesBase64).length;
-                                if (totalTime > 0) {
-                                    this.nodeFileDownloadSpeed = fileSizeBytes / totalTime;
-                                }
-                            }
-
-                            // no longer downloading
-                            this.isDownloadingNodeFile = false;
-
-                            // download file to browser
-                            this.downloadFileFromBase64(fileName, fileBytesBase64, downloadId);
-
-                            // Clear speed after a moment
-                            setTimeout(() => {
-                                this.nodeFileDownloadSpeed = null;
-                            }, 2000);
-                        },
-                        (failureReason) => {
-                            // no longer downloading
-                            this.isDownloadingNodeFile = false;
-                            this.nodeFileDownloadSpeed = null;
-
-                            // show error message
-                            ToastUtils.error(`Failed to download file: ${failureReason}`);
-                        },
-                        (progress) => {
-                            const currentTime = Date.now();
-                            const progressValue = progress;
-                            this.nodeFileProgress = Math.round(progressValue * 100);
-
-                            // Calculate estimated download speed based on progress rate
-                            if (this.nodeFileDownloadStartTime && progressValue > 0) {
-                                const elapsedTime = (currentTime - this.nodeFileDownloadStartTime) / 1000; // seconds
-                                if (elapsedTime > 0.5) {
-                                    // Only calculate after at least 0.5 seconds.
-                                    // Assume a 500KB file to estimate speed until the
-                                    // real size is known at completion.
-                                    const estimatedFileSize = 500 * 1024;
-                                    const estimatedBytesDownloaded = estimatedFileSize * progressValue;
-                                    const estimatedSpeed = estimatedBytesDownloaded / elapsedTime;
-
-                                    // Only update if we have a reasonable estimate
-                                    if (estimatedSpeed > 0 && estimatedSpeed < 100 * 1024 * 1024) {
-                                        // Cap at 100MB/s
-                                        this.nodeFileDownloadSpeed = estimatedSpeed;
-                                    }
-                                }
-                            }
-
-                            this.nodeFileLastProgressTime = currentTime;
-                            this.nodeFileLastProgressValue = progressValue;
-                        }
-                    );
+                        data: fileData,
+                        isPrivate: Boolean(this.isPrivate),
+                    });
+                    if (started?.id && !this.pageDownloadIds.includes(started.id)) {
+                        this.pageDownloadIds.push(started.id);
+                    }
+                    if (started?.alreadyRunning) {
+                        ToastUtils.info(this.$t("nomadnet.download_already_running"));
+                    }
 
                     this.emptyNomadUrlInput = "";
                     return;
@@ -4941,17 +4915,46 @@ export default {
                 delete this.nomadnetFileDownloadCallbacks[fileKey];
             }
         },
-        cancelFileDownload() {
-            if (this.currentFileDownloadId !== null) {
-                const downloadId = this.currentFileDownloadId;
-                this.purgeDownloadCallbacksForId(downloadId);
-                WebSocketConnection.send(
-                    JSON.stringify({
-                        type: "nomadnet.download.cancel",
-                        download_id: downloadId,
-                    })
-                );
+        cancelNomadDownload,
+        downloadPercent(item) {
+            return Math.max(0, Math.min(100, Math.round((Number(item?.progress) || 0) * 100)));
+        },
+        downloadPhaseLabel(phase) {
+            if (phase === "finding_path") {
+                return this.$t("nomadnet.load_phase_finding_path");
             }
+            if (phase === "establishing_link") {
+                return this.$t("nomadnet.load_phase_establishing_link");
+            }
+            if (phase === "requesting_page") {
+                return this.$t("nomadnet.download_phase_requesting");
+            }
+            if (phase === "transferring") {
+                return this.$t("nomadnet.download_phase_transferring");
+            }
+            return "";
+        },
+        downloadEtaLabel(item) {
+            const eta = displayDownloadEta(item, nomadDownloads.now);
+            if (eta == null) {
+                return this.downloadPhaseLabel(item?.phase) || this.$t("nomadnet.download_time_unknown");
+            }
+            return this.$t("nomadnet.download_time_left", { time: formatDownloadEta(eta) });
+        },
+        // File transfers owned by this tab (inline images, not the downloads
+        // manager) stop when the tab goes away. Untagged requests are cancelled
+        // once the backend assigns an id.
+        releasePageOwnedFileTransfers() {
+            for (const entry of Object.values(this.nomadnetFileDownloadCallbacks || {})) {
+                if (!entry || entry.cancelled) {
+                    continue;
+                }
+                if (entry.sent || entry.downloadId != null) {
+                    abandonNomadDownload(entry.requestId, entry.downloadId);
+                }
+            }
+            this.nomadnetFileDownloadCallbacks = {};
+            this.currentFileDownloadId = null;
         },
     },
 };
