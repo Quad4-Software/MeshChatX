@@ -9,6 +9,7 @@ because they forward announces for other applications.
 """
 
 import logging
+from typing import Any
 
 _log = logging.getLogger("meshchatx.announce")
 
@@ -25,6 +26,17 @@ LISTENED_DESTINATION_TYPES = (
     "rncp.receive",
     "rnstransport.remote.management",
 )
+
+
+def _config_section(value: Any) -> dict | None:
+    """Return a ConfigObj section when the value is one.
+
+    ConfigObj's own annotations type every value as ``str``, so the
+    section has to be narrowed here before a key is written.
+    """
+    if isinstance(value, dict):
+        return value
+    return None
 
 
 def _config_bool(value, default=False) -> bool:
@@ -78,11 +90,14 @@ def ensure_required_announces_default(config_path: str) -> bool:
         return False
     if _config_bool(reticulum.get("enable_transport"), default=False):
         return False
-    if "filter" not in cfg or not isinstance(cfg["filter"], dict):
-        cfg["filter"] = {}
-    section = cfg["filter"]
-    if "required_only" in section:
+    section = _config_section(cfg.get("filter"))
+    if section is not None and "required_only" in section:
         return False
-    section["required_only"] = "Yes"
+    if section is None:
+        # Pass the key inside the new section. Assigning an empty dict and
+        # then mutating that dict does not stick, because ConfigObj copies it.
+        cfg["filter"] = {"required_only": "Yes"}
+    else:
+        section["required_only"] = "Yes"
     cfg.write()
     return True

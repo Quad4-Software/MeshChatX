@@ -2070,8 +2070,9 @@ class PluginManager:
 
             from meshchatx.src.backend.announce_handler import AnnounceHandler
 
+            plugin_aspect = "meshchatx.plugin"
             handler = AnnounceHandler(
-                "meshchatx.plugin",
+                plugin_aspect,
                 lambda aspect, dh, ai, ad, aph: self.on_announce_received(
                     aspect,
                     dh,
@@ -2082,7 +2083,7 @@ class PluginManager:
             )
             from meshchatx.src.backend.announce_ingress import want_destination_type
 
-            want_destination_type(handler.aspect_filter)
+            want_destination_type(plugin_aspect)
             RNS.Transport.register_announce_handler(handler)
             self.app._plugin_announce_handler_registered = True
             self.app._plugin_announce_handler = handler
