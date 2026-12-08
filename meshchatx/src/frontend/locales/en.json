@@ -776,7 +776,7 @@
         "rns_tuning_subsection": "Reticulum 1.6 tuning",
         "rns_tuning_description": "Advanced Reticulum network filters and proof-of-work stamp options. Changes restart the transport.",
         "rns_filter_required_only": "Required announces only",
-        "rns_filter_required_only_description": "Only receive announces for destination types this node uses (drops unrelated announce traffic).",
+        "rns_filter_required_only_description": "On by default when this node is not a transport. Drops announces for destination types this node does not use, before they are checked and stored. The packets still arrive. Turn this off on a transport node that should forward every destination type.",
         "rns_filter_hop_limiter": "Hop limiter",
         "rns_filter_hop_limiter_description": "Maximum pathfinder hops (0-128). Empty keeps the Reticulum default.",
         "rns_stamp_destinations": "Stamp destinations",

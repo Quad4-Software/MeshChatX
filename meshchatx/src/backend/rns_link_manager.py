@@ -274,7 +274,11 @@ class RnsLinkManager:
                     return None, False, f"identify_failed: {e}"
             return cached, identified, None
 
-        # Path lookup
+        # Path responses are announces. Register the type or a required-only
+        # filter drops the response before a path can be learned.
+        from meshchatx.src.backend.announce_ingress import want_destination_type
+
+        want_destination_type(aspect)
         reticulum_pathfinding.prepare_fresh_path_request(
             self._get_reticulum(),
             destination_hash,

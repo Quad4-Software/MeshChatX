@@ -2080,6 +2080,9 @@ class PluginManager:
                     aph,
                 ),
             )
+            from meshchatx.src.backend.announce_ingress import want_destination_type
+
+            want_destination_type(handler.aspect_filter)
             RNS.Transport.register_announce_handler(handler)
             self.app._plugin_announce_handler_registered = True
             self.app._plugin_announce_handler = handler

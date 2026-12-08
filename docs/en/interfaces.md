@@ -135,7 +135,7 @@ The Interfaces UI links into the Reticulum manual sections on interface options.
 
 Reticulum 1.6 adds network-wide filters and proof-of-work "stamps". MeshChatX exposes the common ones under **Settings -> Transport -> Reticulum 1.6 tuning**. Everything else stays editable in the raw Reticulum config editor.
 
-- **Required announces only** (`[filter] required_only`) drops announce traffic for destination types this node never uses.
+- **Required announces only** (`[filter] required_only`) drops announces for destination types this node does not use, before they are checked and stored. MeshChatX turns this on when transport is off and the option is unset, and it registers the types it uses (messages, propagation, calls, NomadNet, map data, update peers, file copy and remote management). A transport node is left unfiltered unless you set the option, so it can still forward other applications' announces. Other programs on a shared instance can request more types. The packets still arrive on the interface. This only skips processing the ones that are not used.
 - **Hop limiter** (`[filter] hop_limiter`) caps pathfinder hops (0-128).
 - **Stamp options** (`[stamps]`) control proof-of-work stamps on announces, path requests and link requests, plus the cost/value and timeout values announced to peers. All stamp emission defaults to off in Reticulum 1.6.0. Enable `enforce_stamps` only on networks where peers actually stamp, or you will drop their traffic.
 - **Identity stamp value** (app setting, default 0) optionally stamps newly created identities. Stamped key generation is CPU-heavy, so keep it off unless you need it.

@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from meshchatx.meshchat import ReticulumMeshChat
 
 from meshchatx.src.backend.announce_handler import AnnounceHandler
+from meshchatx.src.backend.announce_ingress import want_destination_type
 from meshchatx.src.backend.announce_manager import AnnounceManager
 from meshchatx.src.backend.archiver_manager import ArchiverManager
 from meshchatx.src.backend.auto_propagation_manager import AutoPropagationManager
@@ -947,6 +948,7 @@ class IdentityContext:
             ),
         ]
         for handler in handlers:
+            want_destination_type(handler.aspect_filter)
             RNS.Transport.register_announce_handler(handler)
             self.announce_handlers.append(handler)
 

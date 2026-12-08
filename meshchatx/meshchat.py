@@ -508,10 +508,14 @@ def _create_reticulum_instance(
         finally:
             signal.signal = real_signal
 
-    return create_reticulum_with_recovery(
+    reticulum = create_reticulum_with_recovery(
         config_dir,
         construct=_construct,
     )
+    from meshchatx.src.backend.announce_ingress import want_listened_destination_types
+
+    want_listened_destination_types()
+    return reticulum
 
 
 def _install_reticulum_signal_handlers() -> bool:
@@ -2088,6 +2092,18 @@ class ReticulumMeshChat:
         # mode is applied, leaking I2P announces onto internal interfaces.
         i2p_support.patch_i2p_interface()
         ensure_safe_reticulum_runtime_flags(config_path)
+        try:
+            from meshchatx.src.backend.announce_ingress import (
+                ensure_required_announces_default,
+            )
+
+            ensure_required_announces_default(config_path)
+        except Exception as exc:
+            logger.warning(
+                "Failed to default announce filtering in %s: %s",
+                config_path,
+                exc,
+            )
         try:
             from meshchatx.src.backend.interface_module_store import (
                 ensure_bundled_interface_modules,

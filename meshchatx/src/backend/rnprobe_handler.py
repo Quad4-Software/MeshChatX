@@ -71,6 +71,9 @@ class RNProbeHandler:
             msg = f"Invalid destination name: {e}"
             raise ValueError(msg) from e
 
+        from meshchatx.src.backend.announce_ingress import want_destination_type
+
+        want_destination_type(full_name)
         if not RNS.Transport.has_path(destination_hash):
             reticulum_pathfinding.prepare_fresh_path_request(
                 self.reticulum,
