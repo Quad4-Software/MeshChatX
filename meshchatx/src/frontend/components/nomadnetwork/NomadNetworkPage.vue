@@ -219,33 +219,42 @@
                         ref="archiveAnchorDesktop"
                         class="my-auto shrink-0 hidden lg:block"
                     >
-                        <IconButton
-                            class="nomad-icon-btn text-sem-fg-muted"
+                        <button
+                            type="button"
+                            class="nomad-labeled-btn inline-flex text-sem-fg-muted"
                             :class="{ 'text-sem-accent': pageArchives.length > 0 }"
                             :title="$t('app.archives')"
+                            :aria-label="$t('app.archives')"
+                            data-testid="nomad-archives"
                             @click="toggleArchiveDropdown"
                         >
-                            <MaterialDesignIcon icon-name="archive" class="size-5" />
-                        </IconButton>
+                            <MaterialDesignIcon icon-name="archive" class="size-5 shrink-0" />
+                            <span class="max-w-[5.5rem] truncate">{{ $t("app.archives") }}</span>
+                        </button>
                     </div>
 
-                    <IconButton
+                    <button
                         v-if="!isPrivate"
-                        class="nomad-icon-btn shrink-0 lg:hidden"
+                        type="button"
+                        class="nomad-labeled-btn inline-flex shrink-0 lg:hidden"
+                        :class="selectedNodeIdentifiesOnConnect ? 'text-sem-accent' : 'text-sem-fg-muted'"
                         :title="
                             selectedNodeIdentifiesOnConnect
                                 ? $t('nomadnet.identify_on_connect_on')
                                 : $t('nomadnet.identify_on_connect_off')
                         "
+                        :aria-label="
+                            selectedNodeIdentifiesOnConnect
+                                ? $t('nomadnet.identify_on_connect_on')
+                                : $t('nomadnet.identify_on_connect_off')
+                        "
                         :aria-pressed="selectedNodeIdentifiesOnConnect ? 'true' : 'false'"
+                        data-testid="nomad-identify"
                         @click="toggleIdentifyOnConnect(selectedNode.destination_hash)"
                     >
-                        <MaterialDesignIcon
-                            icon-name="fingerprint"
-                            class="size-5"
-                            :class="selectedNodeIdentifiesOnConnect ? 'text-sem-accent' : 'text-sem-fg-muted'"
-                        />
-                    </IconButton>
+                        <MaterialDesignIcon icon-name="fingerprint" class="size-5 shrink-0" />
+                        <span class="max-w-[5.5rem] truncate">{{ $t("nomadnet.identify_short") }}</span>
+                    </button>
 
                     <DropDownMenu v-if="!isPrivate && selectedNode" class="shrink-0 lg:hidden">
                         <template #button>
@@ -285,23 +294,28 @@
                     </DropDownMenu>
 
                     <div class="hidden shrink-0 items-center gap-0 lg:flex">
-                        <IconButton
+                        <button
                             v-if="!isPrivate"
-                            class="nomad-icon-btn"
+                            type="button"
+                            class="nomad-labeled-btn inline-flex"
+                            :class="selectedNodeIdentifiesOnConnect ? 'text-sem-accent' : 'text-sem-fg-muted'"
                             :title="
                                 selectedNodeIdentifiesOnConnect
                                     ? $t('nomadnet.identify_on_connect_on')
                                     : $t('nomadnet.identify_on_connect_off')
                             "
+                            :aria-label="
+                                selectedNodeIdentifiesOnConnect
+                                    ? $t('nomadnet.identify_on_connect_on')
+                                    : $t('nomadnet.identify_on_connect_off')
+                            "
                             :aria-pressed="selectedNodeIdentifiesOnConnect ? 'true' : 'false'"
+                            data-testid="nomad-identify"
                             @click="toggleIdentifyOnConnect(selectedNode.destination_hash)"
                         >
-                            <MaterialDesignIcon
-                                icon-name="fingerprint"
-                                class="size-5"
-                                :class="selectedNodeIdentifiesOnConnect ? 'text-sem-accent' : 'text-sem-fg-muted'"
-                            />
-                        </IconButton>
+                            <MaterialDesignIcon icon-name="fingerprint" class="size-5 shrink-0" />
+                            <span class="max-w-[5.5rem] truncate">{{ $t("nomadnet.identify_short") }}</span>
+                        </button>
                         <IconButton
                             v-if="nodePageContent"
                             class="nomad-icon-btn text-sem-fg-muted"
@@ -450,14 +464,19 @@
                     >
                         <MaterialDesignIcon icon-name="refresh" class="size-5" />
                     </IconButton>
-                    <IconButton
-                        class="nomad-icon-btn hidden lg:inline-flex shrink-0"
-                        :title="$t('app.toggle_source')"
+                    <button
+                        type="button"
+                        class="nomad-labeled-btn hidden lg:inline-flex shrink-0"
+                        :title="isShowingNodePageSource ? $t('nomadnet.hide_source') : $t('nomadnet.view_source')"
+                        :aria-label="isShowingNodePageSource ? $t('nomadnet.hide_source') : $t('nomadnet.view_source')"
+                        :aria-pressed="isShowingNodePageSource ? 'true' : 'false'"
                         :class="{ 'bg-sem-warning/15 text-sem-success': isShowingNodePageSource }"
+                        data-testid="nomad-view-source"
                         @click="toggleNodePageSource"
                     >
-                        <MaterialDesignIcon icon-name="code-tags" class="size-5" />
-                    </IconButton>
+                        <MaterialDesignIcon icon-name="code-tags" class="size-5 shrink-0" />
+                        <span class="max-w-[5.5rem] truncate">{{ $t("nomadnet.source_short") }}</span>
+                    </button>
                     <IconButton
                         class="nomad-icon-btn shrink-0"
                         :title="$t('nomadnet.nav_back')"
@@ -475,23 +494,35 @@
                             @keyup.enter="onNodePageUrlClick(nodePagePathUrlInput)"
                         />
                     </div>
-                    <IconButton
-                        class="nomad-icon-btn md:hidden shrink-0"
+                    <button
+                        type="button"
+                        class="nomad-labeled-btn inline-flex md:hidden shrink-0"
                         :title="
                             nomadDisplayMode === 'fit'
-                                ? $t('nomadnet.display_mode_scroll')
-                                : $t('nomadnet.display_mode_fit')
+                                ? $t('nomadnet.display_mode_fit')
+                                : $t('nomadnet.display_mode_scroll')
                         "
-                        :aria-pressed="nomadDisplayMode === 'scroll'"
+                        :aria-label="
+                            nomadDisplayMode === 'fit'
+                                ? $t('nomadnet.display_mode_fit')
+                                : $t('nomadnet.display_mode_scroll')
+                        "
+                        :aria-pressed="nomadDisplayMode === 'scroll' ? 'true' : 'false'"
+                        data-testid="nomad-display-mode"
                         @click="toggleNomadDisplayMode"
                     >
                         <MaterialDesignIcon
                             :icon-name="
                                 nomadDisplayMode === 'fit' ? 'arrow-expand-horizontal' : 'arrow-collapse-horizontal'
                             "
-                            class="size-5"
+                            class="size-5 shrink-0"
                         />
-                    </IconButton>
+                        <span class="max-w-[5.5rem] truncate">{{
+                            nomadDisplayMode === "fit"
+                                ? $t("nomadnet.display_mode_fit_short")
+                                : $t("nomadnet.display_mode_scroll_short")
+                        }}</span>
+                    </button>
                     <IconButton
                         class="nomad-icon-btn hidden lg:inline-flex shrink-0"
                         :title="$t('nomadnet.nav_go')"
@@ -508,16 +539,20 @@
                     <div v-if="selectedNode" class="hidden xl:block shrink-0">
                         <DropDownMenu class="shrink-0">
                             <template #button>
-                                <IconButton
+                                <button
+                                    type="button"
+                                    class="nomad-labeled-btn inline-flex text-sem-accent"
                                     :title="$t('nomadnet.path_finder')"
-                                    class="nomad-icon-btn text-sem-accent"
+                                    :aria-label="$t('nomadnet.path_finder')"
                                     :disabled="pathfinderInProgress"
+                                    data-testid="nomad-path-finder"
                                 >
                                     <MaterialDesignIcon
                                         :icon-name="pathfinderInProgress ? 'loading' : 'map-marker-path'"
-                                        :class="['w-5 h-5', pathfinderInProgress ? 'animate-spin' : '']"
+                                        :class="['size-5 shrink-0', pathfinderInProgress ? 'animate-spin' : '']"
                                     />
-                                </IconButton>
+                                    <span class="max-w-[5.5rem] truncate">{{ $t("nomadnet.path_short") }}</span>
+                                </button>
                             </template>
                             <template #items>
                                 <DropDownMenuItem @click="runPathFinderQuickRequest">
@@ -5027,6 +5062,11 @@ export default {
 .nomad-labeled-btn:focus-visible {
     outline: 2px solid var(--mc-accent, #60a5fa);
     outline-offset: 1px;
+}
+
+.nomad-labeled-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
 }
 
 .nomad-url-input {

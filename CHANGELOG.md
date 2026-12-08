@@ -11,7 +11,7 @@
 
 ### Changed
 
-- Nomad Network: the node address in the page header is text you can copy, and the image loading control shows the current setting beside its icon. Back, reload, home, and close stay icons so the page keeps the room.
+- Nomad Network: the node address in the page header is text you can copy, and the image loading control shows the current setting beside its icon. Identify, archives, page source, path finding, and the wide-page fit control also show a short label beside the icon. Back, reload, home, and close stay icons so the page keeps the room.
 - Reticulum: non-transport instances now drop announces for destination types MeshChatX does not use. This is the Reticulum 1.6 required-announces option, turned on when it is unset and transport is off. Messages, propagation, calls, NomadNet, map data, update peers, file copy and remote management are still received. An explicit No in the config is kept. Transport nodes stay unfiltered unless you turn the option on, so they can still forward other applications' announces. The packets still arrive on the interface. This only skips checking and storing the ones that are not used.
 - CI: the portable image in `scripts/ci/Dockerfile.ci` is now Ubuntu 26.04 LTS, pinned by the multi-arch manifest digest. Python is installed under the toolchain directory so the `ci` user can run the virtualenv, and the project plus its vendored packages are installed before the rest of the tree is copied in.
 - Android: the app version code now uses `major * 100000 + minor * 1000 + patch`. The old formula would have given 5.0.0 a lower code than 4.13.0, and Android refuses to install an update with a lower version code.

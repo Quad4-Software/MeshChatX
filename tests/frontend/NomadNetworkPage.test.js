@@ -1797,6 +1797,14 @@ describe("NomadNetworkPage.vue", () => {
             expect(address.text()).toBe("<aaaaaaaa...aaaaaaaa>");
             expect(address.attributes("aria-label")).toBe(`nomadnet.copy_address ${hash}`);
 
+            const identify = wrapper.findAll('[data-testid="nomad-identify"]');
+            expect(identify).toHaveLength(2);
+            expect(identify[0].text()).toContain("nomadnet.identify_short");
+            expect(wrapper.get('[data-testid="nomad-view-source"]').text()).toContain("nomadnet.source_short");
+            expect(wrapper.get('[data-testid="nomad-path-finder"]').text()).toContain("nomadnet.path_short");
+            const displayMode = wrapper.get('[data-testid="nomad-display-mode"]');
+            expect(displayMode.text()).toMatch(/nomadnet\.display_mode_(fit|scroll)_short/);
+
             const writeText = vi.fn().mockResolvedValue(undefined);
             Object.defineProperty(navigator, "clipboard", {
                 configurable: true,
