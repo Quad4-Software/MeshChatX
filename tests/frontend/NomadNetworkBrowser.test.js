@@ -746,4 +746,60 @@ describe("NomadNetworkBrowser.vue", () => {
         expect(nomadDownloads.items[0].status).toBe("downloading");
         wrapper.unmount();
     });
+
+    it("browser back on an open node stays in nomad and returns to announces", () => {
+        const wrapper = mountBrowser();
+        const page = {
+            hasNomadBackTarget: () => true,
+            consumeNomadBack: vi.fn(),
+        };
+        wrapper.vm.pageRefs[wrapper.vm.activeTabId] = page;
+        wrapper.vm.historyPosition = 4;
+        window.history.replaceState({ position: 3, current: "/tools" }, "");
+        const next = vi.fn();
+
+        wrapper.vm.$options.beforeRouteLeave.call(wrapper.vm, { name: "tools" }, { name: "nomadnetwork" }, next);
+
+        expect(next).toHaveBeenCalledWith(false);
+        expect(page.consumeNomadBack).not.toHaveBeenCalled();
+        window.dispatchEvent(new PopStateEvent("popstate"));
+        expect(page.consumeNomadBack).toHaveBeenCalledTimes(1);
+        window.history.replaceState(null, "");
+    });
+
+    it("browser back on the announce list leaves nomad", () => {
+        const wrapper = mountBrowser();
+        wrapper.vm.pageRefs[wrapper.vm.activeTabId] = {
+            hasNomadBackTarget: () => false,
+            consumeNomadBack: vi.fn(),
+        };
+        wrapper.vm.historyPosition = 4;
+        window.history.replaceState({ position: 3, current: "/tools" }, "");
+        const next = vi.fn();
+
+        wrapper.vm.$options.beforeRouteLeave.call(wrapper.vm, { name: "tools" }, { name: "nomadnetwork" }, next);
+
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(next).not.toHaveBeenCalledWith(false);
+        window.history.replaceState(null, "");
+    });
+
+    it("a sidebar link away from nomad is not intercepted", () => {
+        const wrapper = mountBrowser();
+        const page = {
+            hasNomadBackTarget: () => true,
+            consumeNomadBack: vi.fn(),
+        };
+        wrapper.vm.pageRefs[wrapper.vm.activeTabId] = page;
+        wrapper.vm.historyPosition = 4;
+        window.history.replaceState({ position: 4, current: "/nomadnetwork" }, "");
+        const next = vi.fn();
+
+        wrapper.vm.$options.beforeRouteLeave.call(wrapper.vm, { name: "messages" }, { name: "nomadnetwork" }, next);
+
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(next).not.toHaveBeenCalledWith(false);
+        expect(page.consumeNomadBack).not.toHaveBeenCalled();
+        window.history.replaceState(null, "");
+    });
 });

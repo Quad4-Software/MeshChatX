@@ -1011,6 +1011,11 @@ import {
 } from "../../js/NomadPageRenderer";
 import DialogUtils from "../../js/DialogUtils";
 import { recordNomadVisit } from "../../js/nomadHistory";
+import {
+    afterHistoryRewind,
+    captureHistoryPosition,
+    shouldConsumeNomadBack,
+} from "../../js/nomadnet/nomadHistoryBack.js";
 import WebSocketConnection from "../../js/WebSocketConnection";
 import LiveTransport from "../../js/liveTransport.js";
 import { onWsEvent, offWsEvent } from "../../js/registries/wsEventRegistry";
@@ -1091,6 +1096,18 @@ export default {
             default: null,
         },
     },
+    beforeRouteLeave(_to, _from, next) {
+        if (this.embedded) {
+            next();
+            return;
+        }
+        if (!shouldConsumeNomadBack(this.historyPosition, this.hasNomadBackTarget())) {
+            next();
+            return;
+        }
+        afterHistoryRewind(() => this.consumeNomadBack());
+        next(false);
+    },
     props: {
         destinationHash: {
             type: String,
@@ -1148,6 +1165,7 @@ export default {
             lastPageLoadDurationMs: null,
             lastPageContentBytes: null,
             nodePagePathHistory: [],
+            historyPosition: null,
             nodePageCache: {},
             currentPageDownloadId: null,
             pendingNomadPageCancelWithoutId: false,
@@ -1758,6 +1776,7 @@ export default {
         this._startedWithDestination = Boolean((this.destinationHash || "").trim());
     },
     mounted() {
+        this.rememberHistoryPosition();
         // listen for websocket messages
         onWsEvent(WS_EVENTS.ANNOUNCE, this.onNomadAnnounceEvent);
         onWsEvent(WS_EVENTS.NOMADNET_PAGE_DOWNLOAD, this.onNomadPageDownloadEvent);
@@ -4005,6 +4024,33 @@ export default {
 
             // load the page
             this.onNodePageUrlClick(previousNodePagePath, null, null, true);
+        },
+        rememberHistoryPosition() {
+            this.historyPosition = captureHistoryPosition(this.historyPosition);
+        },
+        hasNomadBackTarget() {
+            if (this.nodePagePathHistory.length > 0) {
+                return true;
+            }
+            if (this.selectedNode) {
+                return true;
+            }
+            return Boolean((this.destinationHash || "").trim());
+        },
+        consumeNomadBack() {
+            if (this.nodePagePathHistory.length > 0) {
+                this.loadPreviousNodePage();
+                return;
+            }
+            this.returnToNomadAnnounces();
+        },
+        returnToNomadAnnounces() {
+            // The close button drops a tab that was opened on a node. System
+            // back should land on the announce list instead.
+            const startedOnNode = this._startedWithDestination;
+            this._startedWithDestination = false;
+            this.onCloseNodeViewer();
+            this._startedWithDestination = startedOnNode;
         },
         parseNomadnetworkUrl: function (url) {
             if (typeof url !== "string" || url === "") {

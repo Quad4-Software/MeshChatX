@@ -207,6 +207,75 @@ describe("NomadNetworkPage.vue", () => {
         expect(wrapper.emitted("navigate")).toBeUndefined();
     });
 
+    it("system back steps to the previous nomad page before leaving the node", () => {
+        const wrapper = mountNomadNetworkPage({ destinationHash: "b".repeat(32), embedded: true });
+        wrapper.vm.selectedNode = { destination_hash: "b".repeat(32), display_name: "N" };
+        wrapper.vm.nodePagePathHistory = ["/page/older.mu"];
+        const spy = vi.spyOn(wrapper.vm, "onNodePageUrlClick").mockImplementation(() => {});
+
+        wrapper.vm.consumeNomadBack();
+
+        expect(spy).toHaveBeenCalledWith("/page/older.mu", null, null, true);
+        expect(wrapper.emitted("navigate")).toBeUndefined();
+        expect(wrapper.emitted("close-tab")).toBeUndefined();
+    });
+
+    it("system back from the first node page returns to announces instead of closing the tab", () => {
+        const wrapper = mountNomadNetworkPage({ destinationHash: "b".repeat(32), embedded: true });
+        wrapper.vm.selectedNode = { destination_hash: "b".repeat(32), display_name: "N" };
+
+        wrapper.vm.consumeNomadBack();
+
+        expect(wrapper.emitted("close-tab")).toBeUndefined();
+        expect(wrapper.emitted("navigate")).toEqual([[{ destinationHash: "", pagePath: "", title: "" }]]);
+        expect(wrapper.vm.selectedNode).toBe(null);
+    });
+
+    it("embedded page leaves route changes to the browser shell", () => {
+        const wrapper = mountNomadNetworkPage({ destinationHash: "b".repeat(32), embedded: true });
+        wrapper.vm.selectedNode = { destination_hash: "b".repeat(32), display_name: "N" };
+        wrapper.vm.historyPosition = 4;
+        window.history.replaceState({ position: 2, current: "/tools" }, "");
+        const next = vi.fn();
+
+        wrapper.vm.$options.beforeRouteLeave.call(wrapper.vm, {}, {}, next);
+
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(next).toHaveBeenCalledWith();
+        window.history.replaceState(null, "");
+    });
+
+    it("a back gesture on the standalone page stays until the node is closed", () => {
+        const wrapper = mountNomadNetworkPage({ destinationHash: "b".repeat(32) });
+        wrapper.vm.selectedNode = { destination_hash: "b".repeat(32), display_name: "N" };
+        wrapper.vm.historyPosition = 4;
+        window.history.replaceState({ position: 3, current: "/tools" }, "");
+        const next = vi.fn();
+
+        wrapper.vm.$options.beforeRouteLeave.call(wrapper.vm, {}, {}, next);
+
+        expect(next).toHaveBeenCalledWith(false);
+        expect(wrapper.vm.$router.replace).not.toHaveBeenCalled();
+        window.dispatchEvent(new PopStateEvent("popstate"));
+        expect(wrapper.vm.selectedNode).toBe(null);
+        expect(wrapper.vm.$router.replace).toHaveBeenCalled();
+        window.history.replaceState(null, "");
+    });
+
+    it("a link away from the standalone page is not treated as back", () => {
+        const wrapper = mountNomadNetworkPage({ destinationHash: "b".repeat(32) });
+        wrapper.vm.selectedNode = { destination_hash: "b".repeat(32), display_name: "N" };
+        wrapper.vm.historyPosition = 4;
+        window.history.replaceState({ position: 4, current: "/popout/nomadnetwork/bbbb" }, "");
+        const next = vi.fn();
+
+        wrapper.vm.$options.beforeRouteLeave.call(wrapper.vm, {}, {}, next);
+
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(next).not.toHaveBeenCalledWith(false);
+        window.history.replaceState(null, "");
+    });
+
     it("debounces node search and passes search param to announces API", async () => {
         vi.useFakeTimers();
         axiosMock.isCancel = vi.fn(() => false);

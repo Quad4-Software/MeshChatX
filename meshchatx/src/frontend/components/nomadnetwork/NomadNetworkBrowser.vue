@@ -167,6 +167,11 @@ import { getNomadHistory } from "../../js/nomadHistory";
 import LinkUtils from "../../js/LinkUtils";
 import ToastUtils from "../../js/ToastUtils";
 import { shouldOpenCustomContextMenu } from "../../js/contextMenuUtils.js";
+import {
+    afterHistoryRewind,
+    captureHistoryPosition,
+    shouldConsumeNomadBack,
+} from "../../js/nomadnet/nomadHistoryBack.js";
 
 export default {
     name: "NomadNetworkBrowser",
@@ -184,6 +189,20 @@ export default {
                 getContextTabId: () => this.contextMenu.tabId ?? this.activeTabId,
             },
         };
+    },
+    beforeRouteLeave(_to, _from, next) {
+        const page = this.activeNomadPage();
+        const hasTarget = Boolean(page && typeof page.hasNomadBackTarget === "function" && page.hasNomadBackTarget());
+        if (!shouldConsumeNomadBack(this.historyPosition, hasTarget)) {
+            next();
+            return;
+        }
+        afterHistoryRewind(() => {
+            if (page && typeof page.consumeNomadBack === "function") {
+                page.consumeNomadBack();
+            }
+        });
+        next(false);
     },
     props: {
         destinationHash: {
@@ -212,6 +231,7 @@ export default {
             },
             isRouteActive: true,
             showHistoryMenu: false,
+            historyPosition: null,
         };
     },
     computed: {
@@ -299,6 +319,9 @@ export default {
         },
         $route(to) {
             this.applyIncomingNomadRoute(to);
+            if (to?.name === "nomadnetwork") {
+                this.rememberHistoryPosition();
+            }
         },
     },
     mounted() {
@@ -319,9 +342,11 @@ export default {
         GlobalEmitter.on(EMITTER_EVENTS.NOMAD_OPEN_NODE, this.handleNomadOpenNode);
         GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
         this.mountTab(this.activeTabId);
+        this.rememberHistoryPosition();
     },
     activated() {
         this.isRouteActive = true;
+        this.rememberHistoryPosition();
         this.applyIncomingNomadRoute(this.$route);
     },
     deactivated() {
@@ -831,6 +856,13 @@ export default {
                 return;
             }
             delete this.pageRefs[tabId];
+        },
+        activeNomadPage() {
+            const tabId = this.activeTabId;
+            return tabId != null ? this.pageRefs[tabId] || null : null;
+        },
+        rememberHistoryPosition() {
+            this.historyPosition = captureHistoryPosition(this.historyPosition);
         },
         openTabContextMenu(event, tab) {
             if (!shouldOpenCustomContextMenu(event)) {

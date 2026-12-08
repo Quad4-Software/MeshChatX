@@ -6,6 +6,7 @@
 
 ### Fixed
 
+- NomadNet: the system back gesture steps to the previous page on the open node, then back to the announce list. It leaves NomadNet only when the announce list is already showing.
 - Messages: a tall picture in the viewer keeps its close and save buttons on screen. The mouse wheel and the zoom buttons enlarge it, and the picture scrolls when it is taller than the window. Saving an image now says so. On the desktop app the notice includes the file path under Downloads/MeshChatX and can show that file in its folder.
 - Messages: a message sent with both text and a picture shows the text first and the picture underneath.
 - Messages: the open conversation header takes the peer name when the sidebar does. An announce that replaces Anonymous Peer updates the header as well as the conversation list.
