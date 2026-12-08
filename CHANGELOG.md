@@ -10,6 +10,7 @@
 
 ### Changed
 
+- CI: the portable image in `scripts/ci/Dockerfile.ci` is now Ubuntu 26.04 LTS, pinned by the multi-arch manifest digest. Python is installed under the toolchain directory so the `ci` user can run the virtualenv, and the project plus its vendored packages are installed before the rest of the tree is copied in.
 - Android: the app version code now uses `major * 100000 + minor * 1000 + patch`. The old formula would have given 5.0.0 a lower code than 4.13.0, and Android refuses to install an update with a lower version code.
 
 ## [4.13.0] - 2026-12-06 [released]

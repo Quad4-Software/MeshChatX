@@ -1,6 +1,6 @@
 # Portable CI image. Run: bash scripts/ci/run-docker.sh pr
 
-FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 
 RUN apt-get update \
 	&& DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -13,6 +13,7 @@ ENV CI_TOOLCHAIN_ROOT=/opt/ci-toolchain
 ENV PATH=/opt/ci-toolchain/bin:/opt/ci-toolchain/node/bin:${PATH}
 ENV GOPATH=/opt/ci-toolchain/gopath
 ENV GOCACHE=/opt/ci-toolchain/gocache
+ENV UV_PYTHON_INSTALL_DIR=/opt/ci-toolchain/python
 
 WORKDIR /src
 COPY scripts/ci/versions.env scripts/ci/versions.env
@@ -22,8 +23,11 @@ COPY scripts/ci/bootstrap-toolchain.sh scripts/ci/bootstrap-toolchain.sh
 RUN CI_BOOTSTRAP=install CI_TOOLCHAIN_ROOT=/opt/ci-toolchain \
 	bash scripts/ci/bootstrap-toolchain.sh install
 
-COPY pyproject.toml uv.lock package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY pyproject.toml uv.lock package.json pnpm-lock.yaml pnpm-workspace.yaml README.md ./
 COPY patches ./patches
+COPY meshchatx ./meshchatx
+COPY vendor/lxmfy ./vendor/lxmfy
+COPY vendor/rns_filesync ./vendor/rns_filesync
 
 RUN uv sync --frozen --group dev \
 	&& pnpm install --frozen-lockfile
