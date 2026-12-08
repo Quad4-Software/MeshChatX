@@ -98,6 +98,17 @@
                             :title="selectedNode.custom_display_name || selectedNode.display_name"
                             >{{ selectedNode.custom_display_name || selectedNode.display_name }}</span
                         >
+                        <button
+                            v-if="selectedNode.destination_hash"
+                            type="button"
+                            class="nomad-labeled-btn hidden sm:inline-flex shrink-0 font-mono text-sem-fg-muted"
+                            data-testid="nomad-destination-id"
+                            :title="selectedNode.destination_hash"
+                            :aria-label="`${$t('nomadnet.copy_address')} ${selectedNode.destination_hash}`"
+                            @click="copySelectedNodeAddress"
+                        >
+                            {{ formatDestinationHash(selectedNode.destination_hash) }}
+                        </button>
                         <span
                             v-if="selectedNodePath"
                             class="text-xs text-sem-fg-muted cursor-pointer whitespace-nowrap shrink-0 hidden sm:inline"
@@ -238,15 +249,18 @@
 
                     <DropDownMenu v-if="!isPrivate && selectedNode" class="shrink-0 lg:hidden">
                         <template #button>
-                            <IconButton
-                                class="nomad-icon-btn"
+                            <button
+                                type="button"
+                                class="nomad-labeled-btn inline-flex"
                                 :class="selectedNodeImagesAutoLoad ? 'text-sem-accent' : 'text-sem-fg-muted'"
                                 :title="`${$t('nomadnet.image_loading_policy_title')}: ${selectedNodeImagePolicyLabel}`"
-                                :aria-label="$t('nomadnet.image_loading_policy_title')"
+                                :aria-label="`${$t('nomadnet.image_loading_policy_title')}: ${selectedNodeImagePolicyLabel}`"
                                 aria-haspopup="menu"
+                                data-testid="nomad-image-policy"
                             >
-                                <MaterialDesignIcon icon-name="image-outline" class="size-5" />
-                            </IconButton>
+                                <MaterialDesignIcon icon-name="image-outline" class="size-5 shrink-0" />
+                                <span class="max-w-[6.5rem] truncate">{{ selectedNodeImagePolicyLabel }}</span>
+                            </button>
                         </template>
                         <template #items>
                             <div class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide text-sem-fg-muted">
@@ -306,15 +320,18 @@
                         </IconButton>
                         <DropDownMenu v-if="!isPrivate && selectedNode" class="shrink-0">
                             <template #button>
-                                <IconButton
-                                    class="nomad-icon-btn"
+                                <button
+                                    type="button"
+                                    class="nomad-labeled-btn inline-flex"
                                     :class="selectedNodeImagesAutoLoad ? 'text-sem-accent' : 'text-sem-fg-muted'"
                                     :title="`${$t('nomadnet.image_loading_policy_title')}: ${selectedNodeImagePolicyLabel}`"
-                                    :aria-label="$t('nomadnet.image_loading_policy_title')"
+                                    :aria-label="`${$t('nomadnet.image_loading_policy_title')}: ${selectedNodeImagePolicyLabel}`"
                                     aria-haspopup="menu"
+                                    data-testid="nomad-image-policy"
                                 >
-                                    <MaterialDesignIcon icon-name="image-outline" class="size-5" />
-                                </IconButton>
+                                    <MaterialDesignIcon icon-name="image-outline" class="size-5 shrink-0" />
+                                    <span class="max-w-[6.5rem] truncate">{{ selectedNodeImagePolicyLabel }}</span>
+                                </button>
                             </template>
                             <template #items>
                                 <div
@@ -1793,6 +1810,21 @@ export default {
         this.$nextTick(() => this.scheduleProcessPartials());
     },
     methods: {
+        formatDestinationHash(destinationHash) {
+            return Utils.formatDestinationHash(destinationHash);
+        },
+        async copySelectedNodeAddress() {
+            const hash = (this.selectedNode?.destination_hash || "").trim();
+            if (!hash) {
+                return;
+            }
+            try {
+                await navigator.clipboard.writeText(hash);
+                ToastUtils.success(this.$t("common.copied"));
+            } catch {
+                ToastUtils.error(this.$t("common.failed_to_copy"));
+            }
+        },
         onWebsocketReconnected() {
             this.getFavourites();
             this.getNomadnetworkNodeAnnounces();
@@ -4971,6 +5003,30 @@ export default {
 
 .nomad-icon-btn:hover {
     background: color-mix(in srgb, var(--mc-context-hover) 65%, transparent) !important;
+}
+
+.nomad-labeled-btn {
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-height: 2.75rem;
+    padding: 0 0.5rem;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.nomad-labeled-btn:hover {
+    background: color-mix(in srgb, var(--mc-context-hover) 65%, transparent);
+}
+
+.nomad-labeled-btn:focus-visible {
+    outline: 2px solid var(--mc-accent, #60a5fa);
+    outline-offset: 1px;
 }
 
 .nomad-url-input {

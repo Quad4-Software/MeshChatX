@@ -1782,6 +1782,30 @@ describe("NomadNetworkPage.vue", () => {
             document.body.innerHTML = "";
         });
 
+        it("shows the image policy and destination address as text", async () => {
+            const hash = "a".repeat(32);
+            const wrapper = mountNomadNetworkPage({ destinationHash: hash });
+            wrapper.vm.selectedNode = { destination_hash: hash, display_name: "Node" };
+            await wrapper.vm.$nextTick();
+
+            const policies = wrapper.findAll('[data-testid="nomad-image-policy"]');
+            expect(policies).toHaveLength(2);
+            expect(policies[0].text()).toContain("nomadnet.image_loading_policy_inherit");
+            expect(policies[0].attributes("aria-label")).toContain("nomadnet.image_loading_policy_title");
+
+            const address = wrapper.get('[data-testid="nomad-destination-id"]');
+            expect(address.text()).toBe("<aaaaaaaa...aaaaaaaa>");
+            expect(address.attributes("aria-label")).toBe(`nomadnet.copy_address ${hash}`);
+
+            const writeText = vi.fn().mockResolvedValue(undefined);
+            Object.defineProperty(navigator, "clipboard", {
+                configurable: true,
+                value: { writeText },
+            });
+            await address.trigger("click");
+            expect(writeText).toHaveBeenCalledWith(hash);
+        });
+
         it("resolves /media image URLs with any supported extension", () => {
             const hash = "a".repeat(32);
             const wrapper = mountNomadNetworkPage({ destinationHash: hash });

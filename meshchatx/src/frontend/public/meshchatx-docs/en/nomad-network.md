@@ -25,7 +25,7 @@ Save frequent nodes as favourites. Link caching (nomadnet_cached_links) speeds u
 
 Browsing is anonymous by default (null identity on the RNS link), matching NomadNet. The fingerprint control is a sticky **Identify when connecting** toggle stored on the favourite. When it is on, MeshChatX calls `link.identify` with your identity before each page or file request on that node. Turning it off clears the cached link so the next visit is anonymous again. Private tabs never identify.
 
-Micron pages can embed images served from the node's media/ and file/ paths. Both the NomadNet 1.4 whole-line form `` `(alt`w=..`h=..`a=..`:/media/name.ext) `` and the `` `[alt`:/media/name.ext`img=1] `` link form are rendered. The image icon in the toolbar sets a per-node loading policy (Inherit, Never, Manual, Auto, Always) on top of the global setting under Settings. It turns accent blue when the effective policy loads images on its own, meaning Auto or Always.
+Micron pages can embed images served from the node's media/ and file/ paths. Both the NomadNet 1.4 whole-line form `` `(alt`w=..`h=..`a=..`:/media/name.ext) `` and the `` `[alt`:/media/name.ext`img=1] `` link form are rendered. The image control in the toolbar shows the current per-node loading policy beside its icon (Inherit, Never, Manual, Auto, Always) and opens those choices. It sits on top of the global setting under Settings. It turns accent blue when the effective policy loads images on its own, meaning Auto or Always. The node address is shown beside the node name and can be copied. The address field also starts with that destination hash. Back, reload, home, and close stay icons, since those are ordinary browser controls.
 
 ## Archives
 
