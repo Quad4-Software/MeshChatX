@@ -11680,6 +11680,27 @@ class ReticulumMeshChat:
         lxmf_message.desired_method = LXMF.LXMessage.PROPAGATED
         lxmf_message.try_propagation_on_fail = False
 
+        # process_outbound holds outbound_processing_lock and calls the
+        # failed callback on that same thread. handle_outbound waits until
+        # the lock is free, so calling it here deadlocks the router.
+        lock = getattr(router, "outbound_processing_lock", None)
+        if isinstance(lock, threading.Lock) and lock.locked():
+
+            def _requeue_after_outbound_unlock():
+                try:
+                    router.handle_outbound(lxmf_message)
+                except Exception:
+                    logger.exception(
+                        "Propagation fallback failed to requeue message",
+                    )
+
+            threading.Thread(
+                target=_requeue_after_outbound_unlock,
+                name="lxmf-propagation-fallback",
+                daemon=True,
+            ).start()
+            return
+
         router.handle_outbound(lxmf_message)
 
     # upserts the provided lxmf message to the database

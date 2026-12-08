@@ -17,6 +17,7 @@ import asyncio
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 import types
 from types import SimpleNamespace
@@ -515,6 +516,51 @@ async def test_propagation_fallback_clears_packed_and_requeues_same_object():
     assert lxmf_message.try_propagation_on_fail is False
     assert not hasattr(lxmf_message, "next_delivery_attempt")
     ctx.message_router.handle_outbound.assert_called_once_with(lxmf_message)
+
+
+def test_propagation_fallback_does_not_wait_on_the_outbound_lock():
+    app = ReticulumMeshChat.__new__(ReticulumMeshChat)
+    ctx = MagicMock()
+    ctx.running = True
+    ctx.forwarding_manager = None
+    lock = threading.Lock()
+    router = MagicMock()
+    router.outbound_processing_lock = lock
+    router.get_outbound_propagation_node.return_value = b"\x33" * 16
+    entered = threading.Event()
+
+    def handle_outbound(_message):
+        entered.set()
+        while lock.locked():
+            time.sleep(0.01)
+
+    router.handle_outbound.side_effect = handle_outbound
+    ctx.message_router = router
+    app.current_context = ctx
+
+    lxmf_message = MagicMock()
+    lxmf_message.packed = b"stale"
+    lxmf_message.delivery_attempts = 2
+    lxmf_message.source_hash = bytes.fromhex("11" * 16)
+
+    def call_while_holding_lock():
+        lock.acquire()
+        try:
+            ReticulumMeshChat.send_failed_message_via_propagation_node(
+                app,
+                lxmf_message,
+                context=ctx,
+            )
+        finally:
+            lock.release()
+
+    worker = threading.Thread(target=call_while_holding_lock, daemon=True)
+    worker.start()
+    worker.join(1.0)
+    assert not worker.is_alive()
+    assert entered.wait(1.0)
+    assert lxmf_message.desired_method == LXMF.LXMessage.PROPAGATED
+    assert lxmf_message.try_propagation_on_fail is False
 
 
 @pytest.mark.asyncio
