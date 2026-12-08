@@ -1022,6 +1022,7 @@ export default {
                         this.hasMoreConversations = newConversations.length === this.pageSize;
                         // Open panes can still be unread if mark-as-read raced an earlier fetch.
                         this.dismissUnreadForVisiblePanes();
+                        this.syncOpenPaneIdentity();
                         return;
                     }
                 }
@@ -1065,7 +1066,19 @@ export default {
                         updated_at: conversation.updated_at ?? existingPeer.updated_at,
                         is_tracking: conversation.is_tracking ?? existingPeer.is_tracking,
                     };
+                    const live =
+                        this.conversations.find((row) => row?.destination_hash === conversation.destination_hash) ||
+                        conversation;
+                    if (
+                        displayName &&
+                        displayName !== "Anonymous Peer" &&
+                        (!live.display_name || live.display_name === "Anonymous Peer") &&
+                        !live.custom_display_name
+                    ) {
+                        live.display_name = displayName;
+                    }
                 }
+                this.syncOpenPaneIdentity();
 
                 this.hasLoadedConversations = true;
                 this.hasMoreConversations = newConversations.length === this.pageSize;
@@ -1492,6 +1505,77 @@ export default {
                 merged.display_name = existing.display_name;
             }
             this.peers[announce.destination_hash] = merged;
+            this.applyAnnouncedNameToOpenSurfaces(announce.destination_hash, merged.display_name);
+        },
+        sameDestinationHash(a, b) {
+            if (!a || !b) {
+                return false;
+            }
+            if (a === b) {
+                return true;
+            }
+            const left = Utils.normalizeMeshchatHashHex(a);
+            const right = Utils.normalizeMeshchatHashHex(b);
+            return Boolean(left) && left === right;
+        },
+        preferKnownDisplayName(current, incoming) {
+            const incomingAnonymous = !incoming || incoming === "Anonymous Peer";
+            const currentKnown = current && current !== "Anonymous Peer";
+            if (incomingAnonymous && currentKnown) {
+                return current;
+            }
+            return incoming || current || "Anonymous Peer";
+        },
+        syncOpenPaneIdentity() {
+            for (const pane of this.panes || []) {
+                const peer = pane?.peer;
+                if (!peer?.destination_hash) {
+                    continue;
+                }
+                const conversation = (this.conversations || []).find((row) =>
+                    this.sameDestinationHash(row?.destination_hash, peer.destination_hash)
+                );
+                if (!conversation) {
+                    continue;
+                }
+                const nextName = this.preferKnownDisplayName(peer.display_name, conversation.display_name);
+                const nextCustom = conversation.custom_display_name ?? peer.custom_display_name ?? null;
+                const nameSame = (peer.display_name || "") === (nextName || "");
+                const customSame = (peer.custom_display_name ?? null) === (nextCustom ?? null);
+                if (nameSame && customSame) {
+                    continue;
+                }
+                this.applyToPanePeers(peer.destination_hash, {
+                    display_name: nextName,
+                    custom_display_name: nextCustom,
+                });
+            }
+        },
+        applyAnnouncedNameToOpenSurfaces(destinationHash, displayName) {
+            if (!destinationHash || !displayName || displayName === "Anonymous Peer") {
+                return;
+            }
+            for (const conversation of this.conversations || []) {
+                if (!this.sameDestinationHash(conversation?.destination_hash, destinationHash)) {
+                    continue;
+                }
+                if (conversation.custom_display_name) {
+                    continue;
+                }
+                if (conversation.display_name !== displayName) {
+                    conversation.display_name = displayName;
+                }
+            }
+            for (const pane of this.panes || []) {
+                const peer = pane?.peer;
+                if (!peer || !this.sameDestinationHash(peer.destination_hash, destinationHash)) {
+                    continue;
+                }
+                if (peer.display_name === displayName) {
+                    continue;
+                }
+                this.applyToPanePeers(peer.destination_hash, { display_name: displayName });
+            }
         },
         onUpdatePeerTracking({ destination_hash, is_tracking }) {
             if (this.peers[destination_hash]) {

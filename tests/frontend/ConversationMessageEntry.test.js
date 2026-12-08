@@ -435,4 +435,71 @@ describe("ConversationMessageEntry wiring", () => {
         });
         expect(inboundCommand.text()).toContain("messages.location_request_received_label");
     });
+
+    it("places a picture under the text when one message has both", () => {
+        const chatItem = {
+            type: "lxmf_message",
+            is_outbound: false,
+            lxmf_message: {
+                hash: "aa".repeat(16),
+                state: "delivered",
+                content: "see this",
+                destination_hash: "bb".repeat(16),
+                source_hash: "cc".repeat(16),
+                fields: { image: { image_type: "png" } },
+            },
+        };
+        const wrapper = mount(ConversationMessageEntry, {
+            props: {
+                entry: { type: "message", key: "img-text", chatItem, showTimestamp: true },
+                cv: makeCv({ downloadMessageImage: vi.fn() }),
+            },
+            global: {
+                mocks: { $t: (key) => key },
+                stubs: {
+                    MaterialDesignIcon: { template: "<span />" },
+                    MessageReactionsOverlay: true,
+                    OutboundTransferProgressFooter: true,
+                },
+            },
+        });
+        const imageWrap = wrapper.get("img").element.parentElement.parentElement;
+        expect(imageWrap.className).toContain("order-2");
+        expect(wrapper.get("[data-message-bubble]").exists()).toBe(true);
+    });
+
+    it("keeps an image-only message as an image without pushing it below an empty bubble", () => {
+        const chatItem = {
+            type: "lxmf_message",
+            is_outbound: false,
+            lxmf_message: {
+                hash: "dd".repeat(16),
+                state: "delivered",
+                content: "",
+                destination_hash: "bb".repeat(16),
+                source_hash: "cc".repeat(16),
+                fields: { image: { image_type: "png" } },
+            },
+        };
+        const wrapper = mount(ConversationMessageEntry, {
+            props: {
+                entry: { type: "message", key: "img-only", chatItem, showTimestamp: true },
+                cv: makeCv({
+                    hasMessageBubble: () => false,
+                    isImageOnlyMessage: () => true,
+                    downloadMessageImage: vi.fn(),
+                }),
+            },
+            global: {
+                mocks: { $t: (key) => key },
+                stubs: {
+                    MaterialDesignIcon: { template: "<span />" },
+                    MessageReactionsOverlay: true,
+                    OutboundTransferProgressFooter: true,
+                },
+            },
+        });
+        expect(wrapper.get("img").element.parentElement.parentElement.className).not.toContain("order-2");
+        expect(wrapper.find("[data-message-bubble]").exists()).toBe(false);
+    });
 });

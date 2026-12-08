@@ -19,7 +19,8 @@ export function conversationListSignature(conversations) {
             const failed = conversation?.failed_messages_count ?? 0;
             const latest = conversation?.latest_message_created_at ?? "";
             const preview = conversation?.latest_message_preview || "";
-            return `${hash}\u241f${updatedAt}\u241f${unread}\u241f${failed}\u241f${latest}\u241f${preview}`;
+            const name = conversation?.custom_display_name || conversation?.display_name || "";
+            return `${hash}\u241f${updatedAt}\u241f${unread}\u241f${failed}\u241f${latest}\u241f${preview}\u241f${name}`;
         })
         .join("\u241e");
 }

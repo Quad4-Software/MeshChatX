@@ -5961,6 +5961,22 @@ export default {
                 ToastUtils.error(this.$t("common.error"));
             }
         },
+        notifyImageSaved(fileName, saved) {
+            const path = saved && typeof saved.path === "string" ? saved.path : "";
+            const message = path
+                ? this.$t("messages.image_saved_to", { name: fileName, path })
+                : this.$t("messages.image_saved", { name: fileName });
+            const action =
+                path && typeof window.desktop?.showPathInFolder === "function"
+                    ? {
+                          label: this.$t("rncp.show_in_folder"),
+                          handler: () => {
+                              window.desktop.showPathInFolder(path);
+                          },
+                      }
+                    : null;
+            ToastUtils.show(message, "success", 8000, null, action);
+        },
         async downloadMessageImage(chatItem) {
             this.messageContextMenu.show = false;
             const msg = chatItem?.lxmf_message;
@@ -5974,14 +5990,16 @@ export default {
             const ext = rawType === "jpeg" ? "jpg" : rawType || "png";
             const fileName = `image-${msg.hash.slice(0, 8)}.${ext}`;
             try {
+                let saved;
                 if (img.image_bytes) {
-                    DownloadUtils.downloadFromBase64(fileName, img.image_bytes);
-                    return;
+                    saved = await DownloadUtils.downloadFromBase64(fileName, img.image_bytes);
+                } else {
+                    const response = await lxmfMessagesApi.getAttachmentImage(msg.hash, {
+                        responseType: "arraybuffer",
+                    });
+                    saved = await DownloadUtils.downloadFromApiResponse(response, fileName);
                 }
-                const response = await lxmfMessagesApi.getAttachmentImage(msg.hash, {
-                    responseType: "arraybuffer",
-                });
-                await DownloadUtils.downloadFromApiResponse(response, fileName);
+                this.notifyImageSaved(fileName, saved);
             } catch (e) {
                 console.error(e);
                 ToastUtils.error(this.$t("common.error"));

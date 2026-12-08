@@ -21,6 +21,21 @@ describe("lxmfConversationListSync", () => {
         expect(conversationListSignature(conversations)).toBe(conversationListSignature(conversations.slice()));
     });
 
+    it("changes the signature when only the display name changes", () => {
+        const base = {
+            destination_hash: "a".repeat(32),
+            updated_at: "2026-01-01T00:00:00Z",
+            is_unread: false,
+            failed_messages_count: 0,
+            latest_message_created_at: 1,
+            latest_message_preview: "hello",
+            display_name: "Anonymous Peer",
+        };
+        expect(conversationListSignature([base])).not.toBe(
+            conversationListSignature([{ ...base, display_name: "Ivan" }])
+        );
+    });
+
     it("counts unread conversations", () => {
         expect(countUnreadConversations([{ is_unread: true }, { is_unread: false }, { is_unread: true }])).toBe(2);
     });

@@ -6,6 +6,9 @@
 
 ### Fixed
 
+- Messages: a tall picture in the viewer keeps its close and save buttons on screen. The mouse wheel and the zoom buttons enlarge it, and the picture scrolls when it is taller than the window. Saving an image now says so. On the desktop app the notice includes the file path under Downloads/MeshChatX and can show that file in its folder.
+- Messages: a message sent with both text and a picture shows the text first and the picture underneath.
+- Messages: the open conversation header takes the peer name when the sidebar does. An announce that replaces Anonymous Peer updates the header as well as the conversation list.
 - Messages: a direct send that falls back to a propagation node no longer deadlocks the router. The failure callback runs while LXMF still holds its outbound lock, and the fallback was calling back into that same lock, so the processing thread waited on itself and the interface stopped responding until restart. The fallback now requeues the message after that lock is free.
 - Android: the HTTP Tunnel interface now works. The app never copied its bundled `HTTPInterface.py` into the Reticulum interfaces folder, because Android does not keep Python source files on disk, so Reticulum could not find the interface type. The same problem affected the bundled `AwareInterface.py`. The files are now shipped as data files and installed at startup. If a bundled module is missing, the log now says so instead of skipping it silently.
 

@@ -289,6 +289,103 @@ describe("MessagesPage display name protection", () => {
         expect(wrapper.vm.peers[destHash].custom_display_name).toBe("Server Custom");
         expect(wrapper.vm.peers[destHash].display_name).toBe("Old");
     });
+
+    it("updates the open header when an announce replaces Anonymous Peer", async () => {
+        const destHash = "4".repeat(32);
+        const wrapper = mountMessagesPage();
+        await wrapper.vm.$nextTick();
+
+        wrapper.vm.conversations = [
+            { destination_hash: destHash, display_name: "Anonymous Peer", custom_display_name: null },
+        ];
+        wrapper.vm.peers[destHash] = { destination_hash: destHash, display_name: "Anonymous Peer" };
+        wrapper.vm.selectedPeer = {
+            destination_hash: destHash,
+            display_name: "Anonymous Peer",
+            custom_display_name: null,
+        };
+
+        wrapper.vm.updatePeerFromAnnounce({
+            destination_hash: destHash,
+            display_name: "Ivan",
+        });
+
+        expect(wrapper.vm.conversations[0].display_name).toBe("Ivan");
+        expect(wrapper.vm.selectedPeer.display_name).toBe("Ivan");
+    });
+
+    it("copies a learned sidebar name onto the open conversation header", async () => {
+        const destHash = "5".repeat(32);
+        const wrapper = mountMessagesPage();
+        await wrapper.vm.$nextTick();
+        wrapper.vm.selectedPeer = {
+            destination_hash: destHash,
+            display_name: "Anonymous Peer",
+            custom_display_name: "Notebook",
+        };
+
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/lxmf/conversations")
+                return Promise.resolve({
+                    data: {
+                        conversations: [
+                            {
+                                destination_hash: destHash,
+                                display_name: "Ivan",
+                                custom_display_name: null,
+                            },
+                        ],
+                    },
+                });
+            if (url === "/api/v1/config")
+                return Promise.resolve({ data: { config: { lxmf_address_hash: "my-hash" } } });
+            if (url === "/api/v1/lxmf/conversation-pins") return Promise.resolve({ data: { peer_hashes: [] } });
+            return Promise.resolve({ data: {} });
+        });
+
+        await wrapper.vm.getConversations();
+
+        expect(wrapper.vm.selectedPeer.display_name).toBe("Ivan");
+        expect(wrapper.vm.selectedPeer.custom_display_name).toBe("Notebook");
+    });
+
+    it("keeps a known header name when the conversation list says Anonymous Peer", async () => {
+        const destHash = "6".repeat(32);
+        const wrapper = mountMessagesPage();
+        await wrapper.vm.$nextTick();
+        wrapper.vm.selectedPeer = {
+            destination_hash: destHash,
+            display_name: "Known Peer",
+            custom_display_name: null,
+        };
+        wrapper.vm.peers[destHash] = {
+            destination_hash: destHash,
+            display_name: "Known Peer",
+        };
+
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/lxmf/conversations")
+                return Promise.resolve({
+                    data: {
+                        conversations: [
+                            {
+                                destination_hash: destHash,
+                                display_name: "Anonymous Peer",
+                                custom_display_name: null,
+                            },
+                        ],
+                    },
+                });
+            if (url === "/api/v1/config")
+                return Promise.resolve({ data: { config: { lxmf_address_hash: "my-hash" } } });
+            if (url === "/api/v1/lxmf/conversation-pins") return Promise.resolve({ data: { peer_hashes: [] } });
+            return Promise.resolve({ data: {} });
+        });
+
+        await wrapper.vm.getConversations();
+
+        expect(wrapper.vm.selectedPeer.display_name).toBe("Known Peer");
+    });
 });
 
 describe("ContactsPage edit contact name", () => {

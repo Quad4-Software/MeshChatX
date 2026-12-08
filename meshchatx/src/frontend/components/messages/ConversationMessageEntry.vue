@@ -440,6 +440,7 @@
             :class="[
                 chatItem.is_outbound ? 'ml-auto' : 'mr-auto',
                 cv.isImageOnlyMessage(chatItem) && (chatItem.lxmf_message.reactions?.length ?? 0) > 0 ? 'mb-1' : '',
+                cv.hasMessageBubble(chatItem) ? 'order-2 mt-1.5' : '',
             ]"
         >
             <div

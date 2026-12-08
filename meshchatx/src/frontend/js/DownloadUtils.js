@@ -15,6 +15,20 @@ function isAndroidSaveBridge() {
     );
 }
 
+// Raw bytes per desktop chunk. Kept divisible by 3 so each piece is valid
+// base64 on its own, and under the bridge 4 MiB decoded limit.
+const DESKTOP_RAW_CHUNK_BYTES = 3 * 1024 * 1024;
+
+function isDesktopSaveBridge() {
+    return (
+        typeof window !== "undefined" &&
+        window.desktop != null &&
+        typeof window.desktop.downloadBegin === "function" &&
+        typeof window.desktop.downloadChunk === "function" &&
+        typeof window.desktop.downloadEnd === "function"
+    );
+}
+
 class DownloadUtils {
     static sanitizeDownloadFilename(filename, defaultFilename = "download") {
         let name = filename == null ? "" : String(filename);
@@ -75,7 +89,39 @@ class DownloadUtils {
         const filename = DownloadUtils.parseFilenameFromContentDisposition(cd, defaultFilename);
         const type = DownloadUtils.headerValue(headers, "content-type") || "application/octet-stream";
         const blob = new Blob([response.data], { type });
-        await DownloadUtils.downloadFile(filename, blob, options);
+        return DownloadUtils.downloadFile(filename, blob, options);
+    }
+
+    // Desktop WebKit drops anchor downloads. Stream the bytes through the
+    // shell bridge into Downloads/MeshChatX and return the saved path.
+    static async _desktopSaveBlob(safeName, blob) {
+        const desktop = window.desktop;
+        const begin = await desktop.downloadBegin(safeName, blob.size || 0);
+        if (!begin || begin.ok === false || !begin.id) {
+            throw new Error(begin?.error || "download failed");
+        }
+        const id = begin.id;
+        try {
+            for (let offset = 0; offset < blob.size; offset += DESKTOP_RAW_CHUNK_BYTES) {
+                const b64 = await DownloadUtils._blobToBase64(blob.slice(offset, offset + DESKTOP_RAW_CHUNK_BYTES));
+                const chunk = await desktop.downloadChunk(id, b64);
+                if (!chunk || chunk.ok === false) {
+                    throw new Error(chunk?.error || "download failed");
+                }
+            }
+            const end = await desktop.downloadEnd(id);
+            if (!end || end.ok === false) {
+                throw new Error(end?.error || "download failed");
+            }
+            return { filename: safeName, path: end.path || begin.path || "" };
+        } catch (e) {
+            try {
+                await desktop.downloadAbort?.(id);
+            } catch {
+                // best effort cleanup
+            }
+            throw e;
+        }
     }
 
     static _blobToBase64(blob) {
@@ -191,7 +237,16 @@ class DownloadUtils {
         const safeName = DownloadUtils.sanitizeDownloadFilename(filename, "download");
         if (isAndroidSaveBridge()) {
             DownloadUtils._androidSaveBase64(safeName, fileBytesBase64, options?.downloadId);
-            return;
+            return { filename: safeName };
+        }
+        if (isDesktopSaveBridge()) {
+            const byteCharacters = atob(fileBytesBase64);
+            const byteNumbers = new Array(byteCharacters.length);
+            for (let i = 0; i < byteCharacters.length; i++) {
+                byteNumbers[i] = byteCharacters.charCodeAt(i);
+            }
+            const blob = new Blob([new Uint8Array(byteNumbers)]);
+            return DownloadUtils._desktopSaveBlob(safeName, blob);
         }
         const byteCharacters = atob(fileBytesBase64);
         const byteNumbers = new Array(byteCharacters.length);
@@ -202,16 +257,21 @@ class DownloadUtils {
         const blob = new Blob([byteArray]);
         const objectUrl = URL.createObjectURL(blob);
         DownloadUtils._triggerBrowserDownload(safeName, objectUrl);
+        return { filename: safeName };
     }
 
     static async downloadFile(filename, blob, options) {
         const safeName = DownloadUtils.sanitizeDownloadFilename(filename, "download");
         if (isAndroidSaveBridge()) {
             await DownloadUtils._androidSaveBlob(safeName, blob, options?.downloadId);
-            return;
+            return { filename: safeName };
+        }
+        if (isDesktopSaveBridge()) {
+            return DownloadUtils._desktopSaveBlob(safeName, blob);
         }
         const objectUrl = URL.createObjectURL(blob);
         DownloadUtils._triggerBrowserDownload(safeName, objectUrl);
+        return { filename: safeName };
     }
 }
 

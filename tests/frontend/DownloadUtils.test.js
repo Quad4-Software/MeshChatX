@@ -4,6 +4,7 @@ import DownloadUtils from "@/js/DownloadUtils";
 describe("DownloadUtils", () => {
     afterEach(() => {
         delete window.MeshChatXAndroid;
+        delete window.desktop;
         vi.restoreAllMocks();
     });
 
@@ -155,6 +156,34 @@ describe("DownloadUtils", () => {
             "fallback.zip"
         );
         expect(saveDownload).toHaveBeenCalledWith("from-headers.zip", expect.any(String));
+    });
+
+    it("downloadFile streams through the desktop bridge and returns the path", async () => {
+        const downloadBegin = vi.fn(async () => ({ ok: true, id: "dl-1", path: "/tmp/a.bin" }));
+        const downloadChunk = vi.fn(async () => ({ ok: true }));
+        const downloadEnd = vi.fn(async () => ({ ok: true, path: "/home/dev/Downloads/MeshChatX/a.bin" }));
+        const downloadAbort = vi.fn(async () => ({ ok: true }));
+        window.desktop = { downloadBegin, downloadChunk, downloadEnd, downloadAbort };
+        const saved = await DownloadUtils.downloadFile("a.bin", new Blob([new Uint8Array([1, 2, 3, 4])]));
+        expect(downloadBegin).toHaveBeenCalledWith("a.bin", 4);
+        expect(downloadChunk).toHaveBeenCalled();
+        const chunk = downloadChunk.mock.calls[0][1];
+        expect(chunk.length % 4).toBe(0);
+        expect(downloadEnd).toHaveBeenCalledWith("dl-1");
+        expect(downloadAbort).not.toHaveBeenCalled();
+        expect(saved.path).toBe("/home/dev/Downloads/MeshChatX/a.bin");
+    });
+
+    it("aborts a desktop save when a chunk fails", async () => {
+        window.desktop = {
+            downloadBegin: vi.fn(async () => ({ ok: true, id: "dl-2" })),
+            downloadChunk: vi.fn(async () => ({ ok: false, error: "disk full" })),
+            downloadEnd: vi.fn(),
+            downloadAbort: vi.fn(async () => ({ ok: true })),
+        };
+        await expect(DownloadUtils.downloadFile("a.bin", new Blob([new Uint8Array([1])]))).rejects.toThrow("disk full");
+        expect(window.desktop.downloadAbort).toHaveBeenCalledWith("dl-2");
+        expect(window.desktop.downloadEnd).not.toHaveBeenCalled();
     });
 
     it("headerValue works for plain objects and Headers", () => {

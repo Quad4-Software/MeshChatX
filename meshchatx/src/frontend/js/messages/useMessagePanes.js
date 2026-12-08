@@ -193,10 +193,15 @@ export function useMessagePanes(options = {}) {
     }
 
     function applyToPanePeers(destinationHash, patch) {
+        let changed = false;
         for (const pane of panes.value) {
             if (pane.peer && pane.peer.destination_hash === destinationHash) {
                 pane.peer = { ...pane.peer, ...patch };
+                changed = true;
             }
+        }
+        if (changed) {
+            persistPanes();
         }
     }
 
