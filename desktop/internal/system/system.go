@@ -182,18 +182,145 @@ func memTuningDisabled() bool {
 	return v == "1" || v == "true" || v == "yes" || v == "on"
 }
 
-// hasRenderNode reports whether a /dev/dri/renderD* device exists (real GPU
-// or virtio-gpu). Injectable for tests.
+// renderDevice is one DRM render node and the kernel driver behind it.
+type renderDevice struct {
+	driver         string
+	virtioFeatures *uint64
+}
+
+// hasRenderNode reports whether a render node belongs to a GPU that can
+// composite. A framebuffer-only VM device (bochs, qxl, cirrus, virtio
+// without 3D) does not count. Injectable for tests.
 var hasRenderNode = func() bool {
+	return acceleratedGPU(listRenderDevices())
+}
+
+// listRenderDevices reads /dev/dri/renderD* and the matching sysfs driver.
+func listRenderDevices() []renderDevice {
 	matches, err := filepath.Glob("/dev/dri/renderD*")
-	return err == nil && len(matches) > 0
+	if err != nil || len(matches) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(matches))
+	for _, node := range matches {
+		names = append(names, filepath.Base(node))
+	}
+	return classifyRenderNodes(names, "/sys/class/drm")
+}
+
+// classifyRenderNodes maps render node names to drivers under a sysfs root.
+func classifyRenderNodes(names []string, sysfsDrm string) []renderDevice {
+	out := make([]renderDevice, 0, len(names))
+	for _, name := range names {
+		dev := filepath.Join(sysfsDrm, name, "device")
+		driver := ""
+		if link, err := os.Readlink(filepath.Join(dev, "driver")); err == nil {
+			driver = filepath.Base(link)
+		}
+		var features *uint64
+		if virtioGPUDriver(driver) {
+			if value, ok := readVirtioFeatures(dev); ok {
+				features = &value
+			}
+		}
+		out = append(out, renderDevice{driver: driver, virtioFeatures: features})
+	}
+	return out
+}
+
+func virtioGPUDriver(driver string) bool {
+	switch strings.ToLower(driver) {
+	case "virtio-gpu", "virtio_gpu":
+		return true
+	default:
+		return false
+	}
+}
+
+// readVirtioFeatures reads the negotiated virtio feature mask. The kernel
+// prints it as 0x followed by 16 hex digits. Bit 0 is VIRTIO_GPU_F_VIRGL.
+func readVirtioFeatures(devicePath string) (uint64, bool) {
+	patterns := []string{
+		filepath.Join(devicePath, "virtio*", "features"),
+		filepath.Join(devicePath, "*", "virtio*", "features"),
+	}
+	for _, pattern := range patterns {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			continue
+		}
+		for _, path := range matches {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				continue
+			}
+			if value, ok := parseVirtioFeatures(string(raw)); ok {
+				return value, true
+			}
+		}
+	}
+	return 0, false
+}
+
+func parseVirtioFeatures(text string) (uint64, bool) {
+	s := strings.TrimSpace(text)
+	if s == "" {
+		return 0, false
+	}
+	s = strings.TrimPrefix(strings.ToLower(s), "0x")
+	value, err := strconv.ParseUint(s, 16, 64)
+	if err != nil {
+		return 0, false
+	}
+	return value, true
+}
+
+// softwareDisplayDriver is a DRM driver that only scans out a framebuffer.
+// WebKit GPU compositing on these flashes the window while typing.
+func softwareDisplayDriver(driver string) bool {
+	switch strings.ToLower(driver) {
+	case "bochs-drm", "bochs", "cirrus", "qxl", "simpledrm", "simple-framebuffer",
+		"vgem", "vkms", "hyperv_drm", "hyperv-drm":
+		return true
+	default:
+		return false
+	}
+}
+
+// acceleratedDevice reports whether this node can composite without the
+// software-GL flicker. An unreadable driver is left on the GPU path so a
+// missing sysfs does not disable a real card.
+func acceleratedDevice(device renderDevice) bool {
+	if virtioGPUDriver(device.driver) {
+		if device.virtioFeatures == nil {
+			return true
+		}
+		return *device.virtioFeatures&1 == 1
+	}
+	if device.driver == "" {
+		return true
+	}
+	return !softwareDisplayDriver(device.driver)
+}
+
+// acceleratedGPU is true when any render node is a real accelerator.
+func acceleratedGPU(devices []renderDevice) bool {
+	if len(devices) == 0 {
+		return false
+	}
+	for _, device := range devices {
+		if acceleratedDevice(device) {
+			return true
+		}
+	}
+	return false
 }
 
 // ApplyMemoryTuningEnv applies Linux-only memory reducers before WebKit/GTK
-// init. With no render node (software GL, e.g. llvmpipe) the GTK4 GL
-// renderer is very heavy, so fall back to the much lighter cairo renderer
-// and disable WebKit GPU compositing — but only for vars the user has not
-// already set themselves.
+// init. With no hardware render node (software GL, a framebuffer VM, or
+// virtio without 3D) the GTK4 GL renderer is very heavy and the window
+// flashes while typing, so fall back to the cairo renderer and disable
+// WebKit GPU compositing. Only vars the user has not already set are changed.
 func ApplyMemoryTuningEnv(argv []string) {
 	if runtime.GOOS != "linux" || memTuningDisabled() {
 		return
