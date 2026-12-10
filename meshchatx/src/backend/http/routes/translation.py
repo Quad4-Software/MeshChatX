@@ -35,6 +35,22 @@ from meshchatx.src.backend.translation_catalog import (
 from meshchatx.src.path_utils import safe_path_under_dir
 
 
+def configured_models_base(app) -> str | None:
+    cfg = getattr(app, "config", None)
+    if cfg is None:
+        return None
+    url_cfg = getattr(cfg, "translation_models_url", None)
+    if url_cfg is None:
+        return None
+    get_fn = getattr(url_cfg, "get", None)
+    if not callable(get_fn):
+        return None
+    value = get_fn()
+    if not isinstance(value, str):
+        return None
+    return value
+
+
 def register_translation_routes(routes, app) -> None:
     """Register pack import, listing, removal, and file-serving routes."""
 
@@ -106,7 +122,10 @@ def register_translation_routes(routes, app) -> None:
             ensure_outbound_http_allowed(
                 app.config, feature="translation pack downloads"
             )
-            pairs = await fetch_catalog(aiohttp.ClientTimeout(total=60, sock_read=30))
+            pairs = await fetch_catalog(
+                aiohttp.ClientTimeout(total=60, sock_read=30),
+                models_base=configured_models_base(app),
+            )
             return web.json_response(
                 {"pairs": sorted(pairs.values(), key=lambda p: p["pair"])}
             )
@@ -128,7 +147,11 @@ def register_translation_routes(routes, app) -> None:
             if not want_all and not pair:
                 return http_bad_request("pair required")
 
-            pairs = await fetch_catalog(aiohttp.ClientTimeout(total=60, sock_read=30))
+            models_base = configured_models_base(app)
+            pairs = await fetch_catalog(
+                aiohttp.ClientTimeout(total=60, sock_read=30),
+                models_base=models_base,
+            )
             targets = sorted(pairs) if want_all else ([pair] if pair in pairs else None)
             if targets is None:
                 return http_not_found("Pair not in catalog")
@@ -138,13 +161,21 @@ def register_translation_routes(routes, app) -> None:
             for target in targets:
                 tmp_dir = staging_dir(app.translation_pack_manager.incoming_dir)
                 try:
+                    pair_entry = pairs[target]
                     await download_pair_files(
-                        pairs[target],
+                        pair_entry,
                         tmp_dir,
                         aiohttp.ClientTimeout(total=None, sock_read=120),
+                        models_base=models_base,
                     )
                     app.translation_pack_manager.install_files_dir(
-                        os.path.join(tmp_dir, target), target
+                        os.path.join(tmp_dir, target),
+                        target,
+                        metadata={
+                            "version": pair_entry.get("version", ""),
+                            "architecture": pair_entry.get("architecture", ""),
+                            "content_id": pair_entry.get("content_id", ""),
+                        },
                     )
                     installed.append(target)
                 except Exception as e:

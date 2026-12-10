@@ -9267,6 +9267,7 @@ class ReticulumMeshChat:
             "translation_enabled": ctx.config.translation_enabled.get(),
             "translation_default_source_lang": ctx.config.translation_default_source_lang.get(),
             "translation_default_target_lang": ctx.config.translation_default_target_lang.get(),
+            "translation_models_url": ctx.config.translation_models_url.get(),
             "desktop_open_calls_in_separate_window": ctx.config.desktop_open_calls_in_separate_window.get(),
             "desktop_hardware_acceleration_enabled": ctx.config.desktop_hardware_acceleration_enabled.get(),
             "blackhole_integration_enabled": ctx.config.blackhole_integration_enabled.get(),

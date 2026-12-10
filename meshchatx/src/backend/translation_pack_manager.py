@@ -74,7 +74,7 @@ class TranslationPackManager:
         return self.packs_dir
 
     def list_installed(self) -> list[dict]:
-        """Return installed packs with pair, from, to, size, and version."""
+        """Return installed packs with pair, from, to, size, version, and content_id."""
         registry = self._load_registry()
         packs: list[dict] = []
         for pair, entry in sorted(registry.items()):
@@ -92,6 +92,7 @@ class TranslationPackManager:
                     "from": from_lang,
                     "to": to_lang,
                     "version": entry.get("version", ""),
+                    "content_id": entry.get("content_id", ""),
                     "size": total_size,
                     "files": list(files.keys()),
                 }
@@ -169,12 +170,25 @@ class TranslationPackManager:
             except OSError:
                 pass
 
-    def install_files_dir(self, files_dir: str, pair: str) -> list[str]:
+    def install_files_dir(
+        self,
+        files_dir: str,
+        pair: str,
+        *,
+        metadata: dict | None = None,
+    ) -> list[str]:
         """Install a downloaded pair directory (files already on disk)."""
         norm = os.path.normpath(files_dir)
         if os.path.basename(norm).lower() != pair:
             raise TranslationPackError(f"Pair directory missing: {pair}")
         pack = self._infer_pack_from_directory(norm, pair)
+        if metadata:
+            if "version" in metadata:
+                pack["version"] = metadata.get("version") or ""
+            if "architecture" in metadata:
+                pack["architecture"] = metadata.get("architecture") or ""
+            if "content_id" in metadata:
+                pack["content_id"] = metadata.get("content_id") or ""
         installed = self._install_pack(os.path.dirname(norm), pack)
         self._rebuild_registry()
         return installed
@@ -288,6 +302,7 @@ class TranslationPackManager:
         pack.setdefault("from", pair[:2])
         pack.setdefault("to", pair[2:4])
         pack.setdefault("version", "")
+        pack.setdefault("content_id", "")
         save_json(
             os.path.join(dest_dir, "pack.json"),
             pack,

@@ -495,6 +495,18 @@ class ConfigManager:
             None,
         )
 
+        def _validate_translation_models_url(value: str | None) -> str:
+            from meshchatx.src.backend.translation_catalog import resolve_models_base
+
+            return resolve_models_base(value)
+
+        self.translation_models_url = self.StringConfig(
+            self,
+            "translation_models_url",
+            "https://s3.quad4.io/firefox-models",
+            validate=_validate_translation_models_url,
+        )
+
         # location config
         self.location_source = self.StringConfig(self, "location_source", "disabled")
         self.location_manual_lat = self.StringConfig(self, "location_manual_lat", "0.0")

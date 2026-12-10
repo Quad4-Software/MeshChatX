@@ -6,10 +6,13 @@ export const CORE_SETTINGS_SECTION_KEYWORDS = {
         "Offline translation",
         "app.translation_title",
         "app.translation_description",
+        "app.translation_models_url",
+        "app.translation_models_url_description",
         "translate",
         "translator",
         "bergamot",
         "language model",
+        "model server",
     ],
     telephony: [
         "phone",

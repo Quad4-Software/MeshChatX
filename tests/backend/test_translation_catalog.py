@@ -14,7 +14,10 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from meshchatx.src.backend.http.routes.translation import register_translation_routes
-from meshchatx.src.backend.translation_catalog import group_records_by_pair
+from meshchatx.src.backend.translation_catalog import (
+    content_id_for_files,
+    group_records_by_pair,
+)
 from meshchatx.src.backend.translation_pack_manager import (
     TranslationPackError,
     TranslationPackManager,
@@ -94,7 +97,7 @@ async def test_catalog_route_returns_pairs(catalog_http_client, monkeypatch):
     aio_app, _mgr = catalog_http_client
     import meshchatx.src.backend.http.routes.translation as tr
 
-    async def fake_catalog(timeout):
+    async def fake_catalog(timeout, models_base=None):
         return {
             "enes": {
                 "pair": "enes",
@@ -124,14 +127,16 @@ async def test_fetch_route_installs_pair(catalog_http_client, tmp_path, monkeypa
         "from": "en",
         "to": "es",
         "architecture": "base",
+        "version": "3.0",
+        "content_id": "deadbeef",
         "size": 100,
         "files": [],
     }
 
-    async def fake_catalog(timeout):
+    async def fake_catalog(timeout, models_base=None):
         return {"enes": entry}
 
-    async def fake_download(pair_entry, dest_dir, timeout):
+    async def fake_download(pair_entry, dest_dir, timeout, models_base=None):
         import os
 
         pair_dir = os.path.join(dest_dir, "enes")
@@ -150,7 +155,10 @@ async def test_fetch_route_installs_pair(catalog_http_client, tmp_path, monkeypa
         assert resp.status == 200
         body = await resp.json()
         assert body["installed"] == ["enes"]
-        assert mgr.list_installed()[0]["pair"] == "enes"
+        installed = mgr.list_installed()[0]
+        assert installed["pair"] == "enes"
+        assert installed["content_id"] == "deadbeef"
+        assert installed["version"] == "3.0"
 
 
 @pytest.mark.asyncio
@@ -158,7 +166,7 @@ async def test_fetch_route_unknown_pair(catalog_http_client, monkeypatch):
     aio_app, _mgr = catalog_http_client
     import meshchatx.src.backend.http.routes.translation as tr
 
-    async def fake_catalog(timeout):
+    async def fake_catalog(timeout, models_base=None):
         return {}
 
     monkeypatch.setattr(tr, "fetch_catalog", fake_catalog)
@@ -212,17 +220,15 @@ def _zstd_compress(data: bytes) -> bytes:
         pytest.skip("compression.zstd unavailable")
 
 
-def _cdn_record(src, tgt, ftype, arch, name, payload, cdn_location=None):
+def _cdn_record(src, tgt, ftype, arch, name, payload, version="3.0"):
     return {
         "name": name,
         "fileType": ftype,
         "sourceLanguage": src,
         "targetLanguage": tgt,
         "architecture": arch,
-        "attachment": {
-            "location": cdn_location or f"files/{name}.zst",
-            "size": len(payload),
-        },
+        "version": version,
+        "attachment": {"size": len(payload)},
         "decompressedSize": len(payload),
         "decompressedHash": hashlib.sha256(payload).hexdigest(),
     }
@@ -277,8 +283,8 @@ async def cdn_server(tmp_path):
         return web.Response(body=_zstd_compress(value))
 
     srv = web.Application()
-    srv.router.add_get("/records", records_handler)
-    srv.router.add_get("/files/{name}.zst", file_handler)
+    srv.router.add_get("/records.json", records_handler)
+    srv.router.add_get("/models/{pair}/{stamp}/{name}", file_handler)
     server = TestServer(srv)
     client = TestClient(server)
     await client.start_server()
@@ -287,27 +293,29 @@ async def cdn_server(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_fetch_catalog_over_http(cdn_server, monkeypatch):
+async def test_fetch_catalog_over_http(cdn_server):
     import meshchatx.src.backend.translation_catalog as cat
 
-    monkeypatch.setattr(cat, "CATALOG_URL", f"{cdn_server['base']}/records")
-    pairs = await cat.fetch_catalog(aiohttp.ClientTimeout(total=30))
+    base = cdn_server["base"].rstrip("/")
+    pairs = await cat.fetch_catalog(aiohttp.ClientTimeout(total=30), models_base=base)
     assert set(pairs) == {"enes"}
     entry = pairs["enes"]
     assert entry["architecture"] == "base-memory"
+    assert entry["version"] == "3.0"
+    assert entry["content_id"]
     assert {f["type"] for f in entry["files"]} == {"model", "lex", "vocab"}
     assert entry["size"] == sum(len(p) for p in cdn_server["payloads"].values())
     await cdn_server["client"].close()
 
 
 @pytest.mark.asyncio
-async def test_download_pair_files_over_http(cdn_server, tmp_path, monkeypatch):
+async def test_download_pair_files_over_http(cdn_server, tmp_path):
     import meshchatx.src.backend.translation_catalog as cat
 
-    monkeypatch.setattr(cat, "ATTACHMENT_CDN", cdn_server["base"])
+    base = cdn_server["base"].rstrip("/")
     entry = cat.group_records_by_pair(cdn_server["records"])["enes"]
     written = await cat.download_pair_files(
-        entry, str(tmp_path), aiohttp.ClientTimeout(total=30)
+        entry, str(tmp_path), aiohttp.ClientTimeout(total=30), models_base=base
     )
     assert len(written) == 3
     pair_dir = tmp_path / "enes"
@@ -318,11 +326,11 @@ async def test_download_pair_files_over_http(cdn_server, tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_download_pair_files_checksum_mismatch_cleans_written(
-    cdn_server, tmp_path, monkeypatch
+    cdn_server, tmp_path
 ):
     import meshchatx.src.backend.translation_catalog as cat
 
-    monkeypatch.setattr(cat, "ATTACHMENT_CDN", cdn_server["base"])
+    base = cdn_server["base"].rstrip("/")
     records = list(cdn_server["records"])
     bad = dict(records[0])
     bad["decompressedHash"] = "00" * 32
@@ -332,7 +340,7 @@ async def test_download_pair_files_checksum_mismatch_cleans_written(
     entry = cat.group_records_by_pair(records)["enes"]
     with pytest.raises(TranslationPackError, match="Checksum mismatch"):
         await cat.download_pair_files(
-            entry, str(tmp_path), aiohttp.ClientTimeout(total=30)
+            entry, str(tmp_path), aiohttp.ClientTimeout(total=30), models_base=base
         )
     pair_dir = tmp_path / "enes"
     assert pair_dir.is_dir()
@@ -341,17 +349,20 @@ async def test_download_pair_files_checksum_mismatch_cleans_written(
 
 
 @pytest.mark.asyncio
-async def test_download_pair_files_http_error(cdn_server, tmp_path, monkeypatch):
+async def test_download_pair_files_http_error(cdn_server, tmp_path):
     import meshchatx.src.backend.translation_catalog as cat
 
-    monkeypatch.setattr(cat, "ATTACHMENT_CDN", cdn_server["base"])
+    base = cdn_server["base"].rstrip("/")
     entry = {
         "pair": "enes",
         "files": [
             {
                 "name": "model.missing.bin",
                 "type": "model",
-                "location": "files/missing.bin.zst",
+                "source": "en",
+                "target": "es",
+                "version": "3.0",
+                "architecture": "base-memory",
                 "compressed_size": 0,
                 "decompressed_size": 0,
                 "decompressed_hash": "",
@@ -360,16 +371,16 @@ async def test_download_pair_files_http_error(cdn_server, tmp_path, monkeypatch)
     }
     with pytest.raises(aiohttp.ClientResponseError):
         await cat.download_pair_files(
-            entry, str(tmp_path), aiohttp.ClientTimeout(total=30)
+            entry, str(tmp_path), aiohttp.ClientTimeout(total=30), models_base=base
         )
     await cdn_server["client"].close()
 
 
 @pytest.mark.asyncio
-async def test_download_pair_files_corrupt_zstd(cdn_server, tmp_path, monkeypatch):
+async def test_download_pair_files_corrupt_zstd(cdn_server, tmp_path):
     import meshchatx.src.backend.translation_catalog as cat
 
-    monkeypatch.setattr(cat, "ATTACHMENT_CDN", cdn_server["base"])
+    base = cdn_server["base"].rstrip("/")
     cdn_server["payloads"]["model.enes.intgemm.bin"] = ("raw", b"not-zstd-data")
     entry = {
         "pair": "enes",
@@ -377,7 +388,10 @@ async def test_download_pair_files_corrupt_zstd(cdn_server, tmp_path, monkeypatc
             {
                 "name": "model.enes.intgemm.bin",
                 "type": "model",
-                "location": "files/model.enes.intgemm.bin.zst",
+                "source": "en",
+                "target": "es",
+                "version": "3.0",
+                "architecture": "base-memory",
                 "compressed_size": 0,
                 "decompressed_size": 0,
                 "decompressed_hash": "",
@@ -390,7 +404,7 @@ async def test_download_pair_files_corrupt_zstd(cdn_server, tmp_path, monkeypatc
         ZstdError = Exception
     with pytest.raises(ZstdError):
         await cat.download_pair_files(
-            entry, str(tmp_path), aiohttp.ClientTimeout(total=30)
+            entry, str(tmp_path), aiohttp.ClientTimeout(total=30), models_base=base
         )
     await cdn_server["client"].close()
 
@@ -436,10 +450,10 @@ async def test_fetch_route_all_partial_failure(catalog_http_client, monkeypatch)
 
     pairs = {"enes": _entry("enes"), "deen": _entry("deen")}
 
-    async def fake_catalog(timeout):
+    async def fake_catalog(timeout, models_base=None):
         return pairs
 
-    async def fake_download(pair_entry, dest_dir, timeout):
+    async def fake_download(pair_entry, dest_dir, timeout, models_base=None):
         import os
 
         if pair_entry["pair"] == "deen":
@@ -477,3 +491,99 @@ async def test_fetch_route_rejects_missing_pair_arg(catalog_http_client):
     async with TestClient(TestServer(aio_app)) as client:
         resp = await client.post("/api/v1/translation/packs/fetch", json={})
         assert resp.status == 400
+
+
+def test_resolve_models_base_blank_and_default():
+    from meshchatx.src.backend.translation_catalog import (
+        DEFAULT_MODELS_BASE,
+        resolve_models_base,
+    )
+
+    assert resolve_models_base(None) == DEFAULT_MODELS_BASE
+    assert resolve_models_base("") == DEFAULT_MODELS_BASE
+    assert resolve_models_base("   ") == DEFAULT_MODELS_BASE
+    assert resolve_models_base("https://example.com/foo/") == "https://example.com/foo"
+
+
+def test_resolve_models_base_rejects_invalid():
+    from meshchatx.src.backend.translation_catalog import resolve_models_base
+
+    with pytest.raises(ValueError, match="credentials"):
+        resolve_models_base("https://user:pass@example.com/models")
+    with pytest.raises(ValueError, match="query"):
+        resolve_models_base("https://example.com/?q=1")
+
+
+def test_content_id_changes_when_hash_changes():
+    from meshchatx.src.backend.translation_catalog import content_id_for_files
+
+    base_files = [
+        {"name": "a.bin", "decompressed_hash": "aa" * 32},
+        {"name": "b.bin", "decompressed_hash": "bb" * 32},
+    ]
+    cid = content_id_for_files(base_files)
+    mutated = [
+        base_files[0],
+        {"name": "b.bin", "decompressed_hash": "cc" * 32},
+    ]
+    assert content_id_for_files(mutated) != cid
+
+
+def test_group_entry_includes_version_and_content_id():
+    pairs = group_records_by_pair(_pair_records("en", "es"))
+    entry = pairs["enes"]
+    assert entry["version"] == "3.0"
+    assert entry["content_id"] == content_id_for_files(entry["files"])
+
+
+def test_model_file_url_shape():
+    from meshchatx.src.backend.translation_catalog import model_file_url
+
+    url = model_file_url(
+        "https://cdn.example",
+        {
+            "source": "en",
+            "target": "ko",
+            "version": "3.1",
+            "architecture": "base-memory",
+            "name": "lex.50.50.enko.s2t.bin",
+        },
+    )
+    assert (
+        url
+        == "https://cdn.example/models/en-ko/3.1-base-memory/lex.50.50.enko.s2t.bin.zst"
+    )
+
+
+def test_model_file_url_rejects_bad_segments():
+    from meshchatx.src.backend.translation_catalog import model_file_url
+
+    with pytest.raises(TranslationPackError):
+        model_file_url(
+            "https://cdn.example",
+            {
+                "source": "en",
+                "target": "es",
+                "version": "3.0",
+                "architecture": "base",
+                "name": "..",
+            },
+        )
+
+
+def test_install_files_dir_stores_content_id(tmp_path):
+    mgr = TranslationPackManager(str(tmp_path / "storage"))
+    staging = tmp_path / "staging"
+    pair_dir = staging / "enes"
+    pair_dir.mkdir(parents=True)
+    for name in ("model.enes.bin", "lex.enes.bin", "vocab.enes.spm"):
+        (pair_dir / name).write_bytes(b"x" * 16)
+    meta = {
+        "version": "3.1",
+        "architecture": "base",
+        "content_id": "abc123",
+    }
+    mgr.install_files_dir(str(pair_dir), "enes", metadata=meta)
+    row = mgr.list_installed()[0]
+    assert row["version"] == "3.1"
+    assert row["content_id"] == "abc123"

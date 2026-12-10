@@ -72,7 +72,7 @@ env:
         cdn.playwright.dev:443
         playwright.download.prss.microsoft.com:443
         *.prss.microsoft.com:443
-        firefox.settings.services.mozilla.com:443
+        s3.quad4.io:443
         *.mozilla.com:443
         storage.googleapis.com:443
         *.stepsecurity.io:443

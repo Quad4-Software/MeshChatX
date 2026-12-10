@@ -128,6 +128,9 @@ def test_reticulum_meshchat_init(mock_rns, temp_dir):
         mock_config_instance.translation_enabled.get.return_value = False
         mock_config_instance.translation_default_source_lang.get.return_value = "auto"
         mock_config_instance.translation_default_target_lang.get.return_value = None
+        mock_config_instance.translation_models_url.get.return_value = (
+            "https://s3.quad4.io/firefox-models"
+        )
 
         app = ReticulumMeshChat(
             identity=mock_rns["id_instance"],

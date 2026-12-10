@@ -1326,6 +1326,33 @@
                                     {{ $t("app.open_translator") }}
                                 </RouterLink>
                             </header>
+                            <div class="settings-section__body space-y-4">
+                                <div class="space-y-2">
+                                    <div class="text-sm font-medium text-sem-fg">
+                                        {{ $t("app.translation_models_url") }}
+                                    </div>
+                                    <p class="text-xs text-sem-fg-muted">
+                                        {{ $t("app.translation_models_url_description") }}
+                                    </p>
+                                    <input
+                                        v-model="config.translation_models_url"
+                                        type="text"
+                                        class="input-field max-w-xl"
+                                        spellcheck="false"
+                                        placeholder="https://s3.quad4.io/firefox-models"
+                                        @change="
+                                            updateConfig(
+                                                {
+                                                    translation_models_url: (
+                                                        config.translation_models_url || ''
+                                                    ).trim(),
+                                                },
+                                                'translation_models_url'
+                                            )
+                                        "
+                                    />
+                                </div>
+                            </div>
                         </section>
 
                         <!-- Network Security -->
@@ -3446,6 +3473,7 @@ export default {
                 local_message_auto_delete_unit: "days",
                 privacy_mode_enabled: false,
                 multi_session_warning_enabled: true,
+                translation_models_url: "https://s3.quad4.io/firefox-models",
             },
             serverSecurity: {
                 listen_host: null,

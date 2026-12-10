@@ -117,6 +117,9 @@ def test_run_https_logic(mock_rns, temp_dir):
         mock_config.translation_enabled.get.return_value = False
         mock_config.translation_default_source_lang.get.return_value = "auto"
         mock_config.translation_default_target_lang.get.return_value = None
+        mock_config.translation_models_url.get.return_value = (
+            "https://s3.quad4.io/firefox-models"
+        )
 
         app = ReticulumMeshChat(
             identity=mock_rns["id_instance"],
@@ -288,6 +291,9 @@ def test_database_health_issues_set_on_setup(mock_rns, temp_dir):
         mock_config.translation_enabled.get.return_value = False
         mock_config.translation_default_source_lang.get.return_value = "auto"
         mock_config.translation_default_target_lang.get.return_value = None
+        mock_config.translation_models_url.get.return_value = (
+            "https://s3.quad4.io/firefox-models"
+        )
 
         app = ReticulumMeshChat(
             identity=mock_rns["id_instance"],

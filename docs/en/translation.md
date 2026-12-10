@@ -16,18 +16,26 @@ language packs are bundled with MeshChatX releases.
 
 ## Getting packs
 
-The Translator page can fetch packs directly. Open **Download packs** to list
-the available language pairs, then download a single pair or use
-**Download all**. Downloads are verified against their published checksums
-before install.
+The Translator page can fetch packs directly from the MeshChatX archive at
+`s3.quad4.io`. Open **Download packs** to list the available language pairs,
+then download a single pair or use **Download all**. Downloads are verified
+against their published checksums before install.
+
+In **Settings > Translation** you can set a **Model server** base URL if packs
+should come from another mirror. A blank value uses the MeshChatX archive at
+`s3.quad4.io`.
+
+When a pair is already installed, the Translator offers **Update** if the
+archive copy does not match the installed pack. Fetching that update replaces
+the local files.
 
 Pack downloads are outbound HTTPS requests, so they are blocked while privacy
 mode is enabled. Translations themselves remain local and keep working with
 privacy mode on.
 
 You can also import pack archives you obtained elsewhere. A friend or
-organisation can share ready pack archives over the mesh, or a dedicated
-website or CDN can host them.
+organisation can share ready pack archives over the mesh, or another HTTPS host
+can serve them.
 
 Packs are ordinary zip or tar archives containing a `model`, `lex` and `vocab`
 file for a four-letter language pair such as `enes` (English to Spanish).

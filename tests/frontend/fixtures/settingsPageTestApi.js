@@ -107,6 +107,7 @@ export function buildFullServerConfig(overrides = {}) {
         message_failed_bubble_color: "#ef4444",
         message_waiting_bubble_color: "#e5e7eb",
         translation_enabled: true,
+        translation_models_url: "https://s3.quad4.io/firefox-models",
         desktop_open_calls_in_separate_window: false,
         desktop_hardware_acceleration_enabled: true,
         blackhole_integration_enabled: true,

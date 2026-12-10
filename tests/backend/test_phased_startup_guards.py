@@ -153,6 +153,9 @@ def test_deferred_setup_idempotent_under_concurrent_calls(temp_dir):
     ctx.config.translation_enabled.get.return_value = False
     ctx.config.translation_default_source_lang.get.return_value = "auto"
     ctx.config.translation_default_target_lang.get.return_value = None
+    ctx.config.translation_models_url.get.return_value = (
+        "https://s3.quad4.io/firefox-models"
+    )
     ctx.database = MagicMock()
     ctx.docs_manager = MagicMock()
     ctx.integrity_manager = MagicMock()

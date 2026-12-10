@@ -53,6 +53,29 @@ describe("TranslatorPage.vue", () => {
         await vi.waitFor(() => expect(wrapper.vm.packs.length).toBeGreaterThan(0));
         expect(wrapper.text()).toContain("English");
         expect(wrapper.text()).toContain("Spanish");
+        expect(wrapper.vm.groupedInstalled.length).toBe(2);
+    });
+
+    it("groups both installed directions into one library row", async () => {
+        apiMock.get.mockImplementation((url) => {
+            if (url.includes("/api/v1/translation/packs")) {
+                return Promise.resolve({
+                    data: {
+                        packs: [
+                            { pair: "enru", from: "en", to: "ru", size: 1024, version: "1" },
+                            { pair: "ruen", from: "ru", to: "en", size: 2048, version: "2" },
+                        ],
+                    },
+                });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        const wrapper = mountTranslatorPage();
+        await vi.waitFor(() => expect(wrapper.vm.packs.length).toBe(2));
+        expect(wrapper.vm.groupedInstalled.length).toBe(1);
+        expect(wrapper.text()).toContain("<->");
+        expect(wrapper.text()).toContain("ENRU · RUEN");
+        expect(wrapper.text()).toContain("1 · 2");
     });
 
     it("swaps languages", async () => {
@@ -299,5 +322,91 @@ describe("TranslatorPage.vue", () => {
         const wrapper = mountTranslatorPage();
         await vi.waitFor(() => expect(wrapper.vm.packs.length).toBe(0));
         expect(wrapper.text()).toContain("No packs installed");
+    });
+
+    it("shows Update and re-downloads only stale directions", async () => {
+        const postedPairs = [];
+        apiMock.get.mockImplementation((url) => {
+            if (url.includes("/api/v1/translation/catalog")) {
+                return Promise.resolve({
+                    data: {
+                        pairs: [
+                            {
+                                pair: "enes",
+                                from: "en",
+                                to: "es",
+                                architecture: "base",
+                                size: 1024,
+                                content_id: "catalog-new",
+                            },
+                            {
+                                pair: "esen",
+                                from: "es",
+                                to: "en",
+                                architecture: "base",
+                                size: 1024,
+                                content_id: "catalog-esen",
+                            },
+                        ],
+                    },
+                });
+            }
+            if (url.includes("/api/v1/translation/packs")) {
+                return Promise.resolve({
+                    data: {
+                        packs: [
+                            { pair: "enes", from: "en", to: "es", size: 1024, content_id: "local-old" },
+                            { pair: "esen", from: "es", to: "en", size: 1024, content_id: "catalog-esen" },
+                        ],
+                    },
+                });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        apiMock.post.mockImplementation((url, body) => {
+            if (url.includes("/api/v1/translation/packs/fetch")) {
+                postedPairs.push(body);
+                return Promise.resolve({ data: { installed: [body.pair], failed: [] } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        const wrapper = mountTranslatorPage();
+        await vi.waitFor(() => expect(wrapper.vm.packs.length).toBe(2));
+
+        const toggle = wrapper.findAll("button").find((b) => b.text() === "Download packs");
+        await toggle.trigger("click");
+        await vi.waitFor(() => expect(wrapper.vm.catalogPairs.length).toBe(2));
+
+        const update = wrapper.findAll("button").find((b) => b.text() === "Update");
+        expect(update).toBeDefined();
+        await update.trigger("click");
+        await vi.waitFor(() => expect(postedPairs.length).toBe(1));
+        expect(postedPairs).toEqual([{ pair: "enes" }]);
+    });
+
+    it("removes every installed direction in a grouped row", async () => {
+        apiMock.get.mockImplementation((url) => {
+            if (url.includes("/api/v1/translation/packs")) {
+                return Promise.resolve({
+                    data: {
+                        packs: [
+                            { pair: "enru", from: "en", to: "ru", size: 1024 },
+                            { pair: "ruen", from: "ru", to: "en", size: 1024 },
+                        ],
+                    },
+                });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        apiMock.delete.mockResolvedValue({ data: { ok: true } });
+        const wrapper = mountTranslatorPage();
+        await vi.waitFor(() => expect(wrapper.vm.groupedInstalled.length).toBe(1));
+
+        const remove = wrapper.findAll("button").find((b) => b.text() === "Remove");
+        await remove.trigger("click");
+        await vi.waitFor(() => expect(apiMock.delete.mock.calls.length).toBe(2));
+        const deleted = apiMock.delete.mock.calls.map(([url]) => url);
+        expect(deleted.some((u) => u.includes("enru"))).toBe(true);
+        expect(deleted.some((u) => u.includes("ruen"))).toBe(true);
     });
 });

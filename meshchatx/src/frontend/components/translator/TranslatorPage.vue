@@ -35,26 +35,29 @@
                                 $t("translator.importing")
                             }}</span>
                         </div>
-                        <div v-if="packs.length" class="space-y-2">
+                        <div v-if="groupedInstalled.length" class="space-y-2">
                             <div
-                                v-for="pack in packs"
-                                :key="pack.pair"
-                                class="flex items-center justify-between p-2.5 rounded-lg bg-sem-surface/60 border border-sem-border"
+                                v-for="group in groupedInstalled"
+                                :key="group.key"
+                                class="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-sem-surface/60 border border-sem-border"
                             >
-                                <div>
+                                <div class="min-w-0">
                                     <div class="text-sm font-medium text-sem-fg">
-                                        {{ packLabel(pack) }}
+                                        {{ installedGroupTitle(group) }}
                                     </div>
                                     <div class="text-xs text-sem-fg-muted">
-                                        {{ $t("translator.pair_code", { pair: pack.pair.toUpperCase() }) }}
+                                        {{ installedGroupPairCodes(group) }}
                                         ·
-                                        {{ $t("translator.size_kb", { size: Math.ceil(pack.size / 1024) }) }}
+                                        {{ $t("translator.size_kb", { size: Math.ceil(group.size / 1024) }) }}
+                                        <template v-if="installedGroupVersionLabel(group)">
+                                            · {{ installedGroupVersionLabel(group) }}
+                                        </template>
                                     </div>
                                 </div>
                                 <button
                                     type="button"
-                                    class="text-xs text-sem-danger hover:underline"
-                                    @click="removePack(pack.pair)"
+                                    class="text-xs text-sem-danger hover:underline shrink-0"
+                                    @click="removeInstalledGroup(group)"
                                 >
                                     {{ $t("translator.remove") }}
                                 </button>
@@ -115,7 +118,7 @@
                                         </div>
                                     </div>
                                     <button
-                                        v-if="!isGroupInstalled(group)"
+                                        v-if="groupCatalogAction(group) !== 'installed'"
                                         type="button"
                                         class="text-xs text-sem-info hover:underline shrink-0 ml-2"
                                         :disabled="isGroupDownloading(group) || isDownloadingAll"
@@ -124,7 +127,9 @@
                                         {{
                                             isGroupDownloading(group)
                                                 ? $t("translator.downloading")
-                                                : $t("translator.download")
+                                                : groupCatalogAction(group) === "update"
+                                                  ? $t("translator.update")
+                                                  : $t("translator.download")
                                         }}
                                     </button>
                                     <span v-else class="text-xs text-sem-success shrink-0 ml-2">{{
@@ -241,6 +246,16 @@ import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
 import * as TranslationService from "../../js/TranslationService.js";
 import { copyTextToClipboard } from "../../js/clipboardUtils.js";
+import {
+    catalogByPair,
+    groupCatalogUiState,
+    installedByPair,
+    installedGroupPairCodes,
+    installedGroupVersionLabel,
+    mergeCatalogGroups,
+    mergeInstalledGroups,
+    pairsToSyncForGroup,
+} from "../../js/translation/pairGroups.js";
 
 export default {
     name: "TranslatorPage",
@@ -279,31 +294,21 @@ export default {
         installedPairSet() {
             return new Set(this.packs.map((p) => p.pair));
         },
+        catalogPairMap() {
+            return catalogByPair(this.catalogPairs);
+        },
+        installedPackMap() {
+            return installedByPair(this.packs);
+        },
+        groupedInstalled() {
+            return mergeInstalledGroups(this.packs).sort((a, b) =>
+                this.installedGroupTitle(a).localeCompare(this.installedGroupTitle(b), undefined, {
+                    sensitivity: "base",
+                })
+            );
+        },
         mergedCatalog() {
-            // Catalog entries are directional (enru, ruen). Show both ways of
-            // a language pair as a single entry that downloads every
-            // direction present in the catalog.
-            const groups = new Map();
-            for (const entry of this.catalogPairs) {
-                const from = entry.from || entry.pair.slice(0, 2);
-                const to = entry.to || entry.pair.slice(2, 4);
-                const key = [from, to].sort().join("-");
-                let group = groups.get(key);
-                if (!group) {
-                    group = {
-                        key,
-                        from,
-                        to,
-                        directions: [],
-                        architecture: entry.architecture,
-                        size: 0,
-                    };
-                    groups.set(key, group);
-                }
-                group.directions.push(entry.pair);
-                group.size += entry.size || 0;
-            }
-            return Array.from(groups.values()).sort((a, b) =>
+            return mergeCatalogGroups(this.catalogPairs).sort((a, b) =>
                 this.groupLabel(a).localeCompare(this.groupLabel(b), undefined, {
                     sensitivity: "base",
                 })
@@ -408,8 +413,13 @@ export default {
             const toName = this.languageName(group.to);
             return group.directions.length > 1 ? `${fromName} <-> ${toName}` : `${fromName} -> ${toName}`;
         },
-        isGroupInstalled(group) {
-            return group.directions.every((pair) => this.installedPairSet.has(pair));
+        installedGroupPairCodes,
+        installedGroupVersionLabel,
+        installedGroupTitle(group) {
+            return this.groupLabel(group);
+        },
+        groupCatalogAction(group) {
+            return groupCatalogUiState(group, this.installedPairSet, this.installedPackMap, this.catalogPairMap);
         },
         isGroupDownloading(group) {
             return Boolean(this.downloadingPairs[group.key]);
@@ -418,15 +428,20 @@ export default {
             if (this.isGroupDownloading(group)) {
                 return;
             }
-            const missing = group.directions.filter((pair) => !this.installedPairSet.has(pair));
-            if (!missing.length) {
+            const toFetch = pairsToSyncForGroup(
+                group,
+                this.installedPairSet,
+                this.installedPackMap,
+                this.catalogPairMap
+            );
+            if (!toFetch.length) {
                 return;
             }
             this.downloadingPairs = { ...this.downloadingPairs, [group.key]: true };
             this.fetchError = null;
             const failed = [];
             try {
-                for (const pair of missing) {
+                for (const pair of toFetch) {
                     try {
                         await TranslationService.downloadPack(pair);
                     } catch (e) {
@@ -516,6 +531,18 @@ export default {
                 console.error("Pack removal failed:", e);
                 this.error = String(e.message || e);
             }
+        },
+        async removeInstalledGroup(group) {
+            for (const dir of group.directions) {
+                try {
+                    await TranslationService.removePack(dir.pair);
+                } catch (e) {
+                    console.error(`Pack removal failed for ${dir.pair}:`, e);
+                    this.error = String(e.message || e);
+                    break;
+                }
+            }
+            await this.loadPacks();
         },
         swapLanguages() {
             [this.sourceLang, this.targetLang] = [this.targetLang, this.sourceLang];
