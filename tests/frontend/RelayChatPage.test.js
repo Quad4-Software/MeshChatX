@@ -2,6 +2,8 @@ import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import RelayChatPage from "@/components/relay/RelayChatPage.vue";
 import MarkdownRenderer from "@/js/MarkdownRenderer.js";
+import * as TranslationService from "@/js/TranslationService.js";
+import { resetMessageTranslationCacheDbHandle } from "@/js/translation/messageTranslationCache.js";
 import { mountToolsPageGlobals } from "./testI18n.js";
 
 const HUB_HASH = "00112233445566778899aabbccddeeff";
@@ -1997,6 +1999,37 @@ describe("RelayChatPage.vue", () => {
                 wrapper.vm.applyLocalHighlightFlags(wrapper.vm.messages);
                 wrapper.vm.removeHighlightWord("uucp");
                 expect(serverMention.mention).toBe(true);
+            });
+
+            it("keeps a relay translation after the in-memory map is cleared", async () => {
+                resetMessageTranslationCacheDbHandle();
+                const translate = vi
+                    .spyOn(TranslationService, "translate")
+                    .mockResolvedValue({ target: { text: "hola" } });
+                localStorage.setItem("meshchatx.translateTargetLang", "enes");
+                const wrapper = mountPage();
+                wrapper.vm.selectedHubHash = HUB_HASH;
+                wrapper.vm.selectedRoom = "lobby";
+                wrapper.vm.translationPacks = [{ pair: "enes", from: "en", to: "es" }];
+                const msg = { kind: "msg", seq: 7, text: "hello", src: "abc" };
+                wrapper.vm.messageMenu = { show: true, msg };
+                await wrapper.vm.translateRelayMessageFromMenu();
+                expect(translate).toHaveBeenCalledTimes(1);
+                const key = wrapper.vm.messageKey(msg);
+                expect(wrapper.vm.messageTranslations[key].text).toBe("hola");
+
+                translate.mockClear();
+                wrapper.vm.messageTranslations = {};
+                wrapper.vm.messages = [msg];
+                await wrapper.vm.hydrateRelayTranslationsFromCache();
+                expect(translate).not.toHaveBeenCalled();
+                expect(wrapper.vm.messageTranslations[key].text).toBe("hola");
+
+                wrapper.vm.messageTranslations = {};
+                wrapper.vm.messages = [{ ...msg, text: "hello edited" }];
+                await wrapper.vm.hydrateRelayTranslationsFromCache();
+                expect(wrapper.vm.messageTranslations[wrapper.vm.messageKey(wrapper.vm.messages[0])]).toBeUndefined();
+                resetMessageTranslationCacheDbHandle();
             });
 
             it("adds and removes words through the prefs actions", async () => {

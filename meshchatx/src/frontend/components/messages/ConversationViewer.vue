@@ -1790,6 +1790,11 @@ import InViewAnimatedImg from "./InViewAnimatedImg.vue";
 import TelemetryHistoryModal from "./telemetry/TelemetryHistoryModal.vue";
 import { uuidv4 } from "../../libs/uuid.js";
 import * as TranslationService from "../../js/TranslationService.js";
+import {
+    contentFingerprint,
+    getCachedTranslation,
+    putCachedTranslation,
+} from "../../js/translation/messageTranslationCache.js";
 import { apiPath, EMITTER_EVENTS, STORAGE_KEYS, WS_EVENTS } from "../../js/constants";
 import * as gifsApi from "../../js/api/gifs.js";
 import * as lxmfMessagesApi from "../../js/api/lxmfMessages.js";
@@ -2964,7 +2969,12 @@ export default {
                     from: p.from,
                     to: p.to,
                 }));
+                const hadTranslator = this.hasTranslator;
                 this.hasTranslator = this.translatorLanguages.length > 0;
+                if (!hadTranslator && this.hasTranslator && this.selectedPeer && !this.initialLoadActive) {
+                    await this.hydrateBubbleTranslationsFromCache();
+                    this.autoTranslateLoadedInbound();
+                }
             } catch (e) {
                 console.log("Failed to check translator:", e);
                 this.hasTranslator = false;
@@ -3012,6 +3022,58 @@ export default {
                 localStorage.setItem(STORAGE_KEYS.COMPOSE_TRANSLATE_TARGET_LANG, t);
             } catch {
                 /* empty */
+            }
+        },
+        _messageTranslationCacheScope() {
+            const identity = this._draftIdentityKey();
+            const peer = this.selectedPeer?.destination_hash;
+            if (!peer) {
+                return "";
+            }
+            return `${identity}|${String(peer).toLowerCase()}`;
+        },
+        async hydrateBubbleTranslationsFromCache(items = null) {
+            const prefs = this._readPeerTranslatePrefs();
+            const pair = prefs?.pair;
+            if (!pair) {
+                return;
+            }
+            const scope = this._messageTranslationCacheScope();
+            if (!scope) {
+                return;
+            }
+            const list = Array.isArray(items) ? items : this.chatItems;
+            for (const item of list) {
+                if (item.is_outbound || !this.canShowCachedBubbleTranslation(item)) {
+                    continue;
+                }
+                const hash = item.lxmf_message?.hash;
+                if (!hash || this.messageBubbleTranslation[hash]) {
+                    continue;
+                }
+                const plain = this.copyableMessagePlainText(item);
+                if (!plain) {
+                    continue;
+                }
+                const contentFp = contentFingerprint(plain);
+                const cached = await getCachedTranslation({
+                    scope,
+                    messageHash: hash,
+                    pair,
+                    contentFp,
+                });
+                if (!cached?.translatedText) {
+                    continue;
+                }
+                const pairNorm = String(pair).toLowerCase().slice(0, 4);
+                this.messageBubbleTranslation[hash] = {
+                    loading: false,
+                    showOriginal: false,
+                    translatedText: cached.translatedText,
+                    resolvedSourceLang: cached.resolvedSourceLang || pairNorm.slice(0, 2),
+                    targetLang: cached.targetLang || pairNorm.slice(2, 4),
+                    source: "",
+                };
             }
         },
         _peerTranslatePrefsKey() {
@@ -3191,8 +3253,8 @@ export default {
                 this.isTranslateTargetModalWorking = false;
             }
         },
-        canTranslateMessageBubbleFromMenu(chatItem) {
-            if (!this.hasTranslator || !chatItem || chatItem.lxmf_message?.is_reaction) {
+        canShowCachedBubbleTranslation(chatItem) {
+            if (!chatItem || chatItem.lxmf_message?.is_reaction) {
                 return false;
             }
             const t = this.copyableMessagePlainText(chatItem);
@@ -3203,6 +3265,9 @@ export default {
                 return false;
             }
             return true;
+        },
+        canTranslateMessageBubbleFromMenu(chatItem) {
+            return this.hasTranslator && this.canShowCachedBubbleTranslation(chatItem);
         },
         async applyComposeTranslation(targetPair) {
             if (!this.newMessageText?.trim()) {
@@ -3247,6 +3312,27 @@ export default {
             const pair = String(targetPair).toLowerCase().slice(0, 4);
             const source = pair.slice(0, 2);
             const target = pair.slice(2, 4);
+            const scope = this._messageTranslationCacheScope();
+            const contentFp = contentFingerprint(text);
+            if (scope) {
+                const cached = await getCachedTranslation({
+                    scope,
+                    messageHash: hash,
+                    pair,
+                    contentFp,
+                });
+                if (cached?.translatedText) {
+                    this.messageBubbleTranslation[hash] = {
+                        loading: false,
+                        showOriginal: false,
+                        translatedText: cached.translatedText,
+                        resolvedSourceLang: cached.resolvedSourceLang || source,
+                        targetLang: cached.targetLang || target,
+                        source: "",
+                    };
+                    return;
+                }
+            }
             this.messageBubbleTranslation[hash] = {
                 loading: true,
                 showOriginal: false,
@@ -3261,14 +3347,26 @@ export default {
                     to: target,
                     text,
                 });
+                const translatedText = result?.target?.text || "";
                 this.messageBubbleTranslation[hash] = {
                     loading: false,
                     showOriginal: false,
-                    translatedText: result?.target?.text || "",
+                    translatedText,
                     resolvedSourceLang: source,
                     targetLang: target,
                     source: "",
                 };
+                if (scope && translatedText) {
+                    await putCachedTranslation({
+                        scope,
+                        messageHash: hash,
+                        pair,
+                        contentFp,
+                        translatedText,
+                        targetLang: target,
+                        resolvedSourceLang: source,
+                    });
+                }
             } catch (e) {
                 delete this.messageBubbleTranslation[hash];
                 console.error("Translation failed:", e);
@@ -3546,6 +3644,7 @@ export default {
             this.scrollMessagesToBottom({ pinAfter: true });
 
             this.autoLoadAudioAttachments(this.chatItems);
+            await this.hydrateBubbleTranslationsFromCache();
             this.autoTranslateLoadedInbound();
         },
         async loadPrevious() {
@@ -3619,7 +3718,8 @@ export default {
                 }
 
                 const scrollEl = this.$refs.messagesScroll;
-                const needsAnchor = scrollEl && this.chatItems.length > 0 && this.oldestMessageId != null;
+                const paging = this.chatItems.length > 0;
+                const needsAnchor = scrollEl && paging && this.oldestMessageId != null;
 
                 if (needsAnchor) {
                     scrollEl.style.overflowY = "hidden";
@@ -3660,6 +3760,10 @@ export default {
                     } else {
                         this._rebuildDisplayGroupsCache();
                     }
+                }
+
+                if (paging && toPrepend.length > 0) {
+                    await this.hydrateBubbleTranslationsFromCache(toPrepend);
                 }
 
                 if (needsAnchor) {

@@ -5,6 +5,7 @@ import WebSocketConnection from "@/js/WebSocketConnection";
 import DialogUtils from "@/js/DialogUtils";
 import GlobalEmitter from "@/js/GlobalEmitter";
 import * as TranslationService from "@/js/TranslationService.js";
+import { resetMessageTranslationCacheDbHandle } from "@/js/translation/messageTranslationCache.js";
 import { useConfigStore } from "@/js/stores/configStore";
 import { useIdentityStore } from "@/js/stores/identityStore";
 import { clickOutsideDirective } from "@/libs/clickOutside.js";
@@ -394,6 +395,178 @@ describe("ConversationViewer.vue button interactions", () => {
             );
         });
 
+        describe("bubble translation IndexedDB cache", () => {
+            function mockIndexedDb() {
+                const stores = new Map();
+                const fakeDb = {
+                    objectStoreNames: { contains: (name) => name === "translations" },
+                    transaction(storeNames) {
+                        const storeName = Array.isArray(storeNames) ? storeNames[0] : storeNames;
+                        if (!stores.has(storeName)) stores.set(storeName, new Map());
+                        const data = stores.get(storeName);
+                        const store = {
+                            get(key) {
+                                const req = {};
+                                queueMicrotask(() => {
+                                    req.result = data.get(key);
+                                    req.onsuccess?.();
+                                });
+                                return req;
+                            },
+                            put(value, key) {
+                                data.set(key, value);
+                                const req = {};
+                                queueMicrotask(() => req.onsuccess?.());
+                                return req;
+                            },
+                            delete(key) {
+                                data.delete(key);
+                                const req = {};
+                                queueMicrotask(() => req.onsuccess?.());
+                                return req;
+                            },
+                            getAllKeys() {
+                                const req = {};
+                                queueMicrotask(() => {
+                                    req.result = Array.from(data.keys());
+                                    req.onsuccess?.();
+                                });
+                                return req;
+                            },
+                            openCursor() {
+                                const entries = Array.from(data.entries());
+                                let idx = 0;
+                                const req = {};
+                                req.onsuccess = () => {
+                                    if (idx >= entries.length) {
+                                        req.result = null;
+                                        return;
+                                    }
+                                    const [key, value] = entries[idx++];
+                                    req.result = {
+                                        key,
+                                        value,
+                                        continue() {
+                                            queueMicrotask(() => req.onsuccess?.());
+                                        },
+                                    };
+                                };
+                                queueMicrotask(() => req.onsuccess?.());
+                                return req;
+                            },
+                        };
+                        const tx = {
+                            objectStore: () => store,
+                            oncomplete: null,
+                            onerror: null,
+                        };
+                        queueMicrotask(() => tx.oncomplete?.());
+                        return tx;
+                    },
+                };
+                return {
+                    open() {
+                        const req = { result: fakeDb, onupgradeneeded: null, onsuccess: null };
+                        queueMicrotask(() => {
+                            req.onupgradeneeded?.({ target: req });
+                            req.onsuccess?.({ target: req });
+                        });
+                        return req;
+                    },
+                };
+            }
+
+            beforeEach(() => {
+                resetMessageTranslationCacheDbHandle();
+                vi.stubGlobal("indexedDB", mockIndexedDb());
+            });
+
+            afterEach(() => {
+                resetMessageTranslationCacheDbHandle();
+            });
+
+            async function waitForInitialLoad(wrapper) {
+                await vi.waitFor(() => expect(wrapper.vm.initialLoadActive).toBe(false), { timeout: 8000 });
+            }
+
+            const inboundChatItem = () => ({
+                type: "lxmf_message",
+                is_outbound: false,
+                lxmf_message: { hash: "msg-cache", content: "cache me", state: "delivered", fields: {} },
+            });
+
+            it("first translate calls the service once and persists to cache", async () => {
+                TranslationService.translate.mockResolvedValue({ target: { text: "cached-de" } });
+                const wrapper = mountViewer();
+                await waitForInitialLoad(wrapper);
+                wrapper.vm.hasTranslator = true;
+                wrapper.vm.translatorLanguages = [{ pair: "ende", from: "en", to: "de" }];
+                await wrapper.vm.applyBubbleMessageTranslation(inboundChatItem(), "ende");
+                expect(TranslationService.translate).toHaveBeenCalledTimes(1);
+                expect(wrapper.vm.messageBubbleTranslation["msg-cache"].translatedText).toBe("cached-de");
+
+                TranslationService.translate.mockClear();
+                delete wrapper.vm.messageBubbleTranslation["msg-cache"];
+                await wrapper.vm.applyBubbleMessageTranslation(inboundChatItem(), "ende");
+                expect(TranslationService.translate).not.toHaveBeenCalled();
+                expect(wrapper.vm.messageBubbleTranslation["msg-cache"].translatedText).toBe("cached-de");
+            });
+
+            it("hydrate after reload skips translate for cached inbound bubbles", async () => {
+                const store = {};
+                localStorage.getItem.mockImplementation((k) => store[k] ?? null);
+                localStorage.setItem.mockImplementation((k, v) => {
+                    store[k] = v;
+                });
+                TranslationService.translate.mockResolvedValue({ target: { text: "from-model" } });
+                const wrapper = mountViewer();
+                await waitForInitialLoad(wrapper);
+                wrapper.vm.hasTranslator = true;
+                wrapper.vm.translatorLanguages = [{ pair: "ende", from: "en", to: "de" }];
+                const chatItem = inboundChatItem();
+                wrapper.vm._persistPeerTranslatePrefs("ende", true);
+                await wrapper.vm.applyBubbleMessageTranslation(chatItem, "ende");
+                expect(TranslationService.translate).toHaveBeenCalledTimes(1);
+
+                TranslationService.translate.mockClear();
+                wrapper.vm.messageBubbleTranslation = {};
+                wrapper.vm.chatItems = [chatItem];
+                await wrapper.vm.hydrateBubbleTranslationsFromCache();
+                wrapper.vm.autoTranslateLoadedInbound();
+                await new Promise((r) => setTimeout(r, 0));
+
+                expect(TranslationService.translate).not.toHaveBeenCalled();
+                expect(wrapper.vm.messageBubbleTranslation["msg-cache"].translatedText).toBe("from-model");
+            });
+
+            it("hydrate fills only the page that just loaded", async () => {
+                const store = {};
+                localStorage.getItem.mockImplementation((k) => store[k] ?? null);
+                localStorage.setItem.mockImplementation((k, v) => {
+                    store[k] = v;
+                });
+                TranslationService.translate.mockResolvedValue({ target: { text: "page-hit" } });
+                const wrapper = mountViewer();
+                await waitForInitialLoad(wrapper);
+                wrapper.vm.hasTranslator = true;
+                const older = inboundChatItem();
+                const newer = {
+                    type: "lxmf_message",
+                    is_outbound: false,
+                    lxmf_message: { hash: "msg-new", content: "leave me", state: "delivered", fields: {} },
+                };
+                wrapper.vm._persistPeerTranslatePrefs("ende", false);
+                await wrapper.vm.applyBubbleMessageTranslation(older, "ende");
+                TranslationService.translate.mockClear();
+                wrapper.vm.messageBubbleTranslation = {};
+                wrapper.vm.chatItems = [newer, older];
+                await wrapper.vm.hydrateBubbleTranslationsFromCache([older]);
+                expect(TranslationService.translate).not.toHaveBeenCalled();
+                expect(wrapper.vm.messageBubbleTranslation["msg-cache"].translatedText).toBe("page-hit");
+                expect(wrapper.vm.messageBubbleTranslation["msg-new"]).toBeUndefined();
+            });
+        });
+
         it("bubble translation never writes into the composer draft", async () => {
             TranslationService.translate.mockResolvedValue({ target: { text: "übersetzte Nachricht" } });
             const wrapper = mountViewer();
@@ -496,6 +669,8 @@ describe("ConversationViewer.vue button interactions", () => {
             );
             TranslationService.translate.mockResolvedValue({ target: { text: "hola" } });
             const wrapper = mountViewer();
+            await vi.waitFor(() => expect(wrapper.vm.initialLoadActive).toBe(false), { timeout: 8000 });
+            TranslationService.translate.mockClear();
             wrapper.vm.hasTranslator = true;
             wrapper.vm.translatorLanguages = [{ pair: "enes", from: "en", to: "es" }];
 
@@ -507,7 +682,7 @@ describe("ConversationViewer.vue button interactions", () => {
                 state: "delivered",
                 fields: {},
             });
-            await new Promise((r) => setTimeout(r, 0));
+            await vi.waitFor(() => expect(TranslationService.translate).toHaveBeenCalled(), { timeout: 3000 });
             expect(TranslationService.translate).toHaveBeenCalledWith(
                 expect.objectContaining({ from: "en", to: "es", text: "hello" })
             );
@@ -520,6 +695,8 @@ describe("ConversationViewer.vue button interactions", () => {
                 k.startsWith("meshchatx.peerTranslate.") ? JSON.stringify({ pair: "enes", auto: false }) : null
             );
             const wrapper = mountViewer();
+            await vi.waitFor(() => expect(wrapper.vm.initialLoadActive).toBe(false), { timeout: 8000 });
+            TranslationService.translate.mockClear();
             wrapper.vm.hasTranslator = true;
             wrapper.vm.translatorLanguages = [{ pair: "enes", from: "en", to: "es" }];
 

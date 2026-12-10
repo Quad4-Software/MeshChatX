@@ -56,6 +56,9 @@ Translation is opt-in and quiet:
 - Pick a target language pair.
 - The translated text appears inline. Tap **Show original** to switch back.
 - The last target pair is remembered.
+- That translation is kept on this device. Opening the conversation again, or
+  restarting the app, shows it without running the model a second time. An
+  edited message is translated again. Relay chat works the same way.
 - If no pack is installed for the source/target pair, the UI explains the
   situation and links to the pack library.
 

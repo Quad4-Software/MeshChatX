@@ -1834,6 +1834,11 @@ import DropDownMenu from "../DropDownMenu.vue";
 import DropDownMenuItem from "../DropDownMenuItem.vue";
 import Toggle from "../forms/Toggle.vue";
 import * as TranslationService from "../../js/TranslationService.js";
+import {
+    contentFingerprint,
+    getCachedTranslation,
+    putCachedTranslation,
+} from "../../js/translation/messageTranslationCache.js";
 
 const BTN_PRIMARY =
     "inline-flex items-center justify-center gap-1.5 rounded-lg bg-sem-action-primary px-3 py-2 text-sm font-semibold text-sem-action-primary-text transition hover:bg-sem-action-primary-hover disabled:opacity-50 disabled:cursor-not-allowed";
@@ -3508,6 +3513,67 @@ export default {
                 console.error("Failed to load translation packs:", e);
                 this.translationPacks = [];
             }
+            if (this.messages.length) {
+                await this.hydrateRelayTranslationsFromCache();
+            }
+        },
+        _relayTranslationCacheScope() {
+            const hub = this.selectedHubHash;
+            const room = this.selectedRoom;
+            if (!hub || !room) {
+                return "";
+            }
+            return `relay:${String(hub).toLowerCase()}:${room}`;
+        },
+        async hydrateRelayTranslationsFromCache() {
+            let pair = "";
+            try {
+                const saved = localStorage.getItem(STORAGE_KEYS.TRANSLATE_TARGET_LANG);
+                if (saved && /^[a-zA-Z]{4}$/.test(saved)) {
+                    pair = saved.toLowerCase();
+                }
+            } catch {
+                /* empty */
+            }
+            if (!pair) {
+                pair = this.defaultRelayTranslatePair();
+            }
+            if (!pair || pair.length < 4) {
+                return;
+            }
+            const scope = this._relayTranslationCacheScope();
+            if (!scope) {
+                return;
+            }
+            const pairNorm = pair.slice(0, 4);
+            const source = pairNorm.slice(0, 2);
+            const target = pairNorm.slice(2, 4);
+            for (const msg of this.messages) {
+                if (!msg || msg.kind !== "msg" || !msg.text) {
+                    continue;
+                }
+                const key = this.messageKey(msg);
+                if (!key || this.messageTranslations[key]) {
+                    continue;
+                }
+                const contentFp = contentFingerprint(msg.text);
+                const cached = await getCachedTranslation({
+                    scope,
+                    messageHash: key,
+                    pair: pairNorm,
+                    contentFp,
+                });
+                if (!cached?.translatedText) {
+                    continue;
+                }
+                this.messageTranslations[key] = {
+                    loading: false,
+                    text: cached.translatedText,
+                    from: cached.resolvedSourceLang || source,
+                    to: cached.targetLang || target,
+                    showOriginal: false,
+                };
+            }
         },
         canTranslateRelayMessage(msg) {
             return this.translationPacks.length > 0 && Boolean(msg?.text) && msg.kind === "msg";
@@ -3533,27 +3599,62 @@ export default {
             if (!pair || pair.length < 4) {
                 return;
             }
+            const pairNorm = pair.slice(0, 4);
+            const source = pairNorm.slice(0, 2);
+            const target = pairNorm.slice(2, 4);
             const key = this.messageKey(msg);
+            const scope = this._relayTranslationCacheScope();
+            const contentFp = contentFingerprint(msg.text);
+            if (scope) {
+                const cached = await getCachedTranslation({
+                    scope,
+                    messageHash: key,
+                    pair: pairNorm,
+                    contentFp,
+                });
+                if (cached?.translatedText) {
+                    this.messageTranslations[key] = {
+                        loading: false,
+                        text: cached.translatedText,
+                        from: cached.resolvedSourceLang || source,
+                        to: cached.targetLang || target,
+                        showOriginal: false,
+                    };
+                    return;
+                }
+            }
             this.messageTranslations[key] = {
                 loading: true,
                 text: "",
-                from: pair.slice(0, 2),
-                to: pair.slice(2, 4),
+                from: source,
+                to: target,
                 showOriginal: false,
             };
             try {
                 const result = await TranslationService.translate({
-                    from: pair.slice(0, 2),
-                    to: pair.slice(2, 4),
+                    from: source,
+                    to: target,
                     text: msg.text,
                 });
+                const translatedText = result?.target?.text || "";
                 this.messageTranslations[key] = {
                     loading: false,
-                    text: result?.target?.text || "",
-                    from: pair.slice(0, 2),
-                    to: pair.slice(2, 4),
+                    text: translatedText,
+                    from: source,
+                    to: target,
                     showOriginal: false,
                 };
+                if (scope && translatedText) {
+                    await putCachedTranslation({
+                        scope,
+                        messageHash: key,
+                        pair: pairNorm,
+                        contentFp,
+                        translatedText,
+                        targetLang: target,
+                        resolvedSourceLang: source,
+                    });
+                }
             } catch (e) {
                 console.error("Relay translation failed:", e);
                 delete this.messageTranslations[key];
@@ -4059,6 +4160,7 @@ export default {
                 this._rebuildMessageTimelineCache();
                 this.members = response.data?.members || [];
                 this.hasMorePrevious = Boolean(response.data?.has_more);
+                await this.hydrateRelayTranslationsFromCache();
                 this.scrollToBottom();
                 // Always dismiss unread for the opened room (including layout restore /
                 // page navigation when the room was already selected).

@@ -6,6 +6,7 @@
 
 ### Fixed
 
+- Messages: a translation you already made stays on this device. Opening the conversation again, or restarting, shows that text without running the model a second time. Relay chat does the same. An edited message is translated again.
 - Linux desktop: a VM display with no working graphics driver no longer keeps WebKit GPU compositing on. Devices that only scan out a framebuffer, and virtio without 3D, were treated as a real GPU, so the window flashed while typing and whatever sat behind the editor showed through. A hardware driver or virtio 3D still uses compositing.
 - NomadNet: the system back gesture steps to the previous page on the open node, then back to the announce list. It leaves NomadNet only when the announce list is already showing.
 - Messages: a tall picture in the viewer keeps its close and save buttons on screen. The mouse wheel and the zoom buttons enlarge it, and the picture scrolls when it is taller than the window. Saving an image now says so. On the desktop app the notice includes the file path under Downloads/MeshChatX and can show that file in its folder.
