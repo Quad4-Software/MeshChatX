@@ -64,8 +64,9 @@ const SCREENSHOT_PAGES = [
     {
         id: "map",
         path: "/map",
-        readyKind: "text",
-        ready: "Online Mode",
+        readyKind: "role",
+        ready: "button",
+        readyName: /Online Mode|Offline Mode/,
         mobile: true,
         settleMs: 1500,
     },

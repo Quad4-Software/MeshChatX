@@ -2,12 +2,22 @@
 
 <template>
     <div v-click-outside="closeResults" class="relative">
-        <div class="flex items-center bg-sem-surface rounded-xl shadow-2xl border-0 ring-0">
+        <div
+            :class="
+                compact
+                    ? 'flex items-center h-9 bg-sem-surface rounded-lg border border-sem-border ring-0'
+                    : 'flex items-center bg-sem-surface rounded-xl shadow-2xl border-0 ring-0'
+            "
+        >
             <input
                 ref="inputEl"
                 :value="modelValue"
                 type="text"
-                class="flex-1 px-4 py-2.5 bg-transparent text-sem-fg placeholder-gray-400 focus:outline-hidden focus:ring-0 border-0 text-sm"
+                :class="
+                    compact
+                        ? 'flex-1 min-w-0 h-9 px-2.5 py-0 bg-transparent text-sem-fg placeholder-gray-400 focus:outline-hidden focus:ring-0 border-0 text-sm'
+                        : 'flex-1 px-4 py-2.5 bg-transparent text-sem-fg placeholder-gray-400 focus:outline-hidden focus:ring-0 border-0 text-sm'
+                "
                 :placeholder="placeholder || $t('map.search_placeholder')"
                 @input="onInput"
                 @keydown.enter="emit('search')"
@@ -15,19 +25,27 @@
             />
             <button
                 v-if="modelValue"
-                class="p-2 text-sem-fg-muted hover:text-sem-fg transition-colors"
+                :class="
+                    compact
+                        ? 'p-1.5 text-sem-fg-muted hover:text-sem-fg transition-colors'
+                        : 'p-2 text-sem-fg-muted hover:text-sem-fg transition-colors'
+                "
                 @click="emit('clear')"
             >
-                <MaterialDesignIcon icon-name="close" class="size-[18px]" />
+                <MaterialDesignIcon icon-name="close" :class="compact ? 'size-4' : 'size-[18px]'" />
             </button>
             <button
-                class="p-2 mr-1 text-sem-info hover:text-sem-info disabled:text-sem-fg-secondary transition-colors"
+                :class="
+                    compact
+                        ? 'p-1.5 mr-0.5 text-sem-info hover:text-sem-info disabled:text-sem-fg-secondary transition-colors'
+                        : 'p-2 mr-1 text-sem-info hover:text-sem-info disabled:text-sem-fg-secondary transition-colors'
+                "
                 :disabled="!modelValue || searching"
                 @click="emit('search')"
             >
                 <MaterialDesignIcon
                     :icon-name="searching ? 'loading' : 'magnify'"
-                    :class="['size-5', { 'animate-spin': searching }]"
+                    :class="[compact ? 'size-4' : 'size-5', { 'animate-spin': searching }]"
                 />
             </button>
         </div>
@@ -69,6 +87,7 @@ withDefaults(
         searching?: boolean;
         showResults?: boolean;
         placeholder?: string;
+        compact?: boolean;
     }>(),
     {
         modelValue: "",
@@ -77,6 +96,7 @@ withDefaults(
         searching: false,
         showResults: false,
         placeholder: "",
+        compact: false,
     }
 );
 

@@ -17,7 +17,7 @@ test.describe("Deep-linked routes", () => {
         await page.goto("/#/map");
         await expect(page).toHaveURL(/#\/map/);
         await expect(page.getByRole("heading", { name: "Map", exact: true })).toBeVisible({ timeout: 20000 });
-        await expect(page.getByText("Online Mode", { exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: /Online Mode|Offline Mode/ })).toBeVisible();
     });
 
     test("archives page shows search field", async ({ page }) => {

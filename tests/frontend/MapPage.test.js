@@ -649,12 +649,25 @@ describe("MapPage.vue", () => {
         }
     });
 
-    it("uses icon-only markup for the online/offline segmented control on mobile", async () => {
+    it("renders a single connectivity toggle matching initial offline mode", async () => {
         const wrapper = mountMapPage();
+        await flushPromises();
         await wrapper.vm.$nextTick();
-        expect(wrapper.find('.mdi-stub[data-icon-name="wifi"]').exists()).toBe(true);
-        expect(wrapper.find('.mdi-stub[data-icon-name="wifi-off"]').exists()).toBe(true);
-        const html = wrapper.html();
-        expect(html).toContain("sm:hidden");
+        const toggle = wrapper.find('[data-testid="map-connectivity-toggle"]');
+        expect(toggle.exists()).toBe(true);
+        expect(toggle.attributes("aria-pressed")).toBe(wrapper.vm.offlineEnabled ? "true" : "false");
+        const iconName = wrapper.vm.offlineEnabled ? "wifi-off" : "wifi";
+        expect(
+            wrapper.find(`[data-testid="map-connectivity-toggle"] .mdi-stub[data-icon-name="${iconName}"]`).exists()
+        ).toBe(true);
+        if (wrapper.vm.offlineEnabled) {
+            expect(
+                wrapper.find('[data-testid="map-connectivity-toggle"] .mdi-stub[data-icon-name="wifi"]').exists()
+            ).toBe(false);
+        } else {
+            expect(
+                wrapper.find('[data-testid="map-connectivity-toggle"] .mdi-stub[data-icon-name="wifi-off"]').exists()
+            ).toBe(false);
+        }
     });
 });

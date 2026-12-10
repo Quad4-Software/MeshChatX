@@ -18,69 +18,15 @@
             <div
                 :class="
                     useTabToolbar
-                        ? 'flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 justify-end'
-                        : 'flex flex-nowrap sm:flex-wrap items-center gap-x-1 sm:gap-x-1.5 gap-y-2 px-2 py-1 sm:px-4 sm:py-2 border-b border-sem-border bg-sem-surface z-10 relative min-w-0 justify-end'
+                        ? 'flex flex-wrap items-center gap-1 min-w-0'
+                        : 'flex flex-nowrap items-center gap-1 px-2 py-1 sm:px-4 border-b border-sem-border bg-sem-surface z-10 relative min-w-0'
                 "
             >
-                <!-- offline/online toggle -->
-                <div class="flex items-center bg-sem-surface-muted rounded-lg p-0.5 sm:p-1 min-w-0 max-w-full">
-                    <button
-                        :class="
-                            discoveredVisible
-                                ? 'bg-sem-surface shadow-xs text-sem-success'
-                                : 'text-sem-fg-muted hover:bg-sem-surface-muted'
-                        "
-                        class="p-1.5 sm:p-2 rounded-lg transition-colors shrink-0 mr-1 max-sm:min-h-10 max-sm:min-w-10 max-sm:inline-flex max-sm:items-center max-sm:justify-center"
-                        :title="discoveredVisible ? 'Hide Discovered Interfaces' : 'Show Discovered Interfaces'"
-                        :aria-pressed="discoveredVisible"
-                        :disabled="discoveredLoading"
-                        @click="toggleDiscoveredNodes"
-                    >
-                        <MaterialDesignIcon
-                            v-if="discoveredLoading"
-                            icon-name="loading"
-                            class="size-[18px] sm:size-5 animate-spin"
-                        />
-                        <MaterialDesignIcon v-else icon-name="map-marker-radius" class="size-[18px] sm:size-5" />
-                    </button>
-                    <select
-                        v-if="discoveredVisible"
-                        v-model="discoveredTypeFilter"
-                        class="min-w-0 max-w-28 shrink rounded-md border border-sem-border bg-sem-surface px-2 py-1 text-xs text-sem-fg"
-                        :title="$t('map.filter_type')"
-                        @change="updateMarkers"
-                    >
-                        <option value="">{{ $t("map.all_types") }}</option>
-                        <option v-for="t in discoveredTypes" :key="t" :value="t">
-                            {{ t.replace("Interface", "") }}
-                        </option>
-                    </select>
-                    <button
-                        :class="!offlineEnabled ? 'bg-sem-surface shadow-xs text-sem-accent' : 'text-sem-fg-muted'"
-                        class="px-2 py-1 text-xs sm:px-3 sm:text-sm font-medium rounded-md transition-all shrink-0 max-sm:min-h-9 max-sm:inline-flex max-sm:items-center max-sm:justify-center"
-                        :title="$t('map.online_mode')"
-                        @click="toggleOffline(false)"
-                    >
-                        <MaterialDesignIcon icon-name="wifi" class="size-4 sm:hidden" />
-                        <span class="hidden sm:inline">{{ $t("map.online_mode") }}</span>
-                        <span class="sm:hidden sr-only">{{ $t("map.online_mode") }}</span>
-                    </button>
-                    <button
-                        :class="offlineEnabled ? 'bg-sem-surface shadow-xs text-sem-accent' : 'text-sem-fg-muted'"
-                        class="px-2 py-1 text-xs sm:px-3 sm:text-sm font-medium rounded-md transition-all shrink-0 max-sm:min-h-9 max-sm:inline-flex max-sm:items-center max-sm:justify-center"
-                        :title="$t('map.offline_mode')"
-                        @click="toggleOffline(true)"
-                    >
-                        <MaterialDesignIcon icon-name="wifi-off" class="size-4 sm:hidden" />
-                        <span class="hidden sm:inline">{{ $t("map.offline_mode") }}</span>
-                        <span class="sm:hidden sr-only">{{ $t("map.offline_mode") }}</span>
-                    </button>
-                </div>
-
-                <!-- location search: inline on tablet/desktop; mobile uses the overlay below -->
-                <div class="hidden sm:block sm:w-56 md:w-64 lg:w-72 xl:w-80 min-w-0">
+                <div class="hidden sm:flex flex-1 min-w-0 max-w-md">
                     <MapSearchBar
                         v-model="searchQuery"
+                        class="w-full min-w-0"
+                        compact
                         :results="searchResults"
                         :error="searchError"
                         :searching="isSearching"
@@ -99,41 +45,86 @@
 
                 <input ref="fileInput" type="file" accept=".mbtiles,.pmtiles" class="hidden" @change="onFileSelected" />
 
-                <button
-                    v-if="!isPopoutMode"
-                    type="button"
-                    class="hidden sm:flex p-2 text-sem-fg-muted hover:bg-sem-surface-muted rounded-full transition-colors shrink-0"
-                    :title="$t('map.pop_out')"
-                    @click="openMapPopout"
-                >
-                    <MaterialDesignIcon icon-name="open-in-new" class="size-[18px] sm:size-5" />
-                </button>
-                <!-- search toggle (mobile only) -->
-                <button
-                    type="button"
-                    class="sm:hidden p-2 text-sem-fg-muted hover:bg-sem-surface-muted rounded-full transition-colors shrink-0"
-                    :title="$t('map.search_placeholder')"
-                    @click="toggleMobileSearch"
-                >
-                    <MaterialDesignIcon :icon-name="isMobileSearchOpen ? 'close' : 'magnify'" class="size-[18px]" />
-                </button>
-                <button
-                    ref="mapToolsButton"
-                    type="button"
-                    class="p-2 max-sm:min-h-10 max-sm:min-w-10 max-sm:inline-flex max-sm:items-center max-sm:justify-center text-sem-fg-muted hover:bg-sem-surface-muted rounded-full transition-colors shrink-0"
-                    :title="$t('map.side_panel')"
-                    @click="isMapToolsOpen = !isMapToolsOpen"
-                >
-                    <MaterialDesignIcon icon-name="layers-triple" class="size-[18px] sm:size-5" />
-                </button>
-                <button
-                    type="button"
-                    class="p-2 max-sm:min-h-10 max-sm:min-w-10 max-sm:inline-flex max-sm:items-center max-sm:justify-center text-sem-fg-muted hover:bg-sem-surface-muted rounded-full transition-colors shrink-0"
-                    :title="$t('map.settings')"
-                    @click="isSettingsOpen = !isSettingsOpen"
-                >
-                    <MaterialDesignIcon icon-name="cog" class="size-[18px] sm:size-5" />
-                </button>
+                <div class="ml-auto flex items-center gap-1 shrink-0 min-w-0">
+                    <button
+                        type="button"
+                        :class="
+                            discoveredVisible
+                                ? 'bg-sem-surface-muted text-sem-success'
+                                : 'text-sem-fg-muted hover:bg-sem-surface-muted'
+                        "
+                        class="size-9 inline-flex items-center justify-center rounded-lg transition-colors shrink-0"
+                        :title="discoveredVisible ? 'Hide Discovered Interfaces' : 'Show Discovered Interfaces'"
+                        :aria-pressed="discoveredVisible"
+                        :disabled="discoveredLoading"
+                        @click="toggleDiscoveredNodes"
+                    >
+                        <MaterialDesignIcon v-if="discoveredLoading" icon-name="loading" class="size-4 animate-spin" />
+                        <MaterialDesignIcon v-else icon-name="map-marker-radius" class="size-4" />
+                    </button>
+                    <select
+                        v-if="discoveredVisible"
+                        v-model="discoveredTypeFilter"
+                        class="h-9 min-w-0 max-w-28 shrink rounded-lg border border-sem-border bg-sem-surface px-2 text-xs text-sem-fg"
+                        :title="$t('map.filter_type')"
+                        @change="updateMarkers"
+                    >
+                        <option value="">{{ $t("map.all_types") }}</option>
+                        <option v-for="t in discoveredTypes" :key="t" :value="t">
+                            {{ t.replace("Interface", "") }}
+                        </option>
+                    </select>
+                    <button
+                        type="button"
+                        data-testid="map-connectivity-toggle"
+                        :class="
+                            offlineEnabled
+                                ? 'bg-sem-surface-muted text-sem-accent'
+                                : 'text-sem-fg-muted hover:bg-sem-surface-muted'
+                        "
+                        class="size-9 inline-flex items-center justify-center rounded-lg transition-colors shrink-0"
+                        :aria-pressed="offlineEnabled ? 'true' : 'false'"
+                        :aria-label="offlineEnabled ? $t('map.offline_mode') : $t('map.online_mode')"
+                        :title="offlineEnabled ? $t('map.offline_mode') : $t('map.online_mode')"
+                        @click="toggleOffline(!offlineEnabled)"
+                    >
+                        <MaterialDesignIcon :icon-name="offlineEnabled ? 'wifi-off' : 'wifi'" class="size-4" />
+                    </button>
+                    <button
+                        v-if="!isPopoutMode"
+                        type="button"
+                        class="hidden sm:inline-flex size-9 items-center justify-center text-sem-fg-muted hover:bg-sem-surface-muted rounded-lg transition-colors shrink-0"
+                        :title="$t('map.pop_out')"
+                        @click="openMapPopout"
+                    >
+                        <MaterialDesignIcon icon-name="open-in-new" class="size-4" />
+                    </button>
+                    <button
+                        type="button"
+                        class="sm:hidden size-9 inline-flex items-center justify-center text-sem-fg-muted hover:bg-sem-surface-muted rounded-lg transition-colors shrink-0"
+                        :title="$t('map.search_placeholder')"
+                        @click="toggleMobileSearch"
+                    >
+                        <MaterialDesignIcon :icon-name="isMobileSearchOpen ? 'close' : 'magnify'" class="size-4" />
+                    </button>
+                    <button
+                        ref="mapToolsButton"
+                        type="button"
+                        class="size-9 inline-flex items-center justify-center text-sem-fg-muted hover:bg-sem-surface-muted rounded-lg transition-colors shrink-0"
+                        :title="$t('map.side_panel')"
+                        @click="isMapToolsOpen = !isMapToolsOpen"
+                    >
+                        <MaterialDesignIcon icon-name="layers-triple" class="size-4" />
+                    </button>
+                    <button
+                        type="button"
+                        class="size-9 inline-flex items-center justify-center text-sem-fg-muted hover:bg-sem-surface-muted rounded-lg transition-colors shrink-0"
+                        :title="$t('map.settings')"
+                        @click="isSettingsOpen = !isSettingsOpen"
+                    >
+                        <MaterialDesignIcon icon-name="cog" class="size-4" />
+                    </button>
+                </div>
             </div>
         </Teleport>
 
