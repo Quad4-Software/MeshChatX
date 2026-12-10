@@ -86,7 +86,7 @@ def content_id_for_files(files: list[dict]) -> str:
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
-def model_file_url(base: str, file_entry: dict) -> str:
+def model_file_url(base: str | None, file_entry: dict) -> str:
     """Build the archive URL for a single compressed model file."""
     root = resolve_models_base(base)
     src = str(file_entry.get("source") or "")
