@@ -25,24 +25,23 @@ describe("bughunt: linkifyGeoRefs overlap scan complexity", () => {
     });
 
     it("scales superlinearly across 8k->16k->32k", () => {
-        // Minimum of several runs per size: contention noise only ever adds
-        // time, so the best run is the cleanest signal and the ratio cannot
-        // be flipped by a scheduling hiccup in a shared worker.
+        // Median of several runs. A single fast 16k sample next to a slow 32k
+        // sample looks quadratic when both times are only a few dozen milliseconds.
         const t = (n) => {
             const text = Array.from({ length: n }, () => `FN20pr`).join(" ");
-            let best = Infinity;
-            for (let i = 0; i < 3; i++) {
-                best = Math.min(
-                    best,
-                    timeMs(() => linkifyGeoRefs(text))
-                );
+            const samples = [];
+            for (let i = 0; i < 5; i++) {
+                samples.push(timeMs(() => linkifyGeoRefs(text)));
             }
-            return best;
+            samples.sort((x, y) => x - y);
+            return samples[2];
         };
         const a = t(8000);
         const b = t(16000);
         const c = t(32000);
-        // O(m) => ~2x per doubling; O(m^2) => ~4x. Require clearly sub-quadratic.
-        expect(c / Math.max(b, 0.5), `8k=${a.toFixed(0)} 16k=${b.toFixed(0)} 32k=${c.toFixed(0)}ms`).toBeLessThan(3.4);
+        const span = c / Math.max(a, 1);
+        const detail = `8k=${a.toFixed(0)} 16k=${b.toFixed(0)} 32k=${c.toFixed(0)}ms span=${span.toFixed(2)}`;
+        // Linear growth is about 4x from 8k to 32k. Quadratic is about 16x.
+        expect(span, detail).toBeLessThan(10);
     });
 });

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -66,6 +66,21 @@ def contract_app(mock_rns_minimal, temp_dir):
         patch("psutil.net_io_counters") as mock_net_io,
         patch("importlib.metadata.version", return_value="1.2.3"),
         patch("meshchatx.meshchat.LXST") as mock_lxst,
+        patch(
+            "meshchatx.src.backend.http.routes.translation.fetch_catalog",
+            new=AsyncMock(
+                return_value={
+                    "enes": {
+                        "pair": "enes",
+                        "from": "en",
+                        "to": "es",
+                        "architecture": "base",
+                        "size": 1,
+                        "files": [],
+                    }
+                }
+            ),
+        ),
         patch(
             "meshchatx.src.backend.licenses_collector.build_licenses_payload",
             return_value={
