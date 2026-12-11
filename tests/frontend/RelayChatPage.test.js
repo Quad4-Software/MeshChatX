@@ -2032,6 +2032,75 @@ describe("RelayChatPage.vue", () => {
                 resetMessageTranslationCacheDbHandle();
             });
 
+            it("asks for a language pair before translating a relay message", async () => {
+                resetMessageTranslationCacheDbHandle();
+                vi.spyOn(TranslationService, "listPacks").mockResolvedValue([{ pair: "enes", from: "en", to: "es" }]);
+                const translate = vi
+                    .spyOn(TranslationService, "translate")
+                    .mockResolvedValue({ target: { text: "hola" } });
+                const wrapper = mountPage();
+                await vi.waitFor(() => expect(wrapper.vm._suppressRelayLayoutPersist).toBe(false));
+                wrapper.vm.selectedHubHash = HUB_HASH;
+                wrapper.vm.selectedRoom = "lobby";
+                const msg = { kind: "msg", seq: 9, text: "good morning", src: "abc" };
+                wrapper.vm.messageMenu = { show: true, msg };
+                wrapper.vm.openRelayTranslateFromMenu();
+                await vi.waitFor(() => expect(wrapper.vm.translateTargetBarOpen).toBe(true));
+                expect(translate).not.toHaveBeenCalled();
+                expect(wrapper.vm.translateTargetModalValue).toBe("enes");
+                await wrapper.vm.confirmRelayTranslate();
+                expect(translate).toHaveBeenCalledTimes(1);
+                const key = wrapper.vm.messageKey(msg);
+                expect(wrapper.vm.messageTranslations[key].text).toBe("hola");
+                expect(localStorage.getItem("meshchatx.translateTargetLang")).toBe("enes");
+                resetMessageTranslationCacheDbHandle();
+            });
+
+            it("auto-translates new relay messages and leaves your own alone", async () => {
+                resetMessageTranslationCacheDbHandle();
+                const translate = vi
+                    .spyOn(TranslationService, "translate")
+                    .mockResolvedValue({ target: { text: "hola" } });
+                const { useConfigStore } = await import("@/js/stores/configStore");
+                useConfigStore().config = { identity_hash: "id-real" };
+                const wrapper = mountPage();
+                wrapper.vm.selectedHubHash = HUB_HASH;
+                wrapper.vm.selectedRoom = "lobby";
+                wrapper.vm.translationPacks = [{ pair: "enes", from: "en", to: "es" }];
+                localStorage.setItem(
+                    `meshchatx.relayTranslate.${HUB_HASH}.lobby`,
+                    JSON.stringify({ pair: "enes", auto: true })
+                );
+                const own = { kind: "msg", seq: 1, text: "mine", src: "id-real" };
+                const inbound = { kind: "msg", seq: 2, text: "hello", src: "abc" };
+                wrapper.vm.messages = [own, inbound];
+                wrapper.vm.autoTranslateLoadedRelay();
+                await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+                expect(translate.mock.calls[0][0].text).toBe("hello");
+                expect(wrapper.vm.messageTranslations[wrapper.vm.messageKey(inbound)].text).toBe("hola");
+                expect(wrapper.vm.messageTranslations[wrapper.vm.messageKey(own)]).toBeUndefined();
+                useConfigStore().config = {};
+                resetMessageTranslationCacheDbHandle();
+            });
+
+            it("translates a relay draft before it is sent", async () => {
+                vi.spyOn(TranslationService, "listPacks").mockResolvedValue([{ pair: "enes", from: "en", to: "es" }]);
+                const translate = vi
+                    .spyOn(TranslationService, "translate")
+                    .mockResolvedValue({ target: { text: "hola" } });
+                const wrapper = mountPage();
+                await vi.waitFor(() => expect(wrapper.vm._suppressRelayLayoutPersist).toBe(false));
+                wrapper.vm.selectedHubHash = HUB_HASH;
+                wrapper.vm.selectedRoom = "lobby";
+                wrapper.vm.composer = "hello";
+                await wrapper.vm.toggleRelayComposeTranslate();
+                expect(wrapper.vm.translateTargetBarOpen).toBe(true);
+                expect(translate).not.toHaveBeenCalled();
+                await wrapper.vm.confirmRelayTranslate();
+                expect(wrapper.vm.composer).toBe("hola");
+                expect(translate).toHaveBeenCalledTimes(1);
+            });
+
             it("adds and removes words through the prefs actions", async () => {
                 const wrapper = mountPage();
                 await openRoom(wrapper);

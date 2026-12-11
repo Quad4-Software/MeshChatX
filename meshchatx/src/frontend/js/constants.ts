@@ -99,6 +99,7 @@ export const STORAGE_KEYS = Object.freeze({
     SIDEBAR_FILTERS: "meshchatx_sidebar_filters",
     TRANSLATE_TARGET_LANG: "meshchatx.translateTargetLang",
     PEER_TRANSLATE_PREFS_PREFIX: "meshchatx.peerTranslate.",
+    RELAY_TRANSLATE_PREFS_PREFIX: "meshchatx.relayTranslate.",
     UI_THEME: "meshchatx_ui_theme",
     MICRON_EDITOR_CONTENT: "micron_editor_content",
     RRC_PREFS: "meshchatx.rrc.prefs",

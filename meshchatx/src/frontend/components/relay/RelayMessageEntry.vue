@@ -145,15 +145,18 @@
             ></span>
             <!-- eslint-enable vue/no-v-html -->
         </div>
+        <div v-if="translation?.loading" class="mt-1 text-xs italic text-sem-fg-muted">
+            {{ $t("messages.translating_message") }}
+        </div>
         <div
-            v-if="translation"
+            v-else-if="translation?.text"
             class="mt-1 pt-1 border-t border-black/5 dark:border-white/5 text-xs text-sem-fg-muted flex items-center gap-2"
         >
             <span>
                 {{
                     $t("messages.translated_from_to", {
-                        source: translation.from.toUpperCase(),
-                        target: translation.to.toUpperCase(),
+                        source: (translation.from || "").toUpperCase(),
+                        target: (translation.to || "").toUpperCase(),
                     })
                 }}
             </span>

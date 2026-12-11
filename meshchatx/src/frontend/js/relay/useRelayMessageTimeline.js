@@ -33,7 +33,8 @@ const MAX_RELAY_MESSAGES = 2000;
  * locally ignored messages from older-page loads, options.decorateMessages
  * applies client-side flags (like custom highlight words) to older pages,
  * options.onScrollState reports distance-to-bottom on every scroll for the
- * new-messages pill, and options.t translates presence group summary labels.
+ * new-messages pill, options.onOlderPage runs after an older page is
+ * prepended, and options.t translates presence group summary labels.
  */
 export function useRelayMessageTimeline(options = {}) {
     const {
@@ -47,6 +48,7 @@ export function useRelayMessageTimeline(options = {}) {
         decorateMessages,
         buildTimelineOptions,
         onScrollState,
+        onOlderPage,
         t,
     } = options;
 
@@ -171,6 +173,7 @@ export function useRelayMessageTimeline(options = {}) {
             const prevScrollTop = scrollEl ? scrollEl.scrollTop : 0;
             messages.value = [...visibleOlder, ...messages.value];
             prependTimelineCache?.(visibleOlder);
+            onOlderPage?.(visibleOlder);
             // Trim after the anchor is restored: removed tail entries sit below
             // the viewport, so scrollTop stays valid.
             const trimTail = () => {

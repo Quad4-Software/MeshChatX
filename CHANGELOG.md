@@ -17,6 +17,7 @@
 
 ### Changed
 
+- Relay chat: Translate message asks for the language pair, the same way a direct message does. The composer can translate a draft before you send it, and a room can keep translating new messages.
 - Translator: language packs download from the MeshChatX archive at s3.quad4.io. Settings, under Translation, has a model server address when you want another archive that uses the same layout. A language pair is listed once, with both directions together, and Update appears when the archive copy does not match the pack you have. Updating replaces those files.
 - Map: the top bar is one short row. Online and offline are a single button that shows the current mode, and the location search sits in that row.
 - Nomad Network: the node address in the page header is text you can copy, and the image loading control shows the current setting beside its icon. Identify, archives, page source, path finding, and the wide-page fit control also show a short label beside the icon. Back, reload, home, and close stay icons so the page keeps the room.

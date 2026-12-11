@@ -70,7 +70,7 @@ Translation is opt-in and quiet:
 - If no pack is installed for the source/target pair, the UI explains the
   situation and links to the pack library.
 
-Relay chat messages and the standalone translator work the same way.
+Relay chat messages and the standalone translator work the same way. In Relay chat, Translate message asks which pair to use. The composer has the same control for a draft. Auto-translate this conversation translates new messages in that room.
 
 ## Privacy
 

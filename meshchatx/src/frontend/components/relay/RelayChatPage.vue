@@ -660,6 +660,47 @@
                                         <MaterialDesignIcon icon-name="close" class="size-4" />
                                     </button>
                                 </div>
+                                <div
+                                    v-show="translateTargetBarOpen && translateTargetModalContext?.type === 'compose'"
+                                    class="mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-sem-info/20 bg-sem-info/5 px-2.5 py-2"
+                                >
+                                    <MaterialDesignIcon icon-name="translate" class="size-4 shrink-0 text-sem-info" />
+                                    <label class="shrink-0 text-xs font-semibold text-sem-info">{{
+                                        $t("messages.translate_select_target")
+                                    }}</label>
+                                    <select
+                                        v-model="translateTargetModalValue"
+                                        class="min-h-[2.25rem] min-w-0 flex-1 rounded-lg border border-sem-border/90 bg-sem-surface px-2.5 py-1.5 text-sm text-sem-fg"
+                                        :aria-label="$t('messages.translate_select_target')"
+                                    >
+                                        <option
+                                            v-for="opt in translateTargetSelectOptions"
+                                            :key="`relay-compose-${opt.value}`"
+                                            :value="opt.value"
+                                        >
+                                            {{ opt.label }}
+                                        </option>
+                                    </select>
+                                    <button
+                                        type="button"
+                                        class="primary-chip shrink-0 px-3.5 py-1.5 text-xs"
+                                        :disabled="
+                                            !translateTargetSelectOptions.length || isTranslateTargetModalWorking
+                                        "
+                                        @click="confirmRelayTranslate"
+                                    >
+                                        {{ $t("translator.translate") }}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="shrink-0 rounded-lg p-1.5 text-sem-fg-muted hover:bg-sem-fg/5"
+                                        :title="$t('common.close')"
+                                        :disabled="isTranslateTargetModalWorking"
+                                        @click="closeRelayTranslateBar()"
+                                    >
+                                        <MaterialDesignIcon icon-name="close" class="size-4" />
+                                    </button>
+                                </div>
                                 <form class="flex items-end gap-2" @submit.prevent="sendMessage">
                                     <div
                                         class="composer-pill relative flex-1 min-w-0 rounded-2xl border border-sem-border bg-sem-surface/40 backdrop-blur-md px-3 transition-all focus-within:ring-2 focus-within:ring-sem-focus focus-within:border-sem-focus-border shadow-xs"
@@ -668,6 +709,7 @@
                                             ref="composerInput"
                                             v-model="composer"
                                             rows="1"
+                                            :readonly="isTranslatingComposer"
                                             :maxlength="selectedHub.max_msg_body_bytes || 350"
                                             :placeholder="$t('relay_chat.message_placeholder')"
                                             class="composer-textarea block w-full bg-transparent border-0 px-0 py-2.5 text-sm text-sem-fg placeholder:text-sem-fg-muted focus:outline-none focus:ring-0 resize-none overflow-y-auto leading-snug min-h-[40px] max-h-[160px]"
@@ -675,6 +717,16 @@
                                             @keydown.enter.exact.prevent="sendMessage"
                                         ></textarea>
                                     </div>
+                                    <button
+                                        v-if="translationPacks.length"
+                                        type="button"
+                                        class="shrink-0 rounded-full border border-sem-border p-2.5! text-sem-fg-muted hover:bg-sem-surface-muted hover:text-sem-fg disabled:opacity-40"
+                                        :title="$t('translator.translate')"
+                                        :disabled="!composer.trim() || isTranslatingComposer"
+                                        @click="toggleRelayComposeTranslate"
+                                    >
+                                        <MaterialDesignIcon icon-name="translate" class="size-5" />
+                                    </button>
                                     <button
                                         type="submit"
                                         :class="[btnPrimary, 'shrink-0 rounded-full p-2.5!']"
@@ -1745,7 +1797,7 @@
                 </ContextMenuItem>
                 <ContextMenuItem
                     v-if="messageMenu.msg && canTranslateRelayMessage(messageMenu.msg)"
-                    @click="translateRelayMessageFromMenu"
+                    @click="openRelayTranslateFromMenu"
                 >
                     <MaterialDesignIcon icon-name="translate" class="size-4 text-sem-fg-muted" />
                     {{ $t("relay_chat.ctx_translate_message") }}
@@ -1762,6 +1814,68 @@
                     </ContextMenuItem>
                 </template>
             </ContextMenuPanel>
+
+            <Teleport to="body">
+                <div
+                    v-show="translateTargetBarOpen && translateTargetModalContext?.type === 'bubble'"
+                    v-click-outside="{
+                        handler: onRelayTranslateBarClickOutside,
+                        capture: true,
+                    }"
+                    class="fixed bottom-4 left-1/2 z-200 w-[min(calc(100%-1.25rem),24rem)] -translate-x-1/2 pb-[max(0.25rem,env(safe-area-inset-bottom))] pointer-events-auto sm:bottom-5"
+                >
+                    <div
+                        class="flex flex-col gap-2 rounded-2xl border border-sem-info/20 bg-sem-surface/95 px-3 py-2.5 shadow-xl backdrop-blur-md"
+                    >
+                        <div class="flex items-center gap-1.5 text-sem-info">
+                            <MaterialDesignIcon icon-name="translate" class="size-4 shrink-0" />
+                            <span class="text-sm font-semibold leading-none">{{
+                                $t("messages.translate_select_target")
+                            }}</span>
+                        </div>
+                        <div class="flex flex-wrap items-stretch gap-2 sm:flex-nowrap">
+                            <select
+                                v-model="translateTargetModalValue"
+                                class="min-h-[2.5rem] min-w-0 flex-1 rounded-lg border border-sem-border/90 bg-sem-surface/90 px-2.5 py-1.5 text-sm text-sem-fg"
+                                :aria-label="$t('messages.translate_select_target')"
+                            >
+                                <option
+                                    v-for="opt in translateTargetSelectOptions"
+                                    :key="`relay-bubble-${opt.value}`"
+                                    :value="opt.value"
+                                >
+                                    {{ opt.label }}
+                                </option>
+                            </select>
+                            <button
+                                type="button"
+                                class="primary-chip px-3.5 py-2 text-xs"
+                                :disabled="!translateTargetSelectOptions.length || isTranslateTargetModalWorking"
+                                @click="confirmRelayTranslate"
+                            >
+                                {{ $t("translator.translate") }}
+                            </button>
+                            <button
+                                type="button"
+                                class="rounded-lg p-2 text-sem-fg-muted hover:bg-sem-fg/5"
+                                :title="$t('common.close')"
+                                :disabled="isTranslateTargetModalWorking"
+                                @click="closeRelayTranslateBar()"
+                            >
+                                <MaterialDesignIcon icon-name="close" class="size-4" />
+                            </button>
+                        </div>
+                        <label class="flex select-none items-center gap-2 text-xs text-sem-fg-muted">
+                            <input
+                                v-model="relayTranslateAuto"
+                                type="checkbox"
+                                class="h-3.5 w-3.5 rounded border-sem-border/90 accent-sem-info"
+                            />
+                            {{ $t("messages.translate_auto_conversation") }}
+                        </label>
+                    </div>
+                </div>
+            </Teleport>
         </template>
     </div>
 </template>
@@ -1962,6 +2076,7 @@ export default {
                     unreadBeforeSeq: inst?.proxy.$data?.unreadDividerSeq ?? null,
                 }),
                 onScrollState: (el, distanceToBottom) => inst?.proxy._onMessagesScrollState(distanceToBottom),
+                onOlderPage: (msgs) => inst?.proxy.onRelayOlderMessages(msgs),
                 t: (...args) => inst?.proxy.$t(...args),
             }),
             ...useMessageDrafts({
@@ -2058,6 +2173,13 @@ export default {
             },
             translationPacks: [],
             messageTranslations: {},
+            translateTargetBarOpen: false,
+            translateTargetModalValue: "",
+            translateTargetModalContext: null,
+            isTranslateTargetModalWorking: false,
+            isTranslatingComposer: false,
+            relayTranslateAuto: false,
+            bubbleTranslateBarIgnoreOutsideUntil: 0,
             members: [],
             composer: "",
             replyTarget: null,
@@ -2242,6 +2364,31 @@ export default {
         relayChatPageSelf() {
             return this;
         },
+        translateTargetSelectOptions() {
+            const userLocale = (useConfigStore().config?.locale || navigator.language || "en").slice(0, 2);
+            let displayNames;
+            try {
+                displayNames = new Intl.DisplayNames([userLocale], { type: "language" });
+            } catch {
+                displayNames = { of: (code) => code };
+            }
+            const opts = (this.translationPacks || []).map((pack) => {
+                const pair = String(pack.pair || "")
+                    .toLowerCase()
+                    .slice(0, 4);
+                const from = pack.from || pair.slice(0, 2);
+                const to = pack.to || pair.slice(2, 4);
+                const fromName = displayNames.of(from) || from;
+                const toName = displayNames.of(to) || to;
+                return {
+                    value: pair,
+                    label: `${fromName} -> ${toName}`,
+                };
+            });
+            return opts
+                .filter((opt) => opt.value.length === 4)
+                .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
+        },
         useVirtualMessageList() {
             if (this.messageTimeline.length < MIN_VIRTUAL_RELAY_ENTRIES) {
                 return false;
@@ -2282,11 +2429,13 @@ export default {
         },
         selectedHubHash() {
             this.messageTranslations = {};
+            this.closeRelayTranslateBar(true);
             this.persistRelayLayout();
             nextTick(() => this.bindComposerOverlayObserver());
         },
         selectedRoom() {
             this.messageTranslations = {};
+            this.closeRelayTranslateBar(true);
             this.persistRelayLayout();
             nextTick(() => this.bindComposerOverlayObserver());
         },
@@ -3525,15 +3674,76 @@ export default {
             }
             return `relay:${String(hub).toLowerCase()}:${room}`;
         },
-        async hydrateRelayTranslationsFromCache() {
-            let pair = "";
+        _relayTranslatePrefsKey() {
+            const hub = this.selectedHubHash;
+            const room = this.selectedRoom;
+            if (!hub || !room) {
+                return null;
+            }
+            return (
+                STORAGE_KEYS.RELAY_TRANSLATE_PREFS_PREFIX + String(hub).toLowerCase() + "." + encodeURIComponent(room)
+            );
+        },
+        _readRelayTranslatePrefs() {
+            const key = this._relayTranslatePrefsKey();
+            if (!key) {
+                return null;
+            }
             try {
-                const saved = localStorage.getItem(STORAGE_KEYS.TRANSLATE_TARGET_LANG);
-                if (saved && /^[a-zA-Z]{4}$/.test(saved)) {
-                    pair = saved.toLowerCase();
+                const parsed = JSON.parse(localStorage.getItem(key) || "null");
+                if (parsed && typeof parsed === "object") {
+                    return {
+                        pair:
+                            String(parsed.pair || "")
+                                .toLowerCase()
+                                .slice(0, 4) || null,
+                        auto: parsed.auto === true,
+                    };
                 }
             } catch {
                 /* empty */
+            }
+            return null;
+        },
+        _persistRelayTranslatePrefs(pair, auto) {
+            const key = this._relayTranslatePrefsKey();
+            const pairNorm = String(pair || "")
+                .toLowerCase()
+                .slice(0, 4);
+            if (!key || pairNorm.length < 4) {
+                return;
+            }
+            try {
+                localStorage.setItem(key, JSON.stringify({ pair: pairNorm, auto: auto === true }));
+            } catch {
+                /* empty */
+            }
+        },
+        _persistTranslateTargetLang(pair) {
+            const pairNorm = String(pair || "")
+                .toLowerCase()
+                .slice(0, 4);
+            if (pairNorm.length < 4) {
+                return;
+            }
+            try {
+                localStorage.setItem(STORAGE_KEYS.TRANSLATE_TARGET_LANG, pairNorm);
+            } catch {
+                /* empty */
+            }
+        },
+        async hydrateRelayTranslationsFromCache(onlyMessages) {
+            const prefs = this._readRelayTranslatePrefs();
+            let pair = prefs?.pair || "";
+            if (!pair) {
+                try {
+                    const saved = localStorage.getItem(STORAGE_KEYS.TRANSLATE_TARGET_LANG);
+                    if (saved && /^[a-zA-Z]{4}$/.test(saved)) {
+                        pair = saved.toLowerCase();
+                    }
+                } catch {
+                    /* empty */
+                }
             }
             if (!pair) {
                 pair = this.defaultRelayTranslatePair();
@@ -3548,7 +3758,8 @@ export default {
             const pairNorm = pair.slice(0, 4);
             const source = pairNorm.slice(0, 2);
             const target = pairNorm.slice(2, 4);
-            for (const msg of this.messages) {
+            const list = onlyMessages || this.messages;
+            for (const msg of list) {
                 if (!msg || msg.kind !== "msg" || !msg.text) {
                     continue;
                 }
@@ -3579,27 +3790,150 @@ export default {
             return this.translationPacks.length > 0 && Boolean(msg?.text) && msg.kind === "msg";
         },
         defaultRelayTranslatePair() {
+            const packPairs = (this.translationPacks || []).map((p) => String(p.pair || "").toLowerCase());
+            const prefs = this._readRelayTranslatePrefs();
+            if (prefs?.pair && packPairs.includes(prefs.pair)) {
+                return prefs.pair;
+            }
             try {
-                const saved = localStorage.getItem(STORAGE_KEYS.TRANSLATE_TARGET_LANG);
-                if (saved && this.translationPacks.some((p) => p.pair === saved)) {
+                const saved = String(localStorage.getItem(STORAGE_KEYS.TRANSLATE_TARGET_LANG) || "").toLowerCase();
+                if (saved && packPairs.includes(saved)) {
                     return saved;
                 }
             } catch {
                 /* empty */
             }
-            return this.translationPacks[0]?.pair || "";
+            return packPairs[0] || "";
+        },
+        closeRelayTranslateBar(force = false) {
+            if (!force && this.isTranslateTargetModalWorking) {
+                return;
+            }
+            this.translateTargetBarOpen = false;
+            this.translateTargetModalContext = null;
+        },
+        onRelayTranslateBarClickOutside() {
+            if (this.isTranslateTargetModalWorking) {
+                return;
+            }
+            const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+            if (now < this.bubbleTranslateBarIgnoreOutsideUntil) {
+                return;
+            }
+            if (this.translateTargetModalContext?.type === "bubble") {
+                this.closeRelayTranslateBar();
+            }
+        },
+        openRelayTranslateFromMenu() {
+            const msg = this.messageMenu.msg;
+            this.closeMessageMenu();
+            if (!msg || !this.canTranslateRelayMessage(msg)) {
+                return;
+            }
+            const open = async () => {
+                if (!this.translationPacks.length) {
+                    await this.loadTranslationPacks();
+                }
+                if (!this.canTranslateRelayMessage(msg)) {
+                    return;
+                }
+                const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+                this.bubbleTranslateBarIgnoreOutsideUntil = now + 500;
+                this.translateTargetModalContext = { type: "bubble", msg };
+                this.translateTargetModalValue = this.defaultRelayTranslatePair();
+                this.relayTranslateAuto = this._readRelayTranslatePrefs()?.auto === true;
+                this.translateTargetBarOpen = true;
+            };
+            queueMicrotask(() => {
+                void open();
+            });
+        },
+        async toggleRelayComposeTranslate() {
+            if (this.translateTargetBarOpen && this.translateTargetModalContext?.type === "compose") {
+                this.closeRelayTranslateBar();
+                return;
+            }
+            if (!this.composer.trim() || this.isTranslatingComposer) {
+                return;
+            }
+            if (!this.translationPacks.length) {
+                await this.loadTranslationPacks();
+            }
+            this.translateTargetModalContext = { type: "compose" };
+            this.translateTargetModalValue = this.defaultRelayTranslatePair();
+            this.translateTargetBarOpen = true;
+        },
+        async confirmRelayTranslate() {
+            if (this.isTranslateTargetModalWorking || !this.translateTargetSelectOptions.length) {
+                return;
+            }
+            const targetLang = this.translateTargetModalValue;
+            const ctx = this.translateTargetModalContext;
+            if (!ctx) {
+                return;
+            }
+            this.isTranslateTargetModalWorking = true;
+            try {
+                this._persistTranslateTargetLang(targetLang);
+                if (ctx.type === "compose") {
+                    await this.applyRelayComposeTranslation(targetLang);
+                } else if (ctx.type === "bubble" && ctx.msg) {
+                    await this.applyRelayMessageTranslation(ctx.msg, targetLang);
+                    this._persistRelayTranslatePrefs(targetLang, this.relayTranslateAuto);
+                    if (this.relayTranslateAuto) {
+                        this.autoTranslateLoadedRelay();
+                    }
+                }
+                this.closeRelayTranslateBar(true);
+            } catch (e) {
+                console.error(e);
+            } finally {
+                this.isTranslateTargetModalWorking = false;
+            }
+        },
+        async applyRelayComposeTranslation(targetPair) {
+            if (!this.composer.trim()) {
+                return;
+            }
+            const pair = String(targetPair || "")
+                .toLowerCase()
+                .slice(0, 4);
+            if (pair.length < 4) {
+                return;
+            }
+            this.isTranslatingComposer = true;
+            try {
+                const result = await TranslationService.translate({
+                    from: pair.slice(0, 2),
+                    to: pair.slice(2, 4),
+                    text: this.composer,
+                });
+                if (result?.target?.text) {
+                    this.composer = result.target.text;
+                }
+            } catch (e) {
+                console.error("Relay compose translation failed:", e);
+                ToastUtils.error(this.$t("messages.translation_failed"));
+                throw e;
+            } finally {
+                this.isTranslatingComposer = false;
+            }
         },
         async translateRelayMessageFromMenu() {
             const msg = this.messageMenu.msg;
             this.closeMessageMenu();
+            await this.applyRelayMessageTranslation(msg, this.defaultRelayTranslatePair());
+        },
+        async applyRelayMessageTranslation(msg, targetPair, options = {}) {
             if (!msg?.text) {
                 return;
             }
-            const pair = this.defaultRelayTranslatePair();
-            if (!pair || pair.length < 4) {
+            const pairNorm = String(targetPair || "")
+                .toLowerCase()
+                .slice(0, 4);
+            if (pairNorm.length < 4) {
                 return;
             }
-            const pairNorm = pair.slice(0, 4);
             const source = pairNorm.slice(0, 2);
             const target = pairNorm.slice(2, 4);
             const key = this.messageKey(msg);
@@ -3658,8 +3992,44 @@ export default {
             } catch (e) {
                 console.error("Relay translation failed:", e);
                 delete this.messageTranslations[key];
-                ToastUtils.error(this.$t("messages.translation_failed"));
+                if (!options.silent) {
+                    ToastUtils.error(this.$t("messages.translation_failed"));
+                }
             }
+        },
+        autoTranslateLoadedRelay() {
+            const prefs = this._readRelayTranslatePrefs();
+            if (!prefs?.auto || !prefs.pair || !this.translationPacks.length) {
+                return;
+            }
+            const pending = this.messages
+                .filter(
+                    (msg) =>
+                        msg?.kind === "msg" &&
+                        msg.text &&
+                        !this.isOwnRelayMessage(msg) &&
+                        !this.messageTranslations[this.messageKey(msg)]
+                )
+                .slice(-15);
+            for (const msg of pending) {
+                void this.applyRelayMessageTranslation(msg, prefs.pair, { silent: true });
+            }
+        },
+        _maybeAutoTranslateRelay(msg) {
+            const prefs = this._readRelayTranslatePrefs();
+            if (!prefs?.auto || !prefs.pair || !this.translationPacks.length) {
+                return;
+            }
+            if (!msg || msg.kind !== "msg" || !msg.text || this.isOwnRelayMessage(msg)) {
+                return;
+            }
+            if (this.messageTranslations[this.messageKey(msg)]) {
+                return;
+            }
+            void this.applyRelayMessageTranslation(msg, prefs.pair, { silent: true });
+        },
+        onRelayOlderMessages(msgs) {
+            void this.hydrateRelayTranslationsFromCache(msgs);
         },
         relayMessageTranslation(msg) {
             return this.messageTranslations[this.messageKey(msg)] || null;
@@ -4161,6 +4531,7 @@ export default {
                 this.members = response.data?.members || [];
                 this.hasMorePrevious = Boolean(response.data?.has_more);
                 await this.hydrateRelayTranslationsFromCache();
+                this.autoTranslateLoadedRelay();
                 this.scrollToBottom();
                 // Always dismiss unread for the opened room (including layout restore /
                 // page navigation when the room was already selected).
@@ -5083,6 +5454,7 @@ export default {
                 }
                 if (!ignored && this.pushLiveMessage(json.message)) {
                     this._invalidateMessageTimelineCache();
+                    this._maybeAutoTranslateRelay(json.message);
                     if (this.relayAtBottom) {
                         this.scrollToBottom();
                     } else if (json.message.kind === "msg" || json.message.kind === "action") {
