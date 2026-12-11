@@ -23,8 +23,11 @@ from meshchatx.src.backend.app_security_settings import (
     get_web_ui_ip_allowlist,
 )
 from meshchatx.src.backend.config_manager import (
+    MAP_GEOCODER_DEFAULT,
+    MAP_NOMINATIM_LEGACY,
     MAP_TILE_SERVER_OSM_DEFAULT,
     MAP_TILE_SERVER_PM_TILES_DEFAULT,
+    effective_geocoder_url,
 )
 from meshchatx.src.backend.constants import API_V1_PREFIX
 from meshchatx.src.backend.csrf import validate_csrf_header
@@ -603,7 +606,7 @@ def create_security_middleware(app):
                 [
                     "https://*.tile.openstreetmap.org",
                     "https://tile.openstreetmap.org",
-                    "https://nominatim.openstreetmap.org",
+                    MAP_GEOCODER_DEFAULT,
                     "https://*.cartocdn.com",
                     "https://tiles.openfreemap.org",
                     "https://*.openfreemap.org",
@@ -712,11 +715,14 @@ def create_security_middleware(app):
                 add_domain_from_url(map_tile_url, img_sources)
                 add_domain_from_url(map_tile_url, connect_sources)
 
-            # Add nominatim API domain under the same default-vs-custom split.
-            nominatim_url = app.current_context.config.map_nominatim_api_url.get()
-            if not privacy_mode or (
-                nominatim_url
-                and nominatim_url.strip() != "https://nominatim.openstreetmap.org"
+            # Add geocoder domain under the same default-vs-custom split.
+            # A saved Nominatim default is treated as the shipped geocoder.
+            nominatim_url = effective_geocoder_url(
+                app.current_context.config.map_nominatim_api_url.get()
+            )
+            if not privacy_mode or nominatim_url not in (
+                MAP_GEOCODER_DEFAULT,
+                MAP_NOMINATIM_LEGACY,
             ):
                 add_domain_from_url(nominatim_url, connect_sources)
 

@@ -2,6 +2,16 @@
 
 MAP_TILE_SERVER_OSM_DEFAULT = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 MAP_TILE_SERVER_PM_TILES_DEFAULT = "https://s3.quad4.io/pmtiles/planet.pmtiles"
+MAP_GEOCODER_DEFAULT = "https://geocoder.quad4.io"
+MAP_NOMINATIM_LEGACY = "https://nominatim.openstreetmap.org"
+
+
+def effective_geocoder_url(value: str | None) -> str:
+    """Return the geocoder base URL, mapping a blank or old Nominatim default."""
+    text = str(value or "").strip().rstrip("/")
+    if not text or text == MAP_NOMINATIM_LEGACY:
+        return MAP_GEOCODER_DEFAULT
+    return text
 
 
 class ConfigManager:
@@ -385,7 +395,7 @@ class ConfigManager:
         self.map_nominatim_api_url = self.StringConfig(
             self,
             "map_nominatim_api_url",
-            "https://nominatim.openstreetmap.org",
+            MAP_GEOCODER_DEFAULT,
         )
         self.map_overlay_max_bytes = self.IntConfig(
             self,

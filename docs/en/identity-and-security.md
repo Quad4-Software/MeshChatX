@@ -100,12 +100,12 @@ External links are a different surface. When you open an http(s) link in the UI,
 MeshChatX traffic stays on your devices except for the following, all of which you can change or disable:
 
 - **Map basemap:** the default is the Quad4 planet PMTiles archive at https://s3.quad4.io/pmtiles/planet.pmtiles. Point it at any PMTiles or MBTiles source, including self-hosted or fully offline archives. See **Offline maps**.
-- **Place search:** Nominatim at https://nominatim.openstreetmap.org is the default geocoder. Change the URL in map settings or run your own instance.
+- **Place search:** the default geocoder is https://geocoder.quad4.io. Change the URL in map settings to another server that uses the same /api and /reverse layout, or run your own. Results are OpenStreetMap data. The map shows © OpenStreetMap contributors.
 - **Raster tiles:** https://tile.openstreetmap.org is available as an alternative basemap through the same setting.
 - **Update checks:** off by default. When enabled they contact github.com release feeds.
 - **Configured services:** OIDC discovery and token requests go to your identity provider, translation calls go to the translation backend you pick, and plugin fetches go to the plugin index you configure.
 
-Map tiles and geocoding are fetched by the UI itself, so privacy mode does not cover them. For a fully offline map, load an MBTiles or PMTiles archive and point the tile and Nominatim URLs at local or self-hosted servers. Privacy mode still blocks the backend-initiated fetches on this page.
+Map tiles and geocoding are fetched by the UI itself, so privacy mode does not cover them. For a fully offline map, load an MBTiles or PMTiles archive and point the tile and geocoder URLs at local or self-hosted servers. Privacy mode still blocks the backend-initiated fetches on this page.
 
 ## Linux sandboxing
 

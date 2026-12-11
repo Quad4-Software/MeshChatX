@@ -1251,7 +1251,11 @@ import {
 import {
     fetchTileBlobWithRetry,
     fetchJsonWithRetry,
-    buildNominatimSearchUrl,
+    buildGeocoderSearchUrl,
+    buildGeocoderReverseUrl,
+    parseGeocoderResponse,
+    effectiveGeocoderBase,
+    DEFAULT_GEOCODER_BASE_URL,
     neighborTileCoords,
     expandTileUrl,
     ResolvedTileJSON,
@@ -1405,7 +1409,7 @@ export default {
             searchGeneration: 0,
             isSearchFocused: false,
             searchError: null,
-            nominatimApiUrl: "https://nominatim.openstreetmap.org",
+            nominatimApiUrl: DEFAULT_GEOCODER_BASE_URL,
             searchTimeout: null,
 
             // export mode
@@ -2005,7 +2009,7 @@ export default {
                     this.tileServerUrl = this.config.map_tile_server_url;
                 }
                 if (this.config.map_nominatim_api_url) {
-                    this.nominatimApiUrl = this.config.map_nominatim_api_url;
+                    this.nominatimApiUrl = effectiveGeocoderBase(this.config.map_nominatim_api_url);
                 }
             } catch (e) {
                 console.error("Failed to load config", e);
@@ -2712,6 +2716,7 @@ export default {
                 "openfreemap.org",
                 "cartocdn.com",
                 "s3.quad4.io",
+                "geocoder.quad4.io",
                 "thunderforest.com",
                 "stamen.com",
                 "google.com",
@@ -3405,7 +3410,7 @@ export default {
             this.dismissTileConnectivityBanner();
 
             if (enabled) {
-                const defaultNominatimUrl = "https://nominatim.openstreetmap.org";
+                const defaultNominatimUrl = DEFAULT_GEOCODER_BASE_URL;
 
                 const isCustomTileLocal = this.isLocalUrl(this.tileServerUrl);
                 const isDefaultTileOnline = this.isDefaultOnlineUrl(this.tileServerUrl);
@@ -3802,8 +3807,16 @@ export default {
                     refLon: this.currentCenter?.[0] || 0,
                 });
                 if (parsed.ok && Number.isFinite(parsed.lat) && Number.isFinite(parsed.lon)) {
+                    let label = parsed.kind || "coordinates";
+                    if (!this.offlineEnabled) {
+                        const place = await this.lookupGeocoderReverse(parsed.lat, parsed.lon);
+                        if (gen !== this.searchGeneration) return;
+                        if (place) {
+                            label = place;
+                        }
+                    }
                     this.selectSearchResult({
-                        display_name: parsed.kind || "coordinates",
+                        display_name: label,
                         lat: parsed.lat,
                         lon: parsed.lon,
                         type: parsed.kind || "coords",
@@ -3811,7 +3824,7 @@ export default {
                     return;
                 }
 
-                const defaultNominatimUrl = "https://nominatim.openstreetmap.org";
+                const defaultNominatimUrl = DEFAULT_GEOCODER_BASE_URL;
                 const isCustomLocal = this.isLocalUrl(this.nominatimApiUrl);
                 const isDefaultOnline = this.isDefaultOnlineUrl(this.nominatimApiUrl);
 
@@ -3829,14 +3842,15 @@ export default {
                     }
                 }
 
-                const url = buildNominatimSearchUrl(this.nominatimApiUrl, query);
+                const url = buildGeocoderSearchUrl(this.nominatimApiUrl, query, {
+                    limit: 8,
+                    lat: Number(this.currentCenter?.[1]),
+                    lon: Number(this.currentCenter?.[0]),
+                    zoom: this.currentZoom,
+                });
                 const result = await fetchJsonWithRetry(
                     url,
-                    {
-                        headers: {
-                            "User-Agent": "ReticulumMeshChatX/1.0",
-                        },
-                    },
+                    {},
                     {
                         timeoutMs: NOMINATIM_FETCH_TIMEOUT_MS,
                         retries: NOMINATIM_FETCH_RETRIES,
@@ -3846,10 +3860,10 @@ export default {
                 if (gen !== this.searchGeneration) return;
 
                 if (!result.ok) {
-                    if (result.status) {
-                        this.searchError = `${this.$t("map.search_error")} (HTTP ${result.status})`;
-                    } else if (result.error && result.error.name === "AbortError") {
+                    if (result.status === 503 || (result.error && result.error.name === "AbortError")) {
                         this.searchError = this.$t("map.search_timeout_error");
+                    } else if (result.status) {
+                        this.searchError = `${this.$t("map.search_error")} (HTTP ${result.status})`;
                     } else {
                         this.searchError = this.$t("map.search_connection_error");
                     }
@@ -3859,14 +3873,9 @@ export default {
                 const data = await result.response.json();
                 if (gen !== this.searchGeneration) return;
 
-                if (Array.isArray(data) && data.length > 0) {
-                    this.searchResults = data.map((item) => ({
-                        display_name: item.display_name,
-                        lat: parseFloat(item.lat),
-                        lon: parseFloat(item.lon),
-                        type: item.type || item.class || "",
-                        boundingbox: item.boundingbox,
-                    }));
+                const places = parseGeocoderResponse(data);
+                if (places.length > 0) {
+                    this.searchResults = places;
                 } else {
                     this.searchError = this.$t("map.search_no_results");
                 }
@@ -3878,6 +3887,27 @@ export default {
                 if (gen === this.searchGeneration) {
                     this.isSearching = false;
                 }
+            }
+        },
+        async lookupGeocoderReverse(lat, lon) {
+            try {
+                const url = buildGeocoderReverseUrl(this.nominatimApiUrl, lat, lon, 1);
+                const result = await fetchJsonWithRetry(
+                    url,
+                    {},
+                    {
+                        timeoutMs: NOMINATIM_FETCH_TIMEOUT_MS,
+                        retries: NOMINATIM_FETCH_RETRIES,
+                        retryBaseDelayMs: NOMINATIM_FETCH_RETRY_BASE_DELAY_MS,
+                    }
+                );
+                if (!result.ok) {
+                    return "";
+                }
+                const data = await result.response.json();
+                return parseGeocoderResponse(data)[0]?.display_name || "";
+            } catch {
+                return "";
             }
         },
         selectSearchResult(result) {

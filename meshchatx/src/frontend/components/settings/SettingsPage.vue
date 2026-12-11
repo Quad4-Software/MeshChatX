@@ -3440,7 +3440,7 @@ export default {
                 map_default_lon: "0.0",
                 map_default_zoom: 2,
                 map_tile_server_url: "https://s3.quad4.io/pmtiles/planet.pmtiles",
-                map_nominatim_api_url: "https://nominatim.openstreetmap.org",
+                map_nominatim_api_url: "https://geocoder.quad4.io",
                 map_offline_enabled: true,
                 map_tile_cache_enabled: true,
                 map_coordinate_format: "wgs84",

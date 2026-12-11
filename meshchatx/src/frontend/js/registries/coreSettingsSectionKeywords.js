@@ -576,6 +576,7 @@ export const CORE_SETTINGS_SECTION_KEYWORDS = {
         "cache",
         "MBTiles",
         "nominatim",
+        "geocoder",
         "app.map_tiles_heading",
         "app.map_offline_enabled",
         "app.map_tile_cache_enabled",

@@ -71,6 +71,17 @@
                         {{ result.type }}
                     </div>
                 </button>
+                <div v-if="results.length > 0" class="px-4 py-2 text-[10px] text-sem-fg-muted">
+                    ©
+                    <a
+                        href="https://www.openstreetmap.org/copyright"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="underline"
+                        >OpenStreetMap</a
+                    >
+                    contributors
+                </div>
             </div>
         </div>
     </div>

@@ -30,7 +30,7 @@ const PLANET_GLYPHS = "https://protomaps.github.io/basemaps-assets/fonts/{fontst
 const PLANET_SPRITE = "https://protomaps.github.io/basemaps-assets/sprites/v4/light";
 const PLANET_ATTRIBUTION =
     '© <a href="https://protomaps.com" target="_blank" rel="noopener noreferrer">Protomaps</a> ' +
-    '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>';
+    '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors';
 
 let archivePromise = null;
 // Module-level cache: header and directory range requests are shared and

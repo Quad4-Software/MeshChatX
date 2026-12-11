@@ -549,6 +549,7 @@ async def test_csp_demo_mode_allows_map_tiles_with_privacy(mock_rns_minimal, tmp
         response = await security_middleware(request, mock_handler)
         csp = response.headers.get("Content-Security-Policy", "")
         assert "tile.openstreetmap.org" in csp
+        assert "geocoder.quad4.io" in csp
         assert "tiles.openfreemap.org" in csp
         assert "api.example.com" not in csp
 

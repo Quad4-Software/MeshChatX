@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import {
     buildNominatimSearchUrl,
+    buildGeocoderSearchUrl,
+    buildGeocoderReverseUrl,
+    parseGeocoderResponse,
     normalizeHttpBaseUrl,
     fetchTileBlobWithRetry,
     fetchJsonWithRetry,
@@ -17,22 +20,77 @@ describe("mapTileNetwork", () => {
         });
     });
 
-    describe("buildNominatimSearchUrl", () => {
-        it("builds search URL for public nominatim", () => {
+    describe("buildGeocoderSearchUrl", () => {
+        it("sends the old Nominatim default to the MeshChatX geocoder", () => {
             const u = buildNominatimSearchUrl("https://nominatim.openstreetmap.org", "Paris", 5);
-            expect(u).toBe("https://nominatim.openstreetmap.org/search?format=json&q=Paris&limit=5&addressdetails=1");
+            expect(u).toBe("https://geocoder.quad4.io/api?q=Paris&limit=5");
         });
 
-        it("supports custom local mesh nominatim base", () => {
-            const u = buildNominatimSearchUrl("http://192.168.44.1:3000/", "camp", 10);
-            expect(u.startsWith("http://192.168.44.1:3000/search?")).toBe(true);
-            expect(u).toContain(encodeURIComponent("camp"));
+        it("supports a custom local geocoder base", () => {
+            const u = buildGeocoderSearchUrl("http://192.168.44.1:3000/", "camp", 10);
+            expect(u.startsWith("http://192.168.44.1:3000/api?")).toBe(true);
+            expect(u).toContain("q=camp");
+        });
+
+        it("biases the search with lat, lon, and zoom", () => {
+            const u = buildGeocoderSearchUrl("https://geocoder.quad4.io", "Eiffel Tower", {
+                limit: 3,
+                lat: 48.8584,
+                lon: 2.2945,
+                zoom: 12,
+            });
+            expect(u).toContain("q=Eiffel+Tower");
+            expect(u).toContain("limit=3");
+            expect(u).toContain("lat=48.8584");
+            expect(u).toContain("lon=2.2945");
+            expect(u).toContain("zoom=12");
         });
 
         it("encodes query parameters safely", () => {
-            const u = buildNominatimSearchUrl("http://localhost/nom", "a&b=c", 10);
+            const u = buildGeocoderSearchUrl("http://localhost/nom", "a&b=c", 10);
             expect(u).toContain(encodeURIComponent("a&b=c"));
             expect(u).not.toContain("a&b=c&");
+        });
+
+        it("builds a reverse lookup", () => {
+            const u = buildGeocoderReverseUrl("https://geocoder.quad4.io/", 48.2082, 16.3738, 1);
+            expect(u).toBe("https://geocoder.quad4.io/reverse?lat=48.2082&lon=16.3738&limit=1");
+        });
+    });
+
+    describe("parseGeocoderResponse", () => {
+        it("reads a Photon feature and turns extent into a south-north-west-east box", () => {
+            const places = parseGeocoderResponse({
+                features: [
+                    {
+                        geometry: { coordinates: [2.2945, 48.85826] },
+                        properties: {
+                            name: "Tour Eiffel",
+                            housenumber: "5",
+                            street: "Avenue Anatole France",
+                            postcode: "75007",
+                            city: "Paris",
+                            country: "France",
+                            osm_value: "tower",
+                            extent: [2.29331, 48.85905, 2.29569, 48.85748],
+                        },
+                    },
+                ],
+            });
+            expect(places).toHaveLength(1);
+            expect(places[0].lon).toBeCloseTo(2.2945);
+            expect(places[0].lat).toBeCloseTo(48.85826);
+            expect(places[0].type).toBe("tower");
+            expect(places[0].display_name).toContain("Tour Eiffel");
+            expect(places[0].display_name).toContain("Paris");
+            expect(places[0].boundingbox).toEqual(["48.85748", "48.85905", "2.29331", "2.29569"]);
+        });
+
+        it("still accepts a Nominatim result array", () => {
+            const places = parseGeocoderResponse([{ display_name: "Result 1", type: "city", lat: "0", lon: "1" }]);
+            expect(places[0].display_name).toBe("Result 1");
+            expect(places[0].lat).toBe(0);
+            expect(places[0].lon).toBe(1);
         });
     });
 
@@ -100,6 +158,28 @@ describe("mapTileNetwork", () => {
             expect(r.ok).toBe(false);
             expect(r.status).toBe(404);
             expect(global.fetch).toHaveBeenCalledTimes(1);
+            delete global.fetch;
+        });
+
+        it("retries a busy geocoder using Retry-After", async () => {
+            global.fetch = vi
+                .fn()
+                .mockResolvedValueOnce({
+                    ok: false,
+                    status: 503,
+                    headers: { get: (name) => (name === "retry-after" ? "0" : null) },
+                })
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: () => Promise.resolve({ features: [] }),
+                });
+            const r = await fetchJsonWithRetry(
+                "https://geocoder.quad4.io/api?q=x",
+                {},
+                { retries: 1, retryBaseDelayMs: 0 }
+            );
+            expect(r.ok).toBe(true);
+            expect(global.fetch).toHaveBeenCalledTimes(2);
             delete global.fetch;
         });
     });

@@ -10,19 +10,128 @@ export const NOMINATIM_FETCH_TIMEOUT_MS = 16000;
 export const NOMINATIM_FETCH_RETRIES = 1;
 export const NOMINATIM_FETCH_RETRY_BASE_DELAY_MS = 500;
 
+export const DEFAULT_GEOCODER_BASE_URL = "https://geocoder.quad4.io";
+export const LEGACY_NOMINATIM_BASE_URL = "https://nominatim.openstreetmap.org";
+
 export function normalizeHttpBaseUrl(url) {
     if (!url || typeof url !== "string") return "";
     return url.endsWith("/") ? url.slice(0, -1) : url;
 }
 
-export function buildNominatimSearchUrl(nominatimApiUrl, searchQuery, limit = 10) {
-    let base = normalizeHttpBaseUrl(nominatimApiUrl);
-    // Scheme-less hosts or //host paths would resolve relative to the app origin.
+export function effectiveGeocoderBase(url) {
+    let base = normalizeHttpBaseUrl(typeof url === "string" ? url.trim() : "");
     if (base && !base.includes("://")) {
         base = `https://${base.replace(/^\/+/, "")}`;
     }
-    const enc = encodeURIComponent(searchQuery);
-    return `${base}/search?format=json&q=${enc}&limit=${limit}&addressdetails=1`;
+    if (!base || base === LEGACY_NOMINATIM_BASE_URL) {
+        return DEFAULT_GEOCODER_BASE_URL;
+    }
+    return base;
+}
+
+function geocoderSearchOptions(limitOrOptions) {
+    if (typeof limitOrOptions === "number") {
+        return { limit: limitOrOptions };
+    }
+    return limitOrOptions && typeof limitOrOptions === "object" ? limitOrOptions : {};
+}
+
+export function buildGeocoderSearchUrl(geocoderBaseUrl, searchQuery, limitOrOptions = 10) {
+    const base = effectiveGeocoderBase(geocoderBaseUrl);
+    const options = geocoderSearchOptions(limitOrOptions);
+    const params = new URLSearchParams();
+    params.set("q", String(searchQuery ?? ""));
+    const limit = Number(options.limit);
+    params.set("limit", String(Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 10));
+    const lat = Number(options.lat);
+    const lon = Number(options.lon);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        params.set("lat", String(lat));
+        params.set("lon", String(lon));
+    }
+    const zoom = Number(options.zoom);
+    if (Number.isFinite(zoom)) {
+        params.set("zoom", String(Math.round(zoom)));
+    }
+    return `${base}/api?${params.toString()}`;
+}
+
+export function buildGeocoderReverseUrl(geocoderBaseUrl, lat, lon, limit = 1) {
+    const base = effectiveGeocoderBase(geocoderBaseUrl);
+    const params = new URLSearchParams();
+    params.set("lat", String(lat));
+    params.set("lon", String(lon));
+    const n = Number(limit);
+    params.set("limit", String(Number.isFinite(n) && n > 0 ? Math.floor(n) : 1));
+    return `${base}/reverse?${params.toString()}`;
+}
+
+export function geocoderFeatureLabel(properties) {
+    const props = properties || {};
+    const streetLine = [props.housenumber, props.street].filter(Boolean).join(" ").trim();
+    const parts = [];
+    if (props.name) {
+        parts.push(props.name);
+    }
+    if (streetLine && streetLine !== props.name) {
+        parts.push(streetLine);
+    }
+    for (const key of ["postcode", "city", "state", "country"]) {
+        const value = props[key];
+        if (value && !parts.includes(value)) {
+            parts.push(value);
+        }
+    }
+    return parts.join(", ");
+}
+
+export function parseGeocoderResponse(data) {
+    if (data && Array.isArray(data.features)) {
+        const out = [];
+        for (const feature of data.features) {
+            const coords = feature?.geometry?.coordinates;
+            if (!Array.isArray(coords) || coords.length < 2) {
+                continue;
+            }
+            const lon = Number(coords[0]);
+            const lat = Number(coords[1]);
+            if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+                continue;
+            }
+            const props = feature.properties || {};
+            let boundingbox = null;
+            if (Array.isArray(props.extent) && props.extent.length === 4) {
+                const [west, north, east, south] = props.extent.map(Number);
+                if ([west, north, east, south].every(Number.isFinite)) {
+                    boundingbox = [String(south), String(north), String(west), String(east)];
+                }
+            }
+            out.push({
+                display_name: geocoderFeatureLabel(props) || `${lat}, ${lon}`,
+                lat,
+                lon,
+                type: props.osm_value || props.type || "",
+                boundingbox,
+            });
+        }
+        return out;
+    }
+    if (!Array.isArray(data)) {
+        return [];
+    }
+    return data
+        .map((item) => ({
+            display_name: item.display_name,
+            lat: parseFloat(item.lat),
+            lon: parseFloat(item.lon),
+            type: item.type || item.class || "",
+            boundingbox: item.boundingbox,
+        }))
+        .filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lon));
+}
+
+export function buildNominatimSearchUrl(nominatimApiUrl, searchQuery, limit = 10) {
+    return buildGeocoderSearchUrl(nominatimApiUrl, searchQuery, limit);
 }
 
 export function lonLatToTileXY(lon, lat, zoom) {
@@ -144,11 +253,20 @@ export async function fetchJsonWithRetry(url, init = {}, options = {}) {
     const retries = options.retries ?? NOMINATIM_FETCH_RETRIES;
     const baseDelay = options.retryBaseDelayMs ?? NOMINATIM_FETCH_RETRY_BASE_DELAY_MS;
     let lastErr;
+    let skipLeadDelay = false;
     for (let attempt = 0; attempt <= retries; attempt++) {
-        if (attempt > 0) await delay(baseDelay * attempt);
+        if (attempt > 0 && !skipLeadDelay) await delay(baseDelay * attempt);
+        skipLeadDelay = false;
         try {
             const response = await fetchWithTimeout(url, init, timeoutMs);
             if (!response.ok) {
+                if (response.status === 503 && attempt < retries) {
+                    const retryAfter = Number(response.headers?.get?.("retry-after"));
+                    const waitMs = Number.isFinite(retryAfter) && retryAfter >= 0 ? retryAfter * 1000 : baseDelay;
+                    await delay(waitMs);
+                    skipLeadDelay = true;
+                    continue;
+                }
                 return { ok: false, status: response.status, error: new Error(`HTTP ${response.status}`) };
             }
             return { ok: true, response };

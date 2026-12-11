@@ -374,8 +374,8 @@ describe("MapPage.vue", () => {
         expect(global.fetch).toHaveBeenCalled();
         const calledUrl = String(global.fetch.mock.calls[0][0]);
         expect(calledUrl).toContain("127.0.0.1:18181");
-        expect(calledUrl).toContain("/search?");
-        expect(calledUrl).toContain(encodeURIComponent("hq"));
+        expect(calledUrl).toContain("/api?");
+        expect(calledUrl).toContain("q=hq");
 
         delete global.fetch;
     });

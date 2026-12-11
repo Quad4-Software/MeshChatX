@@ -86,6 +86,7 @@ from meshchatx.src.backend.auto_resend_guard import (
     should_skip_for_budget,
 )
 from meshchatx.src.backend.colour_utils import ColourUtils
+from meshchatx.src.backend.config_manager import effective_geocoder_url
 from meshchatx.src.backend.constants import (
     ANNOUNCE_SEND_MIN_INTERVAL_SECONDS,
     API_V1_PREFIX,
@@ -9217,7 +9218,9 @@ class ReticulumMeshChat:
             "map_default_lon": ctx.config.map_default_lon.get(),
             "map_default_zoom": ctx.config.map_default_zoom.get(),
             "map_tile_server_url": ctx.config.map_tile_server_url.get(),
-            "map_nominatim_api_url": ctx.config.map_nominatim_api_url.get(),
+            "map_nominatim_api_url": effective_geocoder_url(
+                ctx.config.map_nominatim_api_url.get()
+            ),
             "map_overlay_max_bytes": ctx.config.map_overlay_max_bytes.get(),
             "map_overlay_max_features": ctx.config.map_overlay_max_features.get(),
             "map_overlay_max_kmz_uncompressed_bytes": ctx.config.map_overlay_max_kmz_uncompressed_bytes.get(),
