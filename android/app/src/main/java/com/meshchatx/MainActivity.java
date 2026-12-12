@@ -643,12 +643,6 @@ public class MainActivity extends AppCompatActivity {
 
     private void requestRuntimePermissionsIfNeeded() {
         List<String> missingPermissions = new ArrayList<>();
-        addIfMissing(missingPermissions, Manifest.permission.RECORD_AUDIO);
-        addIfMissing(missingPermissions, Manifest.permission.CAMERA);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            addIfMissing(missingPermissions, Manifest.permission.BLUETOOTH_CONNECT);
-            addIfMissing(missingPermissions, Manifest.permission.BLUETOOTH_SCAN);
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             addIfMissing(missingPermissions, Manifest.permission.POST_NOTIFICATIONS);
         }
@@ -656,12 +650,6 @@ public class MainActivity extends AppCompatActivity {
             addIfMissing(missingPermissions, Manifest.permission.WRITE_EXTERNAL_STORAGE);
         }
         if (!missingPermissions.isEmpty()) {
-            for (String permission : missingPermissions) {
-                if (Manifest.permission.BLUETOOTH_CONNECT.equals(permission)
-                    || Manifest.permission.BLUETOOTH_SCAN.equals(permission)) {
-                    markBluetoothPermissionPrompted(permission);
-                }
-            }
             ActivityCompat.requestPermissions(
                 this,
                 missingPermissions.toArray(new String[0]),

@@ -1,5 +1,5 @@
 Reticulum MeshChatX - Third-party notices
-Generated at: 2026-12-05T22:35:32.007504Z
+Generated at: 2026-12-12T15:36:43.988337Z
 Frontend source: pnpm
 
 Python dependencies
@@ -28,7 +28,7 @@ attrs 26.1.0
 audioop-lts 0.2.2
   License: PSF-2.0
   Author: -
-bcrypt 5.0.0
+bcrypt 5.1.0
   License: Apache-2.0
   Author: The Python Cryptographic Authority developers <cryptography-dev@python.org>
 bleak 3.1.0
@@ -43,7 +43,7 @@ certifi 2026.11.20
 cffi 2.1.1
   License: MIT-0
   Author: Armin Rigo, Maciej Fijalkowski
-cryptography 50.0.2
+cryptography 51.0.1
   License: Apache-2.0 OR BSD-3-Clause
   Author: The Python Cryptographic Authority and individual contributors <cryptography-dev@python.org>
 dbus-fast 5.2.0
@@ -85,7 +85,7 @@ multidict 7.2.1
 numpy 2.5.5
   License: BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
   Author: Travis E. Oliphant et al.
-packaging 26.3
+packaging 26.4
   License: Apache-2.0 OR BSD-2-Clause
   Author: Donald Stufft <donald@stufft.io>
 propcache 0.5.4
@@ -103,8 +103,8 @@ pycparser 3.12
 pylsqpack 1.1.3
   License: BSD-3-Clause
   Author: Jeremy Lainé <jeremy.laine@m4x.org>
-pyOpenSSL 26.4.0
-  License: Apache License, Version 2.0
+pyOpenSSL 26.5.1
+  License: Apache-2.0
   Author: The pyOpenSSL developers
 pyserial 3.5
   License: BSD
@@ -253,7 +253,7 @@ Node dependencies
 @eslint-community/regexpp 4.12.2
   License: MIT
   Author: Toru Nagashima
-@eslint/config-array 0.23.5
+@eslint/config-array 0.23.7
   License: Apache-2.0
   Author: Nicholas C. Zakas
 @eslint/config-helpers 0.7.0
@@ -289,21 +289,15 @@ Node dependencies
 @fontsource/space-grotesk 5.3.0
   License: OFL-1.1
   Author: Google Inc.
-@formatjs/ecma402-abstract 2.3.6
+@formatjs/fast-memoize 3.1.8
   License: MIT
   Author: Long Ho
-@formatjs/fast-memoize 2.2.7
-  License: MIT
-  Author: Long Ho
-@formatjs/icu-messageformat-parser 2.11.4
+@formatjs/icu-messageformat-parser 3.5.23
   License: MIT
   Author: -
-@formatjs/icu-skeleton-parser 1.8.16
+@formatjs/icu-skeleton-parser 2.1.13
   License: MIT
   Author: -
-@formatjs/intl-localematcher 0.6.2
-  License: MIT
-  Author: Long Ho
 @humanfs/core 0.19.2
   License: Apache-2.0
   Author: Nicholas C. Zakas
@@ -319,16 +313,16 @@ Node dependencies
 @humanwhocodes/retry 0.4.3
   License: Apache-2.0
   Author: Nicholas C. Zaks
-@intlify/core-base 11.4.18
+@intlify/core-base 11.4.25
   License: MIT
   Author: kazuya kawaguchi
-@intlify/devtools-types 11.4.18
+@intlify/devtools-types 11.4.25
   License: MIT
   Author: kazuya kawaguchi
-@intlify/message-compiler 11.4.18
+@intlify/message-compiler 11.4.25
   License: MIT
   Author: kazuya kawaguchi
-@intlify/shared 11.4.18
+@intlify/shared 11.4.25
   License: MIT
   Author: kazuya kawaguchi
 @isaacs/nonrecursive-glob-match 1.1.0
@@ -373,13 +367,13 @@ Node dependencies
 @mapbox/vector-tile 3.0.0
   License: BSD-3-Clause
   Author: -
-@maplibre/geojson-vt 6.3.1
+@maplibre/geojson-vt 7.0.1
   License: ISC
   Author: Vladimir Agafonkin
-@maplibre/maplibre-gl-style-spec 26.5.1
+@maplibre/maplibre-gl-style-spec 26.7.0
   License: ISC
   Author: MapLibre
-@maplibre/mlt 1.3.0
+@maplibre/mlt 1.4.0
   License: (MIT OR Apache-2.0)
   Author: -
 @maplibre/vt-pbf 4.3.3
@@ -391,13 +385,10 @@ Node dependencies
 @one-ini/wasm 0.2.1
   License: MIT
   Author: -
-@opentelemetry/api 1.9.1
-  License: Apache-2.0
-  Author: OpenTelemetry Authors
-@oxc-parser/binding-linux-x64-gnu 0.152.0
+@oxc-parser/binding-linux-x64-gnu 0.161.0
   License: MIT
   Author: Boshen and oxc contributors
-@oxc-project/types 0.152.0
+@oxc-project/types 0.160.0
   License: MIT
   Author: Boshen and oxc contributors
 @oxc-resolver/binding-linux-x64-gnu 11.24.2
@@ -409,7 +400,7 @@ Node dependencies
 @parcel/watcher-linux-x64-glibc 2.6.0
   License: MIT
   Author: -
-@paulirish/trace_engine 0.0.67
+@paulirish/trace_engine 0.0.70
   License: BSD-3-Clause
   Author: -
 @petamoriken/float16 3.9.3
@@ -418,7 +409,7 @@ Node dependencies
 @pkgr/core 0.3.6
   License: MIT
   Author: JounQin
-@playwright/test 1.65.0
+@playwright/test 1.65.2
   License: Apache-2.0
   Author: Microsoft Corporation
 @polka/url 1.0.0-next.29
@@ -430,33 +421,15 @@ Node dependencies
 @puppeteer/browsers 3.2.1
   License: Apache-2.0
   Author: The Chromium Authors
-@rolldown/binding-linux-x64-gnu 1.2.16
+@rolldown/binding-linux-x64-gnu 1.3.4
   License: MIT
   Author: -
 @rolldown/pluginutils 1.0.1
   License: MIT
   Author: -
-@sentry/bundler-plugins 11.11.0
+@standard-schema/spec 1.1.0
   License: MIT
-  Author: Sentry
-@sentry/conventions 0.30.0
-  License: MIT
-  Author: -
-@sentry/core 11.11.0
-  License: MIT
-  Author: Sentry
-@sentry/node 11.11.0
-  License: MIT
-  Author: Sentry
-@sentry/opentelemetry 11.11.0
-  License: MIT
-  Author: Sentry
-@sentry/server-runtime-injection 11.11.0
-  License: MIT
-  Author: Sentry
-@sentry/server-utils 11.11.0
-  License: MIT
-  Author: Sentry
+  Author: Colin McDonnell
 @tailwindcss/cli 4.3.5
   License: MIT
   Author: -
@@ -478,10 +451,10 @@ Node dependencies
 @tailwindcss/vite 4.3.5
   License: MIT
   Author: -
-@tanstack/virtual-core 3.19.11
+@tanstack/virtual-core 3.19.17
   License: MIT
   Author: Tanner Linsley
-@tanstack/vue-virtual 3.13.52
+@tanstack/vue-virtual 3.13.58
   License: MIT
   Author: Tanner Linsley
 @types/chai 5.2.3
@@ -514,61 +487,61 @@ Node dependencies
 @types/trusted-types 2.0.7
   License: MIT
   Author: -
-@typescript-eslint/eslint-plugin 8.73.0
+@typescript-eslint/eslint-plugin 8.74.0
   License: MIT
   Author: -
-@typescript-eslint/parser 8.73.0
+@typescript-eslint/parser 8.74.0
   License: MIT
   Author: -
-@typescript-eslint/project-service 8.73.0
+@typescript-eslint/project-service 8.74.0
   License: MIT
   Author: -
-@typescript-eslint/scope-manager 8.73.0
+@typescript-eslint/scope-manager 8.74.0
   License: MIT
   Author: -
-@typescript-eslint/tsconfig-utils 8.73.0
+@typescript-eslint/tsconfig-utils 8.74.0
   License: MIT
   Author: -
-@typescript-eslint/type-utils 8.73.0
+@typescript-eslint/type-utils 8.74.0
   License: MIT
   Author: -
-@typescript-eslint/types 8.73.0
+@typescript-eslint/types 8.74.0
   License: MIT
   Author: -
-@typescript-eslint/typescript-estree 8.73.0
+@typescript-eslint/typescript-estree 8.74.0
   License: MIT
   Author: -
-@typescript-eslint/utils 8.73.0
+@typescript-eslint/utils 8.74.0
   License: MIT
   Author: -
-@typescript-eslint/visitor-keys 8.73.0
+@typescript-eslint/visitor-keys 8.74.0
   License: MIT
   Author: -
-@vitejs/plugin-vue 6.0.10
+@vitejs/plugin-vue 6.1.1
   License: MIT
   Author: Evan You
-@vitest/coverage-v8 5.1.0
+@vitest/coverage-v8 5.1.2
   License: MIT
   Author: Anthony Fu
-@vitest/istanbul-lib-coverage 2.1.0
+@vitest/istanbul-lib-coverage 2.1.1
   License: MIT
   Author: Vitest Team
-@vitest/istanbul-lib-report 2.1.0
+@vitest/istanbul-lib-report 2.1.1
   License: MIT
   Author: Vitest Team
-@vitest/mocker 5.1.0
+@vitest/mocker 5.1.2
   License: MIT
   Author: -
-@vitest/pretty-format 5.1.0
+@vitest/pretty-format 5.1.2
   License: MIT
   Author: -
-@vitest/spy 5.1.0
+@vitest/spy 5.1.2
   License: MIT
   Author: -
-@vitest/ui 5.1.0
+@vitest/ui 5.1.2
   License: MIT
   Author: -
-@vitest/utils 5.1.0
+@vitest/utils 5.1.2
   License: MIT
   Author: -
 @volar/language-core 2.4.30
@@ -622,16 +595,16 @@ Node dependencies
 @vue/language-core 3.3.14
   License: MIT
   Author: -
-@vue/reactivity 3.5.45
+@vue/reactivity 3.5.47
   License: MIT
   Author: Evan You
-@vue/runtime-core 3.5.45
+@vue/runtime-core 3.5.47
   License: MIT
   Author: Evan You
-@vue/runtime-dom 3.5.45
+@vue/runtime-dom 3.5.47
   License: MIT
   Author: Evan You
-@vue/server-renderer 3.5.45
+@vue/server-renderer 3.5.47
   License: MIT
   Author: Evan You
 @vue/shared 3.5.45
@@ -655,9 +628,6 @@ acorn-jsx 5.3.2
 ajv 6.14.0
   License: MIT
   Author: Evgeny Poberezkin
-ajv-formats 3.0.1
-  License: MIT
-  Author: Evgeny Poberezkin
 alien-signals 3.2.1
   License: MIT
   Author: -
@@ -679,7 +649,7 @@ assertion-error 2.0.1
 ast-kit 2.2.0
   License: MIT
   Author: Kevin Deng
-ast-v8-to-istanbul 1.0.7
+ast-v8-to-istanbul 1.0.8
   License: MIT
   Author: Ari Perkkiö
 ast-walker-scope 0.10.0
@@ -688,7 +658,7 @@ ast-walker-scope 0.10.0
 atomically 2.1.1
   License: MIT
   Author: -
-axe-core 4.14.0
+axe-core 4.14.1
   License: MPL-2.0
   Author: -
 balanced-match 4.0.4
@@ -736,7 +706,7 @@ caniuse-lite 1.0.30001823
 chai 6.3.0
   License: MIT
   Author: Jake Luer
-chokidar 5.0.0
+chokidar 6.0.0
   License: MIT
   Author: Paul Miller
 chrome-launcher 1.2.3
@@ -781,7 +751,7 @@ core-util-is 1.0.3
 cross-env 10.1.0
   License: MIT
   Author: Kent C. Dodds
-cross-spawn 7.0.6
+cross-spawn 7.1.1
   License: MIT
   Author: André Cruz
 csp_evaluator 1.1.8
@@ -790,7 +760,7 @@ csp_evaluator 1.1.8
 cssesc 3.0.0
   License: MIT
   Author: Mathias Bynens
-csstype 3.2.3
+csstype 3.2.4
   License: MIT
   Author: Fredrik Nicol
 data-urls 8.0.0
@@ -835,9 +805,6 @@ dompurify 3.5.0
 dot-prop 10.2.0
   License: MIT
   Author: Sindre Sorhus
-dotenv 17.4.2
-  License: BSD-2-Clause
-  Author: -
 earcut 3.2.4
   License: ISC
   Author: Volodymyr Agafonkin
@@ -847,10 +814,10 @@ editorconfig 3.0.2
 electron-to-chromium 1.5.478
   License: ISC
   Author: Kilian Valkhof
-emoji-picker-element 1.29.1
+emoji-picker-element 1.30.0
   License: Apache-2.0
   Author: Nolan Lawson
-emoji-picker-element-data 1.8.0
+emoji-picker-element-data 1.9.0
   License: Apache-2.0
   Author: Nolan Lawson
 emoji-regex 8.0.0
@@ -877,10 +844,10 @@ escalade 3.2.0
 escape-string-regexp 4.0.0
   License: MIT
   Author: Sindre Sorhus
-eslint 10.14.0
+eslint 10.16.0
   License: MIT
   Author: Nicholas C. Zakas
-eslint-config-prettier 10.1.8
+eslint-config-prettier 10.1.9
   License: MIT
   Author: Simon Lydell
 eslint-plugin-prettier 5.5.7
@@ -889,7 +856,7 @@ eslint-plugin-prettier 5.5.7
 eslint-plugin-security 4.2.1
   License: Apache-2.0
   Author: Node Security Project
-eslint-plugin-vue 10.12.0
+eslint-plugin-vue 10.13.0
   License: MIT
   Author: Toru Nagashima
 eslint-scope 9.1.2
@@ -922,10 +889,10 @@ expect-type 1.4.0
 exsolve 1.2.0
   License: MIT
   Author: -
-fake-indexeddb 6.2.7
+fake-indexeddb 6.2.9
   License: Apache-2.0
   Author: Jeremy Scheff
-fast-check 4.10.3
+fast-check 4.11.0
   License: MIT
   Author: Nicolas DUBIEN
 fast-deep-equal 3.1.3
@@ -940,9 +907,6 @@ fast-json-stable-stringify 2.1.0
 fast-levenshtein 2.0.6
   License: MIT
   Author: Ramesh Nair
-fast-uri 4.2.3
-  License: BSD-3-Clause
-  Author: Vincent Le Goff
 fd-package-json 2.0.0
   License: MIT
   Author: James Garbutt
@@ -964,7 +928,7 @@ flat-cache 6.1.23
 flatted 3.4.4
   License: ISC
   Author: Andrea Giammarchi
-formatly 0.11.4
+formatly 0.12.3
   License: MIT
   Author: Josh Goldberg ✨
 gensync 1.0.0-beta.2
@@ -991,15 +955,15 @@ glob 14.0.6
 glob-parent 6.0.2
   License: ISC
   Author: Gulp Team
-globals 17.14.0
+globals 17.15.0
   License: MIT
   Author: Sindre Sorhus
+globster 1.0.1
+  License: ISC
+  Author: Lars Kappert
 graceful-fs 4.2.11
   License: ISC
   Author: -
-has-flag 4.0.0
-  License: MIT
-  Author: Sindre Sorhus
 hashery 1.5.1
   License: MIT
   Author: Jared Wray
@@ -1033,7 +997,7 @@ inherits 2.0.4
 ini 7.0.0
   License: ISC
   Author: GitHub Inc.
-intl-messageformat 10.7.18
+intl-messageformat 12.2.1
   License: BSD-3-Clause
   Author: Eric Ferraiuolo
 is-alphabetical 2.0.1
@@ -1099,7 +1063,7 @@ js-library-detector 6.7.0
 js-tokens 4.0.0
   License: MIT
   Author: Simon Lydell
-jsdom 31.0.0
+jsdom 31.0.1
   License: MIT
   Author: -
 jsesc 3.1.0
@@ -1132,7 +1096,7 @@ keycharm 0.4.0
 keyv 5.6.0
   License: MIT
   Author: Jared Wray
-knip 6.44.1
+knip 6.52.0
   License: ISC
   Author: Lars Kappert
 kolorist 1.8.0
@@ -1147,7 +1111,7 @@ levn 0.4.1
 lie 3.3.0
   License: MIT
   Author: -
-lighthouse 13.6.0
+lighthouse 13.7.0
   License: Apache-2.0
   Author: Google LLC
 lighthouse-logger 2.0.2
@@ -1186,10 +1150,10 @@ magicast 0.5.5
 mapbox-to-css-font 3.3.0
   License: BSD-2-Clause
   Author: Andreas Hocevar
-maplibre-gl 6.18.0
+maplibre-gl 6.21.0
   License: BSD-3-Clause
   Author: -
-marked 18.1.3
+marked 18.4.0
   License: MIT
   Author: Christopher Jeffrey
 marky 1.3.0
@@ -1201,7 +1165,7 @@ micron-parser 0.0.0
 mini-svg-data-uri 1.4.4
   License: MIT
   Author: Taylor “Tigt” Hunt
-minimatch 11.0.9
+minimatch 11.0.10
   License: BlueOak-1.0.0
   Author: Isaac Z. Schlueter
 minimist 1.2.8
@@ -1267,7 +1231,7 @@ ohash 2.0.12
 ol 10.11.0
   License: BSD-2-Clause
   Author: -
-ol-mapbox-style 13.9.0
+ol-mapbox-style 13.10.0
   License: BSD-2-Clause
   Author: -
 open 11.0.4
@@ -1276,7 +1240,7 @@ open 11.0.4
 optionator 0.9.4
   License: MIT
   Author: George Zahariev
-oxc-parser 0.152.0
+oxc-parser 0.161.0
   License: MIT
   Author: Boshen and oxc contributors
 oxc-resolver 11.24.2
@@ -1300,6 +1264,9 @@ pako 1.0.11
 parse-headers 2.0.6
   License: MIT
   Author: David Björklund
+parse-standard-args 0.3.0
+  License: MIT
+  Author: Josh Goldberg
 parse5 8.1.0
   License: MIT
   Author: Ivan Nikulin
@@ -1339,10 +1306,10 @@ pinia 4.1.0
 pkg-types 1.3.1
   License: MIT
   Author: -
-playwright 1.65.0
+playwright 1.65.2
   License: Apache-2.0
   Author: Microsoft Corporation
-playwright-core 1.65.0
+playwright-core 1.65.2
   License: Apache-2.0
   Author: Microsoft Corporation
 pmtiles 4.5.0
@@ -1366,7 +1333,7 @@ powershell-utils 0.2.1
 prelude-ls 1.2.1
   License: MIT
   Author: George Zahariev
-prettier 3.9.10
+prettier 3.10.2
   License: MIT
   Author: James Long
 prettier-linter-helpers 1.0.1
@@ -1438,7 +1405,7 @@ resolve-protobuf-schema 2.1.0
 robots-parser 3.0.1
   License: MIT
   Author: Sam Clarke
-rolldown 1.2.16
+rolldown 1.3.4
   License: MIT
   Author: -
 run-applescript 7.1.0
@@ -1459,9 +1426,6 @@ scule 1.3.0
 semver 7.8.6
   License: ISC
   Author: GitHub Inc.
-sentry 0.45.0
-  License: FSL-1.1-Apache-2.0
-  Author: -
 set-blocking 2.0.0
   License: ISC
   Author: Ben Coe
@@ -1513,9 +1477,6 @@ stubborn-fs 2.0.0
 stubborn-utils 1.0.2
   License: MIT
   Author: -
-supports-color 8.1.1
-  License: MIT
-  Author: Sindre Sorhus
 synckit 0.12.3
   License: MIT
   Author: JounQin
@@ -1555,7 +1516,7 @@ tldts 7.4.19
 tldts-core 7.4.20
   License: MIT
   Author: Rémi Berson
-tldts-icann 7.4.19
+tldts-icann 7.6.4
   License: MIT
   Author: Rémi Berson
 totalist 3.0.1
@@ -1570,9 +1531,6 @@ tr46 7.0.0
 ts-api-utils 2.5.0
   License: MIT
   Author: JoshuaKGoldberg
-tslib 2.9.1
-  License: 0BSD
-  Author: Microsoft Corp.
 type-check 0.4.0
   License: MIT
   Author: George Zahariev
@@ -1588,7 +1546,7 @@ typescript 6.0.3
 ufo 1.6.4
   License: MIT
   Author: -
-unbash 6.0.3
+unbash 6.0.5
   License: ISC
   Author: Lars Kappert
 undici 7.30.1
@@ -1621,13 +1579,13 @@ uuid 14.0.3
 vis-data 8.0.6
   License: (Apache-2.0 OR MIT)
   Author: -
-vis-network 10.1.4
+vis-network 10.1.5
   License: (Apache-2.0 OR MIT)
   Author: -
 vis-util 6.0.3
   License: (Apache-2.0 OR MIT)
   Author: Alex de Mulder
-vite 8.3.6
+vite 8.4.1
   License: MIT
   Author: Evan You
 vite-dev-rpc 2.0.0
@@ -1645,7 +1603,7 @@ vite-plugin-vue-devtools 8.2.1
 vite-plugin-vue-inspector 6.0.0
   License: MIT
   Author: webfansplz
-vitest 5.1.0
+vitest 5.1.2
   License: MIT
   Author: Anthony Fu
 vscode-jsonrpc 10.0.0
@@ -1663,19 +1621,19 @@ vscode-languageserver-types 3.18.5
 vscode-uri 3.2.0
   License: MIT
   Author: Microsoft
-vue 3.5.45
+vue 3.5.47
   License: MIT
   Author: Evan You
 vue-component-type-helpers 3.3.14
   License: MIT
   Author: -
-vue-eslint-parser 10.4.2
+vue-eslint-parser 10.5.1
   License: MIT
   Author: Toru Nagashima
-vue-i18n 11.4.18
+vue-i18n 11.4.25
   License: MIT
   Author: kazuya kawaguchi
-vue-router 5.4.0
+vue-router 5.6.1
   License: MIT
   Author: Eduardo San Martin Morote
 vue-tsc 3.3.14
@@ -1768,3 +1726,6 @@ zod 4.6.7
 zstddec 0.2.0
   License: MIT AND BSD-3-Clause
   Author: Don McCurdy
+zustand 5.1.0
+  License: MIT
+  Author: Paul Henschel

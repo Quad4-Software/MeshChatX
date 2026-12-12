@@ -1943,6 +1943,7 @@
         "online_sources": "온라인 소스",
         "online_sources_hint": "기본 지도 스타일과 Geocoder에는 클리어넷(또는 로컬 URL)이 필요합니다. 오프라인 모드는 MBTiles를 사용합니다.",
         "search_placeholder": "위치 검색...",
+        "searching": "검색 중...",
         "search_placeholder_offline": "WGS84, UTM, MGRS 또는 Plus Code 붙여넣기...",
         "search_offline_error": "지명 검색에는 온라인 모드 또는 로컬 Geocoder URL이 필요합니다",
         "search_offline_coord_hint": "WGS84, UTM, MGRS 또는 Plus Code를 붙여넣으세요. 지명 검색에는 온라인 모드가 필요합니다.",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "주변 피어를 불러오는 중...",
         "nearby_peers_empty": "아직 발견된 주변 피어가 없습니다.",
         "scan_lxmf": "LXMF 스캔",
-        "invalid_lxmf_qr": "해당 QR 코드에 LXMF 주소가 없습니다."
+        "invalid_lxmf_qr": "해당 QR 코드에 LXMF 주소가 없습니다.",
+        "show_my_qr": "내 QR 보기",
+        "announce_now": "지금 공지하기",
+        "no_interfaces_warning": "활성화된 인터페이스가 없습니다. 인터페이스를 추가해야 메시지가 네트워크에 도달합니다.",
+        "ingest_paper_message_title": "종이 메시지 가져오기",
+        "ingest_paper_message_desc": "QR 코드를 스캔하거나 lxmf:// 또는 lxm:// 링크를 붙여 넣어 LXMF 종이 메시지를 읽을 수 있습니다. lxma:// 연락처 공유 링크도 지원합니다.",
+        "lxmf_uri_label": "LXMF URI",
+        "read_lxm": "LXM 읽기"
     },
     "settings": {
         "tabs": {

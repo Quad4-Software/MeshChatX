@@ -75,3 +75,36 @@ describe("ConversationPeerHeader.vue path row", () => {
         expect(wrapper.find('[data-testid="conversation-path-ops"]').exists()).toBe(true);
     });
 });
+
+describe("ConversationPeerHeader.vue mobile path pill", () => {
+    it("renders a mobile path pill when a path exists", () => {
+        const wrapper = mountHeader({
+            selectedPeerPath: { hops: 2, next_hop: "b".repeat(32), next_hop_interface: "UDP" },
+            peerPathSnapshot: { path: { hops: 2 }, path_stale: false, path_unresponsive: false },
+        });
+        const pill = wrapper.find('[data-testid="peer-path-pill-mobile"]');
+        expect(pill.exists()).toBe(true);
+        expect(pill.classes()).toContain("sm:hidden");
+        expect(pill.text()).toContain("messages.hops_away");
+    });
+
+    it("shows no-path state in the mobile pill and forwards taps", async () => {
+        const wrapper = mountHeader({
+            selectedPeerPath: null,
+            peerPathSnapshot: { path: null, path_stale: true, path_unresponsive: false },
+        });
+        const pill = wrapper.find('[data-testid="peer-path-pill-mobile"]');
+        expect(pill.exists()).toBe(true);
+        expect(pill.text()).toContain("messages.path_no_route");
+    });
+});
+
+it("emits path-finder-quick from the mobile pill when no path exists", async () => {
+    const wrapper = mountHeader({
+        selectedPeerPath: null,
+        peerPathSnapshot: { path: null, path_stale: true, path_unresponsive: false },
+    });
+    const pill = wrapper.find('[data-testid="peer-path-pill-mobile"]');
+    await pill.trigger("click");
+    expect(wrapper.emitted("path-finder-quick")).toBeTruthy();
+});

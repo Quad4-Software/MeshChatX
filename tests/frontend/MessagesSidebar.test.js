@@ -1,8 +1,10 @@
-import { mount } from "@vue/test-utils";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { mount, flushPromises } from "@vue/test-utils";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import MessagesSidebar from "../../meshchatx/src/frontend/components/messages/MessagesSidebar.vue";
 import { useConfigStore } from "../../meshchatx/src/frontend/js/stores/configStore";
 import { useIdentityStore } from "../../meshchatx/src/frontend/js/stores/identityStore";
+import { useNetworkStore } from "../../meshchatx/src/frontend/js/stores/networkStore";
+import GlobalEmitter from "../../meshchatx/src/frontend/js/GlobalEmitter";
 
 vi.mock("../../meshchatx/src/frontend/js/Utils", () => ({
     default: {
@@ -76,8 +78,10 @@ describe("MessagesSidebar UI", () => {
         expect(wrapper.find(".flex.flex-col.w-full").exists()).toBe(true);
     });
 
-    it("shows Folders section with All Messages and Uncategorized", () => {
+    it("shows Folders section with All Messages and Uncategorized", async () => {
         const wrapper = mountSidebar();
+        wrapper.vm.foldersExpanded = true;
+        await wrapper.vm.$nextTick();
         expect(wrapper.text()).toContain("messages.folders");
         expect(wrapper.text()).toContain("messages.all_messages");
         expect(wrapper.text()).toContain("messages.uncategorized");
@@ -108,6 +112,8 @@ describe("MessagesSidebar UI", () => {
 
     it("emits folder-click when All Messages is clicked", async () => {
         const wrapper = mountSidebar();
+        wrapper.vm.foldersExpanded = true;
+        await wrapper.vm.$nextTick();
         const clickables = wrapper.findAll(".cursor-pointer");
         const allMessagesRow = clickables.find((r) => r.text().includes("messages.all_messages"));
         expect(allMessagesRow.exists()).toBe(true);
@@ -487,5 +493,99 @@ describe("MessagesSidebar announce sorting and filtered load-more", () => {
         await wrapper.vm.$nextTick();
 
         expect(wrapper.emitted("load-more-announces")).toBeFalsy();
+    });
+});
+
+describe("MessagesSidebar mobile UX improvements", () => {
+    beforeEach(() => {
+        localStorage.clear();
+        useNetworkStore().networkReady = true;
+        useNetworkStore().liveTransportReady = false;
+    });
+
+    afterEach(() => {
+        delete window.api;
+    });
+
+    it("starts folders collapsed when there are no folders and no conversations", () => {
+        const wrapper = mountSidebar();
+        expect(wrapper.vm.foldersExpanded).toBe(false);
+    });
+
+    it("keeps folders expanded when conversations exist", () => {
+        const wrapper = mountSidebar({
+            conversations: [{ destination_hash: "ab12" }],
+        });
+        expect(wrapper.vm.foldersExpanded).toBe(true);
+    });
+
+    it("shows the no-interfaces banner when network is ready and no interfaces are enabled", async () => {
+        window.api = {
+            get: vi.fn((url) => {
+                if (url === "/api/v1/reticulum/interfaces") {
+                    return Promise.resolve({
+                        data: {
+                            interfaces: {
+                                auto: { name: "Default Interface", type: "AutoInterface", interface_enabled: false },
+                            },
+                        },
+                    });
+                }
+                return Promise.resolve({ data: {} });
+            }),
+        };
+        const wrapper = mountSidebar();
+        await flushPromises();
+        expect(wrapper.find('[data-testid="no-interfaces-banner"]').exists()).toBe(true);
+    });
+
+    it("hides the no-interfaces banner when an interface is enabled", async () => {
+        window.api = {
+            get: vi.fn((url) => {
+                if (url === "/api/v1/reticulum/interfaces") {
+                    return Promise.resolve({
+                        data: {
+                            interfaces: {
+                                auto: { name: "Default Interface", type: "AutoInterface", interface_enabled: true },
+                            },
+                        },
+                    });
+                }
+                return Promise.resolve({ data: {} });
+            }),
+        };
+        const wrapper = mountSidebar();
+        await flushPromises();
+        expect(wrapper.find('[data-testid="no-interfaces-banner"]').exists()).toBe(false);
+    });
+
+    it("hides the banner while the network is still starting", async () => {
+        useNetworkStore().networkReady = false;
+        const wrapper = mountSidebar();
+        await flushPromises();
+        expect(wrapper.find('[data-testid="no-interfaces-banner"]').exists()).toBe(false);
+    });
+
+    it("emits open-lxmf-qr from the conversations empty state button", async () => {
+        const emitSpy = vi.spyOn(GlobalEmitter, "emit");
+        const wrapper = mountSidebar();
+        await wrapper.vm.$nextTick();
+        const btn = wrapper.find('[data-testid="messages-show-qr"]');
+        expect(btn.exists()).toBe(true);
+        await btn.trigger("click");
+        expect(emitSpy).toHaveBeenCalledWith("open-lxmf-qr");
+        emitSpy.mockRestore();
+    });
+
+    it("emits send-announce from the announces empty state", async () => {
+        const emitSpy = vi.spyOn(GlobalEmitter, "emit");
+        const wrapper = mountSidebar();
+        wrapper.vm.tab = "announces";
+        await wrapper.vm.$nextTick();
+        const btn = wrapper.find('[data-testid="announces-announce-now"]');
+        expect(btn.exists()).toBe(true);
+        await btn.trigger("click");
+        expect(emitSpy).toHaveBeenCalledWith("send-announce");
+        emitSpy.mockRestore();
     });
 });

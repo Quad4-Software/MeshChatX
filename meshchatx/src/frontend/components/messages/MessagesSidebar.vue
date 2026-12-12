@@ -269,6 +269,18 @@
                     </div>
                 </div>
 
+                <div
+                    v-if="networkReady && enabledInterfacesCount === 0"
+                    class="mx-2 my-1 flex items-center gap-2 rounded-lg border border-sem-warning/40 bg-sem-warning/10 px-3 py-2 text-xs text-sem-fg"
+                    data-testid="no-interfaces-banner"
+                >
+                    <MaterialDesignIcon icon-name="alert-outline" class="size-4 shrink-0 text-sem-warning" />
+                    <span class="min-w-0 flex-1">{{ $t("messages.no_interfaces_warning") }}</span>
+                    <RouterLink :to="{ name: 'interfaces' }" class="primary-chip shrink-0 text-xs">
+                        {{ $t("app.open_interfaces") }}
+                    </RouterLink>
+                </div>
+
                 <!-- search + filters -->
                 <div
                     v-if="conversations.length > 0 || isFilterActive"
@@ -807,6 +819,14 @@
                                     >
                                         {{ $t("messages.see_announces_cta") }}
                                     </button>
+                                    <button
+                                        type="button"
+                                        class="secondary-chip text-sm"
+                                        data-testid="messages-show-qr"
+                                        @click="showMyQr"
+                                    >
+                                        {{ $t("messages.show_my_qr") }}
+                                    </button>
                                     <RouterLink
                                         :to="{ name: 'contacts' }"
                                         class="secondary-chip text-sm"
@@ -1068,6 +1088,19 @@
                                 </div>
                                 <div class="font-semibold">{{ $t("messages.no_peers_discovered") }}</div>
                                 <div>{{ $t("messages.waiting_for_announce") }}</div>
+                                <div class="mt-3 flex flex-wrap justify-center gap-2">
+                                    <button
+                                        type="button"
+                                        class="primary-chip text-sm"
+                                        data-testid="announces-announce-now"
+                                        @click="announceNow"
+                                    >
+                                        {{ $t("messages.announce_now") }}
+                                    </button>
+                                    <RouterLink :to="{ name: 'interfaces' }" class="secondary-chip text-sm">
+                                        {{ $t("app.open_interfaces") }}
+                                    </RouterLink>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1084,6 +1117,7 @@
 import { mapStores } from "pinia";
 import { useConfigStore } from "../../js/stores/configStore";
 import { useIdentityStore } from "../../js/stores/identityStore";
+import { useNetworkStore } from "../../js/stores/networkStore";
 import Utils from "../../js/Utils";
 import DialogUtils from "../../js/DialogUtils";
 import EmptyState from "../EmptyState.vue";
@@ -1264,13 +1298,21 @@ export default {
         };
     },
     data() {
-        let foldersExpanded = true;
+        let foldersExpanded;
+        let storedFoldersExpanded = null;
         try {
             if (typeof localStorage !== "undefined") {
-                foldersExpanded = localStorage.getItem(STORAGE_KEYS.FOLDERS_EXPANDED) !== "false";
+                storedFoldersExpanded = localStorage.getItem(STORAGE_KEYS.FOLDERS_EXPANDED);
             }
         } catch {
             // ignore
+        }
+        if (storedFoldersExpanded !== null) {
+            foldersExpanded = storedFoldersExpanded !== "false";
+        } else {
+            // Fresh/empty inbox: start collapsed so mobile doesn't waste space
+            // on an empty Folders block. The header still expands on tap.
+            foldersExpanded = !((this.folders?.length ?? 0) === 0 && this.conversations.length === 0);
         }
         return {
             tab: "conversations",
@@ -1301,10 +1343,14 @@ export default {
             // id -> query map for custom filters, refreshed from the bar
             convoCustomQueries: {},
             annCustomQueries: {},
+            enabledInterfacesCount: null,
         };
     },
     computed: {
         ...mapStores(useConfigStore),
+        networkReady() {
+            return useNetworkStore().networkReady;
+        },
         effectiveCollapsed() {
             return this.collapsed && this.smUp;
         },
@@ -1447,6 +1493,11 @@ export default {
         searchedPeers() {
             this.scheduleAnnouncesAutoLoadMore();
         },
+        networkReady(ready) {
+            if (ready) {
+                this.refreshEnabledInterfacesCount();
+            }
+        },
         foldersExpanded(newVal) {
             try {
                 if (typeof localStorage !== "undefined") {
@@ -1468,6 +1519,9 @@ export default {
         this._smUpResize = () => {
             this.smUp = this._smUpMql.matches;
         };
+        if (this.networkReady) {
+            this.refreshEnabledInterfacesCount();
+        }
         this._smUpResize();
         this._smUpMql.addEventListener("change", this._smUpResize);
     },
@@ -1486,6 +1540,30 @@ export default {
         }
     },
     methods: {
+        async refreshEnabledInterfacesCount() {
+            try {
+                const response = await window.api.get(apiPath("/reticulum/interfaces"));
+                const interfaces = response.data?.interfaces ?? {};
+                this.enabledInterfacesCount = Object.values(interfaces).filter((iface) => {
+                    const value = iface?.interface_enabled ?? iface?.enabled;
+                    if (value == null) {
+                        return true;
+                    }
+                    if (typeof value === "boolean") {
+                        return value;
+                    }
+                    return ["true", "yes", "on", "1"].includes(String(value).trim().toLowerCase());
+                }).length;
+            } catch {
+                this.enabledInterfacesCount = null;
+            }
+        },
+        showMyQr() {
+            GlobalEmitter.emit("open-lxmf-qr");
+        },
+        announceNow() {
+            GlobalEmitter.emit("send-announce");
+        },
         onContactUpdated(data) {
             // update local contact info if context menu is showing this peer
             if (this.contextMenu.show && this.contextMenu.targetHash === data.remote_identity_hash) {

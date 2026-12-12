@@ -929,7 +929,7 @@
                     </div>
 
                     <!-- Step 6: Learn & Create -->
-                    <div v-else-if="currentStep === 6" key="step6-tools" class="tutorial-step max-w-3xl">
+                    <div v-else-if="currentStep === 7" key="step6-tools" class="tutorial-step max-w-3xl">
                         <header class="tutorial-step-header">
                             <div class="tutorial-step-icon tutorial-step-icon--info">
                                 <MaterialDesignIcon icon-name="lightbulb-on" class="size-6" />
@@ -1145,13 +1145,13 @@
                     </div>
 
                     <!-- Step 7: Privacy -->
-                    <div v-else-if="currentStep === 7" key="step7-privacy" class="tutorial-step max-w-3xl">
+                    <div v-else-if="currentStep === 8" key="step7-privacy" class="tutorial-step max-w-3xl">
                         <TutorialPrivacyStep />
                     </div>
 
                     <!-- Step 8: Finish -->
                     <div
-                        v-else-if="currentStep === 8"
+                        v-else-if="currentStep === 6"
                         key="step8-finish"
                         class="tutorial-step max-w-2xl items-center text-center"
                     >
@@ -2174,7 +2174,7 @@
                     </div>
 
                     <!-- Step 6: Learn & Create -->
-                    <div v-else-if="currentStep === 6" key="page-step6-tools" class="tutorial-step max-w-3xl">
+                    <div v-else-if="currentStep === 7" key="page-step6-tools" class="tutorial-step max-w-3xl">
                         <header class="tutorial-step-header">
                             <div class="tutorial-step-icon tutorial-step-icon--info">
                                 <MaterialDesignIcon icon-name="lightbulb-on" class="size-6" />
@@ -2390,13 +2390,13 @@
                     </div>
 
                     <!-- Step 7: Privacy -->
-                    <div v-else-if="currentStep === 7" key="page-step7-privacy" class="tutorial-step max-w-3xl">
+                    <div v-else-if="currentStep === 8" key="page-step7-privacy" class="tutorial-step max-w-3xl">
                         <TutorialPrivacyStep />
                     </div>
 
                     <!-- Step 8: Finish -->
                     <div
-                        v-else-if="currentStep === 8"
+                        v-else-if="currentStep === 6"
                         key="page-step8-finish"
                         class="tutorial-step max-w-2xl items-center text-center"
                     >
@@ -2547,7 +2547,7 @@ export default {
         return {
             visible: false,
             currentStep: 1,
-            totalSteps: 8,
+            totalSteps: 6,
             logoUrl,
             communityInterfaces: [],
             loadingInterfaces: false,
@@ -2931,19 +2931,36 @@ export default {
                 this.reloadingReticulum = false;
             }
         },
+        async hasAutoInterface() {
+            try {
+                const response = await window.api.get(apiPath("/reticulum/interfaces"));
+                const interfaces = response.data?.interfaces ?? {};
+                return Object.values(interfaces).some((iface) => iface?.type === "AutoInterface");
+            } catch (e) {
+                console.error("Failed to check existing interfaces:", e);
+                return false;
+            }
+        },
+        async addLocalAutoInterface() {
+            if (await this.hasAutoInterface()) {
+                return "existing";
+            }
+            await window.api.post(apiPath("/reticulum/interfaces/add"), {
+                name: "Local Network",
+                type: "AutoInterface",
+                enabled: true,
+            });
+            useInterfaceChangesStore().hasPendingInterfaceChanges = true;
+            useInterfaceChangesStore().modifiedInterfaceNames.add("Local Network");
+            return "added";
+        },
         async useRecommendedMode() {
             if (this.connectionSetupBusy) {
                 return;
             }
             this.addingRecommended = true;
             try {
-                await window.api.post(apiPath("/reticulum/interfaces/add"), {
-                    name: "Local Network",
-                    type: "AutoInterface",
-                    enabled: true,
-                });
-                useInterfaceChangesStore().hasPendingInterfaceChanges = true;
-                useInterfaceChangesStore().modifiedInterfaceNames.add("Local Network");
+                const addResult = await this.addLocalAutoInterface();
 
                 const payload = {
                     discover_interfaces: true,
@@ -2965,7 +2982,7 @@ export default {
                 await this.loadDiscoveredInterfaces();
                 await this.pickRandomTcpBootstraps({ silent: true, auto: true, count: 3 });
                 this.bootstrapAutoPickDone = true;
-                this.interfaceAddedViaTutorial = true;
+                this.interfaceAddedViaTutorial = addResult === "added";
             } catch (e) {
                 console.error("Failed to apply recommended connection mode:", e);
                 ToastUtils.error(
@@ -3014,14 +3031,8 @@ export default {
             }
             this.addingLocal = true;
             try {
-                await window.api.post(apiPath("/reticulum/interfaces/add"), {
-                    name: "Local Network",
-                    type: "AutoInterface",
-                    enabled: true,
-                });
-                this.interfaceAddedViaTutorial = true;
-                useInterfaceChangesStore().hasPendingInterfaceChanges = true;
-                useInterfaceChangesStore().modifiedInterfaceNames.add("Local Network");
+                const addResult = await this.addLocalAutoInterface();
+                this.interfaceAddedViaTutorial = addResult === "added";
                 ToastUtils.success(this.$t("tutorial.local_added"));
                 const reloaded = await this.reloadReticulum();
                 if (!reloaded) {
@@ -3489,9 +3500,6 @@ export default {
                 return;
             }
             this.currentStep++;
-            if (this.currentStep === 6 || this.currentStep === 7) {
-                this.currentStep = 8;
-            }
             if (this.currentStep === 4) {
                 this.bootstrapListSearch = "";
                 this.bootstrapDiscoveredSectionOpen = true;
@@ -3503,7 +3511,7 @@ export default {
                 return;
             }
             if (this.currentStep <= 1) return;
-            if (this.currentStep === 8) {
+            if (this.currentStep === 6) {
                 this.currentStep = 5;
                 return;
             }
@@ -3568,6 +3576,11 @@ export default {
                     }
                 }
                 await this.markSeen();
+                try {
+                    await window.api.post(apiPath("/announce"));
+                } catch (e) {
+                    console.warn("Failed to announce after tutorial:", e);
+                }
                 this.visible = false;
                 GlobalEmitter.emit(EMITTER_EVENTS.TUTORIAL_FINISHED);
                 if (this.interfaceAddedViaTutorial) {

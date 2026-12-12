@@ -109,6 +109,23 @@
                         </span>
                     </div>
                 </div>
+
+                <span
+                    v-if="showPeerPathRow"
+                    class="sm:hidden flex items-center gap-1 shrink-0"
+                    :class="peerPathRowClass"
+                    :title="peerPathRowTitle"
+                    data-testid="peer-path-pill-mobile"
+                    @click="onPeerPathRowClick"
+                >
+                    <span class="text-sem-fg-muted shrink-0">•</span>
+                    <MaterialDesignIcon
+                        v-if="peerPathBusy"
+                        icon-name="loading"
+                        class="size-3.5 animate-spin shrink-0"
+                    />
+                    <span class="truncate">{{ peerPathRowLabel }}</span>
+                </span>
             </div>
         </div>
 
@@ -331,6 +348,8 @@ const lxmfStampTicketExpiresRelative = computed(() => {
 function onPeerPathRowClick() {
     if (props.selectedPeerPath) {
         emit("destination-path-click", props.selectedPeerPath);
+    } else {
+        emit("path-finder-quick");
     }
 }
 

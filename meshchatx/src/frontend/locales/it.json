@@ -1943,6 +1943,7 @@
         "online_sources": "Sorgenti online",
         "online_sources_hint": "Gli stili basemap e Geocoder richiedono clearnet (o un URL locale). La modalità offline usa MBTiles.",
         "search_placeholder": "Cerca una posizione...",
+        "searching": "Ricerca...",
         "search_placeholder_offline": "Incolla WGS84, UTM, MGRS o Plus Code...",
         "search_offline_error": "La ricerca è disponibile solo in modalità online",
         "search_offline_coord_hint": "Incolla WGS84, UTM, MGRS o un Plus Code. La ricerca per nome di luogo richiede la modalità online.",
@@ -2379,7 +2380,7 @@
         "mobile_compose_destination_placeholder": "Hash di destinazione di 32 caratteri…",
         "select_peer_or_enter_address": "Seleziona un peer dalla barra laterale o inserisci un indirizzo qui sotto",
         "add_files": "Aggiungi File",
-        "paste_from_clipboard": "Incolla dagli Appunti",
+        "paste_from_clipboard": "Incolla dagli appunti",
         "location": "Posizione",
         "share_location": "Condividi Posizione",
         "request_location": "Richiedi Posizione",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "Caricamento dei peer nelle vicinanze...",
         "nearby_peers_empty": "Nessun peer nelle vicinanze rilevato.",
         "scan_lxmf": "Scansiona LXMF",
-        "invalid_lxmf_qr": "Quel codice QR non contiene un indirizzo LXMF."
+        "invalid_lxmf_qr": "Quel codice QR non contiene un indirizzo LXMF.",
+        "show_my_qr": "Mostra il mio QR",
+        "announce_now": "Annuncia ora",
+        "no_interfaces_warning": "Nessuna interfaccia è abilitata. I messaggi non raggiungono la rete finché non ne aggiungi una.",
+        "ingest_paper_message_title": "Acquisisci messaggio cartaceo",
+        "ingest_paper_message_desc": "Puoi leggere i messaggi cartacei LXMF scansionando un codice QR o incollando un link lxmf:// o lxm://. Funzionano anche i link di condivisione contatti con lxma://.",
+        "lxmf_uri_label": "URI LXMF",
+        "read_lxm": "Leggi LXM"
     },
     "settings": {
         "tabs": {

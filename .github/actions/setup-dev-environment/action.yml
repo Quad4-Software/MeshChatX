@@ -13,19 +13,19 @@ inputs:
     uv-version:
         description: UV version installed from GitHub releases
         required: false
-        default: "0.13.5"
+        default: "0.13.15"
     node-version:
         description: Node.js version (used when install-node is true)
         required: false
-        default: "24"
+        default: "26"
     pnpm-version:
         description: pnpm version installed globally via npm
         required: false
-        default: "12.24.0"
+        default: "12.27.0"
     task-version:
         description: go-task version installed from GitHub releases
         required: false
-        default: "3.54.0"
+        default: "3.55.0"
     install-task:
         description: Install go-task for Taskfile.yml targets
         required: false

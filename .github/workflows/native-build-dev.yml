@@ -81,9 +81,9 @@ env:
     FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     NODE_OPTIONS: --max-old-space-size=8192
     PYTHON_VERSION: "3.15"
-    NODE_VERSION: "24"
-    UV_VERSION: "0.13.5"
-    PNPM_VERSION: "12.24.0"
+    NODE_VERSION: "26"
+    UV_VERSION: "0.13.15"
+    PNPM_VERSION: "12.27.0"
 
 jobs:
     frontend:
@@ -126,7 +126,7 @@ jobs:
             MESHCHATX_FRONTEND_PREBUILT: "1"
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}

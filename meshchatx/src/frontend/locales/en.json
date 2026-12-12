@@ -1943,6 +1943,7 @@
         "online_sources": "Online sources",
         "online_sources_hint": "Basemap styles and place search need clearnet (or a local URL). Offline mode uses MBTiles.",
         "search_placeholder": "Search for a location...",
+        "searching": "Searching...",
         "search_placeholder_offline": "Paste WGS84, UTM, MGRS, or Plus Code...",
         "search_offline_error": "Place-name search needs online mode or a local geocoder URL",
         "search_offline_coord_hint": "Paste WGS84, UTM, MGRS, or a Plus Code. Place-name search needs online mode.",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "Loading nearby peers...",
         "nearby_peers_empty": "No nearby peers discovered yet.",
         "scan_lxmf": "Scan LXMF",
-        "invalid_lxmf_qr": "That QR code doesn't contain an LXMF address."
+        "invalid_lxmf_qr": "That QR code doesn't contain an LXMF address.",
+        "show_my_qr": "Show my QR",
+        "announce_now": "Announce now",
+        "no_interfaces_warning": "No interfaces are enabled. Messages can't reach the network until you add one.",
+        "ingest_paper_message_title": "Ingest Paper Message",
+        "ingest_paper_message_desc": "Read LXMF paper messages by scanning a QR code or pasting an lxmf:// or lxm:// link. Contact-sharing links starting with lxma:// work too.",
+        "lxmf_uri_label": "LXMF URI",
+        "read_lxm": "Read LXM"
     },
     "settings": {
         "tabs": {

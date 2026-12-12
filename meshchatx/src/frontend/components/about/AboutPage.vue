@@ -157,8 +157,7 @@
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 class="text-sem-accent font-black hover:underline decoration-2 underline-offset-4"
-                                >{{ $t("about.tagline_link") }}</a
-                            >{{ $t("about.tagline_after") }}
+                                >{{ $t("about.tagline_link") }}</a>{{ $t("about.tagline_after") }}
                         </div>
 
                         <div class="mt-6 pt-6 border-t border-sem-border/70">

@@ -1943,6 +1943,7 @@
         "online_sources": "Online-Quellen",
         "online_sources_hint": "Basiskarten-Stile und Geocoder brauchen Clearnet (oder eine lokale URL). Der Offline-Modus nutzt MBTiles.",
         "search_placeholder": "Nach einem Ort suchen...",
+        "searching": "Suche läuft...",
         "search_placeholder_offline": "WGS84, UTM, MGRS oder Plus Code einfügen...",
         "search_offline_error": "Suche ist nur im Online-Modus verfügbar",
         "search_offline_coord_hint": "Fügen Sie WGS84, UTM, MGRS oder einen Plus Code ein. Die Suche nach Ortsnamen braucht den Online-Modus.",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "Nahegelegene Peers werden geladen...",
         "nearby_peers_empty": "Noch keine nahegelegenen Peers entdeckt.",
         "scan_lxmf": "LXMF scannen",
-        "invalid_lxmf_qr": "Dieser QR-Code enthält keine LXMF-Adresse."
+        "invalid_lxmf_qr": "Dieser QR-Code enthält keine LXMF-Adresse.",
+        "show_my_qr": "Mein QR anzeigen",
+        "announce_now": "Jetzt announcen",
+        "no_interfaces_warning": "Keine Schnittstellen sind aktiviert. Nachrichten erreichen das Netz erst, wenn du eine hinzufügst.",
+        "ingest_paper_message_title": "Papiernachricht einlesen",
+        "ingest_paper_message_desc": "LXMF-Papiernachrichten per QR-Code einscannen oder über einen lxmf://- oder lxm://-Link einfügen. Kontaktlinks mit lxma:// funktionieren auch.",
+        "lxmf_uri_label": "LXMF-URI",
+        "read_lxm": "LXM lesen"
     },
     "settings": {
         "tabs": {

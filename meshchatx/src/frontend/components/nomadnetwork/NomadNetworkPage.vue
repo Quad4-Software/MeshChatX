@@ -140,8 +140,7 @@
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         @click.stop
-                                        >{{ $t("settings.nomad_micron_wasm_link_label") }}</a
-                                    ><span>{{
+                                        >{{ $t("settings.nomad_micron_wasm_link_label") }}</a><span>{{
                                         $t("nomadnet.renderer_popover_micron_wasm_active_tail", {
                                             version: nomadBrowserRendererChip.micronGoRelease,
                                         })
@@ -154,8 +153,7 @@
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         @click.stop
-                                        >{{ $t("settings.nomad_micron_wasm_link_label") }}</a
-                                    ><span>{{
+                                        >{{ $t("settings.nomad_micron_wasm_link_label") }}</a><span>{{
                                         $t("nomadnet.renderer_popover_micron_wasm_pending_tail", {
                                             version: nomadBrowserRendererChip.micronGoRelease,
                                         })

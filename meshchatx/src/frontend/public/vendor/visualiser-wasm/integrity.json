@@ -1,6 +1,6 @@
 {
   "version": "1.2.0",
-  "wasm": "sha384-711GHV3REmggKpS3h32tsItreleMUc5kQ4/xkspksthBZ2lJtulOCDGnFTQTadUL",
+  "wasm": "sha384-F+Pgq7xliQ1tN5xMC1x1qO7ZIQga1dPvstZvisNK4iEwkT9mG1y+PuY8/Bf7ju8t",
   "wasmExec": "sha384-DDO7hB3ApqlV+5XZ2FWmAw74GXdV6vcreDu2DqaIbiwUM5gyD5YzLTKNh7JJvdRM",
-  "wasmExecSource": "/mnt/projects/meshchatx/.tools/tinygo/targets/wasm_exec.js"
+  "wasmExecSource": "/home/dev/tools/tinygo/targets/wasm_exec.js"
 }

@@ -27,12 +27,12 @@ on:
                 description: Node.js major version used for the build.
                 required: false
                 type: string
-                default: "24"
+                default: "26"
             pnpm_version:
                 description: pnpm version installed globally via npm.
                 required: false
                 type: string
-                default: "12.24.0"
+                default: "12.27.0"
             python_version:
                 description: Python version used by the docs bundler.
                 required: false
@@ -56,12 +56,12 @@ on:
                 description: Node.js major version used for the build.
                 required: false
                 type: string
-                default: "24"
+                default: "26"
             pnpm_version:
                 description: pnpm version installed globally via npm.
                 required: false
                 type: string
-                default: "12.24.0"
+                default: "12.27.0"
             python_version:
                 description: Python version used by the docs bundler.
                 required: false
@@ -151,7 +151,7 @@ jobs:
             artifact_name: ${{ steps.resolve.outputs.artifact_name }}
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -189,7 +189,7 @@ jobs:
               env:
                   TMPDIR: ${{ runner.temp }}
               with:
-                  go-version: "1.27.4"
+                  go-version: "1.27.5"
 
             - name: Install TinyGo
               run: sh scripts/ci/setup-tinygo.sh ${{ env.TINYGO_VERSION }}

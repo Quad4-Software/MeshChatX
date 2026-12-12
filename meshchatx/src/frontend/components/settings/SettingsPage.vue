@@ -686,8 +686,9 @@
                                                 href="https://github.com/Quad4-Software/micron-parser-go"
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                >{{ $t("settings.nomad_micron_wasm_link_label") }}</a
-                                            >{{ $t("settings.nomad_micron_wasm_desc_after_link") }}
+                                                >{{ $t("settings.nomad_micron_wasm_link_label") }}</a>{{
+                                                $t("settings.nomad_micron_wasm_desc_after_link")
+                                            }}
                                         </span>
                                     </span>
                                 </label>

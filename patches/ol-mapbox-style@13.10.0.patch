@@ -1,8 +1,8 @@
 diff --git a/src/util.js b/src/util.js
-index 57caa4822b1879716df3b060c2531e6e8cb0b0e6..78f80e37afaf66f6b38e806963ed3a5158a448d8 100644
+index 41850e19892d441dbeee10bf0aea2ab40c7f49a1..f1875147882337df7bd60aa8b44c2543f2732652 100644
 --- a/src/util.js
 +++ b/src/util.js
-@@ -335,7 +335,9 @@ export function drawIconHalo(
+@@ -353,7 +353,9 @@ export function drawIconHalo(
      2 * haloWidth * spriteImageData.pixelRatio + spriteImageData.height,
    ];
    const imageCanvas = createCanvas(imgSize[0], imgSize[1]);
@@ -13,7 +13,7 @@ index 57caa4822b1879716df3b060c2531e6e8cb0b0e6..78f80e37afaf66f6b38e806963ed3a51
    imageContext.drawImage(
      spriteImage,
      spriteImageData.x,
-@@ -385,7 +387,9 @@ function smoothstep(min, max, value) {
+@@ -403,7 +405,9 @@ function smoothstep(min, max, value) {
   */
  export function drawSDF(image, area, color) {
    const imageCanvas = createCanvas(area.width, area.height);

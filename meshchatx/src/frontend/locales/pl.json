@@ -1943,6 +1943,7 @@
         "online_sources": "Źródła online",
         "online_sources_hint": "Style map bazowych i Geocoder wymagają internetu (clearnet) lub lokalnego adresu URL. Tryb offline używa MBTiles.",
         "search_placeholder": "Szukaj miejsca...",
+        "searching": "Szukanie...",
         "search_placeholder_offline": "Wklej WGS84, UTM, MGRS lub Plus Code...",
         "search_offline_error": "Wyszukiwanie po nazwie wymaga trybu online lub lokalnego adresu URL Geocoder",
         "search_offline_coord_hint": "Wklej WGS84, UTM, MGRS lub Plus Code. Wyszukiwanie po nazwie wymaga trybu online.",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "Ładowanie pobliskich peerów...",
         "nearby_peers_empty": "Nie znaleziono jeszcze pobliskich peerów.",
         "scan_lxmf": "Skanuj LXMF",
-        "invalid_lxmf_qr": "Ten kod QR nie zawiera adresu LXMF."
+        "invalid_lxmf_qr": "Ten kod QR nie zawiera adresu LXMF.",
+        "show_my_qr": "Pokaż mój kod QR",
+        "announce_now": "Ogłoś teraz",
+        "no_interfaces_warning": "Żaden interfejs nie jest włączony. Wiadomości nie dotrą do sieci, dopóki nie dodasz interfejsu.",
+        "ingest_paper_message_title": "Wczytaj wiadomość papierową",
+        "ingest_paper_message_desc": "Wiadomości papierowe LXMF możesz odczytać, skanując kod QR lub wklejając link lxmf:// albo lxm://. Działają też linki udostępniania kontaktów zaczynające się od lxma://.",
+        "lxmf_uri_label": "URI LXMF",
+        "read_lxm": "Odczytaj LXM"
     },
     "settings": {
         "tabs": {

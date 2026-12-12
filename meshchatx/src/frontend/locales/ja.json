@@ -1943,6 +1943,7 @@
         "online_sources": "オンラインソース",
         "online_sources_hint": "ベースマップのスタイルと Geocoder にはクリアネット（またはローカル URL）が必要です。オフラインモードでは MBTiles を使用します。",
         "search_placeholder": "場所を検索...",
+        "searching": "検索中...",
         "search_placeholder_offline": "WGS84、UTM、MGRS、Plus Code を貼り付け...",
         "search_offline_error": "地名検索にはオンラインモードまたはローカルの Geocoder URL が必要です",
         "search_offline_coord_hint": "WGS84、UTM、MGRS、Plus Code を貼り付けてください。地名検索にはオンラインモードが必要です。",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "近くのピアを読み込み中...",
         "nearby_peers_empty": "近くのピアはまだ見つかっていません。",
         "scan_lxmf": "LXMFをスキャン",
-        "invalid_lxmf_qr": "そのQRコードにはLXMFアドレスが含まれていません。"
+        "invalid_lxmf_qr": "そのQRコードにはLXMFアドレスが含まれていません。",
+        "show_my_qr": "自分のQRを表示",
+        "announce_now": "今すぐアナウンス",
+        "no_interfaces_warning": "有効なインターフェースがありません。追加するまでメッセージはネットワークに届きません。",
+        "ingest_paper_message_title": "紙のメッセージを取り込む",
+        "ingest_paper_message_desc": "QRコードをスキャンするか、lxmf:// または lxm:// のリンクを貼り付けてLXMFの紙のメッセージを読み取れます。lxma:// で始まる連絡先共有リンクにも対応しています。",
+        "lxmf_uri_label": "LXMF URI",
+        "read_lxm": "LXMを読み取る"
     },
     "settings": {
         "tabs": {

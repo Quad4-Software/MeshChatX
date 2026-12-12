@@ -2,10 +2,18 @@
 
 ### Added
 
+- Messages: the empty Conversations screen and the mobile Compose sheet now include a Show my QR button so two phones can swap addresses right from Messages. The empty Announces screen includes Announce now and Open Interfaces buttons, and the sidebar shows a warning banner with a link to Interfaces when no interface is enabled.
+- Messages: the conversation header on phones now shows a compact path status badge (Direct, hop count, or No path) that runs Path Finder when tapped.
 - NomadNet: file downloads keep running after you close the tab. A download icon on the browser bar draws a progress ring and opens a list of every download, with percent, speed, and time left. Failed downloads stay in the list so you can retry them. The bar at the bottom of the page shows the same progress for the tab you started the download from. Speed comes from the bytes the transfer reports, and time left is estimated from how fast the progress is moving. Closing the tab still stops the page load and any images that page was fetching. Switching identity stops active downloads. If the connection drops, the download is requested again.
 
 ### Fixed
 
+- Android: fresh installs now write a default AutoInterface in the Reticulum config and hold a Wi-Fi MulticastLock while the foreground service is running, so two phones on the same Wi-Fi network can discover and message each other out of the box.
+- Android: cold startup no longer prompts for camera, microphone, and Bluetooth permissions up front. Those permissions are requested only when you scan a QR code, record audio, place a call, or connect a Bluetooth RNode.
+- Onboarding: the setup wizard progress bar now shows 6 steps instead of jumping from step 5 to step 8. Choosing Recommended or Local network mode skips adding a duplicate AutoInterface when one already exists, and finishing the wizard sends an initial announce so nearby peers can see you right away.
+- Messages: the mobile compose button now sits below the navigation drawer overlay instead of floating on top of it when the drawer is open. The Folders section starts collapsed on an empty inbox so phones have more room for the conversation list, and the Ingest Paper Message dialog now uses translated labels.
+- Changelog: version headings wrap cleanly on narrow phone screens.
+- Map: place search shows its results. A second search field that stays on the page while hidden was closing the list as soon as you clicked search.
 - Messages: a translation you already made stays on this device. Opening the conversation again, or restarting, shows that text without running the model a second time. Relay chat does the same. An edited message is translated again.
 - Linux desktop: a VM display with no working graphics driver no longer keeps WebKit GPU compositing on. Devices that only scan out a framebuffer, and virtio without 3D, were treated as a real GPU, so the window flashed while typing and whatever sat behind the editor showed through. A hardware driver or virtio 3D still uses compositing.
 - NomadNet: the system back gesture steps to the previous page on the open node, then back to the announce list. It leaves NomadNet only when the announce list is already showing.
@@ -17,6 +25,7 @@
 
 ### Changed
 
+- Dependencies and toolchains: updated frontend packages (Vite 8.4.1, Vue 3.5.47, Vue Router 5.6.1, Vitest 5.1.2, ESLint 10.16.0, Prettier 3.10.2, MapLibre GL 6.21.0, pnpm 12.27.0), Python desktop and dev packages (cryptography 51.0.1, bcrypt 5.1.0, bleak 3.1.0, wasmtime 51.0.0, pytest 9.2.0, ruff 0.17.6), Go toolchain to 1.27.5, Android Gradle 9.9.3 with AGP 9.5.3, Chaquopy 17.2.0, compileSdk 37, and AndroidX/OkHttp libraries, plus pinned GitHub Actions and CI toolchain versions (Node 26, uv 0.13.15, Task 3.55.0).
 - Relay chat: Translate message asks for the language pair, the same way a direct message does. The composer can translate a draft before you send it, and a room can keep translating new messages.
 - Map: place search uses the MeshChatX geocoder at geocoder.quad4.io. Results are biased toward the map you are looking at. A blank address or the old Nominatim default uses that geocoder, and any other saved address stays a custom server. The map credits OpenStreetMap contributors.
 - Translator: language packs download from the MeshChatX archive at s3.quad4.io. Settings, under Translation, has a model server address when you want another archive that uses the same layout. A language pair is listed once, with both directions together, and Update appears when the archive copy does not match the pack you have. Updating replaces those files.

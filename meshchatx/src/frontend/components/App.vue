@@ -1314,6 +1314,8 @@ export default {
             GlobalEmitter.on(EMITTER_EVENTS.TUTORIAL_FINISHED, this.onTutorialFinishedShell);
             GlobalEmitter.on(EMITTER_EVENTS.CHANGELOG_CLOSED, this.onChangelogClosedShell);
             GlobalEmitter.on(EMITTER_EVENTS.NOTIFICATIONS_CHANGED, this.updateUnreadConversationsCount);
+            GlobalEmitter.on("open-lxmf-qr", this.openLxmfQr);
+            GlobalEmitter.on("send-announce", this.sendAnnounce);
 
             this.getAppInfo();
             this.getConfig();
@@ -1462,6 +1464,8 @@ export default {
             GlobalEmitter.off(EMITTER_EVENTS.TUTORIAL_FINISHED, this.onTutorialFinishedShell);
             GlobalEmitter.off(EMITTER_EVENTS.CHANGELOG_CLOSED, this.onChangelogClosedShell);
             GlobalEmitter.off(EMITTER_EVENTS.NOTIFICATIONS_CHANGED, this.updateUnreadConversationsCount);
+            GlobalEmitter.off("open-lxmf-qr", this.openLxmfQr);
+            GlobalEmitter.off("send-announce", this.sendAnnounce);
             this.resetWsDisconnectBanner();
             this.backendRestarting = false;
             this.liveTransportReady = false;

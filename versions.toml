@@ -36,12 +36,12 @@ pyserial = "3.5"
 # Desktop-only floors in pyproject.toml [project].dependencies.
 [pyproject]
 lxst = "0.6.1"
-packaging = "26.3"
-bcrypt = "5.0.0"
+packaging = "26.4"
+bcrypt = "5.1.0"
 websockets = "17.4"
-cryptography = "50.0.2"
-bleak = "3.0.2"
-wasmtime = "50.0.1"
+cryptography = "51.0.1"
+bleak = "3.1.0"
+wasmtime = "51.0.0"
 landlockpy = "0.2.1"
 seccompy = "0.2.0"
 audioop-lts = "0.2.2"
@@ -49,7 +49,7 @@ audioop-lts = "0.2.2"
 # Chaquopy pip installs in android/app/build.gradle. These can diverge
 # from the desktop floors (different wheels, older builds on purpose).
 [android.pip]
-packaging = "26.3"
+packaging = "26.4"
 numpy = "1.26.2"
 chaquopy-libcodec2 = "1.2.0"
 pycodec2 = "4.1.1"

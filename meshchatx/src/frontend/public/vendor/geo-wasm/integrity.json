@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "wasm": "sha384-p1X5UBwWv8MXpIT6IY3gJ31hBVILmJwwPlHNXGUW5qG7hD38d99LpOC0g2AFENem",
+  "wasm": "sha384-3ryTfUITIuwDXZZlPqPa9mdmOH5pLVD3oygVqZ6xqpputtb3nxgI+X903Gsmrm2A",
   "wasmExec": "sha384-DDO7hB3ApqlV+5XZ2FWmAw74GXdV6vcreDu2DqaIbiwUM5gyD5YzLTKNh7JJvdRM",
-  "wasmExecSource": "/usr/local/tinygo/targets/wasm_exec.js"
+  "wasmExecSource": "/home/dev/tools/tinygo/targets/wasm_exec.js"
 }

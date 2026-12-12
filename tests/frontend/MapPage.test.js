@@ -256,8 +256,9 @@ describe("MapPage.vue", () => {
         // Keep window.api so any pending async mounted hooks do not error.
     });
 
-    const mountMapPage = () => {
+    const mountMapPage = (extra = {}) => {
         return mount(MapPage, {
+            ...extra,
             global: {
                 mocks: {
                     $t: (key) => key,
@@ -325,6 +326,37 @@ describe("MapPage.vue", () => {
         expect(wrapper.text()).toContain("Result 1");
         expect(wrapper.text()).toContain("city");
 
+        delete global.fetch;
+    });
+
+    it("keeps search results open when the search button is clicked", async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: () => Promise.resolve([{ place_id: 1, display_name: "Result 1", type: "city", lat: "0", lon: "0" }]),
+        });
+
+        const host = document.createElement("div");
+        document.body.appendChild(host);
+        const wrapper = mountMapPage({ attachTo: host });
+        await flushPromises();
+        wrapper.vm.offlineEnabled = false;
+        wrapper.vm.isMobileScreen = false;
+
+        const searchInput = wrapper.find('input[type="text"]');
+        await searchInput.trigger("focus");
+        await searchInput.setValue("test search");
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        const magnify = wrapper.findAll("button").find((button) => button.html().includes("magnify"));
+        expect(magnify).toBeTruthy();
+        await magnify.trigger("click");
+        await flushPromises();
+
+        expect(wrapper.text()).toContain("Result 1");
+        expect(wrapper.vm.isSearchFocused).toBe(true);
+
+        wrapper.unmount();
+        host.remove();
         delete global.fetch;
     });
 

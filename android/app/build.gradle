@@ -44,7 +44,7 @@ def enableAbiSplits = meshchatxAbiPackaging == "split" && selectedAndroidAbis.si
 
 android {
     namespace 'com.meshchatx'
-    compileSdk 35
+    compileSdk 37
 
     defaultConfig {
         applicationId System.getenv("MESHCHATX_APPLICATION_ID") ?: "com.meshchatx"
@@ -83,7 +83,7 @@ android {
         targetCompatibility JavaVersion.VERSION_1_8
     }
 
-    packagingOptions {
+    packaging {
         jniLibs {
             useLegacyPackaging = true
         }
@@ -97,14 +97,62 @@ android {
 
 // Release APKs match desktop GitHub assets: ReticulumMeshChatX-vVERSION-android-universal.apk after signing.
 // Unsigned output keeps the -unsigned suffix so scripts/sign-android-apks.sh can find it.
-android.applicationVariants.all { variant ->
-    if (variant.buildType.name != "release") {
-        return
+abstract class RenameApkTask extends DefaultTask {
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getInputApkDir()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputApkDir()
+
+    @Input
+    abstract Property<String> getVersionName()
+
+    // ABI used when the APK carries no ABI filter (non-split builds): the single
+    // selected ABI, or "universal" when several are packaged together.
+    @Input
+    abstract Property<String> getFallbackAbi()
+
+    @Internal
+    abstract Property<com.android.build.api.artifact.ArtifactTransformationRequest<RenameApkTask>> getTransformationRequest()
+
+    @TaskAction
+    void renameApks() {
+        File outDir = outputApkDir.get().asFile
+        outDir.mkdirs()
+        transformationRequest.get().submit(this) { com.android.build.api.variant.BuiltArtifact artifact ->
+            File f = new File(artifact.outputFile)
+            String abi = artifact.filters.find { it.filterType.name() == "ABI" }?.identifier
+                ?: fallbackAbi.get()
+            File target = new File(
+                outDir,
+                "ReticulumMeshChatX-v${versionName.get()}-android-${abi}-unsigned.apk"
+            )
+            java.nio.file.Files.copy(
+                f.toPath(),
+                target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING
+            )
+            return target
+        }
     }
-    variant.outputs.all { output ->
-        def abi = output.getFilter(com.android.build.OutputFile.ABI)
-        def abiSuffix = (abi == null || abi.toString().trim().isEmpty()) ? "-universal" : "-${abi}"
-        output.outputFileName = "ReticulumMeshChatX-v${variant.versionName}-android${abiSuffix}-unsigned.apk"
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        def renameTask = tasks.register("rename${variant.name.capitalize()}Apks", RenameApkTask) {
+            it.versionName.set(variant.outputs.first().versionName)
+            it.fallbackAbi.set(selectedAndroidAbis.size() == 1 ? selectedAndroidAbis.first() : "universal")
+        }
+        def transformationRequest = variant.artifacts.use(renameTask)
+            .wiredWithDirectories(
+                { it.inputApkDir },
+                { it.outputApkDir }
+            )
+            .toTransformMany(com.android.build.api.artifact.SingleArtifact.APK.INSTANCE)
+        renameTask.configure {
+            it.transformationRequest.set(transformationRequest)
+        }
     }
 }
 
@@ -389,7 +437,7 @@ chaquopy {
                 throw new org.gradle.api.GradleException("Missing vendor wheel directory at ${vendorWheelDir}")
             }
             options "--find-links", vendorWheelDir.absolutePath
-            install "packaging>=26.3"
+            install "packaging>=26.4"
             install "aiohttp==3.14.5"
             if (!rnsPatchedWheel.exists()) {
                 throw new org.gradle.api.GradleException("Missing patched RNS wheel at ${rnsPatchedWheel}")
@@ -440,15 +488,15 @@ chaquopy {
 }
 
 dependencies {
-    implementation 'androidx.core:core:1.16.0'
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
-    implementation 'androidx.appcompat:appcompat:1.7.1'
-    implementation 'com.google.android.material:material:1.13.0'
-    implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
-    implementation 'androidx.webkit:webkit:1.14.0'
-    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
-    implementation 'com.github.mik3y:usb-serial-for-android:3.8.1'
+    implementation 'androidx.core:core:1.19.1'
+    implementation 'com.squareup.okhttp3:okhttp:5.5.1'
+    implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation 'com.google.android.material:material:1.14.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.2.2'
+    implementation 'androidx.webkit:webkit:1.18.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.11.1'
+    implementation 'com.github.mik3y:usb-serial-for-android:3.12.0'
     testImplementation 'junit:junit:4.13.2'
-    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
-    androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
 }

@@ -1943,6 +1943,7 @@
         "online_sources": "Онлайн-источники",
         "online_sources_hint": "Стили базовых карт и Geocoder требуют clearnet (или локальный URL). Офлайн-режим использует MBTiles.",
         "search_placeholder": "Поиск места...",
+        "searching": "Поиск...",
         "search_placeholder_offline": "Вставьте координаты WGS84, UTM, MGRS или Plus Code...",
         "search_offline_error": "Поиск доступен только в онлайн-режиме",
         "search_offline_coord_hint": "Вставьте координаты WGS84, UTM, MGRS или Plus Code. Поиск по названию места требует онлайн-режима.",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "Загрузка ближайших собеседников...",
         "nearby_peers_empty": "Ближайшие собеседники пока не обнаружены.",
         "scan_lxmf": "Сканировать LXMF",
-        "invalid_lxmf_qr": "Этот QR-код не содержит адреса LXMF."
+        "invalid_lxmf_qr": "Этот QR-код не содержит адреса LXMF.",
+        "show_my_qr": "Показать QR",
+        "announce_now": "Анонсировать сейчас",
+        "no_interfaces_warning": "Ни один интерфейс не включён. Сообщения не попадут в сеть, пока вы не добавите интерфейс.",
+        "ingest_paper_message_title": "Считать бумажное сообщение",
+        "ingest_paper_message_desc": "Бумажные сообщения LXMF можно прочитать, отсканировав QR-код или вставив ссылку lxmf:// или lxm://. Ссылки для обмена контактами с lxma:// тоже поддерживаются.",
+        "lxmf_uri_label": "URI LXMF",
+        "read_lxm": "Прочитать LXM"
     },
     "settings": {
         "tabs": {

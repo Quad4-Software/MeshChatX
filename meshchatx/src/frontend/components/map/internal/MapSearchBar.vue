@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: 0BSD -->
 
 <template>
-    <div v-click-outside="closeResults" class="relative">
+    <div v-click-outside="{ handler: closeResults, isActive: outsideDismiss }" class="relative">
         <div
             :class="
                 compact
@@ -25,6 +25,7 @@
             />
             <button
                 v-if="modelValue"
+                type="button"
                 :class="
                     compact
                         ? 'p-1.5 text-sem-fg-muted hover:text-sem-fg transition-colors'
@@ -35,6 +36,7 @@
                 <MaterialDesignIcon icon-name="close" :class="compact ? 'size-4' : 'size-[18px]'" />
             </button>
             <button
+                type="button"
                 :class="
                     compact
                         ? 'p-1.5 mr-0.5 text-sem-info hover:text-sem-info disabled:text-sem-fg-secondary transition-colors'
@@ -50,12 +52,22 @@
             </button>
         </div>
 
-        <div v-if="showResults && (results.length > 0 || error)" class="absolute top-full left-0 right-0 mt-2 z-40">
+        <div
+            v-if="showResults && (searching || results.length > 0 || error)"
+            class="absolute top-full left-0 right-0 mt-2 z-40"
+        >
             <div
                 class="dropdown-caret pointer-events-none absolute -top-[4px] right-9 border-t border-l border-sem-border"
                 aria-hidden="true"
             ></div>
             <div class="bg-sem-surface rounded-xl shadow-2xl border border-sem-border overflow-y-auto max-h-64">
+                <div
+                    v-if="searching && results.length === 0 && !error"
+                    class="p-4 text-sm text-sem-fg-muted flex items-center gap-2"
+                >
+                    <MaterialDesignIcon icon-name="loading" class="size-4 animate-spin" />
+                    {{ $t("map.searching") }}
+                </div>
                 <div v-if="error" class="p-4 text-sm text-sem-danger flex items-center gap-2">
                     <MaterialDesignIcon icon-name="alert-circle" class="size-4" />
                     {{ error }}
@@ -63,6 +75,7 @@
                 <button
                     v-for="(result, index) in results"
                     :key="index"
+                    type="button"
                     class="w-full px-4 py-3 text-left hover:bg-sem-surface-muted/50 border-b border-sem-border dark:border-sem-border last:border-b-0 transition-all"
                     @click="emit('select', result)"
                 >
@@ -99,6 +112,7 @@ withDefaults(
         showResults?: boolean;
         placeholder?: string;
         compact?: boolean;
+        outsideDismiss?: boolean;
     }>(),
     {
         modelValue: "",
@@ -108,6 +122,7 @@ withDefaults(
         showResults: false,
         placeholder: "",
         compact: false,
+        outsideDismiss: true,
     }
 );
 

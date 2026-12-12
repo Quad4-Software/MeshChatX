@@ -270,7 +270,7 @@ defineExpose({ show, close, visible });
 }
 
 .changelog-content h2 {
-    @apply flex items-center gap-3 text-xl font-bold mt-8 mb-4 text-sem-fg;
+    @apply flex flex-wrap items-center gap-x-3 gap-y-1 text-xl font-bold mt-8 mb-4 text-sem-fg;
 }
 
 .changelog-content h2::before {

@@ -9,14 +9,12 @@
 
         <div class="space-y-3 px-4 py-4 sm:px-5">
             <p v-if="integrity.backend && !integrity.backend.ok">
-                <strong>{{ $t("about.tampering_detected") }}</strong
-                ><br />
+                <strong>{{ $t("about.tampering_detected") }}</strong><br />
                 {{ $t("about.integrity_backend_error") }}
             </p>
 
             <p v-if="integrity.data && !integrity.data.ok">
-                <strong>{{ $t("about.tampering_detected") }}</strong
-                ><br />
+                <strong>{{ $t("about.tampering_detected") }}</strong><br />
                 {{ $t("about.integrity_data_error") }}
             </p>
 

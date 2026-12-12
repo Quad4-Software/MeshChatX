@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from "vitest";
 import MapDrawingToolbar from "@/components/map/internal/MapDrawingToolbar.vue";
 import MapBearingInstructions from "@/components/map/internal/MapBearingInstructions.vue";
 import MapSearchBar from "@/components/map/internal/MapSearchBar.vue";
+import clickOutside from "@/libs/clickOutside.js";
 import MapExportInstructions from "@/components/map/internal/MapExportInstructions.vue";
 import MapLoadingOverlay from "@/components/map/internal/MapLoadingOverlay.vue";
 import MapExportConfigPanel from "@/components/map/internal/MapExportConfigPanel.vue";
@@ -276,6 +277,48 @@ describe("MapSearchBar", () => {
         });
         await wrapper.find("button.w-full").trigger("click");
         expect(wrapper.emitted("select")).toEqual([[row]]);
+    });
+
+    it("ignores outside clicks while the bar is hidden", async () => {
+        const host = document.createElement("div");
+        document.body.appendChild(host);
+        const wrapper = mount(MapSearchBar, {
+            attachTo: host,
+            props: {
+                modelValue: "q",
+                results: [{ display_name: "A", type: "city" }],
+                showResults: true,
+                outsideDismiss: false,
+            },
+            global: { plugins: [clickOutside], mocks: { $t: t } },
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        document.documentElement.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        document.documentElement.dispatchEvent(new Event("touchstart", { bubbles: true }));
+        expect(wrapper.emitted("blur")).toBeFalsy();
+        wrapper.unmount();
+        host.remove();
+    });
+
+    it("closes when a click lands outside the visible bar", async () => {
+        const host = document.createElement("div");
+        document.body.appendChild(host);
+        const wrapper = mount(MapSearchBar, {
+            attachTo: host,
+            props: {
+                modelValue: "q",
+                results: [{ display_name: "A", type: "city" }],
+                showResults: true,
+                outsideDismiss: true,
+            },
+            global: { plugins: [clickOutside], mocks: { $t: t } },
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        document.documentElement.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        document.documentElement.dispatchEvent(new Event("touchstart", { bubbles: true }));
+        expect(wrapper.emitted("blur")?.length).toBeGreaterThan(0);
+        wrapper.unmount();
+        host.remove();
     });
 });
 

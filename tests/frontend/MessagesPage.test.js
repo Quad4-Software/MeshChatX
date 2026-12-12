@@ -1197,4 +1197,20 @@ describe("MessagesPage announces silent refresh", () => {
         expect("_updated_at_ts" in peer).toBe(false);
         wrapper.unmount();
     });
+
+    it("keeps the mobile compose FAB below the nav drawer backdrop", async () => {
+        const wrapper = mountMessagesPage();
+        await wrapper.vm.$nextTick();
+        const fab = wrapper.find("button.fixed.z-40");
+        expect(fab.exists()).toBe(true);
+        expect(wrapper.find("button.fixed.z-65").exists()).toBe(false);
+    });
+
+    it("closes mobile compose and emits open-lxmf-qr from the Show my QR button", async () => {
+        const wrapper = mountMessagesPage();
+        wrapper.vm.isMobileComposeModalOpen = true;
+        wrapper.vm.showMyQrFromMobileCompose();
+        expect(wrapper.vm.isMobileComposeModalOpen).toBe(false);
+        expect(GlobalEmitter.emit).toHaveBeenCalledWith("open-lxmf-qr");
+    });
 });

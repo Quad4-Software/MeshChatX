@@ -135,7 +135,7 @@
         <button
             v-if="!isPopoutMode && !destinationHash"
             type="button"
-            class="sm:hidden fixed z-65 flex h-14 w-14 items-center justify-center rounded-full bg-sem-fg text-sem-canvas shadow-lg ring-1 ring-white/10 transition active:scale-95 right-[max(1rem,env(safe-area-inset-right,0px))] bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))]"
+            class="sm:hidden fixed z-40 flex h-14 w-14 items-center justify-center rounded-full bg-sem-fg text-sem-canvas shadow-lg ring-1 ring-white/10 transition active:scale-95 right-[max(1rem,env(safe-area-inset-right,0px))] bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))]"
             :title="$t('app.compose')"
             @click="openMobileCompose"
         >
@@ -233,6 +233,15 @@
                     <button
                         type="button"
                         class="secondary-chip w-full! rounded-xl! py-2.5! text-sm! focus-ring-sem"
+                        data-testid="mobile-compose-show-qr"
+                        @click="showMyQrFromMobileCompose"
+                    >
+                        <MaterialDesignIcon icon-name="qrcode" class="size-5 shrink-0" />
+                        {{ $t("messages.show_my_qr") }}
+                    </button>
+                    <button
+                        type="button"
+                        class="secondary-chip w-full! rounded-xl! py-2.5! text-sm! focus-ring-sem"
                         @click="openIngestFromMobileCompose"
                     >
                         <MaterialDesignIcon icon-name="qrcode" class="size-5 shrink-0" />
@@ -257,7 +266,7 @@
         >
             <div class="w-full max-w-md bg-sem-surface rounded-2xl shadow-2xl overflow-hidden">
                 <div class="px-6 py-4 border-b border-sem-border flex items-center justify-between">
-                    <h3 class="text-lg font-bold text-sem-fg">Ingest Paper Message</h3>
+                    <h3 class="text-lg font-bold text-sem-fg">{{ $t("messages.ingest_paper_message_title") }}</h3>
                     <button
                         type="button"
                         class="text-sem-fg-muted hover:text-sem-fg transition-colors"
@@ -268,14 +277,12 @@
                 </div>
                 <div class="p-6">
                     <p class="text-sm text-sem-fg-muted mb-4">
-                        You can read LXMF paper messages by scanning a QR code or pasting an <strong>lxmf://</strong> or
-                        <strong>lxm://</strong> link. Contact-sharing links using <strong>lxma://</strong> are also
-                        supported.
+                        {{ $t("messages.ingest_paper_message_desc") }}
                     </p>
                     <div class="space-y-4">
                         <div>
                             <label class="block text-xs font-medium text-sem-fg-muted uppercase tracking-wider mb-1">
-                                LXMF URI
+                                {{ $t("messages.lxmf_uri_label") }}
                             </label>
                             <div class="flex gap-2">
                                 <input
@@ -288,7 +295,7 @@
                                 <button
                                     type="button"
                                     class="px-3 py-2 bg-sem-surface-muted text-sem-fg-muted rounded-lg hover:bg-sem-surface-muted focus-ring-sem transition-colors"
-                                    title="Paste from Clipboard"
+                                    :title="$t('messages.paste_from_clipboard')"
                                     @click="pasteFromClipboard"
                                 >
                                     <MaterialDesignIcon icon-name="clipboard-text-outline" class="size-5" />
@@ -310,7 +317,7 @@
                             :disabled="!ingestUri"
                             @click="ingestPaperMessage"
                         >
-                            Read LXM
+                            {{ $t("messages.read_lxm") }}
                         </button>
                         <p v-if="!cameraSupported" class="text-xs text-sem-fg-muted">
                             {{ $t("messages.camera_not_supported") }}
@@ -1905,6 +1912,10 @@ export default {
         openIngestFromMobileCompose() {
             this.isMobileComposeModalOpen = false;
             this.openIngestPaperMessageModal();
+        },
+        showMyQrFromMobileCompose() {
+            this.isMobileComposeModalOpen = false;
+            GlobalEmitter.emit("open-lxmf-qr");
         },
         async submitMobileCompose() {
             const raw = this.mobileComposeAddress.trim();

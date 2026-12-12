@@ -1,12 +1,12 @@
 module github.com/Quad4-Software/MeshChatX/desktop
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/wailsapp/wails/v3 v3.1.0
 	go.bug.st/serial v1.8.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 )
 
 require (

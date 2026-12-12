@@ -1943,6 +1943,7 @@
         "online_sources": "Verkkolähteet",
         "online_sources_hint": "Peruskarttatyylit ja Geocoder tarvitsevat clearnetin (tai paikallisen URL:n). Offline-tila käyttää MBTilesia.",
         "search_placeholder": "Hae sijaintia...",
+        "searching": "Haetaan...",
         "search_placeholder_offline": "Liitä WGS84, UTM, MGRS tai Plus Code...",
         "search_offline_error": "Haku on saatavilla vain verkkotilassa",
         "search_offline_coord_hint": "Liitä WGS84, UTM, MGRS tai Plus Code. Paikannimihaku vaatii verkkotilan.",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "Ladataan läheitä osallistujia...",
         "nearby_peers_empty": "Läheitä osallistujia ei ole vielä löytynyt.",
         "scan_lxmf": "Skannaa LXMF",
-        "invalid_lxmf_qr": "Tuo QR-koodi ei sisällä LXMF-osoitetta."
+        "invalid_lxmf_qr": "Tuo QR-koodi ei sisällä LXMF-osoitetta.",
+        "show_my_qr": "Näytä QR-koodini",
+        "announce_now": "Ilmoita nyt",
+        "no_interfaces_warning": "Yhtään liitäntää ei ole käytössä. Viestit eivät tavoita verkkoa ennen kuin lisäät yhden.",
+        "ingest_paper_message_title": "Lue paperiviesti",
+        "ingest_paper_message_desc": "LXMF-paperiviestejä voi lukea skannaamalla QR-koodin tai liittämällä lxmf://- tai lxm://-linkin. lxma://-alkuiset kontaktien jakamislinkit toimivat myös.",
+        "lxmf_uri_label": "LXMF-URI",
+        "read_lxm": "Lue LXM"
     },
     "settings": {
         "tabs": {

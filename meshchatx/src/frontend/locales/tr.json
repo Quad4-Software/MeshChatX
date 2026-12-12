@@ -1943,6 +1943,7 @@
         "online_sources": "Çevrimiçi kaynaklar",
         "online_sources_hint": "Temel harita stilleri ve Geocoder clearnet gerektirir (veya yerel bir URL). Çevrimdışı mod MBTiles kullanır.",
         "search_placeholder": "Bir konum ara...",
+        "searching": "Aranıyor...",
         "search_placeholder_offline": "WGS84, UTM, MGRS veya Plus Code yapıştır...",
         "search_offline_error": "Yer adı araması çevrimiçi mod veya yerel bir Geocoder URL'si gerektirir",
         "search_offline_coord_hint": "WGS84, UTM, MGRS veya bir Plus Code yapıştır. Yer adı araması çevrimiçi mod gerektirir.",
@@ -2379,7 +2380,7 @@
         "mobile_compose_destination_placeholder": "32 karakterli hedef hash…",
         "select_peer_or_enter_address": "Kenar çubuğundan bir eş seç veya aşağıya bir adres gir",
         "add_files": "Dosya Ekle",
-        "paste_from_clipboard": "Panodan Yapıştır",
+        "paste_from_clipboard": "Panodan yapıştır",
         "location": "Konum",
         "share_location": "Konumu Paylaş",
         "request_location": "Konum İste",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "Yakındaki eşler yükleniyor...",
         "nearby_peers_empty": "Henüz yakındaki eş bulunamadı.",
         "scan_lxmf": "LXMF tara",
-        "invalid_lxmf_qr": "Bu QR kodu bir LXMF adresi içermiyor."
+        "invalid_lxmf_qr": "Bu QR kodu bir LXMF adresi içermiyor.",
+        "show_my_qr": "QR'ımı göster",
+        "announce_now": "Şimdi duyur",
+        "no_interfaces_warning": "Hiçbir arayüz etkin değil. Bir arayüz ekleyene kadar mesajlar ağa ulaşamaz.",
+        "ingest_paper_message_title": "Kâğıt mesajı içe aktar",
+        "ingest_paper_message_desc": "QR kodu tarayarak veya lxmf:// ya da lxm:// bağlantısı yapıştırarak LXMF kâğıt mesajları okuyabilirsiniz. lxma:// ile başlayan kişi paylaşım bağlantıları da desteklenir.",
+        "lxmf_uri_label": "LXMF URI",
+        "read_lxm": "LXM oku"
     },
     "settings": {
         "tabs": {

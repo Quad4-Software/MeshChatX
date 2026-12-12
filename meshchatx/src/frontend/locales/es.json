@@ -1943,6 +1943,7 @@
         "online_sources": "Fuentes en línea",
         "online_sources_hint": "Los estilos de mapa base y Geocoder necesitan clearnet (o una URL local). El modo sin conexión usa MBTiles.",
         "search_placeholder": "Buscar un lugar...",
+        "searching": "Buscando...",
         "search_placeholder_offline": "Pega WGS84, UTM, MGRS o Plus Code...",
         "search_offline_error": "La búsqueda sólo está disponible en modo online",
         "search_offline_coord_hint": "Pega WGS84, UTM, MGRS o un Plus Code. La búsqueda por nombre de lugar necesita el modo en línea.",
@@ -2379,7 +2380,7 @@
         "mobile_compose_destination_placeholder": "destino de 32 caracteres hash...",
         "select_peer_or_enter_address": "Seleccione un par desde la barra lateral o introduzca una dirección a continuación",
         "add_files": "Agregar archivos",
-        "paste_from_clipboard": "Pegado desde el tablero de Clipboard",
+        "paste_from_clipboard": "Pegar del portapapeles",
         "location": "Ubicación",
         "share_location": "Compartir ubicación",
         "request_location": "Solicitud de ubicación",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "Cargando pares cercanos...",
         "nearby_peers_empty": "Aún no se han descubierto pares cercanos.",
         "scan_lxmf": "Escanear LXMF",
-        "invalid_lxmf_qr": "Ese código QR no contiene una dirección LXMF."
+        "invalid_lxmf_qr": "Ese código QR no contiene una dirección LXMF.",
+        "show_my_qr": "Mostrar mi QR",
+        "announce_now": "Anunciar ahora",
+        "no_interfaces_warning": "No hay interfaces habilitadas. Los mensajes no llegarán a la red hasta que añadas una.",
+        "ingest_paper_message_title": "Ingerir mensaje en papel",
+        "ingest_paper_message_desc": "Puedes leer mensajes LXMF en papel escaneando un código QR o pegando un enlace lxmf:// o lxm://. Los enlaces para compartir contactos con lxma:// también funcionan.",
+        "lxmf_uri_label": "URI de LXMF",
+        "read_lxm": "Leer LXM"
     },
     "settings": {
         "tabs": {

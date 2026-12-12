@@ -31,6 +31,7 @@
                         :error="searchError"
                         :searching="isSearching"
                         :show-results="isSearchFocused"
+                        :outside-dismiss="!isMobileScreen"
                         :placeholder="
                             offlineEnabled ? $t('map.search_placeholder_offline') : $t('map.search_placeholder')
                         "
@@ -169,6 +170,7 @@
                     :error="searchError"
                     :searching="isSearching"
                     :show-results="isSearchFocused"
+                    :outside-dismiss="isMobileScreen && isMobileSearchOpen"
                     :placeholder="offlineEnabled ? $t('map.search_placeholder_offline') : $t('map.search_placeholder')"
                     @input="onSearchInput"
                     @search="performSearch"
@@ -1827,9 +1829,6 @@ export default {
         // Check if onboarding tooltip should be shown
         this.checkOnboardingTooltip();
 
-        // Add click outside handler for search
-        document.addEventListener("click", this.handleClickOutside);
-
         // Check screen size for mobile
         this.checkScreenSize();
         window.addEventListener("resize", this.checkScreenSize);
@@ -1877,7 +1876,6 @@ export default {
             clearTimeout(this.tileConnectivityBannerTimer);
             this.tileConnectivityBannerTimer = null;
         }
-        document.removeEventListener("click", this.handleClickOutside);
         window.removeEventListener("resize", this.checkScreenSize);
         document.removeEventListener("keydown", this.onDeleteKey);
         offWsEvent(WS_EVENTS.LXMF_TELEMETRY, this.onLxmfTelemetry);
@@ -3793,6 +3791,7 @@ export default {
             // Take the lock before any await so concurrent Enter/clicks cannot double-fetch.
             const query = String(this.searchQuery);
             const gen = ++this.searchGeneration;
+            this.isSearchFocused = true;
             this.isSearching = true;
             this.searchError = null;
             this.searchResults = [];
@@ -3954,11 +3953,6 @@ export default {
             if (this.searchTimeout) {
                 clearTimeout(this.searchTimeout);
                 this.searchTimeout = null;
-            }
-        },
-        handleClickOutside(event) {
-            if (this.$refs.searchContainer && !this.$refs.searchContainer.contains(event.target)) {
-                this.isSearchFocused = false;
             }
         },
         checkScreenSize() {

@@ -287,3 +287,41 @@ def test_disabled_lan_file_means_no_extra_listen_arg(monkeypatch, tmp_path):
     captured, meshchat_wrapper = _capture_argv(monkeypatch)
     meshchat_wrapper.start_server(8000, str(tmp_path))
     assert "--extra-listen-host" not in captured["argv"]
+
+
+def test_fresh_config_includes_autointerface(tmp_path):
+    import meshchat_wrapper
+
+    importlib.reload(meshchat_wrapper)
+    config_dir = tmp_path / "reticulum"
+    config_dir.mkdir()
+    meshchat_wrapper._ensure_android_reticulum_config(str(config_dir))
+    content = (config_dir / "config").read_text()
+    assert "share_instance = No" in content
+    assert "panic_on_interface_error = No" in content
+    assert "type = AutoInterface" in content
+    assert "enabled = Yes" in content
+
+
+def test_existing_config_keeps_interfaces_untouched(tmp_path):
+    import meshchat_wrapper
+
+    importlib.reload(meshchat_wrapper)
+    config_dir = tmp_path / "reticulum"
+    config_dir.mkdir()
+    existing = (
+        "[reticulum]\n"
+        "  share_instance = Yes\n"
+        "\n"
+        "[interfaces]\n"
+        "  [[Custom UDP]]\n"
+        "    type = UDPInterface\n"
+        "    enabled = Yes\n"
+    )
+    (config_dir / "config").write_text(existing)
+    meshchat_wrapper._ensure_android_reticulum_config(str(config_dir))
+    content = (config_dir / "config").read_text()
+    assert "share_instance = No" in content
+    assert "panic_on_interface_error = No" in content
+    assert "[[Custom UDP]]" in content
+    assert "AutoInterface" not in content

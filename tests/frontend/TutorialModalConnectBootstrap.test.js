@@ -416,3 +416,93 @@ describe("TutorialModal connect/bootstrap adversarial references", () => {
         wrapper.unmount();
     });
 });
+
+describe("TutorialModal Android autointerface + announce", () => {
+    beforeEach(() => {
+        window.api = axiosMock;
+        vi.clearAllMocks();
+        useConfigStore().config = { theme: "light", language: "en" };
+    });
+
+    it("totalSteps is 6 and last Ready step is numbered 6", async () => {
+        const wrapper = await mountTutorial();
+        expect(wrapper.vm.totalSteps).toBe(6);
+        wrapper.vm.currentStep = 6;
+        await wrapper.vm.$nextTick();
+        expect(wrapper.vm.currentStep === wrapper.vm.totalSteps).toBe(true);
+        const finishButtons = wrapper.findAll("button").filter((b) => b.text().includes(en.tutorial.finish_setup));
+        expect(finishButtons.length).toBe(1);
+        wrapper.unmount();
+    });
+
+    it("useLocalMode skips adding an AutoInterface when one already exists", async () => {
+        const baseHandlers = apiHandlers(tcpCommunity(6));
+        const wrapper = await mountTutorial();
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/reticulum/interfaces") {
+                return Promise.resolve({
+                    data: {
+                        interfaces: {
+                            auto: { name: "Default Interface", type: "AutoInterface", enabled: "yes" },
+                        },
+                    },
+                });
+            }
+            return baseHandlers(url);
+        });
+        axiosMock.post.mockClear();
+        wrapper.vm.useLocalMode();
+        await flushPromises();
+        const addCalls = axiosMock.post.mock.calls.filter((c) => c[0] === "/api/v1/reticulum/interfaces/add");
+        expect(addCalls.length).toBe(0);
+        wrapper.unmount();
+    });
+
+    it("useLocalMode still adds a Local Network interface when none exists", async () => {
+        const wrapper = await mountTutorial();
+        axiosMock.post.mockClear();
+        wrapper.vm.useLocalMode();
+        await flushPromises();
+        const addCalls = axiosMock.post.mock.calls.filter((c) => c[0] === "/api/v1/reticulum/interfaces/add");
+        expect(addCalls.length).toBe(1);
+        wrapper.unmount();
+    });
+
+    it("useRecommendedMode skips adding an AutoInterface when one already exists", async () => {
+        const baseHandlers = apiHandlers(tcpCommunity(6));
+        const wrapper = await mountTutorial();
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/reticulum/interfaces") {
+                return Promise.resolve({
+                    data: {
+                        interfaces: {
+                            auto: { name: "Default Interface", type: "AutoInterface", enabled: "yes" },
+                        },
+                    },
+                });
+            }
+            return baseHandlers(url);
+        });
+        axiosMock.post.mockClear();
+        wrapper.vm.useRecommendedMode();
+        await flushPromises();
+        const autoAddCalls = axiosMock.post.mock.calls.filter(
+            (c) => c[0] === "/api/v1/reticulum/interfaces/add" && c[1] && c[1].type === "AutoInterface"
+        );
+        expect(autoAddCalls.length).toBe(0);
+        wrapper.unmount();
+    });
+
+    it("finishTutorial announces best-effort even when the announce endpoint fails", async () => {
+        const wrapper = await mountTutorial();
+        axiosMock.post.mockImplementation((url) => {
+            if (url === "/api/v1/announce") return Promise.reject(new Error("no transport"));
+            return Promise.resolve({ data: { message: "ok" } });
+        });
+        await wrapper.vm.finishTutorial();
+        await flushPromises();
+        const announceCalls = axiosMock.post.mock.calls.filter((c) => c[0] === "/api/v1/announce");
+        expect(announceCalls.length).toBe(1);
+        wrapper.unmount();
+    });
+});

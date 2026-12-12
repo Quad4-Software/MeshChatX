@@ -1943,6 +1943,7 @@
         "online_sources": "Онлайн-джерела",
         "online_sources_hint": "Стилі базової карти та Geocoder потребують clearnet (або локального URL). Офлайн-режим використовує MBTiles.",
         "search_placeholder": "Пошук місця...",
+        "searching": "Пошук...",
         "search_placeholder_offline": "Вставте WGS84, UTM, MGRS або Plus Code...",
         "search_offline_error": "Пошук за назвою місця потребує онлайн-режиму або локального URL Geocoder",
         "search_offline_coord_hint": "Вставте WGS84, UTM, MGRS або Plus Code. Пошук за назвою місця потребує онлайн-режиму.",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "Завантаження ближніх пірів...",
         "nearby_peers_empty": "Ближніх пірів поки не виявлено.",
         "scan_lxmf": "Сканувати LXMF",
-        "invalid_lxmf_qr": "Цей QR-код не містить адреси LXMF."
+        "invalid_lxmf_qr": "Цей QR-код не містить адреси LXMF.",
+        "show_my_qr": "Показати мій QR",
+        "announce_now": "Оголосити зараз",
+        "no_interfaces_warning": "Жоден інтерфейс не увімкнено. Повідомлення не потраплять у мережу, доки ви не додасте інтерфейс.",
+        "ingest_paper_message_title": "Зчитати паперове повідомлення",
+        "ingest_paper_message_desc": "Паперові повідомлення LXMF можна прочитати, відсканувати QR-код або вставити посилання lxmf:// чи lxm://. Посилання для обміну контактами з lxma:// теж працюють.",
+        "lxmf_uri_label": "URI LXMF",
+        "read_lxm": "Прочитати LXM"
     },
     "settings": {
         "tabs": {

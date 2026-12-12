@@ -1943,6 +1943,7 @@
         "online_sources": "Sources en ligne",
         "online_sources_hint": "Les styles de fond de carte et Geocoder nécessitent le clearnet (ou une URL locale). Le mode hors ligne utilise MBTiles.",
         "search_placeholder": "Rechercher un emplacement...",
+        "searching": "Recherche...",
         "search_placeholder_offline": "Collez du WGS84, UTM, MGRS ou un Plus Code...",
         "search_offline_error": "La recherche est uniquement disponible en mode en ligne",
         "search_offline_coord_hint": "Collez du WGS84, UTM, MGRS ou un Plus Code. La recherche par nom de lieu nécessite le mode en ligne.",
@@ -2379,7 +2380,7 @@
         "mobile_compose_destination_placeholder": "32 caractères destination hash...",
         "select_peer_or_enter_address": "Sélectionnez un pair dans la barre latérale ou entrez une adresse ci-dessous",
         "add_files": "Ajouter des fichiers",
-        "paste_from_clipboard": "Coller de Clipboard",
+        "paste_from_clipboard": "Coller depuis le presse-papiers",
         "location": "Lieu",
         "share_location": "Partager Lieu",
         "request_location": "Emplacement de la demande",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "Chargement des pairs à proximité...",
         "nearby_peers_empty": "Aucun pair à proximité découvert pour le moment.",
         "scan_lxmf": "Scanner LXMF",
-        "invalid_lxmf_qr": "Ce QR code ne contient pas d'adresse LXMF."
+        "invalid_lxmf_qr": "Ce QR code ne contient pas d'adresse LXMF.",
+        "show_my_qr": "Afficher mon QR",
+        "announce_now": "Annoncer maintenant",
+        "no_interfaces_warning": "Aucune interface n'est activée. Les messages n'atteignent pas le réseau tant qu'aucune interface n'est ajoutée.",
+        "ingest_paper_message_title": "Ingérer un message papier",
+        "ingest_paper_message_desc": "Vous pouvez lire les messages papier LXMF en scannant un code QR ou en collant un lien lxmf:// ou lxm://. Les liens de partage de contact en lxma:// fonctionnent aussi.",
+        "lxmf_uri_label": "URI LXMF",
+        "read_lxm": "Lire le LXM"
     },
     "settings": {
         "tabs": {

@@ -12,7 +12,7 @@ inputs:
     pnpm-version:
         description: pnpm version installed globally via npm
         required: false
-        default: "12.24.0"
+        default: "12.27.0"
     cache-dependency-path:
         description: Lockfile path used for the pnpm cache key
         required: false
@@ -75,7 +75,7 @@ runs:
 
         - name: Set up Node.js
           if: runner.environment != 'self-hosted' || steps.nodecache.outputs.found != 'true'
-          uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+          uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
           with:
               node-version: ${{ inputs.node-version }}
 

@@ -89,8 +89,10 @@
                             class="text-sem-accent hover:underline"
                             @click="onIFACSignatureClick(iface._stats.ifac_signature)"
                         >
-                            <span class="font-mono">{{ iface._stats.ifac_signature.slice(0, 8) }}</span
-                            >…<span class="font-mono">{{ iface._stats.ifac_signature.slice(-8) }}</span>
+                            <span class="font-mono">{{ iface._stats.ifac_signature.slice(0, 8) }}</span>…<span
+                                class="font-mono"
+                                >{{ iface._stats.ifac_signature.slice(-8) }}</span
+                            >
                         </button>
                     </div>
                 </div>

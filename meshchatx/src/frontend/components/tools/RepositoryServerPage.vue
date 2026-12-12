@@ -112,8 +112,7 @@
                         <div class="font-semibold mb-1">{{ $t("tools.repository_server.refresh_partial") }}</div>
                         <ul class="list-disc pl-4 space-y-1">
                             <li v-for="(msg, pkg) in status.last_refresh_failed" :key="pkg">
-                                <span class="font-mono">{{ pkg }}</span
-                                >: {{ msg }}
+                                <span class="font-mono">{{ pkg }}</span>: {{ msg }}
                             </li>
                         </ul>
                     </div>

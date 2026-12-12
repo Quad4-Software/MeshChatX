@@ -1943,6 +1943,7 @@
         "online_sources": "Online bronnen",
         "online_sources_hint": "Basiskaartstijlen en Geocoder hebben clearnet nodig (of een lokale URL). Offline modus gebruikt MBTiles.",
         "search_placeholder": "Zoek naar een locatie...",
+        "searching": "Zoeken...",
         "search_placeholder_offline": "Plak WGS84, UTM, MGRS of Plus Code...",
         "search_offline_error": "Zoeken is alleen beschikbaar in online modus",
         "search_offline_coord_hint": "Plak WGS84, UTM, MGRS of een Plus Code. Zoeken op plaatsnaam vereist onlinemodus.",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "Dichtbijzijnde peers laden...",
         "nearby_peers_empty": "Nog geen nabijgelegen peers gevonden.",
         "scan_lxmf": "LXMF scannen",
-        "invalid_lxmf_qr": "Die QR-code bevat geen LXMF-adres."
+        "invalid_lxmf_qr": "Die QR-code bevat geen LXMF-adres.",
+        "show_my_qr": "Mijn QR tonen",
+        "announce_now": "Nu announcen",
+        "no_interfaces_warning": "Er zijn geen interfaces ingeschakeld. Berichten bereiken het netwerk pas als je er een toevoegt.",
+        "ingest_paper_message_title": "Papieren bericht inlezen",
+        "ingest_paper_message_desc": "Je kunt LXMF-papierberichten lezen door een QR-code te scannen of een lxmf://- of lxm://-link te plakken. lxma://-links voor het delen van contacten werken ook.",
+        "lxmf_uri_label": "LXMF-URI",
+        "read_lxm": "LXM lezen"
     },
     "settings": {
         "tabs": {

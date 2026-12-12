@@ -1943,6 +1943,7 @@
         "online_sources": "在线来源",
         "online_sources_hint": "底图样式和 Geocoder 需要公网连接（或本地 URL）。离线模式使用 MBTiles。",
         "search_placeholder": "搜索位置...",
+        "searching": "正在搜索...",
         "search_placeholder_offline": "粘贴 WGS84、UTM、MGRS 或 Plus Code...",
         "search_offline_error": "搜索仅在在线模式下可用",
         "search_offline_coord_hint": "粘贴 WGS84、UTM、MGRS 或 Plus Code。地名搜索需要在线模式。",
@@ -2620,7 +2621,14 @@
         "nearby_peers_loading": "正在加载附近端点...",
         "nearby_peers_empty": "尚未发现附近端点。",
         "scan_lxmf": "扫描 LXMF",
-        "invalid_lxmf_qr": "该二维码不包含 LXMF 地址。"
+        "invalid_lxmf_qr": "该二维码不包含 LXMF 地址。",
+        "show_my_qr": "显示我的二维码",
+        "announce_now": "立即宣告",
+        "no_interfaces_warning": "没有启用任何接口。添加接口后消息才能送达网络。",
+        "ingest_paper_message_title": "读取纸质消息",
+        "ingest_paper_message_desc": "扫描二维码或粘贴 lxmf:// 或 lxm:// 链接即可读取 LXMF 纸质消息。也支持以 lxma:// 开头的联系人分享链接。",
+        "lxmf_uri_label": "LXMF URI",
+        "read_lxm": "读取 LXM"
     },
     "settings": {
         "tabs": {
