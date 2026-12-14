@@ -25,6 +25,8 @@
 
 ### Changed
 
+- Power: a hidden window, or a page you are not looking at, stops the status polls and the network visualiser animation that only update the screen. An active call still checks call status on its normal interval. Opening the page again refreshes once. Battery saver is separate and still slows those timers further when it is on. The desktop window heartbeat is 15 seconds.
+- Frontend: page components now use Vue script setup. The screens and controls are the same.
 - Dependencies and toolchains: updated frontend packages (Vite 8.4.1, Vue 3.5.47, Vue Router 5.6.1, Vitest 5.1.2, ESLint 10.16.0, Prettier 3.10.2, MapLibre GL 6.21.0, pnpm 12.27.0), Python desktop and dev packages (cryptography 51.0.1, bcrypt 5.1.0, bleak 3.1.0, wasmtime 51.0.0, pytest 9.2.0, ruff 0.17.6), Go toolchain to 1.27.5, Android Gradle 9.9.3 with AGP 9.5.3, Chaquopy 17.2.0, compileSdk 37, and AndroidX/OkHttp libraries, plus pinned GitHub Actions and CI toolchain versions (Node 26, uv 0.13.15, Task 3.55.0).
 - Relay chat: Translate message asks for the language pair, the same way a direct message does. The composer can translate a draft before you send it, and a room can keep translating new messages.
 - Map: place search uses the MeshChatX geocoder at geocoder.quad4.io. Results are biased toward the map you are looking at. A blank address or the old Nominatim default uses that geocoder, and any other saved address stays a custom server. The map credits OpenStreetMap contributors.
