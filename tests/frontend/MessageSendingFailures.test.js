@@ -226,6 +226,7 @@ describe("MessageSendingFailures.test.js", () => {
 
     it("warms path before direct send when peer path is missing", async () => {
         const wrapper = mountConversationViewer();
+        await vi.waitFor(() => expect(wrapper.vm.initialLoadActive).toBe(false));
         wrapper.vm.peerPathSnapshot = { path: null, path_stale: true, path_unresponsive: false };
         wrapper.vm.newMessageText = "need path";
         wrapper.vm.newMessageDeliveryMethod = "direct";

@@ -1735,7 +1735,9 @@ import AddAudioButton from "./composer/AddAudioButton.vue";
 import { fromNow } from "../../libs/datetime.js";
 
 const SCROLL_SETTLE_MAX_PASSES = 24;
-const OPEN_CONVERSATION_SCROLL_PIN_MS = 900;
+const OPEN_CONVERSATION_SCROLL_FOLLOW_MS = 4000;
+const LXMF_DIRECT_DELIVERY_TRANSFER_LIMIT_BYTES = 10 * 1000 * 1000;
+const SEND_OVERSIZED_CONFIRM_BYTES = 1000 * 900;
 // Bounds the in-memory window during deep scroll-back. Tail items are dropped
 // and refetched when the user scrolls back to the newest edge.
 const MAX_CHAT_ITEMS = 2000;
@@ -3611,7 +3613,7 @@ async function addStrangerAsContact() {
     const hash = props.selectedPeer.destination_hash;
     try {
         const checkResponse = await window.api.get(apiPath(`/telephone/contacts/check/${hash}`));
-        if (checkResponse.data?.id) {
+        if (checkResponse.data?.is_contact || checkResponse.data?.contact?.id) {
             isStrangerPeer.value = false;
             strangerBannerDismissed.value = true;
             return;
@@ -4089,7 +4091,7 @@ async function addContact(name, hash, lxmf_address = null, lxst_address = null, 
     try {
         // Check if contact already exists
         const checkResponse = await window.api.get(apiPath(`/telephone/contacts/check/${hash}`));
-        if (checkResponse.data?.id) {
+        if (checkResponse.data?.is_contact || checkResponse.data?.contact?.id) {
             ToastUtils.info(`${name} is already in your contacts`);
             return;
         }
@@ -4445,6 +4447,14 @@ function onLxmfMessageUpdated(lxmfMessage) {
             _maybeShowDeliveryHelptips(peerHash, "delivery_failed");
         }
     }
+
+    const hadTransferProgress = showOutboundTransferProgress(prev);
+    const hasTransferProgress = showOutboundTransferProgress(merged);
+    if (!hadTransferProgress && hasTransferProgress && autoScrollOnNewMessage.value) {
+        nextTick(() => {
+            scrollMessagesToBottom();
+        });
+    }
 }
 
 function onLxmfMessageDeleted(hash) {
@@ -4661,35 +4671,46 @@ function _startOpenConversationScrollPin(gen, stale) {
     if (!observed || typeof ResizeObserver === "undefined") {
         return;
     }
-    conversationOpenPinUntil.value = Date.now() + OPEN_CONVERSATION_SCROLL_PIN_MS;
-    const ro = new ResizeObserver(() => {
-        if (stale() || Date.now() > conversationOpenPinUntil.value || !autoScrollOnNewMessage.value) {
-            disconnectOpenConversationScrollObserver();
-            return;
+    conversationOpenPinUntil.value = Date.now() + OPEN_CONVERSATION_SCROLL_FOLLOW_MS;
+
+    const pinExpired = () => stale() || Date.now() > conversationOpenPinUntil.value || !autoScrollOnNewMessage.value;
+
+    const pumpPinScroll = () => {
+        if (pinExpired()) {
+            return false;
         }
-        requestAnimationFrame(() => {
-            if (stale() || Date.now() > conversationOpenPinUntil.value || !autoScrollOnNewMessage.value) {
-                return;
+        const c = messagesScroll.value;
+        if (!c) {
+            return true;
+        }
+        try {
+            if (useVirtualMessageList.value && messageListVirtual.value) {
+                messageListVirtual.value.scrollToBottom();
             }
-            const c = messagesScroll.value;
-            if (!c) {
-                return;
-            }
-            try {
-                if (useVirtualMessageList.value && messageListVirtual.value) {
-                    messageListVirtual.value.scrollToBottom();
-                }
-                scrollContainerToBottom(c);
-            } catch (e) {
-                console.error(e);
-            }
-        });
+            scrollContainerToBottom(c);
+        } catch (e) {
+            console.error(e);
+        }
+        return true;
+    };
+
+    const ro = new ResizeObserver(() => {
+        if (!pumpPinScroll()) {
+            disconnectOpenConversationScrollObserver();
+        }
     });
     openConversationScrollObserver.value = ro;
     ro.observe(observed);
-    _openConversationScrollPinTimer = setTimeout(() => {
-        disconnectOpenConversationScrollObserver();
-    }, OPEN_CONVERSATION_SCROLL_PIN_MS + 80);
+    pumpPinScroll();
+
+    const follow = () => {
+        if (!pumpPinScroll()) {
+            disconnectOpenConversationScrollObserver();
+            return;
+        }
+        _openConversationScrollPinTimer = setTimeout(follow, 100);
+    };
+    _openConversationScrollPinTimer = setTimeout(follow, 100);
 }
 
 function scrollMessagesToBottom(options) {
@@ -6616,6 +6637,56 @@ function clearComposeAfterEnqueue() {
     replyingTo.value = null;
 }
 
+function composeOutboundPayloadByteSize() {
+    let total = (newMessageText.value || "").length;
+    for (const file of newMessageFiles.value) {
+        total += file?.size ?? 0;
+    }
+    for (const image of newMessageImages.value) {
+        total += image?.size ?? 0;
+    }
+    if (newMessageAudio.value?.audio_blob) {
+        total += newMessageAudio.value.audio_blob.size ?? 0;
+    }
+    return total;
+}
+
+function composeAttachmentExceedsDirectDeliveryLimit(byteSize) {
+    return (byteSize ?? 0) > LXMF_DIRECT_DELIVERY_TRANSFER_LIMIT_BYTES;
+}
+
+async function refuseComposeAttachmentOverDirectDeliveryLimit(byteSize) {
+    if (!composeAttachmentExceedsDirectDeliveryLimit(byteSize)) {
+        return false;
+    }
+    await DialogUtils.alert(
+        t("messages.send_exceeds_delivery_limit", {
+            max: formatBytes(LXMF_DIRECT_DELIVERY_TRANSFER_LIMIT_BYTES),
+        })
+    );
+    return true;
+}
+
+async function ensureComposeWithinOutboundLimits() {
+    const totalMessageSize = composeOutboundPayloadByteSize();
+    if (totalMessageSize > LXMF_DIRECT_DELIVERY_TRANSFER_LIMIT_BYTES) {
+        await DialogUtils.alert(
+            t("messages.send_exceeds_delivery_limit", {
+                max: formatBytes(LXMF_DIRECT_DELIVERY_TRANSFER_LIMIT_BYTES),
+            })
+        );
+        return false;
+    }
+    if (totalMessageSize > SEND_OVERSIZED_CONFIRM_BYTES) {
+        if (
+            !(await DialogUtils.confirm(t("messages.send_oversized_confirm", { size: formatBytes(totalMessageSize) })))
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+
 async function buildOutboundJobSnapshot() {
     const destinationHash = props.selectedPeer.destination_hash;
     const deliveryMethod = newMessageDeliveryMethod.value;
@@ -6624,17 +6695,19 @@ async function buildOutboundJobSnapshot() {
     const replyQuotedContent =
         (replyingTo.value && getRepliedMessage(replyingTo.value.lxmf_message?.hash)?.content) || null;
 
+    if (!(await ensureComposeWithinOutboundLimits())) {
+        return null;
+    }
+
     const fields = {};
 
     if (newMessageTelemetry.value) {
         fields["telemetry"] = newMessageTelemetry.value;
     }
 
-    let fileAttachmentsTotalSize = 0;
     if (newMessageFiles.value.length > 0) {
         const fileAttachments = [];
         for (const file of newMessageFiles.value) {
-            fileAttachmentsTotalSize += file.size;
             fileAttachments.push({
                 file_name: file.name,
                 file_size: file.size,
@@ -6644,11 +6717,9 @@ async function buildOutboundJobSnapshot() {
         fields["file_attachments"] = fileAttachments;
     }
 
-    let imageTotalSize = 0;
     const images = [];
     if (newMessageImages.value.length > 0) {
         for (const image of newMessageImages.value) {
-            imageTotalSize += image.size;
             images.push({
                 image_type: image.type.replace("image/", ""),
                 image_size: image.size,
@@ -6658,25 +6729,12 @@ async function buildOutboundJobSnapshot() {
         }
     }
 
-    let audioTotalSize = 0;
     if (newMessageAudio.value) {
-        audioTotalSize = newMessageAudio.value.audio_blob?.size ?? 0;
         fields["audio"] = {
             audio_mode: newMessageAudio.value.audio_mode,
             audio_size: newMessageAudio.value.audio_blob?.size ?? 0,
             audio_bytes: Utils.arrayBufferToBase64(await newMessageAudio.value.audio_blob.arrayBuffer()),
         };
-    }
-
-    const contentSize = text.length;
-    const totalMessageSize = contentSize + fileAttachmentsTotalSize + imageTotalSize + audioTotalSize;
-
-    if (totalMessageSize > 1000 * 900) {
-        if (
-            !(await DialogUtils.confirm(t("messages.send_oversized_confirm", { size: formatBytes(totalMessageSize) })))
-        ) {
-            return null;
-        }
     }
 
     const canOptimisticPending =
@@ -7700,9 +7758,12 @@ async function pasteFromClipboard() {
     });
 }
 
-function onFileInputChange(event) {
+async function onFileInputChange(event) {
     const selectedFiles = Array.from(event.target.files || []);
     for (const file of selectedFiles) {
+        if (await refuseComposeAttachmentOverDirectDeliveryLimit(file?.size)) {
+            continue;
+        }
         const looksLikeImage =
             file?.type?.startsWith("image/") ||
             /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic|heif)$/i.test(file?.name || "");
@@ -7728,6 +7789,10 @@ async function removeImageAttachment(index) {
 }
 
 function onImageSelected(imageBlob) {
+    if (composeAttachmentExceedsDirectDeliveryLimit(imageBlob?.size)) {
+        void refuseComposeAttachmentOverDirectDeliveryLimit(imageBlob?.size);
+        return;
+    }
     // update selected file
     const index = newMessageImages.value.length;
     newMessageImages.value.push(imageBlob);

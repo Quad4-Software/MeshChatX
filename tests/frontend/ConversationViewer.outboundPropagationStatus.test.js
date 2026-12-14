@@ -135,6 +135,25 @@ describe("ConversationViewer outbound propagation status", () => {
         expect(wrapper.vm.showOutboundTransferProgress(message)).toBe(false);
     });
 
+    it("onLxmfMessageUpdated scrolls when outbound transfer progress becomes visible", async () => {
+        const wrapper = mountViewer();
+        const hash = "aa".repeat(16);
+        wrapper.vm.autoScrollOnNewMessage = true;
+        wrapper.vm.chatItems = [
+            {
+                type: "lxmf_message",
+                is_outbound: true,
+                lxmf_message: { hash, state: "sending", progress: 0, _pendingPathfinding: true },
+            },
+        ];
+        wrapper.vm.cancelPendingScrollToBottom();
+        const genBefore = wrapper.vm.scrollBottomGen;
+        wrapper.vm.onLxmfMessageUpdated({ hash, state: "sending", progress: 5 });
+        await wrapper.vm.$nextTick();
+        await wrapper.vm.$nextTick();
+        expect(wrapper.vm.scrollBottomGen).toBeGreaterThan(genBefore);
+    });
+
     it("outboundTransferStatsLabel includes speed, hops, and elapsed time", () => {
         const wrapper = mountViewer();
         const createdAt = new Date(Date.now() - 65000).toISOString();

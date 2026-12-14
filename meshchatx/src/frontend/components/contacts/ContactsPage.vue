@@ -827,7 +827,7 @@ async function submitAddContact() {
         }
 
         const existing = await window.api.get(apiPath(`/telephone/contacts/check/${destinationHash}`));
-        if (existing.data?.id) {
+        if (existing.data?.is_contact || existing.data?.contact?.id) {
             ToastUtils.info(t("contacts.contact_already_exists"));
             return;
         }

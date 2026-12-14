@@ -1,11 +1,15 @@
 <!-- SPDX-License-Identifier: 0BSD -->
 
 <template>
-    <div v-if="cv.showOutboundTransferProgress(lxmfMessage)" class="w-full shrink-0" :class="shellClass">
+    <div
+        v-if="cv.showOutboundTransferProgress(lxmfMessage)"
+        class="outbound-transfer-progress w-full shrink-0 select-none"
+        :class="shellClass"
+    >
         <div class="flex items-center gap-1.5">
-            <div class="flex-1 h-1 rounded-full overflow-hidden" :class="trackClass">
+            <div class="flex-1 h-1 rounded-full overflow-hidden outbound-transfer-progress" :class="trackClass">
                 <div
-                    class="h-full rounded-full transition-all duration-300"
+                    class="h-full rounded-full transition-all duration-300 outbound-transfer-progress"
                     :class="barClass"
                     :style="{ width: cv.outboundTransferProgressPercent(lxmfMessage) + '%' }"
                 ></div>
@@ -47,3 +51,16 @@ const barClass = computed(() => (isImage.value ? "bg-sem-surface" : "bg-sem-acce
 const percentClass = computed(() => (isImage.value ? "text-white/95" : "text-sem-fg-muted"));
 const statsClass = computed(() => (isImage.value ? "text-white/75" : "text-sem-fg-muted"));
 </script>
+
+<style scoped>
+.outbound-transfer-progress,
+.outbound-transfer-progress * {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.outbound-transfer-progress::selection,
+.outbound-transfer-progress *::selection {
+    background: transparent;
+}
+</style>

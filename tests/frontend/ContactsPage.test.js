@@ -234,4 +234,37 @@ describe("ContactsPage.vue", () => {
         await flushPromises();
         await vi.waitFor(() => expect(ToastUtils.error).toHaveBeenCalledWith("contacts.failed_load_contacts"));
     });
+
+    it("does not add again when the hash is already a contact", async () => {
+        const hash = "d".repeat(32);
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/config") {
+                return Promise.resolve({
+                    data: { config: { lxmf_address_hash: "a".repeat(32) } },
+                });
+            }
+            if (url.startsWith("/api/v1/telephone/contacts/check/")) {
+                return Promise.resolve({
+                    data: { is_contact: true, contact: { id: 9, name: "Ivan" } },
+                });
+            }
+            if (
+                url === "/api/v1/telephone/contacts" ||
+                (typeof url === "string" && url.startsWith("/api/v1/telephone/contacts?"))
+            ) {
+                return Promise.resolve({ data: { contacts: [], total_count: 0 } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        const wrapper = mountPage();
+        await flushPromises();
+        wrapper.vm.newContactInput = hash;
+        wrapper.vm.newContactName = "Anonymous Peer";
+        axiosMock.post.mockClear();
+
+        await wrapper.vm.submitAddContact();
+
+        expect(axiosMock.post).not.toHaveBeenCalled();
+        expect(ToastUtils.info).toHaveBeenCalledWith("contacts.contact_already_exists");
+    });
 });

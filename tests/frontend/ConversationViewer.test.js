@@ -499,6 +499,26 @@ describe("ConversationViewer.vue", () => {
         fetchSpy.mockRestore();
     });
 
+    it("addStrangerAsContact does not replace a saved name", async () => {
+        const wrapper = mountConversationViewer({
+            selectedPeer: { destination_hash: "abc123", display_name: "Anonymous Peer" },
+        });
+        axiosMock.get.mockImplementation((url) => {
+            if (url.includes("/telephone/contacts/check/")) {
+                return Promise.resolve({
+                    data: { is_contact: true, contact: { id: 4, name: "Ivan" } },
+                });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        axiosMock.post.mockClear();
+
+        await wrapper.vm.addStrangerAsContact();
+
+        expect(axiosMock.post).not.toHaveBeenCalledWith("/api/v1/telephone/contacts", expect.anything());
+        expect(wrapper.vm.isStrangerPeer).toBe(false);
+    });
+
     it("blocks non-http href payloads like data urls in message anchors", async () => {
         const wrapper = mountConversationViewer();
         wrapper.vm.isStrangerPeer = true;

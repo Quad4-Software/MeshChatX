@@ -355,11 +355,36 @@ describe("ConversationViewer.vue button interactions", () => {
             expect(fileInput.attributes("accept")).toBeUndefined();
         });
 
-        it("onFileInputChange appends selected files to newMessageFiles", () => {
+        it("onFileInputChange appends selected files to newMessageFiles", async () => {
             const wrapper = mountViewer();
             const f = new File(["x"], "attach.txt", { type: "text/plain" });
-            wrapper.vm.onFileInputChange({ target: { files: [f] } });
+            await wrapper.vm.onFileInputChange({ target: { files: [f] } });
             expect(wrapper.vm.newMessageFiles).toContain(f);
+        });
+
+        it("onFileInputChange rejects a single attachment over the direct delivery limit", async () => {
+            const wrapper = mountViewer();
+            const limit = 10 * 1000 * 1000;
+            const huge = new File(["x"], "huge.bin", { type: "application/octet-stream" });
+            Object.defineProperty(huge, "size", { value: limit + 1, configurable: true });
+            const arrayBufferSpy = vi.spyOn(huge, "arrayBuffer");
+            await wrapper.vm.onFileInputChange({ target: { files: [huge] } });
+            expect(wrapper.vm.newMessageFiles).toHaveLength(0);
+            expect(DialogUtils.alert).toHaveBeenCalled();
+            expect(arrayBufferSpy).not.toHaveBeenCalled();
+        });
+
+        it("buildOutboundJobSnapshot refuses payloads over the direct delivery limit without reading bytes", async () => {
+            const wrapper = mountViewer();
+            const limit = 10 * 1000 * 1000;
+            const huge = new File(["x"], "huge.bin", { type: "application/octet-stream" });
+            Object.defineProperty(huge, "size", { value: limit + 1, configurable: true });
+            const arrayBufferSpy = vi.spyOn(huge, "arrayBuffer");
+            wrapper.vm.newMessageFiles = [huge];
+            const snapshot = await wrapper.vm.buildOutboundJobSnapshot();
+            expect(snapshot).toBeNull();
+            expect(DialogUtils.alert).toHaveBeenCalled();
+            expect(arrayBufferSpy).not.toHaveBeenCalled();
         });
 
         it("removeFileAttachment removes one file from newMessageFiles", () => {
