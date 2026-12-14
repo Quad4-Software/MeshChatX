@@ -31,11 +31,11 @@ else
 fi
 
 note() {
-    echo "${C_BLUE}${C_BOLD}==>${C_RESET} $*"
+    echo "${C_BLUE}${C_BOLD}==>${C_RESET} $*" >&2
 }
 
 warn() {
-    echo "${C_YELLOW}${C_BOLD}WARN:${C_RESET} $*"
+    echo "${C_YELLOW}${C_BOLD}WARN:${C_RESET} $*" >&2
 }
 
 err() {
@@ -43,7 +43,7 @@ err() {
 }
 
 ok() {
-    echo "${C_GREEN}${C_BOLD}OK:${C_RESET} $*"
+    echo "${C_GREEN}${C_BOLD}OK:${C_RESET} $*" >&2
 }
 
 run_as_user() {
@@ -102,7 +102,7 @@ prompt_yes_no() {
             y|yes) return 0 ;;
             n|no) return 1 ;;
             *)
-                echo "Please answer y or n."
+                echo "Please answer y or n." >&2
                 ;;
         esac
     done
@@ -268,17 +268,15 @@ discover_release_wheels() {
         t="$(tag_from_link "$link")"
         [[ -n "$t" ]] || continue
         whl="$(
-            printf "%s" "$itemblk" | tr -d '\r' | awk '{
+            printf '%s' "$itemblk" | tr -d '\r' | awk '{
                 s = $0
-                while (match(s, /https?:\/\/[^[:space:]<&]+\.whl/)) {
-                    w = substr(s, RSTART, RLENGTH)
-                    if (w ~ /[Mm]eshchatx/) { print w; exit 0 }
-                    s = substr(s, RSTART + 1)
-                }
-                s = $0
-                while (match(s, /https?:\/\/[^[:space:]<&]+\.whl/)) {
+                if (match(s, /https?:\/\/[^[:space:]<&"]+\.whl/)) {
                     print substr(s, RSTART, RLENGTH)
-                    exit 0
+                    exit
+                }
+                if (match(s, /reticulum_meshchatx-[^[:space:]<&"]+\.whl/)) {
+                    print substr(s, RSTART, RLENGTH)
+                    exit
                 }
             }'
         )"
@@ -289,8 +287,12 @@ discover_release_wheels() {
             ver="${ver#V}"
         fi
         synth="${repo_base}/releases/download/${t}/reticulum_meshchatx-${ver}-py3-none-any.whl"
-        if [[ -n "$whl" ]]; then
+        # Nightly tags are not the wheel version. The notes name the file,
+        # for example reticulum_meshchatx-5.0.0-py3-none-any.whl.
+        if [[ "$whl" == http://* || "$whl" == https://* ]]; then
             link="$whl"
+        elif [[ -n "$whl" ]]; then
+            link="${repo_base}/releases/download/${t}/${whl}"
         else
             link="$synth"
         fi
@@ -316,20 +318,24 @@ prompt_wheel_source() {
     local pre_url="$4"
 
     local choice="" default_choice="1"
-    echo
+    # The caller captures stdout as the wheel address. The menu has to go to
+    # the terminal, or pipx tries to install the menu text.
+    echo >&2
     note "Pick the MeshChatX wheel."
+    echo "  1) stable release" >&2
+    echo "  2) pre-release" >&2
+    echo "  3) a wheel address you paste" >&2
     if [[ -n "$stable_tag" && -n "$stable_url" ]]; then
-        echo "  1) stable (${stable_tag})"
+        echo "     stable is ${stable_tag}" >&2
     else
-        echo "  1) stable (not available from feed)"
+        echo "     stable is not in the release list" >&2
         default_choice="3"
     fi
     if [[ -n "$pre_tag" && -n "$pre_url" ]]; then
-        echo "  2) pre-release (${pre_tag})"
+        echo "     pre-release is ${pre_tag}" >&2
     else
-        echo "  2) pre-release (not available from feed)"
+        echo "     pre-release is not in the release list" >&2
     fi
-    echo "  3) custom wheel URL"
     if [[ -z "$stable_url" && -z "$pre_url" ]]; then
         default_choice="3"
     elif [[ -z "$stable_url" && -n "$pre_url" ]]; then
@@ -733,6 +739,13 @@ main() {
             exit 1
         fi
     fi
+    case "$wheel_url" in
+        *$'\n'*|*[[:space:]]*)
+            err "The wheel address must be a single URL. Refusing to install:"
+            printf '%s\n' "$wheel_url" >&2
+            exit 1
+            ;;
+    esac
     ok "Selected wheel: ${wheel_url}"
     local wheel_install_target="$wheel_url"
     MESHCHATX_WHEEL_FILE=""
