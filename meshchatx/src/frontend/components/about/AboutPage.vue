@@ -1486,7 +1486,7 @@ const showContactSupport = ref(false);
 const developerLxmfPrimary = "f489752fbef161c64d65e385a4e9fc74";
 const developerLxmfAlternate = "43d3309adf27fc446556121b553b56a6";
 const moneroDonateAddress =
-    "83SUg6mmkkVGwCycckLEgRfdmXNm7H9XtVjbGXp5kko71N6pTefYURJeS7WdEGHrz2aagmt4nF3dWg6mHcYs6yu4EokwhTh";
+    "85PCX2jZRpUhzwicwmB2t2ZWfNH1YR8gY3TtCPyv8b65i1nGSahDTp3BnkEkLax74qTfD1ZZk6Swk9vLmjmpCghW3kd18gi";
 const activeSessions = ref([]);
 const activeSessionCount = ref(0);
 let sessionsWsHandler = null;
