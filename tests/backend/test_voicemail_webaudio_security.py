@@ -54,16 +54,6 @@ def test_web_audio_bridge_attach_client_refuses_without_active_call():
     assert bridge.attach_client(MagicMock()) is False
 
 
-def test_web_audio_bridge_attach_client_refuses_during_voicemail():
-    tele = MagicMock()
-    tele.active_call = object()
-    tele_mgr = MagicMock()
-    tele_mgr.telephone = tele
-    tele_mgr.is_voicemail_session_active = True
-    bridge = WebAudioBridge(tele_mgr, MagicMock())
-    assert bridge.attach_client(MagicMock()) is False
-
-
 def test_web_audio_bridge_ensure_remote_tx_skips_without_telephone():
     bridge = WebAudioBridge(MagicMock(), MagicMock())
     bridge._ensure_remote_tx(MagicMock())

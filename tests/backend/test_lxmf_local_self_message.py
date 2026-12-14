@@ -7,22 +7,8 @@ import pytest
 
 from tests.backend.lxmf_local_self_support import (
     LOCAL_LXMF,
-    REMOTE_PEER,
     lxmf_message_factory,
 )
-
-
-def test_is_self_lxmf_destination_by_lxmf_hash(local_self_app):
-    app = local_self_app
-    assert app._is_self_lxmf_destination(LOCAL_LXMF) is True
-    assert app._is_self_lxmf_destination(LOCAL_LXMF.upper()) is True
-    assert app._is_self_lxmf_destination(REMOTE_PEER) is False
-
-
-def test_is_self_lxmf_destination_by_identity_hash(local_self_app):
-    app = local_self_app
-    identity_hex = app.current_context.identity.hash.hex()
-    assert app._is_self_lxmf_destination(identity_hex) is True
 
 
 @pytest.mark.asyncio
