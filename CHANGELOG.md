@@ -8,6 +8,10 @@
 
 ### Fixed
 
+- Messages: a saved contact name stays when a later announce has no name, or only says Anonymous Peer. Adding that person again does not replace the name you already saved. A file larger than the 10 MB direct delivery limit is refused before it is read into memory. Opening a conversation follows the newest message while the list is still settling, and the send progress bar stays above the composer.
+- Desktop: the window opens in the same place and size after you close it to the background, and after a reboot, including when the display list is not ready yet.
+- Linux: the AppImage uses one dock icon. The window class matches the application id.
+- Propagation: choosing a relay node automatically waits while a direct message is still sending, instead of leaving that message on the envelope.
 - Android: fresh installs now write a default AutoInterface in the Reticulum config and hold a Wi-Fi MulticastLock while the foreground service is running, so two phones on the same Wi-Fi network can discover and message each other out of the box.
 - Android: cold startup no longer prompts for camera, microphone, and Bluetooth permissions up front. Those permissions are requested only when you scan a QR code, record audio, place a call, or connect a Bluetooth RNode.
 - Onboarding: the setup wizard progress bar now shows 6 steps instead of jumping from step 5 to step 8. Choosing Recommended or Local network mode skips adding a duplicate AutoInterface when one already exists, and finishing the wizard sends an initial announce so nearby peers can see you right away.
