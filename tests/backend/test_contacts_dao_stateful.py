@@ -45,12 +45,24 @@ class ContactsDaoMachine(RuleBasedStateMachine):
     )
     def upsert(self, h, name, lxmf):
         self.db.contacts.add_contact(name, h, lxmf_address=lxmf)
+        from meshchatx.src.backend.meshchat_utils import (
+            is_placeholder_lxmf_display_name,
+        )
+
         row = self.db.contacts.get_contact_by_identity_hash(h)
         m = self.model.get(h)
-        # DAO upsert: name overwritten, lxmf kept when incoming is None.
+        # A blank or Anonymous Peer name does not replace a saved name.
+        # lxmf is kept when the incoming address is None.
+        stored_name = name
+        if (
+            m is not None
+            and is_placeholder_lxmf_display_name(name)
+            and not is_placeholder_lxmf_display_name(m["name"])
+        ):
+            stored_name = m["name"]
         self.model[h] = {
             "id": m["id"] if m else row["id"],
-            "name": name,
+            "name": stored_name,
             "lxmf": lxmf if lxmf is not None else (m["lxmf"] if m else None),
         }
 
