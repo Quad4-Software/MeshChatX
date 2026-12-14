@@ -307,14 +307,14 @@ describe("ConversationViewer.vue button interactions", () => {
             { pair: "ende", from: "en", to: "de" },
             { pair: "enes", from: "en", to: "es" },
         ];
-        wrapper.vm.messageContextMenu = {
+        Object.assign(wrapper.vm.messageContextMenu, {
             show: true,
             x: 0,
             y: 0,
             chatItem,
             justOpened: false,
             openedFromBubble: true,
-        };
+        });
         wrapper.vm.openBubbleTranslateFromContextMenu();
         expect(wrapper.vm.translateTargetBarOpen).toBe(false);
         expect(wrapper.vm.messageContextMenu.show).toBe(false);
@@ -751,23 +751,50 @@ describe("ConversationViewer.vue button interactions", () => {
         });
 
         it("selectSendLocation closes menu and calls shareLocation", async () => {
-            const wrapper = mountViewer();
+            const wrapper = mountViewer({
+                config: {
+                    location_source: "manual",
+                    location_manual_lat: "12.34",
+                    location_manual_lon: "56.78",
+                    location_manual_alt: "0",
+                },
+            });
             wrapper.vm.showLocationActionMenu = true;
-            const shareSpy = vi.spyOn(wrapper.vm, "shareLocation").mockResolvedValue(undefined);
             await wrapper.vm.selectSendLocation();
-            expect(shareSpy).toHaveBeenCalledWith();
             expect(wrapper.vm.showLocationActionMenu).toBe(false);
-            shareSpy.mockRestore();
+            await vi.waitFor(() => {
+                expect(axiosMock.post).toHaveBeenCalledWith(
+                    "/api/v1/lxmf-messages/send",
+                    expect.objectContaining({
+                        lxmf_message: expect.objectContaining({
+                            fields: expect.objectContaining({
+                                telemetry: expect.objectContaining({
+                                    latitude: 12.34,
+                                    longitude: 56.78,
+                                }),
+                            }),
+                        }),
+                    })
+                );
+            });
         });
 
         it("selectRequestLocation closes menu and calls requestLocation", async () => {
             const wrapper = mountViewer();
             wrapper.vm.showLocationActionMenu = true;
-            const reqSpy = vi.spyOn(wrapper.vm, "requestLocation").mockResolvedValue(undefined);
             await wrapper.vm.selectRequestLocation();
-            expect(reqSpy).toHaveBeenCalledWith();
             expect(wrapper.vm.showLocationActionMenu).toBe(false);
-            reqSpy.mockRestore();
+            expect(axiosMock.post).toHaveBeenCalledWith(
+                "/api/v1/lxmf-messages/send",
+                expect.objectContaining({
+                    lxmf_message: expect.objectContaining({
+                        destination_hash: "a".repeat(32),
+                        fields: {
+                            commands: [{ "0x01": expect.any(Number) }],
+                        },
+                    }),
+                })
+            );
         });
 
         it("sendCommandOrRequest sends typed Sideband command", async () => {
@@ -825,10 +852,12 @@ describe("ConversationViewer.vue button interactions", () => {
 
         it("onComposerSendClick falls back to normal message send when not armed", async () => {
             const wrapper = mountViewer();
-            const sendSpy = vi.spyOn(wrapper.vm, "sendMessage").mockResolvedValue(undefined);
+            wrapper.vm.newMessageText = "hello send";
             await wrapper.vm.onComposerSendClick();
-            expect(sendSpy).toHaveBeenCalledWith();
-            sendSpy.mockRestore();
+            await vi.waitFor(() => {
+                const sendCalls = axiosMock.post.mock.calls.filter((c) => c[0] === "/api/v1/lxmf-messages/send");
+                expect(sendCalls.length).toBeGreaterThan(0);
+            });
         });
 
         it("shareLocation with manual coordinates sets telemetry and calls sendMessage", async () => {
@@ -840,15 +869,16 @@ describe("ConversationViewer.vue button interactions", () => {
                     location_manual_alt: "9",
                 },
             });
-            const sendSpy = vi.spyOn(wrapper.vm, "sendMessage").mockResolvedValue(undefined);
             await wrapper.vm.shareLocation();
-            expect(sendSpy).toHaveBeenCalledWith();
             expect(wrapper.vm.newMessageTelemetry).toMatchObject({
                 latitude: 12.34,
                 longitude: 56.78,
                 altitude: 9,
             });
-            sendSpy.mockRestore();
+            await vi.waitFor(() => {
+                const sendCalls = axiosMock.post.mock.calls.filter((c) => c[0] === "/api/v1/lxmf-messages/send");
+                expect(sendCalls.length).toBeGreaterThan(0);
+            });
         });
 
         it("openConversationPopout opens a popout URL with the peer hash", () => {

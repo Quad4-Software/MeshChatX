@@ -7336,7 +7336,7 @@ function closeMobileAttachmentMenu() {
 
 function onMobileAttachImageQuality(quality) {
     closeMobileAttachmentMenu();
-    (getCurrentInstance() ?? ownerInstance)?.proxy?.addImageButton.value.addImage(quality);
+    addImageButton.value?.addImage(quality);
 }
 
 function onMobileAttachVideo() {

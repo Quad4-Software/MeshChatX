@@ -4,6 +4,18 @@ import InterfacesPage from "../../meshchatx/src/frontend/components/interfaces/I
 import AddInterfacePage from "../../meshchatx/src/frontend/components/interfaces/AddInterfacePage.vue";
 import ToastUtils from "../../meshchatx/src/frontend/js/ToastUtils";
 
+const routerMock = vi.hoisted(() => ({ push: vi.fn() }));
+const routeState = vi.hoisted(() => ({ name: "interfaces", query: {} }));
+
+vi.mock("vue-router", async (importOriginal) => {
+    const actual = await importOriginal();
+    return {
+        ...actual,
+        useRouter: () => routerMock,
+        useRoute: () => routeState,
+    };
+});
+
 vi.mock("../../meshchatx/src/frontend/js/Utils", () => ({
     default: {
         formatBytes: (b) => `${b} B`,
@@ -104,6 +116,7 @@ const mountInterfacesPage = () =>
 describe("InterfacesPage discovered IFAC display", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        routerMock.push.mockReset();
         if (typeof sessionStorage !== "undefined") {
             sessionStorage.clear();
         }
@@ -196,22 +209,7 @@ describe("InterfacesPage discovered IFAC display", () => {
     });
 
     it("useDiscoveredInterface stores prefill in sessionStorage and navigates", async () => {
-        const routerPush = vi.fn();
-        const wrapper = mount(InterfacesPage, {
-            global: {
-                stubs: {
-                    RouterLink: true,
-                    MaterialDesignIcon: true,
-                    Toggle: true,
-                    ImportInterfacesModal: true,
-                    Interface: true,
-                },
-                mocks: {
-                    $t: (key) => key,
-                    $router: { push: routerPush },
-                },
-            },
-        });
+        const wrapper = mountInterfacesPage();
 
         wrapper.vm.useDiscoveredInterface(ifaceWithIfac);
 
@@ -224,7 +222,7 @@ describe("InterfacesPage discovered IFAC display", () => {
         expect(stored.passphrase).toBe("asty8vT8spXNQdCnPVMATbCKkwUxuzG9");
         expect(stored.config_entry).toContain("[[kin.earth]]");
 
-        expect(routerPush).toHaveBeenCalledWith({
+        expect(routerMock.push).toHaveBeenCalledWith({
             name: "interfaces.add",
             query: { from_discovered: "1" },
         });
@@ -246,6 +244,7 @@ describe("InterfacesPage discovered IFAC display", () => {
 describe("AddInterfacePage discovered prefill", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        routerMock.push.mockReset();
         if (typeof sessionStorage !== "undefined") {
             sessionStorage.clear();
         }
@@ -253,17 +252,17 @@ describe("AddInterfacePage discovered prefill", () => {
         mockAxios.post.mockResolvedValue({ data: { message: "ok" } });
     });
 
-    const mountAdd = ($route = { query: { from_discovered: "1" } }) =>
-        mount(AddInterfacePage, {
+    const mountAdd = ($route = { query: { from_discovered: "1" } }) => {
+        Object.assign(routeState, $route);
+        return mount(AddInterfacePage, {
             global: {
                 mocks: {
-                    $route,
-                    $router: { push: vi.fn() },
                     $t: (msg) => msg,
                 },
                 stubs: ["RouterLink", "MaterialDesignIcon", "Toggle", "ExpandingSection", "FormLabel", "FormSubLabel"],
             },
         });
+    };
 
     it("applies a discovered prefill payload to the form on mount", async () => {
         sessionStorage.setItem(
@@ -323,26 +322,11 @@ describe("AddInterfacePage discovered prefill", () => {
     });
 
     it("end-to-end with config_entry: useDiscoveredInterface -> AddInterfacePage POST", async () => {
-        const routerPush = vi.fn();
-        const interfacesWrapper = mount(InterfacesPage, {
-            global: {
-                stubs: {
-                    RouterLink: true,
-                    MaterialDesignIcon: true,
-                    Toggle: true,
-                    ImportInterfacesModal: true,
-                    Interface: true,
-                },
-                mocks: {
-                    $t: (key) => key,
-                    $router: { push: routerPush },
-                },
-            },
-        });
+        const interfacesWrapper = mountInterfacesPage();
         interfacesWrapper.vm.useDiscoveredInterface(ifaceWithIfac);
         interfacesWrapper.unmount();
 
-        expect(routerPush).toHaveBeenCalledWith({
+        expect(routerMock.push).toHaveBeenCalledWith({
             name: "interfaces.add",
             query: { from_discovered: "1" },
         });
@@ -368,23 +352,8 @@ describe("AddInterfacePage discovered prefill", () => {
     });
 
     it("end-to-end without config_entry: prefill populates form fields", async () => {
-        const routerPush = vi.fn();
         const ifaceNoCfg = { ...ifaceWithIfac, config_entry: null };
-        const interfacesWrapper = mount(InterfacesPage, {
-            global: {
-                stubs: {
-                    RouterLink: true,
-                    MaterialDesignIcon: true,
-                    Toggle: true,
-                    ImportInterfacesModal: true,
-                    Interface: true,
-                },
-                mocks: {
-                    $t: (key) => key,
-                    $router: { push: routerPush },
-                },
-            },
-        });
+        const interfacesWrapper = mountInterfacesPage();
         interfacesWrapper.vm.useDiscoveredInterface(ifaceNoCfg);
         interfacesWrapper.unmount();
 

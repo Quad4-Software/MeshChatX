@@ -88,14 +88,17 @@ describe("Stickers (ConversationViewer)", () => {
             removeItem: vi.fn(),
         });
         window.URL.createObjectURL = vi.fn(() => "mock-url");
+        const mockFileReader = {
+            readAsDataURL: vi.fn(function () {
+                this.result = "data:image/png;base64,mock";
+                this.onload?.({ target: { result: this.result } });
+            }),
+        };
         vi.stubGlobal(
             "FileReader",
-            vi.fn(() => ({
-                readAsDataURL: vi.fn(function () {
-                    this.result = "data:image/png;base64,mock";
-                    this.onload?.({ target: { result: this.result } });
-                }),
-            }))
+            vi.fn(function () {
+                return mockFileReader;
+            })
         );
     });
 
@@ -135,12 +138,11 @@ describe("Stickers (ConversationViewer)", () => {
 
     it("addStickerFromLibrary fetches image blob and attaches via onImageSelected", async () => {
         const wrapper = mountConversationViewer(axiosMock);
-        const onSpy = vi.spyOn(wrapper.vm, "onImageSelected").mockImplementation(() => {});
         await wrapper.vm.addStickerFromLibrary({ id: 7, image_type: "png" });
         expect(axiosMock.get).toHaveBeenCalledWith("/api/v1/stickers/7/image", { responseType: "blob" });
-        expect(onSpy).toHaveBeenCalled();
+        expect(wrapper.vm.newMessageImages).toHaveLength(1);
+        expect(wrapper.vm.newMessageImages[0].name).toBe("sticker-7.png");
         expect(wrapper.vm.isStickerPickerOpen).toBe(false);
-        onSpy.mockRestore();
     });
 
     it("saveMessageImageToStickers POSTs image_bytes when present on message", async () => {

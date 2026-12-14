@@ -10,6 +10,7 @@ import ChangelogModal from "../../meshchatx/src/frontend/components/ChangelogMod
 import LanguageSelector from "../../meshchatx/src/frontend/components/LanguageSelector.vue";
 import { registerCoreContributions } from "../../meshchatx/src/frontend/js/registries/registerCoreContributions";
 import { resetTopNavItemIds, saveTopNavItemIds } from "../../meshchatx/src/frontend/js/appTopNavLayout";
+import { appShellRouterLinkStub, createAppTestRouter, createTestI18n } from "./testI18n.js";
 
 vi.mock("../../meshchatx/src/frontend/js/WebSocketConnection", () => ({
     default: {
@@ -59,16 +60,32 @@ vi.mock("../../meshchatx/src/frontend/js/KeyboardShortcuts", () => ({
     },
 }));
 
-const createRouterLinkStub = () => ({
-    template:
-        "<a><slot v-bind=\"{ href: typeof to === 'string' ? to : (to?.path || to?.name || '#'), navigate: () => {}, isActive: false }\" /></a>",
-    props: ["to", "custom"],
-});
-
 const mountedWrappers = [];
+let appTestRouter;
 
-function mountTracked(component, options) {
-    const wrapper = mount(component, options);
+function mountTracked(component, options = {}) {
+    const i18n = createTestI18n();
+    const plugins = [i18n, ...(options.global?.plugins ?? [])];
+    if (component === App && !plugins.includes(appTestRouter)) {
+        plugins.unshift(appTestRouter);
+    }
+    const global = {
+        plugins,
+        stubs: {
+            RouterLink: appShellRouterLinkStub(),
+            ...(options.global?.stubs ?? {}),
+        },
+        mocks: {
+            ...(options.global?.mocks ?? {}),
+        },
+    };
+    if (options.global?.provide) {
+        global.provide = options.global.provide;
+    }
+    const wrapper = mount(component, {
+        ...options,
+        global,
+    });
     mountedWrappers.push(wrapper);
     return wrapper;
 }
@@ -89,7 +106,10 @@ function createDefaultApiMock() {
     };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+    appTestRouter = createAppTestRouter();
+    await appTestRouter.push("/");
+    await appTestRouter.isReady();
     registerCoreContributions();
     document.documentElement.classList.remove("dark");
     window.api = createDefaultApiMock();
@@ -150,7 +170,7 @@ describe("Theme Switching", () => {
             global: {
                 stubs: {
                     RouterView: { template: "<div>Router View</div>" },
-                    RouterLink: createRouterLinkStub(),
+                    RouterLink: appShellRouterLinkStub(),
                     MaterialDesignIcon: { template: "<div></div>" },
                     LanguageSelector: { template: "<div></div>" },
                     SidebarLink: {
@@ -179,7 +199,7 @@ describe("Theme Switching", () => {
             global: {
                 stubs: {
                     RouterView: { template: "<div>Router View</div>" },
-                    RouterLink: createRouterLinkStub(),
+                    RouterLink: appShellRouterLinkStub(),
                     MaterialDesignIcon: { template: "<div></div>" },
                     LanguageSelector: { template: "<div></div>" },
                     SidebarLink: {
@@ -206,7 +226,7 @@ describe("Theme Switching", () => {
             global: {
                 stubs: {
                     RouterView: { template: "<div>Router View</div>" },
-                    RouterLink: createRouterLinkStub(),
+                    RouterLink: appShellRouterLinkStub(),
                     MaterialDesignIcon: { template: "<div></div>" },
                     LanguageSelector: { template: "<div></div>" },
                     SidebarLink: {
@@ -228,7 +248,7 @@ describe("Theme Switching", () => {
         await wrapper.vm.toggleTheme();
         await wrapper.vm.$nextTick();
 
-        expect(axiosMock.patch).toHaveBeenCalledWith("/api/v1/config", { theme: "dark" });
+        expect(axiosMock.patch).toHaveBeenCalledWith("/api/v1/config", expect.objectContaining({ theme: "dark" }));
     });
 
     it("toggles theme from dark to light", async () => {
@@ -236,7 +256,7 @@ describe("Theme Switching", () => {
             global: {
                 stubs: {
                     RouterView: { template: "<div>Router View</div>" },
-                    RouterLink: createRouterLinkStub(),
+                    RouterLink: appShellRouterLinkStub(),
                     MaterialDesignIcon: { template: "<div></div>" },
                     LanguageSelector: { template: "<div></div>" },
                     SidebarLink: {
@@ -262,7 +282,7 @@ describe("Theme Switching", () => {
         await wrapper.vm.toggleTheme();
         await flushPromises();
 
-        expect(axiosMock.patch).toHaveBeenCalledWith("/api/v1/config", { theme: "light" });
+        expect(axiosMock.patch).toHaveBeenCalledWith("/api/v1/config", expect.objectContaining({ theme: "light" }));
     });
 
     it("shows correct icon for theme toggle button", async () => {
@@ -270,7 +290,7 @@ describe("Theme Switching", () => {
             global: {
                 stubs: {
                     RouterView: { template: "<div>Router View</div>" },
-                    RouterLink: createRouterLinkStub(),
+                    RouterLink: appShellRouterLinkStub(),
                     MaterialDesignIcon: {
                         template: '<div :data-icon="iconName"></div>',
                         props: ["iconName"],
@@ -498,7 +518,7 @@ describe("Conditional Rendering", () => {
             global: {
                 stubs: {
                     RouterView: { template: "<div>Router View</div>" },
-                    RouterLink: createRouterLinkStub(),
+                    RouterLink: appShellRouterLinkStub(),
                     MaterialDesignIcon: { template: "<div></div>" },
                     LanguageSelector: { template: "<div></div>" },
                     SidebarLink: {
@@ -525,7 +545,7 @@ describe("Conditional Rendering", () => {
             global: {
                 stubs: {
                     RouterView: { template: "<div>Router View</div>" },
-                    RouterLink: createRouterLinkStub(),
+                    RouterLink: appShellRouterLinkStub(),
                     MaterialDesignIcon: { template: "<div></div>" },
                     LanguageSelector: { template: "<div></div>" },
                     SidebarLink: {
@@ -552,7 +572,7 @@ describe("Conditional Rendering", () => {
             global: {
                 stubs: {
                     RouterView: { template: "<div>Router View</div>" },
-                    RouterLink: createRouterLinkStub(),
+                    RouterLink: appShellRouterLinkStub(),
                     MaterialDesignIcon: { template: "<div></div>" },
                     LanguageSelector: { template: "<div></div>" },
                     SidebarLink: {
@@ -579,7 +599,7 @@ describe("Conditional Rendering", () => {
             global: {
                 stubs: {
                     RouterView: { template: "<div>Router View</div>" },
-                    RouterLink: createRouterLinkStub(),
+                    RouterLink: appShellRouterLinkStub(),
                     MaterialDesignIcon: { template: '<div data-icon-name="{{ iconName }}"></div>' },
                     LanguageSelector: { template: "<div></div>" },
                     SidebarLink: {
@@ -600,11 +620,12 @@ describe("Conditional Rendering", () => {
     });
 
     it("App header shows relay chat and telephone icons next to compose and sync", async () => {
+        const routerPush = vi.spyOn(appTestRouter, "push");
         const wrapper = mountTracked(App, {
             global: {
                 stubs: {
                     RouterView: { template: "<div>Router View</div>" },
-                    RouterLink: createRouterLinkStub(),
+                    RouterLink: appShellRouterLinkStub(),
                     MaterialDesignIcon: { template: '<div data-icon-name="{{ iconName }}"></div>' },
                     LanguageSelector: { template: "<div></div>" },
                     SidebarLink: {
@@ -614,7 +635,6 @@ describe("Conditional Rendering", () => {
                 },
                 mocks: {
                     $route: { name: "messages", meta: {}, query: {} },
-                    $router: { push: vi.fn() },
                     $t: (key) => key,
                 },
             },
@@ -635,11 +655,11 @@ describe("Conditional Rendering", () => {
         expect(nomad.attributes("title")).toBe("app.nomad_network");
 
         await relay.trigger("click");
-        expect(wrapper.vm.$router.push).toHaveBeenCalledWith({ name: "relay-chat" });
+        expect(routerPush).toHaveBeenCalledWith({ name: "relay-chat" });
         await telephone.trigger("click");
-        expect(wrapper.vm.$router.push).toHaveBeenCalledWith({ name: "call" });
+        expect(routerPush).toHaveBeenCalledWith({ name: "call" });
         await nomad.trigger("click");
-        expect(wrapper.vm.$router.push).toHaveBeenCalledWith({ name: "nomadnetwork" });
+        expect(routerPush).toHaveBeenCalledWith({ name: "nomadnetwork" });
     });
 
     it("App header omits relay chat when RRC is disabled", async () => {
@@ -649,7 +669,7 @@ describe("Conditional Rendering", () => {
                 global: {
                     stubs: {
                         RouterView: { template: "<div>Router View</div>" },
-                        RouterLink: createRouterLinkStub(),
+                        RouterLink: appShellRouterLinkStub(),
                         MaterialDesignIcon: { template: '<div data-icon-name="{{ iconName }}"></div>' },
                         LanguageSelector: { template: "<div></div>" },
                         SidebarLink: {
@@ -678,7 +698,7 @@ describe("Conditional Rendering", () => {
             global: {
                 stubs: {
                     RouterView: { template: "<div>Router View</div>" },
-                    RouterLink: createRouterLinkStub(),
+                    RouterLink: appShellRouterLinkStub(),
                     MaterialDesignIcon: { template: '<div data-icon-name="{{ iconName }}"></div>' },
                     LanguageSelector: { template: "<div></div>" },
                     SidebarLink: {
@@ -713,7 +733,7 @@ describe("Dark Mode Class Application", () => {
             global: {
                 stubs: {
                     RouterView: { template: "<div>Router View</div>" },
-                    RouterLink: createRouterLinkStub(),
+                    RouterLink: appShellRouterLinkStub(),
                     MaterialDesignIcon: { template: "<div></div>" },
                     LanguageSelector: { template: "<div></div>" },
                     SidebarLink: {

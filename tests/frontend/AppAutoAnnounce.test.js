@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import App from "../../meshchatx/src/frontend/components/App.vue";
+import { flushPromises } from "@vue/test-utils";
 import ToastUtils from "../../meshchatx/src/frontend/js/ToastUtils";
-import WebSocketConnection from "../../meshchatx/src/frontend/js/WebSocketConnection";
+import { defaultShellAxiosGet, mountAppShell, readyAppShell } from "./fixtures/mountAppShell.js";
 
 vi.mock("../../meshchatx/src/frontend/js/ToastUtils", () => ({
     default: {
@@ -25,6 +25,7 @@ vi.mock("../../meshchatx/src/frontend/js/WebSocketConnection", () => ({
 
 describe("App.vue sidebar announce and auto-announce interval", () => {
     const axiosMock = { get: vi.fn(), post: vi.fn(), patch: vi.fn() };
+    let wrapper;
 
     beforeEach(() => {
         vi.clearAllMocks();
@@ -34,7 +35,11 @@ describe("App.vue sidebar announce and auto-announce interval", () => {
         window.api = axiosMock;
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        if (wrapper) {
+            wrapper.unmount();
+            wrapper = undefined;
+        }
         delete window.api;
     });
 
@@ -59,18 +64,18 @@ describe("App.vue sidebar announce and auto-announce interval", () => {
             return Promise.resolve({ data: {} });
         });
 
-        const ctx = {
-            config: { auto_announce_interval_seconds: 3600 },
-            getConfig: App.methods.getConfig,
-            $t: (k) => k,
+        ({ wrapper } = await mountAppShell());
+        await readyAppShell(wrapper);
+        wrapper.vm.config = {
+            auto_announce_interval_seconds: 3600,
         };
 
-        await App.methods.sendAnnounce.call(ctx);
+        await wrapper.vm.sendAnnounce();
 
         expect(axiosMock.post).toHaveBeenCalledWith("/api/v1/announce");
         expect(axiosMock.get).toHaveBeenCalledWith("/api/v1/config");
         expect(ToastUtils.success).toHaveBeenCalled();
-        expect(ctx.config.last_announced_at).toBeDefined();
+        expect(wrapper.vm.config.last_announced_at).toBeDefined();
     });
 
     it("sendAnnounce surfaces failure toast on announce error", async () => {
@@ -82,75 +87,93 @@ describe("App.vue sidebar announce and auto-announce interval", () => {
         });
         axiosMock.get.mockImplementation((url) => Promise.resolve({ data: {} }));
 
-        const ctx = {
-            config: {},
-            getConfig: vi.fn(),
-            $t: (k) => k,
-        };
+        ({ wrapper } = await mountAppShell());
+        await readyAppShell(wrapper);
+        wrapper.vm.config = {};
 
-        await App.methods.sendAnnounce.call(ctx);
+        await wrapper.vm.sendAnnounce();
 
         expect(ToastUtils.error).toHaveBeenCalled();
     });
 
     it("onAnnounceIntervalSecondsChange PATCHes announce interval", async () => {
-        const ctx = {
-            config: { auto_announce_interval_seconds: 3600 },
-            updateConfig: App.methods.updateConfig,
-            $t: (k) => k,
-        };
+        axiosMock.get.mockImplementation(defaultShellAxiosGet());
+        ({ wrapper } = await mountAppShell());
+        await readyAppShell(wrapper);
+        wrapper.vm.config = { auto_announce_interval_seconds: 3600 };
 
-        await App.methods.onAnnounceIntervalSecondsChange.call(ctx);
+        await wrapper.vm.onAnnounceIntervalSecondsChange();
 
-        expect(axiosMock.patch).toHaveBeenCalledWith("/api/v1/config", {
-            auto_announce_interval_seconds: 3600,
-        });
+        expect(axiosMock.patch).toHaveBeenCalledWith(
+            "/api/v1/config",
+            expect.objectContaining({
+                auto_announce_interval_seconds: 3600,
+            })
+        );
     });
 
-    it("applyAnnouncedEvent writes last_announced_at without waiting for config GET", () => {
-        const ctx = {
-            config: { identity_hash: "h1", last_announced_at: 100 },
-            getConfig: vi.fn(),
-        };
+    it("applyAnnouncedEvent writes last_announced_at without waiting for config GET", async () => {
+        axiosMock.get.mockImplementation(defaultShellAxiosGet());
+        ({ wrapper } = await mountAppShell());
+        await readyAppShell(wrapper);
+        wrapper.vm.config = { identity_hash: "h1", last_announced_at: 100 };
+        const getConfigCallsBefore = axiosMock.get.mock.calls.filter((c) => c[0] === "/api/v1/config").length;
 
-        App.methods.applyAnnouncedEvent.call(ctx, {
+        wrapper.vm.applyAnnouncedEvent({
             type: "announced",
             identity_hash: "h1",
             last_announced_at: 1_700_000_000,
         });
 
-        expect(ctx.config.last_announced_at).toBe(1_700_000_000);
-        expect(ctx.getConfig).not.toHaveBeenCalled();
+        expect(wrapper.vm.config.last_announced_at).toBe(1_700_000_000);
+        expect(axiosMock.get.mock.calls.filter((c) => c[0] === "/api/v1/config").length).toBe(getConfigCallsBefore);
     });
 
-    it("applyAnnouncedEvent ignores a stamp from another identity", () => {
-        const ctx = {
-            config: { identity_hash: "h1", last_announced_at: 100 },
-            getConfig: vi.fn(),
-        };
+    it("applyAnnouncedEvent ignores a stamp from another identity", async () => {
+        axiosMock.get.mockImplementation(defaultShellAxiosGet());
+        ({ wrapper } = await mountAppShell());
+        await readyAppShell(wrapper);
+        wrapper.vm.config = { identity_hash: "h1", last_announced_at: 100 };
+        const getConfigCallsBefore = axiosMock.get.mock.calls.filter((c) => c[0] === "/api/v1/config").length;
 
-        App.methods.applyAnnouncedEvent.call(ctx, {
+        wrapper.vm.applyAnnouncedEvent({
             type: "announced",
             identity_hash: "h2",
             last_announced_at: 1_700_000_000,
         });
 
-        expect(ctx.config.last_announced_at).toBe(100);
-        expect(ctx.getConfig).not.toHaveBeenCalled();
+        expect(wrapper.vm.config.last_announced_at).toBe(100);
+        expect(axiosMock.get.mock.calls.filter((c) => c[0] === "/api/v1/config").length).toBe(getConfigCallsBefore);
     });
 
-    it("applyAnnouncedEvent falls back to getConfig when stamp is missing", () => {
-        const ctx = {
-            config: { identity_hash: "h1", last_announced_at: 100 },
-            getConfig: vi.fn(),
-        };
+    it("applyAnnouncedEvent falls back to getConfig when stamp is missing", async () => {
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/config") {
+                return Promise.resolve({
+                    data: {
+                        config: {
+                            identity_hash: "h1",
+                            last_announced_at: 100,
+                        },
+                    },
+                });
+            }
+            return defaultShellAxiosGet()(url);
+        });
+        ({ wrapper } = await mountAppShell());
+        await readyAppShell(wrapper);
+        wrapper.vm.config = { identity_hash: "h1", last_announced_at: 100 };
+        const getConfigCallsBefore = axiosMock.get.mock.calls.filter((c) => c[0] === "/api/v1/config").length;
 
-        App.methods.applyAnnouncedEvent.call(ctx, {
+        wrapper.vm.applyAnnouncedEvent({
             type: "announced",
             identity_hash: "h1",
         });
+        await flushPromises();
 
-        expect(ctx.config.last_announced_at).toBe(100);
-        expect(ctx.getConfig).toHaveBeenCalledTimes(1);
+        expect(wrapper.vm.config.last_announced_at).toBe(100);
+        expect(axiosMock.get.mock.calls.filter((c) => c[0] === "/api/v1/config").length).toBeGreaterThan(
+            getConfigCallsBefore
+        );
     });
 });

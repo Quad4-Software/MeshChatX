@@ -4,13 +4,13 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import App from "../../meshchatx/src/frontend/components/App.vue";
 import DocsPage from "../../meshchatx/src/frontend/components/docs/DocsPage.vue";
 import NetworkVisualiser from "../../meshchatx/src/frontend/components/network-visualiser/NetworkVisualiser.vue";
 import WebSocketConnection from "../../meshchatx/src/frontend/js/WebSocketConnection";
 import { normalizeUiLocaleCode } from "../../meshchatx/src/frontend/js/localeLoader.js";
 import { createNetworkVisualiserWebGL } from "../../meshchatx/src/frontend/js/networkVisualiserWebGL.js";
 import { useConfigStore } from "../../meshchatx/src/frontend/js/stores/configStore";
+import { mountAppShell } from "./testI18n.js";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const BOOT_THEME_JS = resolve(ROOT, "meshchatx/src/frontend/public/boot-theme.js");
@@ -133,36 +133,40 @@ describe("locale and theme regressions", () => {
         });
 
         it("updateConfig PATCHes language instead of relying on WebSocket-only config.set", async () => {
-            const ctx = {
-                config: { language: "en", theme: "light" },
-                $t: (k) => k,
-            };
+            const { wrapper } = await mountAppShell({ keepApi: true });
+            wrapper.vm.config = { language: "en", theme: "light" };
+            vi.clearAllMocks();
 
-            await App.methods.updateConfig.call(ctx, { language: "ru" }, "language");
+            await wrapper.vm.updateConfig({ language: "ru" }, "language");
 
-            expect(api.patch).toHaveBeenCalledWith("/api/v1/config", { language: "ru" });
+            expect(api.patch).toHaveBeenCalledWith("/api/v1/config", expect.objectContaining({ language: "ru" }));
             expect(WebSocketConnection.send).not.toHaveBeenCalled();
-            expect(ctx.config.language).toBe("ru");
+            expect(useConfigStore().config.language).toBe("ru");
+            wrapper.unmount();
         });
 
         it("onLanguageChange applies locale before PATCH so UI is not stuck on English", async () => {
-            const order = [];
-            const updateConfig = vi.fn().mockImplementation(async () => {
-                order.push("updateConfig");
+            const { wrapper, i18n } = await mountAppShell({ keepApi: true });
+            let patchDuringApply = false;
+            api.patch.mockImplementation(async (_url, body) => {
+                patchDuringApply = true;
+                expect(i18n.global.locale.value).toBe("zh");
+                return {
+                    data: {
+                        config: {
+                            language: body.language,
+                            theme: "light",
+                        },
+                    },
+                };
             });
-            const applyLocale = vi.fn().mockImplementation(async () => {
-                order.push("applyLocale");
-            });
-            const ctx = {
-                updateConfig,
-                applyLocale,
-            };
 
-            await App.methods.onLanguageChange.call(ctx, "zh-cn");
+            await wrapper.vm.onLanguageChange("zh-cn");
+            await flushPromises();
 
-            expect(applyLocale).toHaveBeenCalledWith("zh");
-            expect(updateConfig).toHaveBeenCalledWith({ language: "zh" }, "language");
-            expect(order).toEqual(["applyLocale", "updateConfig"]);
+            expect(patchDuringApply).toBe(true);
+            expect(api.patch).toHaveBeenCalledWith("/api/v1/config", expect.objectContaining({ language: "zh" }));
+            wrapper.unmount();
         });
     });
 
@@ -248,16 +252,32 @@ describe("locale and theme regressions", () => {
             document.documentElement.classList.remove("dark");
         });
 
-        it("resolveVisualiserIsDark follows config store light theme over html.dark", () => {
+        it("resolveVisualiserIsDark follows config store light theme over html.dark", async () => {
             document.documentElement.classList.add("dark");
             useConfigStore().config = { theme: "light" };
-            expect(NetworkVisualiser.methods.resolveVisualiserIsDark()).toBe(false);
+            const wrapper = mount(NetworkVisualiser, {
+                global: {
+                    mocks: { $t: (k) => k },
+                    stubs: { Toggle: true },
+                },
+            });
+            vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+            expect(wrapper.vm.resolveVisualiserIsDark()).toBe(false);
+            wrapper.unmount();
         });
 
-        it("resolveVisualiserIsDark follows config store dark theme", () => {
+        it("resolveVisualiserIsDark follows config store dark theme", async () => {
             document.documentElement.classList.remove("dark");
             useConfigStore().config = { theme: "dark" };
-            expect(NetworkVisualiser.methods.resolveVisualiserIsDark()).toBe(true);
+            const wrapper = mount(NetworkVisualiser, {
+                global: {
+                    mocks: { $t: (k) => k },
+                    stubs: { Toggle: true },
+                },
+            });
+            vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+            expect(wrapper.vm.resolveVisualiserIsDark()).toBe(true);
+            wrapper.unmount();
         });
 
         it("clearBackground paints light framebuffer color", () => {

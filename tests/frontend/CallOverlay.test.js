@@ -2,6 +2,18 @@ import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi } from "vitest";
 import CallOverlay from "@/components/call/CallOverlay.vue";
 
+const routerMock = vi.hoisted(() => ({ push: vi.fn().mockResolvedValue(undefined) }));
+const routeState = vi.hoisted(() => ({ name: "messages", query: {} }));
+
+vi.mock("vue-router", async (importOriginal) => {
+    const actual = await importOriginal();
+    return {
+        ...actual,
+        useRouter: () => routerMock,
+        useRoute: () => routeState,
+    };
+});
+
 describe("CallOverlay.vue", () => {
     const defaultProps = {
         activeCall: {
@@ -159,8 +171,9 @@ describe("CallOverlay.vue", () => {
     });
 
     it("navigates to Call phone tab after answering", async () => {
-        const push = vi.fn().mockResolvedValue(undefined);
-        global.api = { get: vi.fn().mockResolvedValue({}), post: vi.fn().mockResolvedValue({}) };
+        Object.assign(routeState, { name: "messages", query: {} });
+        routerMock.push.mockClear();
+        window.api = { get: vi.fn().mockResolvedValue({}), post: vi.fn().mockResolvedValue({}) };
         const wrapper = mount(CallOverlay, {
             props: {
                 ...defaultProps,
@@ -173,8 +186,6 @@ describe("CallOverlay.vue", () => {
             global: {
                 mocks: {
                     $t: (key) => key,
-                    $router: { push },
-                    $route: { name: "messages", query: {} },
                 },
                 stubs: {
                     MaterialDesignIcon: true,
@@ -184,8 +195,8 @@ describe("CallOverlay.vue", () => {
             },
         });
         await wrapper.vm.answerCall();
-        expect(global.api.post).toHaveBeenCalledWith("/api/v1/telephone/answer");
-        expect(push).toHaveBeenCalledWith({ name: "call", query: { tab: "phone" } });
+        expect(window.api.post).toHaveBeenCalledWith("/api/v1/telephone/answer");
+        expect(routerMock.push).toHaveBeenCalledWith({ name: "call", query: { tab: "phone" } });
     });
 
     it("answerCall probes getUserMedia with bare audio before posting", async () => {

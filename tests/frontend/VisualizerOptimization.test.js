@@ -90,8 +90,8 @@ describe("NetworkVisualiser Optimization and Abort", () => {
 
     it("aborts pending requests on unmount", async () => {
         // Prevent auto-init
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
 
         const abortSpy = vi.spyOn(wrapper.vm.abortController, "abort");
 
@@ -113,8 +113,8 @@ describe("NetworkVisualiser Optimization and Abort", () => {
     });
 
     it("stops the deferred icon queue when aborted", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
 
         wrapper.vm.pathTable = Array.from({ length: 200 }, (_, i) => ({ hash: `h${i}`, interface: "eth0", hops: 1 }));
         const iconInfo = { icon_name: "test", foreground_colour: "#000", background_colour: "#fff" };
@@ -132,25 +132,25 @@ describe("NetworkVisualiser Optimization and Abort", () => {
             return acc;
         }, {});
 
-        wrapper.vm.createIconImage = vi
-            .fn()
+        const createIconImageSpy = vi
+            .spyOn(wrapper.vm, "createIconImage")
             .mockImplementation(() => new Promise((r) => setTimeout(() => r("blob:icon"), 50)));
 
         await wrapper.vm.processVisualization();
 
-        const callsBeforeAbort = wrapper.vm.createIconImage.mock.calls.length;
+        const callsBeforeAbort = createIconImageSpy.mock.calls.length;
         expect(wrapper.vm.iconQueue.length + callsBeforeAbort).toBeGreaterThan(0);
 
         wrapper.vm.abortController.abort();
         await new Promise((r) => setTimeout(r, 200));
 
-        const callsAfterAbort = wrapper.vm.createIconImage.mock.calls.length;
+        const callsAfterAbort = createIconImageSpy.mock.calls.length;
         expect(callsAfterAbort - callsBeforeAbort).toBeLessThanOrEqual(1);
     });
 
     it("parallelizes batch fetching", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
 
         // Mock success with total_count > pageSize
         axiosMock.get.mockImplementation((url, config) => {
@@ -170,8 +170,8 @@ describe("NetworkVisualiser Optimization and Abort", () => {
     });
 
     it("applies LOD based on scale", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
         wrapper.vm.network = {
             getScale: vi.fn(),
         };
@@ -205,8 +205,8 @@ describe("NetworkVisualiser Optimization and Abort", () => {
     });
 
     it("clears Blob URLs from icon cache on unmount", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
 
         const mockBlobUrl = "blob:mock-url-1";
         wrapper.vm.iconCache["test-key"] = mockBlobUrl;
@@ -220,8 +220,8 @@ describe("NetworkVisualiser Optimization and Abort", () => {
     });
 
     it("performance: LOD update time for 2000 nodes", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
         wrapper.vm.network = { getScale: vi.fn() };
 
         const nodeCount = 2000;
@@ -243,8 +243,8 @@ describe("NetworkVisualiser Optimization and Abort", () => {
     });
 
     it("fetches announces via bulk query endpoint", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
         wrapper.vm.pathTable = [
             { hash: "aa", interface: "eth0", hops: 1 },
             { hash: "bb", interface: "eth0", hops: 2 },
@@ -279,8 +279,8 @@ describe("NetworkVisualiser Optimization and Abort", () => {
     });
 
     it("reuses one cached icon for 500 nodes with identical lxmf_user_icon", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
 
         // Setup 500 nodes with the same icon
         const iconInfo = { icon_name: "test", foreground_colour: "#000", background_colour: "#fff" };
@@ -299,27 +299,29 @@ describe("NetworkVisualiser Optimization and Abort", () => {
             return acc;
         }, {});
 
-        wrapper.vm.createIconImage = vi.fn(async function (iconName, foregroundColor, backgroundColor, size = 64) {
-            const cacheKey = `${iconName}-${foregroundColor}-${backgroundColor}-${size}`;
-            if (this.iconCache[cacheKey]) {
-                return this.iconCache[cacheKey];
-            }
-            await new Promise((r) => setTimeout(r, 0));
-            const url = "blob:mock-icon";
-            this.iconCache[cacheKey] = url;
-            return url;
-        });
+        const createIconImageSpy = vi
+            .spyOn(wrapper.vm, "createIconImage")
+            .mockImplementation(async (iconName, foregroundColor, backgroundColor, size = 64) => {
+                const cacheKey = `${iconName}-${foregroundColor}-${backgroundColor}-${size}`;
+                if (wrapper.vm.iconCache[cacheKey]) {
+                    return wrapper.vm.iconCache[cacheKey];
+                }
+                await new Promise((r) => setTimeout(r, 0));
+                const url = "blob:mock-icon";
+                wrapper.vm.iconCache[cacheKey] = url;
+                return url;
+            });
 
         await wrapper.vm.processVisualization();
         while (wrapper.vm.iconQueueRunning || wrapper.vm.iconQueue.length > 0) {
             await new Promise((r) => setTimeout(r, 5));
         }
-        expect(wrapper.vm.createIconImage).toHaveBeenCalledTimes(1);
+        expect(createIconImageSpy).toHaveBeenCalledTimes(1);
 
         await wrapper.vm.processVisualization();
         while (wrapper.vm.iconQueueRunning || wrapper.vm.iconQueue.length > 0) {
             await new Promise((r) => setTimeout(r, 5));
         }
-        expect(wrapper.vm.createIconImage).toHaveBeenCalledTimes(1);
+        expect(createIconImageSpy).toHaveBeenCalledTimes(1);
     });
 });

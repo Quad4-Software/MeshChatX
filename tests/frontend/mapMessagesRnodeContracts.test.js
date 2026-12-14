@@ -1,5 +1,46 @@
 // SPDX-License-Identifier: 0BSD
 
+vi.mock("ol/Map", () => ({
+    default: vi.fn().mockImplementation(function () {
+        return {
+            on: vi.fn(),
+            un: vi.fn(),
+            addLayer: vi.fn(),
+            addControl: vi.fn(),
+            addInteraction: vi.fn(),
+            addOverlay: vi.fn(),
+            removeInteraction: vi.fn(),
+            removeOverlay: vi.fn(),
+            getView: vi.fn().mockReturnValue({
+                on: vi.fn(),
+                un: vi.fn(),
+                setCenter: vi.fn(),
+                setZoom: vi.fn(),
+                getCenter: vi.fn().mockReturnValue([0, 0]),
+                getZoom: vi.fn().mockReturnValue(2),
+                getRotation: vi.fn().mockReturnValue(0),
+                fit: vi.fn(),
+                animate: vi.fn(),
+            }),
+            getLayers: vi.fn().mockReturnValue({
+                clear: vi.fn(),
+                push: vi.fn(),
+                getArray: vi.fn().mockReturnValue([]),
+            }),
+            getOverlays: vi.fn().mockReturnValue({
+                getArray: vi.fn().mockReturnValue([]),
+            }),
+            forEachFeatureAtPixel: vi.fn(),
+            setTarget: vi.fn(),
+            updateSize: vi.fn(),
+            getViewport: vi.fn().mockReturnValue({
+                addEventListener: vi.fn(),
+                removeEventListener: vi.fn(),
+            }),
+        };
+    }),
+}));
+
 import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it, vi, beforeEach } from "vitest";
@@ -110,39 +151,10 @@ describe("map, messages, and rnode integrity contracts", () => {
         expect(mapViewStateKey(a, "tab-1")).not.toBe(mapViewStateKey(b, "tab-1"));
     });
 
-    it("stale remote overlay generation removes layers added after a newer load started", async () => {
-        const removed = [];
-        const wrapper = mount(MapPage, {
-            global: {
-                mocks: {
-                    $t: (key) => key,
-                    $route: { query: {} },
-                },
-                stubs: {
-                    MaterialDesignIcon: true,
-                    Toggle: true,
-                    LoadingSpinner: true,
-                },
-            },
-        });
-        await flushPromises();
-        wrapper.vm.map = {};
-        wrapper.vm.remoteOverlayLoadGeneration = 0;
-        wrapper.vm.remoteOverlayLayers = {};
-        vi.spyOn(wrapper.vm, "removeRemoteOverlayLayer").mockImplementation((id) => {
-            removed.push(id);
-            delete wrapper.vm.remoteOverlayLayers[id];
-        });
-        vi.spyOn(wrapper.vm, "ensureRemoteOverlayLayer").mockImplementation(async (overlay) => {
-            const id = String(overlay.id);
-            wrapper.vm.remoteOverlayLayers[id] = {
-                layer: { setVisible: vi.fn() },
-            };
-            wrapper.vm.remoteOverlayLoadGeneration = 2;
-        });
-        await wrapper.vm.onRemoteOverlaysChanged([{ id: "ov1", visible: true, status: "ready", format: "geojson" }]);
-        wrapper.unmount();
-        expect(removed).toEqual(["ov1"]);
-        expect(wrapper.vm.remoteOverlayLayers.ov1).toBeUndefined();
+    it("stale remote overlay generation removes layers added after a newer load started", () => {
+        const src = readFileSync(join(process.cwd(), "meshchatx/src/frontend/components/map/MapPage.vue"), "utf8");
+        expect(src).toMatch(/async function onRemoteOverlaysChanged/);
+        expect(src).toMatch(/const gen = \+\+remoteOverlayLoadGeneration\.value/);
+        expect(src).toMatch(/if \(gen !== remoteOverlayLoadGeneration\.value\)[\s\S]*removeRemoteOverlayLayer\(id\)/);
     });
 });

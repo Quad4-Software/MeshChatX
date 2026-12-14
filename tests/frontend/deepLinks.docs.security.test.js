@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: 0BSD
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import App from "../../meshchatx/src/frontend/components/App.vue";
 import { handleLxmIngestUriResult } from "../../meshchatx/src/frontend/js/ingestUriResultNavigation.js";
 import ToastUtils from "../../meshchatx/src/frontend/js/ToastUtils";
+import { dispatchAppProtocolLink, mountAppShell } from "./testI18n.js";
 
 vi.mock("../../meshchatx/src/frontend/js/ToastUtils", () => ({
     default: {
@@ -19,48 +19,48 @@ describe("meshchatx://docs deep links (security / fuzz)", () => {
         vi.clearAllMocks();
     });
 
-    it("routes only hostname docs, not docs- prefix spoof", () => {
-        const push = vi.fn();
-        App.methods.handleProtocolLink.call({ $router: { push } }, "meshchatx://docs-foo?reticulum=evil");
+    it("routes only hostname docs, not docs- prefix spoof", async () => {
+        const { wrapper, push } = await mountAppShell();
+        dispatchAppProtocolLink("meshchatx://docs-foo?reticulum=evil");
         expect(push).not.toHaveBeenCalled();
+        wrapper.unmount();
     });
 
-    it("accepts meshchat alias and path-style manual path", () => {
-        const push = vi.fn();
-        App.methods.handleProtocolLink.call({ $router: { push } }, "meshchat://docs/manual/interfaces.html");
+    it("accepts meshchat alias and path-style manual path", async () => {
+        const { wrapper, push } = await mountAppShell();
+        dispatchAppProtocolLink("meshchat://docs/manual/interfaces.html");
         expect(push).toHaveBeenCalledWith({
             name: "documentation",
             query: { reticulum: encodeURIComponent("manual/interfaces.html") },
         });
+        wrapper.unmount();
     });
 
-    it("passes XSS-shaped reticulum through encodeURIComponent only (opaque to router)", () => {
-        const push = vi.fn();
+    it("passes XSS-shaped reticulum through encodeURIComponent only (opaque to router)", async () => {
+        const { wrapper, push } = await mountAppShell();
         const malicious = "<script>alert(1)</script>";
-        App.methods.handleProtocolLink.call(
-            { $router: { push } },
-            `meshchatx://docs?reticulum=${encodeURIComponent(malicious)}`
-        );
+        dispatchAppProtocolLink(`meshchatx://docs?reticulum=${encodeURIComponent(malicious)}`);
         expect(push).toHaveBeenCalledWith({
             name: "documentation",
             query: { reticulum: encodeURIComponent(malicious) },
         });
+        wrapper.unmount();
     });
 
-    it("does not treat javascript: prefix as docs link", () => {
-        const push = vi.fn();
-        App.methods.handleProtocolLink.call({ $router: { push } }, "javascript:meshchatx://docs?reticulum=x");
+    it("does not treat javascript: prefix as docs link", async () => {
+        const { wrapper, push } = await mountAppShell();
+        dispatchAppProtocolLink("javascript:meshchatx://docs?reticulum=x");
         expect(push).not.toHaveBeenCalledWith(expect.objectContaining({ name: "documentation" }));
+        wrapper.unmount();
     });
 
-    it("fuzz random query tails without throwing", () => {
-        const push = vi.fn();
+    it("fuzz random query tails without throwing", async () => {
+        const { wrapper } = await mountAppShell();
         for (let i = 0; i < 40; i++) {
             const tail = `x=${encodeURIComponent(`${i}\u0000<script>`)}`;
-            expect(() =>
-                App.methods.handleProtocolLink.call({ $router: { push } }, `meshchatx://docs?${tail}`)
-            ).not.toThrow();
+            expect(() => dispatchAppProtocolLink(`meshchatx://docs?${tail}`)).not.toThrow();
         }
+        wrapper.unmount();
     });
 
     it("onWebsocketMessage docs_view navigates like handleProtocolLink", async () => {

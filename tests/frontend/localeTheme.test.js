@@ -2,7 +2,8 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { mount } from "@vue/test-utils";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import NetworkVisualiser from "../../meshchatx/src/frontend/components/network-visualiser/NetworkVisualiser.vue";
 import {
     expectedBootTheme,
@@ -115,7 +116,15 @@ describe("localeTheme references", () => {
                 document.documentElement.classList.remove("dark");
             }
             expect(expectedVisualiserIsDark(theme, htmlDark)).toBe(expected);
-            expect(NetworkVisualiser.methods.resolveVisualiserIsDark()).toBe(expected);
+            const wrapper = mount(NetworkVisualiser, {
+                global: {
+                    mocks: { $t: (k) => k },
+                    stubs: { Toggle: true },
+                },
+            });
+            vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+            expect(wrapper.vm.resolveVisualiserIsDark()).toBe(expected);
+            wrapper.unmount();
         });
     });
 

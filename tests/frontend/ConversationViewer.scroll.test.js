@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import ConversationViewer from "@/components/messages/ConversationViewer.vue";
 import WebSocketConnection from "@/js/WebSocketConnection";
 import { useConfigStore } from "@/js/stores/configStore";
+import * as conversationScroll from "@/components/messages/conversationScroll.js";
+import * as lxmfMessagesApi from "@/js/api/lxmfMessages.js";
 
 vi.mock("@/js/DialogUtils", () => ({
     default: {
@@ -34,6 +36,8 @@ describe("ConversationViewer.vue scroll behavior", () => {
                 if (url.includes("/path")) return Promise.resolve({ data: { path: [] } });
                 if (url.includes("/stamp-info")) return Promise.resolve({ data: { stamp_info: {} } });
                 if (url.includes("/signal-metrics")) return Promise.resolve({ data: { signal_metrics: {} } });
+                if (url.includes("/lxmf-messages/conversation/"))
+                    return Promise.resolve({ data: { lxmf_messages: [] } });
                 return Promise.resolve({ data: {} });
             }),
             post: vi.fn().mockResolvedValue({ data: {} }),
@@ -107,9 +111,29 @@ describe("ConversationViewer.vue scroll behavior", () => {
         el.remove();
     });
 
-    it("onMessagesScroll calls loadPrevious when near older-history edge (column-reverse)", () => {
+    it("onMessagesScroll calls loadPrevious when near older-history edge (column-reverse)", async () => {
+        const getConversationSpy = vi.spyOn(lxmfMessagesApi, "getConversation");
         const wrapper = mountViewer();
-        const spy = vi.spyOn(wrapper.vm, "loadPrevious").mockImplementation(() => {});
+        await vi.waitFor(() => {
+            expect(wrapper.vm.initialLoadActive).toBe(false);
+            expect(wrapper.vm.isLoadingPrevious).toBe(false);
+        });
+        getConversationSpy.mockClear();
+        wrapper.vm.prevScrollWantedLoadPrevious = false;
+        wrapper.vm.hasMorePrevious = true;
+        wrapper.vm.chatItems = [
+            {
+                type: "lxmf_message",
+                is_outbound: false,
+                lxmf_message: {
+                    hash: "cc".repeat(16),
+                    id: 100,
+                    source_hash: "abcdabcdabcdabcdabcdabcdabcdabcd",
+                    destination_hash: "myhashmyhashmyhashmyhashmyhashmyha",
+                    content: "seed",
+                },
+            },
+        ];
         const el = makeMessagesScrollTarget({
             reverse: true,
             scrollTop: 4450,
@@ -117,15 +141,39 @@ describe("ConversationViewer.vue scroll behavior", () => {
             clientHeight: 100,
         });
         wrapper.vm.onMessagesScroll({ target: el });
-        expect(spy).toHaveBeenCalledTimes(1);
+        await flushPromises();
+        expect(wrapper.vm.prevScrollWantedLoadPrevious).toBe(true);
+        expect(getConversationSpy).toHaveBeenCalledTimes(1);
         wrapper.vm.onMessagesScroll({ target: el });
-        expect(spy).toHaveBeenCalledTimes(1);
+        await flushPromises();
+        expect(getConversationSpy).toHaveBeenCalledTimes(1);
+        getConversationSpy.mockRestore();
         el.remove();
     });
 
-    it("onMessagesScroll does not hammer loadPrevious while held at older-history edge", () => {
+    it("onMessagesScroll does not hammer loadPrevious while held at older-history edge", async () => {
+        const getConversationSpy = vi.spyOn(lxmfMessagesApi, "getConversation");
         const wrapper = mountViewer();
-        const spy = vi.spyOn(wrapper.vm, "loadPrevious").mockImplementation(() => {});
+        await vi.waitFor(() => {
+            expect(wrapper.vm.initialLoadActive).toBe(false);
+            expect(wrapper.vm.isLoadingPrevious).toBe(false);
+        });
+        getConversationSpy.mockClear();
+        wrapper.vm.prevScrollWantedLoadPrevious = false;
+        wrapper.vm.hasMorePrevious = true;
+        wrapper.vm.chatItems = [
+            {
+                type: "lxmf_message",
+                is_outbound: false,
+                lxmf_message: {
+                    hash: "cc".repeat(16),
+                    id: 100,
+                    source_hash: "abcdabcdabcdabcdabcdabcdabcdabcd",
+                    destination_hash: "myhashmyhashmyhashmyhashmyhashmyha",
+                    content: "seed",
+                },
+            },
+        ];
         const el = makeMessagesScrollTarget({
             reverse: true,
             scrollTop: 4450,
@@ -133,9 +181,13 @@ describe("ConversationViewer.vue scroll behavior", () => {
             clientHeight: 100,
         });
         wrapper.vm.onMessagesScroll({ target: el });
+        await flushPromises();
+        expect(getConversationSpy).toHaveBeenCalledTimes(1);
         wrapper.vm.onMessagesScroll({ target: el });
         wrapper.vm.onMessagesScroll({ target: el });
-        expect(spy).toHaveBeenCalledTimes(1);
+        await flushPromises();
+        expect(getConversationSpy).toHaveBeenCalledTimes(1);
+        getConversationSpy.mockRestore();
         el.remove();
     });
 
@@ -167,13 +219,14 @@ describe("ConversationViewer.vue scroll behavior", () => {
                 },
             },
         });
-        const spy = vi.spyOn(wrapper.vm, "resetStaleConversationScrollSurface");
+        const resetSpy = vi.spyOn(conversationScroll, "resetMessagesScrollSurface");
         await wrapper.setProps({
             selectedPeer: { destination_hash: peerB, display_name: "B" },
         });
         await flushPromises();
         await wrapper.vm.$nextTick();
-        expect(spy).toHaveBeenCalled();
+        await vi.waitFor(() => expect(resetSpy).toHaveBeenCalled());
+        resetSpy.mockRestore();
     });
 
     it("onMessagesScroll away from bottom cancels pending scroll-to-bottom settle", async () => {
@@ -184,24 +237,17 @@ describe("ConversationViewer.vue scroll behavior", () => {
         await vi.waitFor(() => expect(wrapper.vm.initialLoadActive).toBe(false), { timeout: 5000 });
         await flushPromises();
 
-        const el = makeMessagesScrollTarget({
-            reverse: true,
-            scrollTop: 0,
-            scrollHeight: 5000,
-            clientHeight: 400,
-        });
-        Object.defineProperty(wrapper.vm.$refs, "messagesScroll", {
-            configurable: true,
-            writable: true,
-            value: el,
-        });
+        const messagesEl = wrapper.find("#messages").element;
+        Object.defineProperty(messagesEl, "scrollHeight", { configurable: true, value: 5000 });
+        Object.defineProperty(messagesEl, "clientHeight", { configurable: true, value: 400 });
+        messagesEl.scrollTop = 0;
         Object.defineProperty(wrapper.vm, "selectedPeerChatItems", {
             configurable: true,
             get: () => [{ type: "lxmf_message", lxmf_message: { hash: "aa".repeat(16) } }],
         });
 
         let currentScrollTop = 0;
-        Object.defineProperty(el, "scrollTop", {
+        Object.defineProperty(messagesEl, "scrollTop", {
             configurable: true,
             get: () => currentScrollTop,
             set: (v) => {
@@ -212,7 +258,7 @@ describe("ConversationViewer.vue scroll behavior", () => {
         // Drop any open-conversation settle/pin left from mount initialLoad.
         wrapper.vm.cancelPendingScrollToBottom();
 
-        const cancelSpy = vi.spyOn(wrapper.vm, "cancelPendingScrollToBottom");
+        const genBeforeCancel = wrapper.vm.scrollBottomGen;
         wrapper.vm.autoScrollOnNewMessage = true;
         const genAtStart = wrapper.vm.scrollBottomGen;
         wrapper.vm.scrollMessagesToBottom({ pinAfter: true });
@@ -220,10 +266,10 @@ describe("ConversationViewer.vue scroll behavior", () => {
 
         // User leaves the newest edge while settle/pin is still active (attachment decode pending).
         currentScrollTop = 1800;
-        wrapper.vm.onMessagesScroll({ target: el });
+        wrapper.vm.onMessagesScroll({ target: messagesEl });
 
         expect(wrapper.vm.autoScrollOnNewMessage).toBe(false);
-        expect(cancelSpy).toHaveBeenCalled();
+        expect(wrapper.vm.scrollBottomGen).toBeGreaterThan(genBeforeCancel);
         expect(wrapper.vm.conversationOpenPinUntil).toBe(0);
         expect(wrapper.vm.openConversationScrollObserver).toBeNull();
 
@@ -235,47 +281,27 @@ describe("ConversationViewer.vue scroll behavior", () => {
         // Stale settle must not revive a newer generation or yank scrollTop back to 0.
         expect(wrapper.vm.scrollBottomGen).toBe(genAfterCancel);
         expect(currentScrollTop).toBe(1800);
-
-        el.remove();
     });
 
     it("open pin refuses to start when user has left the newest edge", async () => {
         const wrapper = mountViewer();
         await flushPromises();
         wrapper.vm.cancelPendingScrollToBottom();
-        const el = makeMessagesScrollTarget({
-            reverse: true,
-            scrollTop: 2200,
-            scrollHeight: 5000,
-            clientHeight: 400,
-        });
-        Object.defineProperty(wrapper.vm.$refs, "messagesScroll", {
-            configurable: true,
-            writable: true,
-            value: el,
-        });
+        const messagesEl = wrapper.find("#messages").element;
+        Object.defineProperty(messagesEl, "scrollHeight", { configurable: true, value: 5000 });
+        Object.defineProperty(messagesEl, "clientHeight", { configurable: true, value: 400 });
+        messagesEl.scrollTop = 2200;
         wrapper.vm.autoScrollOnNewMessage = false;
         const gen = wrapper.vm.scrollBottomGen;
         wrapper.vm._startOpenConversationScrollPin(gen, () => gen !== wrapper.vm.scrollBottomGen);
         expect(wrapper.vm.openConversationScrollObserver).toBeNull();
         expect(wrapper.vm.conversationOpenPinUntil).toBe(0);
-        el.remove();
     });
 
     it("cancelPendingScrollToBottom stales settle generation and disconnects open pin", async () => {
         const wrapper = mountViewer();
         await flushPromises();
-        const el = makeMessagesScrollTarget({
-            reverse: true,
-            scrollTop: 0,
-            scrollHeight: 2000,
-            clientHeight: 400,
-        });
-        Object.defineProperty(wrapper.vm.$refs, "messagesScroll", {
-            configurable: true,
-            writable: true,
-            value: el,
-        });
+        wrapper.find("#messages").element.scrollTop = 0;
         const genBefore = wrapper.vm.scrollBottomGen;
         wrapper.vm.conversationOpenPinUntil = Date.now() + 5000;
         wrapper.vm.openConversationScrollObserver = {
@@ -285,6 +311,5 @@ describe("ConversationViewer.vue scroll behavior", () => {
         expect(wrapper.vm.scrollBottomGen).toBeGreaterThan(genBefore);
         expect(wrapper.vm.openConversationScrollObserver).toBeNull();
         expect(wrapper.vm.conversationOpenPinUntil).toBe(0);
-        el.remove();
     });
 });

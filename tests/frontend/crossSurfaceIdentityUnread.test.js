@@ -203,8 +203,8 @@ describe("identity-switch surface contracts", () => {
         const src = readFrontend("components/network-visualiser/NetworkVisualiser.vue");
         expect(src).toMatch(/GlobalEmitter\.on\(\s*(EMITTER_EVENTS\.IDENTITY_SWITCHED|"identity-switched")/);
         expect(src).toMatch(/onIdentitySwitched/);
-        expect(src).toMatch(/this\.cachedPositions\s*=\s*\{\}/);
-        expect(src).toMatch(/this\.pathTable\s*=\s*\[\]/);
-        expect(src).toMatch(/this\.announces\s*=\s*\{\}/);
+        expect(src).toMatch(/cachedPositions\.value\s*=\s*\{\}/);
+        expect(src).toMatch(/pathTable\.value\s*=\s*\[\]/);
+        expect(src).toMatch(/announces\.value\s*=\s*\{\}/);
     });
 });

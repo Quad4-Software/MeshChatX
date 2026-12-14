@@ -98,14 +98,17 @@ describe("Gifs (ConversationViewer)", () => {
             removeItem: vi.fn(),
         });
         window.URL.createObjectURL = vi.fn(() => "mock-url");
+        const mockFileReader = {
+            readAsDataURL: vi.fn(function () {
+                this.result = "data:image/gif;base64,mock";
+                this.onload?.({ target: { result: this.result } });
+            }),
+        };
         vi.stubGlobal(
             "FileReader",
-            vi.fn(() => ({
-                readAsDataURL: vi.fn(function () {
-                    this.result = "data:image/gif;base64,mock";
-                    this.onload?.({ target: { result: this.result } });
-                }),
-            }))
+            vi.fn(function () {
+                return mockFileReader;
+            })
         );
     });
 
@@ -140,15 +143,15 @@ describe("Gifs (ConversationViewer)", () => {
     it("addGifFromLibrary fetches blob, attaches, and posts /use to record usage", async () => {
         const wrapper = mountConversationViewer(axiosMock);
         await wrapper.vm.loadUserGifs();
-        const onSpy = vi.spyOn(wrapper.vm, "onImageSelected").mockImplementation(() => {});
         await wrapper.vm.addGifFromLibrary({ id: 11, image_type: "gif", usage_count: 3 });
+        await flushPromises();
         expect(axiosMock.get).toHaveBeenCalledWith("/api/v1/gifs/11/image", { responseType: "blob" });
         expect(axiosMock.post).toHaveBeenCalledWith("/api/v1/gifs/11/use");
-        expect(onSpy).toHaveBeenCalled();
+        expect(wrapper.vm.newMessageImages).toHaveLength(1);
+        expect(wrapper.vm.newMessageImages[0].name).toBe("gif-11.gif");
         expect(wrapper.vm.isStickerPickerOpen).toBe(false);
         const updated = wrapper.vm.userGifs.find((g) => g.id === 11);
         expect(updated.usage_count).toBe(4);
-        onSpy.mockRestore();
     });
 
     it("uploadGifFiles posts gif content with image_bytes and refreshes list", async () => {

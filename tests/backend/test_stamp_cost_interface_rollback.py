@@ -88,5 +88,5 @@ def test_interface_stats_replace_map():
     src = Path(
         "meshchatx/src/frontend/components/interfaces/InterfacesPage.vue",
     ).read_text(encoding="utf-8")
-    assert "this.interfaceStats = nextStats" in src
+    assert "interfaceStats.value = nextStats" in src
     assert "const nextStats = {}" in src

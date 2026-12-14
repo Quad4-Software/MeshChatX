@@ -45,7 +45,7 @@ function randomUnicodeString(rng, maxLen) {
 }
 
 function extractMethodBody(src, methodName) {
-    const startRe = new RegExp(`async\\s+${methodName}\\s*\\([^)]*\\)\\s*\\{`);
+    const startRe = new RegExp(`(?:async\\s+)?function\\s+${methodName}\\s*\\([^)]*\\)\\s*\\{`);
     const start = src.search(startRe);
     if (start < 0) {
         return "";

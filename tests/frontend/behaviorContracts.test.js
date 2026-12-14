@@ -21,8 +21,8 @@ describe("behavior contracts: user-visible wiring must stay connected", () => {
 
         it("ConversationViewer implements cancelSendingMessage and canCancelOutboundSend", () => {
             const src = readSource("meshchatx/src/frontend/components/messages/ConversationViewer.vue");
-            expect(src).toContain("async cancelSendingMessage(");
-            expect(src).toContain("canCancelOutboundSend(");
+            expect(src).toContain("async function cancelSendingMessage(");
+            expect(src).toContain("function canCancelOutboundSend(");
             expect(src).toContain("/lxmf-messages/${");
             expect(src).toContain("/cancel");
             expect(src).toContain("_outboundQueue.cancelJob");
@@ -464,8 +464,8 @@ describe("behavior contracts: locale, theme, and call audio", () => {
         const app = readSource("meshchatx/src/frontend/components/App.vue");
         expect(app).toContain("patchServerConfig");
         expect(app).toContain("normalizeUiLocaleCode");
-        expect(app).toContain("async applyLocale(");
-        expect(app).toContain("setLocale(this.$i18n");
+        expect(app).toContain("async function applyLocale(");
+        expect(app).toContain("setLocale(i18n");
     });
 
     it("main.js registers the real i18n composer for Options API locale switches", () => {
@@ -479,7 +479,7 @@ describe("behavior contracts: locale, theme, and call audio", () => {
 
     it("Settings language change applies vue-i18n locale after PATCH", () => {
         const settings = readSource("meshchatx/src/frontend/components/settings/SettingsPage.vue");
-        expect(settings).toContain("async onLanguageChange()");
+        expect(settings).toContain("async function onLanguageChange()");
         expect(settings).toContain("setLocale(resolveComponentI18n()");
         expect(settings).toContain("patchServerConfig");
     });

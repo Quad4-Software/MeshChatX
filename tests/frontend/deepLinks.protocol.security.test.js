@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: 0BSD
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import App from "../../meshchatx/src/frontend/components/App.vue";
 import { handleLxmIngestUriResult } from "../../meshchatx/src/frontend/js/ingestUriResultNavigation.js";
 import WebSocketConnection from "../../meshchatx/src/frontend/js/WebSocketConnection";
 import ToastUtils from "../../meshchatx/src/frontend/js/ToastUtils";
+import { dispatchAppProtocolLink, mountAppShell } from "./testI18n.js";
 
 vi.mock("../../meshchatx/src/frontend/js/ToastUtils", () => ({
     default: {
@@ -35,26 +35,15 @@ import DialogUtils from "../../meshchatx/src/frontend/js/DialogUtils";
 
 const flushAsync = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function linkContext(push = vi.fn()) {
-    return {
-        $router: { push },
-        $t: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
-        confirmProtocolLinkIngest: App.methods.confirmProtocolLinkIngest,
-    };
-}
-
 describe("App.vue deep link protocol handling (security-oriented)", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         DialogUtils.confirm.mockResolvedValue(true);
     });
 
-    it("routes meshchatx://docs with reticulum query to documentation page", () => {
-        const push = vi.fn();
-        App.methods.handleProtocolLink.call(
-            { $router: { push } },
-            "meshchatx://docs?reticulum=" + encodeURIComponent("manual/interfaces.html#foo")
-        );
+    it("routes meshchatx://docs with reticulum query to documentation page", async () => {
+        const { wrapper, push } = await mountAppShell();
+        dispatchAppProtocolLink("meshchatx://docs?reticulum=" + encodeURIComponent("manual/interfaces.html#foo"));
         expect(push).toHaveBeenCalledWith({
             name: "documentation",
             query: {
@@ -62,76 +51,93 @@ describe("App.vue deep link protocol handling (security-oriented)", () => {
             },
         });
         push.mockClear();
-        App.methods.handleProtocolLink.call({ $router: { push } }, "meshchat://docs?path=manual/index.html");
+        dispatchAppProtocolLink("meshchat://docs?path=manual/index.html");
         expect(push).toHaveBeenCalledWith({
             name: "documentation",
             query: { reticulum: encodeURIComponent("manual/index.html") },
         });
+        wrapper.unmount();
     });
 
-    it("routes meshchatx://docs without query to documentation index", () => {
-        const push = vi.fn();
-        App.methods.handleProtocolLink.call({ $router: { push } }, "meshchatx://docs");
+    it("routes meshchatx://docs without query to documentation index", async () => {
+        const { wrapper, push } = await mountAppShell();
+        dispatchAppProtocolLink("meshchatx://docs");
         expect(push).toHaveBeenCalledWith({ name: "documentation" });
+        wrapper.unmount();
     });
 
     it("sends map deep links to lxm.ingest_uri only after user confirms", async () => {
+        const { wrapper } = await mountAppShell();
+        vi.clearAllMocks();
         const uri = "meshchatx://map?lat=1&lon=2&z=4&label=" + encodeURIComponent("<img src=x onerror=alert(1)>");
-        App.methods.handleProtocolLink.call(linkContext(), uri);
+        dispatchAppProtocolLink(uri);
         expect(DialogUtils.confirm).toHaveBeenCalledTimes(1);
-        expect(DialogUtils.confirm.mock.calls[0][0]).toContain("app.confirm_ingest_map_link");
+        expect(DialogUtils.confirm.mock.calls[0][0]).toContain("Open this map link");
         expect(WebSocketConnection.send).not.toHaveBeenCalled();
         await flushAsync();
         expect(WebSocketConnection.send).toHaveBeenCalledTimes(1);
         const payload = JSON.parse(WebSocketConnection.send.mock.calls[0][0]);
         expect(payload.type).toBe("lxm.ingest_uri");
         expect(payload.uri).toBe(uri);
+        wrapper.unmount();
     });
 
-    it("does not router-push for meshchat map links (server resolves map_query)", () => {
-        const push = vi.fn();
-        App.methods.handleProtocolLink.call(linkContext(push), "meshchatx://map?lat=0&lon=0&z=1");
+    it("does not router-push for meshchat map links (server resolves map_query)", async () => {
+        const { wrapper, push } = await mountAppShell();
+        dispatchAppProtocolLink("meshchatx://map?lat=0&lon=0&z=1");
         expect(push).not.toHaveBeenCalled();
+        wrapper.unmount();
     });
 
     it("routes lxmf paper URIs through WebSocket ingest after confirm", async () => {
-        App.methods.handleProtocolLink.call(linkContext(), "lxmf://%3Cinjection%3E");
+        const { wrapper } = await mountAppShell();
+        vi.clearAllMocks();
+        dispatchAppProtocolLink("lxmf://%3Cinjection%3E");
         expect(DialogUtils.confirm).toHaveBeenCalledTimes(1);
         await flushAsync();
         expect(WebSocketConnection.send).toHaveBeenCalled();
         const payload = JSON.parse(WebSocketConnection.send.mock.calls[0][0]);
         expect(payload.type).toBe("lxm.ingest_uri");
+        wrapper.unmount();
     });
 
     it("drops deep-link ingest when the user cancels the confirm dialog", async () => {
         DialogUtils.confirm.mockResolvedValue(false);
-        App.methods.handleProtocolLink.call(linkContext(), "lxm://dGVzdA");
-        App.methods.handleProtocolLink.call(linkContext(), "meshchatx://map?lat=1&lon=2");
+        const { wrapper } = await mountAppShell();
+        vi.clearAllMocks();
+        dispatchAppProtocolLink("lxm://dGVzdA");
+        dispatchAppProtocolLink("meshchatx://map?lat=1&lon=2");
         await flushAsync();
         expect(DialogUtils.confirm).toHaveBeenCalledTimes(2);
         expect(WebSocketConnection.send).not.toHaveBeenCalled();
+        wrapper.unmount();
     });
 
-    it("does not ask for confirmation on navigation-only deep links", () => {
+    it("does not ask for confirmation on navigation-only deep links", async () => {
         const h = "a".repeat(32);
-        App.methods.handleProtocolLink.call(linkContext(), `rns://${h}`);
-        App.methods.handleProtocolLink.call(linkContext(), "meshchatx://app/messages");
-        App.methods.handleProtocolLink.call(linkContext(), "meshchatx://docs");
+        const { wrapper } = await mountAppShell();
+        vi.clearAllMocks();
+        DialogUtils.confirm.mockResolvedValue(true);
+        dispatchAppProtocolLink(`rns://${h}`);
+        dispatchAppProtocolLink("meshchatx://app/messages");
+        dispatchAppProtocolLink("meshchatx://docs");
         expect(DialogUtils.confirm).not.toHaveBeenCalled();
         expect(WebSocketConnection.send).not.toHaveBeenCalled();
+        wrapper.unmount();
     });
 
-    it("routes rns:// only when hash segment is exactly 32 chars", () => {
-        const push = vi.fn();
+    it("routes rns:// only when hash segment is exactly 32 chars", async () => {
+        const { wrapper, push } = await mountAppShell();
         const h = "a".repeat(32);
-        App.methods.handleProtocolLink.call({ $router: { push } }, `rns://${h}`);
+        dispatchAppProtocolLink(`rns://${h}`);
         expect(push).toHaveBeenCalledWith({
             name: "messages",
             params: { destinationHash: h },
         });
         push.mockClear();
-        App.methods.handleProtocolLink.call({ $router: { push } }, `rns://${"b".repeat(31)}`);
+        dispatchAppProtocolLink(`rns://${"b".repeat(31)}`);
         expect(push).not.toHaveBeenCalled();
+        wrapper.unmount();
     });
 
     it("onWebsocketMessage map_view passes label and layers as opaque query strings", async () => {
@@ -168,10 +174,11 @@ describe("App.vue deep link protocol handling (security-oriented)", () => {
     });
 
     it("opens a bare lxmf address link without a confirm dialog", async () => {
-        const ctx = linkContext();
-        App.methods.handleProtocolLink.call(ctx, "lxmf://" + "a".repeat(32));
+        const { wrapper, push } = await mountAppShell();
+        dispatchAppProtocolLink("lxmf://" + "a".repeat(32));
         await Promise.resolve();
         expect(DialogUtils.confirm).not.toHaveBeenCalled();
-        expect(ctx.$router.push).toHaveBeenCalled();
+        expect(push).toHaveBeenCalled();
+        wrapper.unmount();
     });
 });

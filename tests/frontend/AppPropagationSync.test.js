@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import App from "../../meshchatx/src/frontend/components/App.vue";
 import ToastUtils from "../../meshchatx/src/frontend/js/ToastUtils";
+import { createShellRouter, mountAppShell, readyAppShell, defaultShellAxiosGet } from "./fixtures/mountAppShell.js";
 
 vi.mock("../../meshchatx/src/frontend/js/ToastUtils", () => ({
     default: {
@@ -9,6 +9,25 @@ vi.mock("../../meshchatx/src/frontend/js/ToastUtils", () => ({
         loading: vi.fn(),
         dismiss: vi.fn(),
         show: vi.fn(),
+    },
+}));
+
+vi.mock("../../meshchatx/src/frontend/js/WebSocketConnection", () => ({
+    default: {
+        send: vi.fn(),
+        connect: vi.fn(),
+        on: vi.fn(),
+        off: vi.fn(),
+        destroy: vi.fn(),
+        setLiveSendBridge: vi.fn(),
+        isOpen: vi.fn(() => false),
+        reconnect: vi.fn(),
+    },
+}));
+
+vi.mock("../../meshchatx/src/frontend/js/DialogUtils", () => ({
+    default: {
+        confirm: vi.fn(() => Promise.resolve(true)),
     },
 }));
 
@@ -21,94 +40,38 @@ const syncingStates = [
     "response_received",
 ];
 
-function makeSyncContext(axiosMock, tOverrides = {}) {
-    return {
-        config: {
-            lxmf_preferred_propagation_node_destination_hash: "deadbeef",
-        },
-        propagationNodeStatus: null,
-        propagationSyncResult: null,
-        propagationSyncResultTimer: null,
-        _propagationSyncPollTimer: null,
-        _isPropagationSyncPolling: false,
-        userInitiatedPropagationSync: false,
-        emitPropagationSyncState: App.methods.emitPropagationSyncState,
-        markPropagationSyncResult: App.methods.markPropagationSyncResult,
-        propagationSyncLiveToastMessage: App.methods.propagationSyncLiveToastMessage,
-        propagationSyncStatusLabel: App.methods.propagationSyncStatusLabel,
-        get isSyncingPropagationNode() {
-            if (!this.userInitiatedPropagationSync) {
-                return false;
-            }
-            return syncingStates.includes(this.propagationNodeStatus?.state);
-        },
-        async updatePropagationNodeStatus() {
-            try {
-                const response = await axiosMock.get("/api/v1/lxmf/propagation-node/status");
-                this.propagationNodeStatus = response.data.propagation_node_status;
-                const state = this.propagationNodeStatus?.state;
-                if (this.userInitiatedPropagationSync && state && !syncingStates.includes(state)) {
-                    this.userInitiatedPropagationSync = false;
-                }
-            } catch {
-                // ignore
-            }
-        },
-        async stopSyncingPropagationNode() {
-            this.userInitiatedPropagationSync = false;
-        },
-        $t(key, params = {}) {
-            if (tOverrides[key]) {
-                return tOverrides[key](params);
-            }
-            if (key === "app.sync_complete") {
-                return `Sync complete. ${params.count} messages received.`;
-            }
-            if (key === "app.sync_error") {
-                return `Sync error: ${params.status}`;
-            }
-            if (key === "app.sync_error_generic") {
-                return "Sync failed";
-            }
-            if (key === "app.stop_sync_confirm") {
-                return "Stop syncing?";
-            }
-            if (key === "app.propagation_sync_live") {
-                return `Syncing: ${params.status} (${params.progress}%)`;
-            }
-            if (key.startsWith("app.propagation_sync_state.")) {
-                const sub = key.slice("app.propagation_sync_state.".length);
-                const labels = {
-                    path_requested: "Requesting path",
-                    receiving: "Receiving messages",
-                    complete: "Complete",
-                    idle: "Idle",
-                    no_path: "No path to node",
-                    unknown: "Unknown state",
-                };
-                return labels[sub] ?? sub;
-            }
-            return key;
-        },
-    };
-}
-
 describe("App propagation sync", () => {
     const axiosMock = {
         get: vi.fn(),
         post: vi.fn(),
     };
+    let wrapper;
+    let router;
 
     beforeEach(() => {
         vi.clearAllMocks();
         vi.useFakeTimers();
-        globalThis.api = axiosMock;
         window.api = axiosMock;
+        globalThis.api = axiosMock;
+        router = createShellRouter();
     });
 
     afterEach(() => {
+        if (wrapper) {
+            wrapper.unmount();
+            wrapper = undefined;
+        }
         vi.useRealTimers();
     });
+
+    async function mounted() {
+        ({ wrapper, router } = await mountAppShell({ router }));
+        await readyAppShell(wrapper, 0);
+        wrapper.vm.config = {
+            lxmf_preferred_propagation_node_destination_hash: "deadbeef",
+        };
+        return wrapper;
+    }
 
     it("shows detailed success toast with stored, confirmations and hidden counts", async () => {
         axiosMock.post.mockImplementation((url) => {
@@ -132,12 +95,11 @@ describe("App propagation sync", () => {
                     },
                 });
             }
-            return Promise.resolve({ data: {} });
+            return defaultShellAxiosGet()(url);
         });
 
-        const ctx = makeSyncContext(axiosMock);
-
-        await App.methods.syncPropagationNode.call(ctx);
+        await mounted();
+        await wrapper.vm.syncPropagationNode();
         await vi.runOnlyPendingTimersAsync();
 
         expect(ToastUtils.loading).not.toHaveBeenCalled();
@@ -188,12 +150,11 @@ describe("App propagation sync", () => {
                     },
                 });
             }
-            return Promise.resolve({ data: {} });
+            return defaultShellAxiosGet()(url);
         });
 
-        const ctx = makeSyncContext(axiosMock);
-
-        const syncPromise = App.methods.syncPropagationNode.call(ctx);
+        await mounted();
+        const syncPromise = wrapper.vm.syncPropagationNode();
         await vi.runOnlyPendingTimersAsync();
         vi.advanceTimersByTime(500);
         await vi.runOnlyPendingTimersAsync();
@@ -227,12 +188,11 @@ describe("App propagation sync", () => {
                     },
                 });
             }
-            return Promise.resolve({ data: {} });
+            return defaultShellAxiosGet()(url);
         });
 
-        const ctx = makeSyncContext(axiosMock);
-
-        await App.methods.syncPropagationNode.call(ctx);
+        await mounted();
+        await wrapper.vm.syncPropagationNode();
         await vi.runOnlyPendingTimersAsync();
 
         expect(ToastUtils.error).toHaveBeenCalledWith("Sync error: No path to node");
@@ -240,9 +200,6 @@ describe("App propagation sync", () => {
     });
 
     it("still starts sync when request-path fails (stale CSRF / brief offline after background)", async () => {
-        // Reference: request-path is best-effort priming. The /sync POST already
-        // requests a path server-side. A CSRF or network failure on the POST
-        // must not abort the user-initiated sync (common after a backgrounded tab).
         let syncCalled = false;
         axiosMock.post.mockImplementation((url) => {
             if (url === "/api/v1/lxmf/propagation-node/sync") {
@@ -270,11 +227,11 @@ describe("App propagation sync", () => {
                     },
                 });
             }
-            return Promise.resolve({ data: {} });
+            return defaultShellAxiosGet()(url);
         });
 
-        const ctx = makeSyncContext(axiosMock);
-        await App.methods.syncPropagationNode.call(ctx);
+        await mounted();
+        await wrapper.vm.syncPropagationNode();
         await vi.runOnlyPendingTimersAsync();
 
         expect(syncCalled).toBe(true);
@@ -299,31 +256,28 @@ describe("App propagation sync", () => {
             }
             return Promise.resolve({ data: { message: "ok" } });
         });
+        axiosMock.get.mockImplementation((url) => defaultShellAxiosGet()(url));
 
-        const ctx = makeSyncContext(axiosMock);
-        ctx.$router = { push: vi.fn() };
+        const pushSpy = vi.spyOn(router, "push");
+        await mounted();
+        await wrapper.vm.syncPropagationNode();
 
-        await App.methods.syncPropagationNode.call(ctx);
-
-        expect(ctx.userInitiatedPropagationSync).toBe(false);
+        expect(wrapper.vm.userInitiatedPropagationSync).toBe(false);
         expect(ToastUtils.show).toHaveBeenCalledWith(
             "A propagation node must be configured to sync messages.",
             "error",
             8000,
             "propagation-node-not-configured",
-            expect.objectContaining({ label: "common.configure" })
+            expect.objectContaining({ label: "Configure" })
         );
         expect(ToastUtils.error).not.toHaveBeenCalled();
 
         const action = ToastUtils.show.mock.calls[0][4];
         action.handler();
-        expect(ctx.$router.push).toHaveBeenCalledWith({ name: "propagation-nodes" });
+        expect(pushSpy).toHaveBeenCalledWith({ name: "propagation-nodes" });
     });
 
     it("clears stuck userInitiatedPropagationSync when status returns idle after background", async () => {
-        // Reference: after a backgrounded tab, chrome can still show a prior sync
-        // as running. A status poll that sees idle/complete must clear the flag
-        // so the next Sync Messages click starts a new sync instead of stop-confirm.
         axiosMock.get.mockImplementation((url) => {
             if (url === "/api/v1/lxmf/propagation-node/status") {
                 return Promise.resolve({
@@ -339,18 +293,18 @@ describe("App propagation sync", () => {
                     },
                 });
             }
-            return Promise.resolve({ data: {} });
+            return defaultShellAxiosGet()(url);
         });
 
-        const ctx = makeSyncContext(axiosMock);
-        ctx.userInitiatedPropagationSync = true;
-        ctx.propagationNodeStatus = { state: "path_requested", progress: 5 };
-        expect(ctx.isSyncingPropagationNode).toBe(true);
+        await mounted();
+        wrapper.vm.userInitiatedPropagationSync = true;
+        wrapper.vm.propagationNodeStatus = { state: "path_requested", progress: 5 };
+        expect(wrapper.vm.isSyncingPropagationNode).toBe(true);
 
-        await App.methods.updatePropagationNodeStatus.call(ctx);
+        await wrapper.vm.updatePropagationNodeStatus();
 
-        expect(ctx.userInitiatedPropagationSync).toBe(false);
-        expect(ctx.propagationNodeStatus.state).toBe("idle");
-        expect(ctx.isSyncingPropagationNode).toBe(false);
+        expect(wrapper.vm.userInitiatedPropagationSync).toBe(false);
+        expect(wrapper.vm.propagationNodeStatus.state).toBe("idle");
+        expect(wrapper.vm.isSyncingPropagationNode).toBe(false);
     });
 });

@@ -132,9 +132,11 @@ describe("App.vue Modals", () => {
         });
 
         await router.isReady();
-        await vi.waitFor(() => {
-            expect(wrapper.vm.$refs.tutorialModal.visible).toBe(true);
-        });
+        await flushPromises();
+        wrapper.vm.hasCheckedForModals = false;
+        await wrapper.vm.getAppInfo();
+        await flushPromises();
+        expect(wrapper.vm.$refs.tutorialModal.visible).toBe(true);
     });
 
     it("should show changelog modal if version changed", async () => {

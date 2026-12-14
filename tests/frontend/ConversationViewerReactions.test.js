@@ -228,7 +228,7 @@ describe("ConversationViewer reactions", () => {
         wrapper.vm.openReactionPicker(chatItem);
         await wrapper.vm.$nextTick();
 
-        const panel = document.createElement("div");
+        const panel = wrapper.find(".cursor-grab.active\\:cursor-grabbing").element.parentElement;
         panel.getBoundingClientRect = () => ({
             left: 10,
             top: 20,
@@ -237,7 +237,6 @@ describe("ConversationViewer reactions", () => {
             right: 210,
             bottom: 320,
         });
-        wrapper.vm.$refs.reactionPickerPanel = panel;
 
         wrapper.vm.onReactionPickerDragStart({
             touches: [{ clientX: 15, clientY: 25 }],
@@ -263,7 +262,7 @@ describe("ConversationViewer reactions", () => {
         const wrapper = mountViewer();
         wrapper.vm.openReactionPicker(parentChatItem());
         await wrapper.vm.$nextTick();
-        const panel = document.createElement("div");
+        const panel = wrapper.find(".cursor-grab.active\\:cursor-grabbing").element.parentElement;
         panel.getBoundingClientRect = () => ({
             left: 0,
             top: 0,
@@ -272,7 +271,6 @@ describe("ConversationViewer reactions", () => {
             right: 100,
             bottom: 100,
         });
-        wrapper.vm.$refs.reactionPickerPanel = panel;
         wrapper.vm.onReactionPickerDragStart({ clientX: 1, clientY: 2 });
         expect(typeof wrapper.vm.reactionDragCleanup).toBe("function");
         wrapper.unmount();

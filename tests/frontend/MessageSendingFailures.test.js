@@ -354,12 +354,15 @@ describe("MessageSendingFailures.test.js", () => {
     it("removes placeholder even if buildOutboundJobSnapshot fails", async () => {
         const wrapper = mountConversationViewer();
         wrapper.vm.newMessageText = "Fail early";
-
-        vi.spyOn(wrapper.vm, "buildOutboundJobSnapshot").mockRejectedValueOnce(new Error("Snapshot failed"));
+        const badFile = new File(["x"], "snap.txt", { type: "text/plain" });
+        badFile.arrayBuffer = vi.fn(() => Promise.reject(new Error("Snapshot failed")));
+        wrapper.vm.newMessageFiles = [badFile];
 
         await wrapper.vm.sendMessage();
 
-        expect(DialogUtils.alert).toHaveBeenCalledWith("Snapshot failed");
+        await vi.waitFor(() => {
+            expect(DialogUtils.alert).toHaveBeenCalledWith("Snapshot failed");
+        });
         expect(wrapper.vm.chatItems).toHaveLength(0);
     });
 

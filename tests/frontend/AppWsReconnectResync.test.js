@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: 0BSD
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App from "../../meshchatx/src/frontend/components/App.vue";
 import { useWsDisconnectBanner } from "../../meshchatx/src/frontend/js/app/useWsDisconnectBanner.js";
 import { WS_DISCONNECT_BANNER_GRACE_MS } from "../../meshchatx/src/frontend/js/wsConnectionSupport";
+import { defaultShellAxiosGet, mountAppShell, readyAppShell } from "./fixtures/mountAppShell.js";
 
 vi.mock("../../meshchatx/src/frontend/js/csrfToken.js", () => ({
     fetchCsrfToken: vi.fn(async () => "refreshed"),
@@ -12,72 +12,81 @@ vi.mock("../../meshchatx/src/frontend/js/csrfToken.js", () => ({
     clearCsrfToken: vi.fn(),
 }));
 
+vi.mock("../../meshchatx/src/frontend/js/WebSocketConnection", () => ({
+    default: {
+        send: vi.fn(),
+        connect: vi.fn(),
+        on: vi.fn(),
+        off: vi.fn(),
+        destroy: vi.fn(),
+        setLiveSendBridge: vi.fn(),
+        isOpen: vi.fn(() => false),
+        reconnect: vi.fn(),
+    },
+}));
+
 import { fetchCsrfToken } from "../../meshchatx/src/frontend/js/csrfToken.js";
 import GlobalEmitter from "../../meshchatx/src/frontend/js/GlobalEmitter";
 
 describe("App websocket reconnect shell resync", () => {
-    beforeEach(() => {
+    let appWrapper;
+    let axiosMock;
+
+    beforeEach(async () => {
         vi.clearAllMocks();
+        axiosMock = { get: vi.fn(), post: vi.fn(), patch: vi.fn() };
+        axiosMock.get.mockImplementation(async (path) => {
+            if (path === "/api/v1/auth/status") {
+                return { data: { auth_enabled: false, authenticated: false } };
+            }
+            return defaultShellAxiosGet()(path);
+        });
+        window.api = axiosMock;
+        const mounted = await mountAppShell();
+        appWrapper = mounted.wrapper;
+        await readyAppShell(appWrapper, 0);
+        appWrapper.vm.shellRunning = true;
     });
 
     afterEach(() => {
+        if (appWrapper) {
+            appWrapper.unmount();
+            appWrapper = undefined;
+        }
+        delete window.api;
         vi.restoreAllMocks();
         vi.useRealTimers();
     });
 
-    function makeResyncCtx(overrides = {}) {
-        return {
-            shellRunning: true,
-            liveTransportReady: false,
-            getAppInfo: vi.fn(async () => {}),
-            getConfig: vi.fn(async () => {}),
-            getBlockedDestinations: vi.fn(async () => {}),
-            getKeyboardShortcuts: vi.fn(async () => {}),
-            updateRingtonePlayer: vi.fn(async () => {}),
-            updateTelephoneStatus: vi.fn(async () => {}),
-            updatePropagationNodeStatus: vi.fn(async () => {}),
-            ...overrides,
-        };
-    }
-
-    function makeBanner({ resyncCtx, isShellRunning = true } = {}) {
-        const ctx = resyncCtx || makeResyncCtx();
+    function makeBanner({ isShellRunning = true } = {}) {
         const banner = useWsDisconnectBanner({
             isShellRunning: () => isShellRunning,
             onTransportDown: vi.fn(),
-            onReconnect: () => App.methods.resyncShellAfterWebsocketReconnect.call(ctx),
+            onReconnect: () => appWrapper.vm.resyncShellAfterWebsocketReconnect(),
         });
-        return { banner, ctx };
+        return { banner };
     }
 
-    beforeEach(() => {
-        window.api = {
-            get: vi.fn(async (path) => {
-                if (path === "/api/v1/auth/status") {
-                    return { data: { auth_enabled: false, authenticated: false } };
-                }
-                return { data: {} };
-            }),
-        };
-    });
+    function countPropagationStatusGets() {
+        return axiosMock.get.mock.calls.filter((c) => c[0] === "/api/v1/lxmf/propagation-node/status").length;
+    }
 
     it("refreshes CSRF and shell status on reconnect after background stall recovery", async () => {
-        // Reference: forceReconnect after a backgrounded tab must still run shell
-        // resync (isReconnect true) including CSRF refresh so Sync Messages POSTs work.
         const emitSpy = vi.spyOn(GlobalEmitter, "emit");
-        const { banner, ctx } = makeBanner();
+        const { banner } = makeBanner();
         banner.wsDisconnected.value = true;
         banner.wsDisconnectedAt.value = Date.now() - 5000;
         banner.wsDisconnectedDurationText.value = "5s";
         banner.wsDisconnectBannerShown.value = true;
+        const propagationGetsBefore = countPropagationStatusGets();
 
         await banner.onWsShellConnected({ isReconnect: true });
 
         expect(banner.wsDisconnected.value).toBe(true);
         expect(window.api.get).toHaveBeenCalledWith("/api/v1/auth/status", expect.any(Object));
         expect(fetchCsrfToken).toHaveBeenCalledTimes(1);
-        expect(ctx.updatePropagationNodeStatus).toHaveBeenCalled();
-        expect(ctx.getConfig).toHaveBeenCalled();
+        expect(countPropagationStatusGets()).toBeGreaterThan(propagationGetsBefore);
+        expect(axiosMock.get).toHaveBeenCalledWith("/api/v1/config");
         expect(emitSpy).toHaveBeenCalledWith("websocket-reconnected", { degraded: false, failed: [] });
         expect(banner.wsReconnectedBanner.value).toBe(false);
 
@@ -138,13 +147,13 @@ describe("App websocket reconnect shell resync", () => {
 
     it("does not resync shell on the first websocket connect", async () => {
         const emitSpy = vi.spyOn(GlobalEmitter, "emit");
-        const resyncCtx = makeResyncCtx();
-        const { banner } = makeBanner({ resyncCtx });
+        const propagationGetsBefore = countPropagationStatusGets();
+        const { banner } = makeBanner();
 
         await banner.onWsShellConnected({ isReconnect: false });
 
         expect(fetchCsrfToken).not.toHaveBeenCalled();
-        expect(resyncCtx.updatePropagationNodeStatus).not.toHaveBeenCalled();
+        expect(countPropagationStatusGets()).toBe(propagationGetsBefore);
         expect(emitSpy.mock.calls.filter((c) => c[0] === "websocket-reconnected")).toHaveLength(0);
 
         banner.onWsShellReady();
