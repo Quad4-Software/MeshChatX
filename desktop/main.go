@@ -134,6 +134,15 @@ type shellState struct {
 	navGuard      *navGuard
 	watchdog      *renderwatch.Watchdog
 	hiddenAt      time.Time
+	windowGeomMu  sync.Mutex
+	windowPersist struct {
+		allowed    bool
+		suppressTo time.Time
+		restoredX  int
+		restoredY  int
+		restoredOK bool
+		landed     bool
+	}
 }
 
 func (s *shellState) setPageKind(kind string) {
@@ -805,30 +814,139 @@ func (s *shellState) applyMainWindowZoom() {
 	s.mainWindow.SetZoom(settings.LoadWindowZoom(s.storageDir))
 }
 
-// restoreWindowState reapplies the persisted main-window geometry, but only
-// when it still fits the current display layout and minimum size.
+const mainWindowMinW = 900
+const mainWindowMinH = 600
+
+func (s *shellState) screenRects() []settings.ScreenRect {
+	if s.app == nil || s.app.Screen == nil {
+		return nil
+	}
+	all := s.app.Screen.GetAll()
+	out := make([]settings.ScreenRect, 0, len(all))
+	for _, sc := range all {
+		out = append(out, settings.ScreenRect{
+			X: sc.Bounds.X, Y: sc.Bounds.Y,
+			Width: sc.Bounds.Width, Height: sc.Bounds.Height,
+		})
+	}
+	return out
+}
+
+// applySavedMainWindowGeometry reapplies persisted size and position when the
+// restore plan allows. Size is restored even with no known displays.
+func (s *shellState) applySavedMainWindowGeometry(win *application.WebviewWindow) (settings.WindowRestorePlan, bool) {
+	st, ok := settings.LoadWindowState(s.storageDir)
+	if !ok {
+		return settings.WindowRestorePlan{}, false
+	}
+	plan := settings.PlanWindowRestore(st, s.screenRects(), mainWindowMinW, mainWindowMinH)
+	if !plan.RestoreSize {
+		return plan, false
+	}
+	win.SetSize(st.Width, st.Height)
+	if plan.RestorePosition {
+		win.SetPosition(st.X, st.Y)
+	}
+	if st.Maximized {
+		win.Maximise()
+	}
+	return plan, true
+}
+
+func (s *shellState) noteWindowGeometryRestored(plan settings.WindowRestorePlan, st settings.WindowState) {
+	s.windowGeomMu.Lock()
+	defer s.windowGeomMu.Unlock()
+	s.windowPersist.allowed = false
+	s.windowPersist.landed = false
+	s.windowPersist.restoredOK = plan.RestorePosition
+	if plan.RestorePosition {
+		s.windowPersist.restoredX = st.X
+		s.windowPersist.restoredY = st.Y
+	}
+	s.windowPersist.suppressTo = time.Now().Add(800 * time.Millisecond)
+}
+
+func (s *shellState) noteMainWindowShownAfterRestore() {
+	s.windowGeomMu.Lock()
+	defer s.windowGeomMu.Unlock()
+	s.windowPersist.allowed = true
+	s.windowPersist.suppressTo = time.Now().Add(500 * time.Millisecond)
+}
+
+func windowPositionsNear(ax, ay, bx, by int) bool {
+	const slack = 8
+	dx, dy := ax-bx, ay-by
+	if dx < 0 {
+		dx = -dx
+	}
+	if dy < 0 {
+		dy = -dy
+	}
+	return dx <= slack && dy <= slack
+}
+
+func centeredMainWindowPosition(app *application.App, width, height int) (int, int, bool) {
+	if app == nil || app.Screen == nil {
+		return 0, 0, false
+	}
+	scr := app.Screen.GetPrimary()
+	if scr == nil || scr.WorkArea.Width <= 0 || scr.WorkArea.Height <= 0 {
+		return 0, 0, false
+	}
+	wa := scr.WorkArea
+	x := wa.X + (wa.Width-width)/2
+	y := wa.Y + (wa.Height-height)/2
+	return x, y, true
+}
+
+func (s *shellState) skipStartupWindowPersist(x, y, width, height int) bool {
+	s.windowGeomMu.Lock()
+	defer s.windowGeomMu.Unlock()
+	if !s.windowPersist.allowed {
+		if time.Now().Before(s.windowPersist.suppressTo) {
+			return true
+		}
+		if s.windowPersist.restoredOK {
+			return true
+		}
+		return false
+	}
+	if time.Now().Before(s.windowPersist.suppressTo) {
+		return true
+	}
+	if !s.windowPersist.restoredOK || s.windowPersist.landed {
+		return false
+	}
+	rx, ry := s.windowPersist.restoredX, s.windowPersist.restoredY
+	if windowPositionsNear(x, y, rx, ry) {
+		s.windowPersist.landed = true
+		return false
+	}
+	if cx, cy, ok := centeredMainWindowPosition(s.app, width, height); ok && windowPositionsNear(x, y, cx, cy) {
+		return true
+	}
+	s.windowPersist.landed = true
+	return false
+}
+
+// restoreWindowState reapplies the persisted main-window geometry when safe.
 func (s *shellState) restoreWindowState(win *application.WebviewWindow) {
 	st, ok := settings.LoadWindowState(s.storageDir)
 	if !ok {
 		return
 	}
-	var screens []settings.ScreenRect
-	if s.app != nil && s.app.Screen != nil {
-		for _, sc := range s.app.Screen.GetAll() {
-			screens = append(screens, settings.ScreenRect{
-				X: sc.Bounds.X, Y: sc.Bounds.Y,
-				Width: sc.Bounds.Width, Height: sc.Bounds.Height,
-			})
-		}
-	}
-	if !settings.ValidateWindowState(st, screens, 900, 600) {
+	plan, applied := s.applySavedMainWindowGeometry(win)
+	if !applied {
 		return
 	}
-	win.SetSize(st.Width, st.Height)
-	win.SetPosition(st.X, st.Y)
-	if st.Maximized {
-		win.Maximise()
-	}
+	s.noteWindowGeometryRestored(plan, st)
+	var firstShow sync.Once
+	win.RegisterHook(events.Common.WindowShow, func(*application.WindowEvent) {
+		firstShow.Do(func() {
+			s.applySavedMainWindowGeometry(win)
+			s.noteMainWindowShownAfterRestore()
+		})
+	})
 }
 
 // armWindowStateSaver persists the main-window geometry on a debounce so
@@ -836,12 +954,15 @@ func (s *shellState) restoreWindowState(win *application.WebviewWindow) {
 func (s *shellState) armWindowStateSaver(win *application.WebviewWindow) {
 	var mu sync.Mutex
 	var timer *time.Timer
-	persist := func() {
-		if win.IsMinimised() {
+	persist := func(force bool) {
+		if !force && win.IsMinimised() {
 			return
 		}
 		width, height := win.Size()
 		x, y := win.Position()
+		if !force && s.skipStartupWindowPersist(x, y, width, height) {
+			return
+		}
 		settings.SaveWindowState(s.storageDir, settings.WindowState{
 			Width: width, Height: height, X: x, Y: y,
 			Maximized: win.IsMaximised(),
@@ -857,7 +978,7 @@ func (s *shellState) armWindowStateSaver(win *application.WebviewWindow) {
 			mu.Lock()
 			timer = nil
 			mu.Unlock()
-			persist()
+			persist(false)
 		})
 	}
 	for _, ev := range []events.WindowEventType{
@@ -876,7 +997,7 @@ func (s *shellState) armWindowStateSaver(win *application.WebviewWindow) {
 			timer = nil
 		}
 		mu.Unlock()
-		persist()
+		persist(true)
 	})
 }
 
@@ -902,6 +1023,10 @@ func (s *shellState) showMainWindow() {
 	win.Show()
 	win.Focus()
 	win.UnMinimise()
+	if w, ok := win.(*application.WebviewWindow); ok {
+		s.applySavedMainWindowGeometry(w)
+	}
+	s.noteMainWindowShownAfterRestore()
 }
 
 // ---- protocol links / second instance ---------------------------------------

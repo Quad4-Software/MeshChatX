@@ -25,12 +25,51 @@ func TestValidateWindowState(t *testing.T) {
 		{"too small", WindowState{Width: 800, Height: 800, X: 100, Y: 100}, 900, 600, testScreens, false},
 		{"off all screens", WindowState{Width: 1280, Height: 800, X: -3000, Y: -3000}, 900, 600, testScreens, false},
 		{"edge intersect", WindowState{Width: 1280, Height: 800, X: 1910, Y: 100}, 900, 600, testScreens, true},
-		{"no screens", WindowState{Width: 1280, Height: 800, X: 0, Y: 0}, 900, 600, nil, false},
+		{"no screens", WindowState{Width: 1280, Height: 800, X: 0, Y: 0}, 900, 600, nil, true},
 		{"maximized ignored pos", WindowState{Width: 1280, Height: 800, X: -5000, Y: -5000, Maximized: true}, 900, 600, testScreens, false},
 	}
 	for _, c := range cases {
 		if got := ValidateWindowState(c.st, c.scrs, c.minW, c.minH); got != c.want {
 			t.Errorf("%s: got %v want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestPlanWindowRestore(t *testing.T) {
+	cases := []struct {
+		name    string
+		st      WindowState
+		scrs    []ScreenRect
+		wantSz  bool
+		wantPos bool
+	}{
+		{
+			name:    "no screens restores size and position",
+			st:      WindowState{Width: 1280, Height: 800, X: 40, Y: 50},
+			scrs:    nil,
+			wantSz:  true,
+			wantPos: true,
+		},
+		{
+			name:    "off screen keeps size drops position",
+			st:      WindowState{Width: 1280, Height: 800, X: -3000, Y: -3000},
+			scrs:    testScreens,
+			wantSz:  true,
+			wantPos: false,
+		},
+		{
+			name:    "too small restores nothing",
+			st:      WindowState{Width: 800, Height: 800, X: 100, Y: 100},
+			scrs:    testScreens,
+			wantSz:  false,
+			wantPos: false,
+		},
+	}
+	for _, c := range cases {
+		got := PlanWindowRestore(c.st, c.scrs, 900, 600)
+		if got.RestoreSize != c.wantSz || got.RestorePosition != c.wantPos {
+			t.Errorf("%s: got size=%v pos=%v want size=%v pos=%v",
+				c.name, got.RestoreSize, got.RestorePosition, c.wantSz, c.wantPos)
 		}
 	}
 }
