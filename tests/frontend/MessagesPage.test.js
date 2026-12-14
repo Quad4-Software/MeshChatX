@@ -26,6 +26,7 @@ describe("MessagesPage.vue", () => {
     let axiosMock;
 
     beforeEach(() => {
+        vi.useRealTimers();
         localStorage.clear();
         axiosMock = {
             get: vi.fn(),
@@ -53,6 +54,7 @@ describe("MessagesPage.vue", () => {
                 // already unmounted by the test itself
             }
         }
+        vi.restoreAllMocks();
         delete window.api;
     });
 
@@ -460,10 +462,7 @@ describe("MessagesPage.vue", () => {
         });
 
         const wrapper = mountMessagesPage({ destinationHash: destHash });
-        // Ensure conversations is initialized as array to avoid filter error in watcher
-        wrapper.vm.conversations = [];
-        await wrapper.vm.$nextTick();
-        await wrapper.vm.$nextTick(); // Wait for fetch
+        await flushPromises();
 
         expect(wrapper.vm.selectedPeer.destination_hash).toBe(destHash);
     });
@@ -992,6 +991,7 @@ describe("MessagesPage announces silent refresh", () => {
     };
 
     beforeEach(() => {
+        vi.useRealTimers();
         localStorage.clear();
         axiosMock = {
             get: vi.fn(),
@@ -1012,6 +1012,7 @@ describe("MessagesPage announces silent refresh", () => {
                 // already unmounted by the test itself
             }
         }
+        vi.restoreAllMocks();
         delete window.api;
     });
 
