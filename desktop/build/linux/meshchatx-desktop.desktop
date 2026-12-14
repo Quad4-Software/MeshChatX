@@ -9,3 +9,4 @@ Terminal=false
 Keywords=wails
 Version=1.0
 StartupNotify=false
+StartupWMClass=com.meshchatx.app

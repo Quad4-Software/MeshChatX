@@ -155,7 +155,7 @@ Categories=Network;InstantMessaging;
 MimeType=x-scheme-handler/lxmf;x-scheme-handler/rns;
 Keywords=reticulum;mesh;lxmf;rns;chat;
 StartupNotify=true
-StartupWMClass=$APP_NAME
+StartupWMClass=com.meshchatx.app
 Version=1.0
 EOF
 
