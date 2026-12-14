@@ -2,9 +2,9 @@
 set -euo pipefail
 
 # Official defaults. Override for forks or mirrors:
-#   MESHCHATX_RELEASES_RSS  Release feed (default: .../MeshChatX/releases.rss)
-#   MESHCHATX_REPO_BASE     Repo root for synthesized wheel URLs if RSS has no
-#                           .whl link in descriptions (default: derived from RSS URL)
+#   MESHCHATX_RELEASES_RSS  Release feed (default: .../MeshChatX/releases.atom)
+#   MESHCHATX_REPO_BASE     Repo root for synthesized wheel URLs if the feed has no
+#                           .whl link in descriptions (default: derived from the feed URL)
 # Cosign: Sigstore attestation verify needs the real cosign binary. This script can
 # download a checksum-verified release from GitHub to /tmp if none is on PATH.
 #   MESHCHATX_COSIGN_VERSION   (default: 3.0.6)
@@ -166,22 +166,98 @@ tag_from_link() {
     fi
 }
 
+# The installer is often downloaded on its own, so brand.py may not sit next
+# to it. These defaults have to exist in this shell. A failed feed lookup
+# runs in a subshell and cannot publish them.
+resolve_repo_defaults() {
+    local brand_py resolved
+    if [[ -z "${MESHCHATX_REPO:-}" ]]; then
+        if [[ -n "${GITHUB_REPOSITORY:-}" ]]; then
+            MESHCHATX_REPO="$GITHUB_REPOSITORY"
+        else
+            brand_py="$(dirname "$0")/../brand.py"
+            resolved=""
+            if [[ -f "$brand_py" ]]; then
+                resolved="$(python3 "$brand_py" repository 2>/dev/null || true)"
+            fi
+            MESHCHATX_REPO="${resolved:-Quad4-Software/MeshChatX}"
+        fi
+    fi
+    if [[ -z "${MESHCHATX_RELEASES_RSS:-}" ]]; then
+        MESHCHATX_RELEASES_RSS="https://github.com/${MESHCHATX_REPO}/releases.atom"
+    fi
+}
+
+# GitHub rejects releases.rss with 406. releases.atom is the feed that works.
+# Gitea still publishes RSS items, so both shapes are accepted.
+release_feed_records() {
+    # One character on purpose. mawk, which Raspberry Pi OS ships as awk,
+    # ignores every character of RS after the first.
+    tr -d '\r' | sed 's/<entry>/\x1e/g; s/<item>/\x1e/g' | awk '
+        BEGIN { RS = "\036" }
+        NR > 1 {
+            blk = $0
+            gsub(/\n/, " ", blk)
+            gsub(/<atom:link/, "<link", blk)
+            l = ""
+            p = index(blk, "<link>")
+            if (p) {
+                s = substr(blk, p + 6)
+                q = index(s, "</link>")
+                if (q) {
+                    l = substr(s, 1, q - 1)
+                    gsub(/^[ \t]+/, "", l)
+                    gsub(/[ \t]+$/, "", l)
+                }
+            }
+            if (l == "") {
+                s = blk
+                while (match(s, /href="[^"]+"/)) {
+                    h = substr(s, RSTART + 6, RLENGTH - 7)
+                    if (h ~ /\/releases\/tag\//) {
+                        l = h
+                        break
+                    }
+                    s = substr(s, RSTART + RLENGTH)
+                }
+            }
+            if (l != "") {
+                print l "\t" blk
+            }
+        }
+    '
+}
+
 discover_release_wheels() {
     local rss raw repo_base st_tag st_url p_tag p_url
     if ! command -v curl >/dev/null 2>&1; then
         err "curl is required (RSS and downloads)."
         return 1
     fi
-    MESHCHATX_REPO="${MESHCHATX_REPO:-${GITHUB_REPOSITORY:-$(python3 "$(dirname "$0")/../brand.py" repository 2>/dev/null || echo Quad4-Software/MeshChatX)}}"
-    MESHCHATX_RELEASES_RSS="${MESHCHATX_RELEASES_RSS:-https://github.com/${MESHCHATX_REPO}/releases.rss}"
+    resolve_repo_defaults
     repo_base="${MESHCHATX_REPO_BASE:-}"
     rss="$MESHCHATX_RELEASES_RSS"
     [[ -n "$repo_base" ]] || repo_base="$(repo_base_from_rss "$rss")"
     if ! raw="$(
-        curl -fsSL -m 90 -H "User-Agent: MeshChatX-rpi-installer/1 (+https://github.com/${MESHCHATX_REPO})" \
+        curl -fsSL -m 90 \
+            -H "User-Agent: MeshChatX-rpi-installer/1 (+https://github.com/${MESHCHATX_REPO})" \
+            -H "Accept: application/atom+xml, application/rss+xml, application/xml, text/xml, */*" \
             "$rss" 2>/dev/null
     )"; then
-        return 1
+        # An old default or an exported releases.rss URL answers 406.
+        if [[ "$rss" == *"/releases.rss" ]]; then
+            rss="${rss%/releases.rss}/releases.atom"
+            repo_base="${MESHCHATX_REPO_BASE:-}"
+            [[ -n "$repo_base" ]] || repo_base="$(repo_base_from_rss "$rss")"
+            raw="$(
+                curl -fsSL -m 90 \
+                    -H "User-Agent: MeshChatX-rpi-installer/1 (+https://github.com/${MESHCHATX_REPO})" \
+                    -H "Accept: application/atom+xml, application/rss+xml, application/xml, text/xml, */*" \
+                    "$rss" 2>/dev/null
+            )" || return 1
+        else
+            return 1
+        fi
     fi
     [[ -n "$raw" ]] || return 1
     st_tag=""; st_url=""; p_tag=""; p_url=""
@@ -229,21 +305,7 @@ discover_release_wheels() {
                 st_url="$link"
             fi
         fi
-    done < <(
-        printf '%s' "$raw" | tr -d '\r' | awk 'BEGIN{RS="<item>";} NR>1 {
-    blk=$0
-    gsub(/<atom:link/,"<link",blk);
-    p=index(blk, "<link>");
-    if (!p) next;
-    s=substr(blk, p+6);
-    q=index(s, "</link>");
-    if (!q) next;
-    l=substr(s, 1, q-1);
-    gsub(/^[ \t\n]+/,"",l);
-    gsub(/[ \t\n]+$/,"",l);
-    print l "\t" blk
-    }'
-    )
+    done < <(printf '%s' "$raw" | release_feed_records)
     printf '%s\n' "$st_tag" "$st_url" "$p_tag" "$p_url"
 }
 
@@ -255,7 +317,7 @@ prompt_wheel_source() {
 
     local choice="" default_choice="1"
     echo
-    note "Pick the MeshChatX wheel (from Gitea release feed)."
+    note "Pick the MeshChatX wheel."
     if [[ -n "$stable_tag" && -n "$stable_url" ]]; then
         echo "  1) stable (${stable_tag})"
     else
@@ -517,7 +579,8 @@ try_verify_and_localize_wheel() {
     local src_url="${1:-}"
     local bundle_url="${src_url}.cosign.bundle"
     local code cbin kf wf bf
-    MESHCHATX_COSIGN_PUB_URL="${MESHCHATX_COSIGN_PUB_URL:-https://github.com/${MESHCHATX_REPO}/raw/branch/master/cosign.pub}"
+    resolve_repo_defaults
+    MESHCHATX_COSIGN_PUB_URL="${MESHCHATX_COSIGN_PUB_URL:-https://raw.githubusercontent.com/${MESHCHATX_REPO}/master/cosign.pub}"
     if ! code="$(curl -fsS -o /dev/null -w '%{http_code}' -I -L -m 30 "$bundle_url" 2>/dev/null)"; then
         code="000"
     fi
@@ -657,11 +720,13 @@ main() {
 
     local wheel_url=""
     local -a rel_lines=()
-    note "Fetching release list from Gitea (RSS)..."
+    resolve_repo_defaults
+    note "Fetching the release list..."
     if mapfile -t rel_lines < <(discover_release_wheels 2>/dev/null) && [[ ${#rel_lines[@]} -ge 4 ]]; then
         wheel_url="$(prompt_wheel_source "${rel_lines[0]:-}" "${rel_lines[1]:-}" "${rel_lines[2]:-}" "${rel_lines[3]:-}")"
     else
-        warn "Could not use the release feed (set MESHCHATX_RELEASES_RSS or check network)."
+        warn "Could not load the release list. Check the network, then paste a wheel URL."
+        echo "Example: https://github.com/${MESHCHATX_REPO}/releases/download/vX.Y.Z/reticulum_meshchatx-X.Y.Z-py3-none-any.whl"
         wheel_url="$(prompt_default "Wheel URL" "")"
         if [[ -z "$wheel_url" ]]; then
             err "Aborted: need a wheel URL."
