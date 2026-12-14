@@ -17,6 +17,9 @@ If you have the repo cloned locally already:
 bash scripts/rpi/install_meshchatx.sh
 ```
 
+The one-line curl command feeds the script on stdin. The installer still
+reads your answers from the terminal, so it waits at each question.
+
 The installer guides you through:
 
 - Optional espeak-ng install (tries apt/dnf/pacman)
@@ -104,6 +107,16 @@ Run command in venv mode:
 
 ## 5) Run MeshChatX (Headless)
 
+pipx puts the program at `~/.local/bin/meshchatx`. A venv puts it at
+`~/meshchatx/.venv/bin/meshchatx`. Check with:
+
+```bash
+command -v meshchatx
+```
+
+If that prints nothing, the pipx directory is not on PATH yet. Run
+`source ~/.profile`, or call the full path above.
+
 ```bash
 meshchatx --headless --host 0.0.0.0 --port 8000
 ```
@@ -124,11 +137,35 @@ You have two service styles:
 - System service (/etc/systemd/system/...) for always-on host services.
 - User service (~/.config/systemd/user/...) for per-user sessions.
 
+The service user is the account you installed with, not a fixed name.
+Raspberry Pi OS often uses `pi`, but a Pi set up as `bob` must use `bob`.
+The group is that account's primary group (`id -gn`), which may be the
+same as the user name or `users`.
+
+Print the values this unit will use:
+
+```bash
+id -un
+id -gn
+echo "$HOME"
+command -v meshchatx || echo "$HOME/.local/bin/meshchatx"
+```
+
 ### Option A: System service (recommended for Pi node/server use)
 
-Create /etc/systemd/system/meshchatx.service:
+This writes `/etc/systemd/system/meshchatx.service` for a pipx install
+under the account you are logged in as. Storage stays in `~/meshchatx/storage`
+and Reticulum config stays in `~/.reticulum`.
 
-```ini
+```bash
+install_user="$(id -un)"
+install_group="$(id -gn)"
+install_home="$HOME"
+bin_path="${install_home}/.local/bin/meshchatx"
+path_env="${install_home}/.local/bin:/usr/bin:/bin"
+mkdir -p "${install_home}/meshchatx/storage" "${install_home}/.reticulum"
+sudo chown -R "${install_user}:${install_group}" "${install_home}/meshchatx" "${install_home}/.reticulum"
+sudo tee /etc/systemd/system/meshchatx.service >/dev/null <<EOF
 [Unit]
 Description=MeshChatX Headless (system service)
 After=network-online.target
@@ -136,43 +173,34 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=pi
-Group=pi
-WorkingDirectory=/home/pi/meshchatx
-Environment="PATH=/home/pi/.local/bin:/usr/bin:/bin"
-ExecStart=/home/pi/.local/bin/meshchatx --headless --host 0.0.0.0 --port 8000 --storage-dir /home/pi/meshchatx/storage --reticulum-config-dir /home/pi/.reticulum
+User=${install_user}
+Group=${install_group}
+WorkingDirectory=${install_home}/meshchatx
+Environment="PATH=${path_env}"
+Environment="MALLOC_ARENA_MAX=2"
+Environment="OPENBLAS_NUM_THREADS=1"
+Environment="MESHCHAT_LOG_DB=0"
+ExecStart=${bin_path} --headless --host 0.0.0.0 --port 8000 --storage-dir ${install_home}/meshchatx/storage --reticulum-config-dir ${install_home}/.reticulum
 Restart=always
 RestartSec=3
 
 [Install]
 WantedBy=multi-user.target
-```
-
-The above service file is for pipx installs. For venv installs, use:
-
-```ini
-[Service]
-Type=simple
-User=pi
-Group=pi
-WorkingDirectory=/home/pi/meshchatx
-Environment="PATH=/home/pi/meshchatx/.venv/bin:/usr/bin:/bin"
-ExecStart=/home/pi/meshchatx/.venv/bin/meshchatx --headless --host 0.0.0.0 --port 8000 --storage-dir /home/pi/meshchatx/storage --reticulum-config-dir /home/pi/.reticulum
-Restart=always
-RestartSec=3
-```
-
-Update User, Group, and paths if your install location is different.
-
-Enable and start:
-
-```bash
-mkdir -p /home/pi/meshchatx/storage /home/pi/.reticulum
-sudo chown -R pi:pi /home/pi/meshchatx
+EOF
 sudo systemctl daemon-reload
 sudo systemctl enable --now meshchatx.service
 sudo systemctl status meshchatx.service
 ```
+
+For a venv install, set these two lines before the `tee` command:
+
+```bash
+bin_path="${install_home}/meshchatx/.venv/bin/meshchatx"
+path_env="${install_home}/meshchatx/.venv/bin:/usr/bin:/bin"
+```
+
+`User=` and `Group=` must be that login account. `bob:users` is correct
+when `id -un` prints `bob` and `id -gn` prints `users`.
 
 ### Option B: User service (no sudo system unit)
 
@@ -195,6 +223,11 @@ RestartSec=3
 WantedBy=default.target
 ```
 
+`%h` is the home directory of the account that starts the unit, so this
+file works for `bob` without editing paths. That `ExecStart` is the pipx
+location. For a venv, use `%h/meshchatx/.venv/bin` in `PATH` and
+`%h/meshchatx/.venv/bin/meshchatx` as `ExecStart`.
+
 Enable/start user service:
 
 ```bash
@@ -206,7 +239,7 @@ systemctl --user status meshchatx.service
 If you want user services to stay active without login:
 
 ```bash
-sudo loginctl enable-linger pi
+sudo loginctl enable-linger "$(id -un)"
 ```
 
 ### Service management commands

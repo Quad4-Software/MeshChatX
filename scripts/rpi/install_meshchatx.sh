@@ -55,11 +55,29 @@ run_as_user() {
     fi
 }
 
+# curl | bash leaves stdin on the pipe. A normal read then hits end of
+# file and set -e exits at the first question. Always read the keyboard.
+read_tty() {
+    local _prompt="$1"
+    local -n _dest="$2"
+    local _value=""
+    if [[ ! -r /dev/tty ]]; then
+        err "This installer needs a terminal. Save it and run: bash install_meshchatx.sh"
+        exit 1
+    fi
+    if ! IFS= read -r -p "$_prompt" _value </dev/tty; then
+        echo
+        err "Input closed. Installer stopped."
+        exit 1
+    fi
+    _dest="$_value"
+}
+
 prompt_default() {
     local prompt="$1"
     local default="$2"
     local value=""
-    read -r -p "$prompt [$default]: " value
+    read_tty "$prompt [$default]: " value
     if [[ -z "$value" ]]; then
         value="$default"
     fi
@@ -76,7 +94,7 @@ prompt_yes_no() {
     fi
 
     while true; do
-        read -r -p "$prompt ($hint): " answer
+        read_tty "$prompt ($hint): " answer
         if [[ -z "$answer" ]]; then
             answer="$default"
         fi
@@ -257,7 +275,7 @@ prompt_wheel_source() {
     fi
 
     while true; do
-        read -r -p "Selection [1/2/3] (default ${default_choice}): " choice
+        read_tty "Selection [1/2/3] (default ${default_choice}): " choice
         if [[ -z "$choice" ]]; then
             choice="$default_choice"
         fi
@@ -631,7 +649,7 @@ main() {
         echo "Choose installation method:"
         echo "  1) pipx (recommended)"
         echo "  2) venv + pip"
-        read -r -p "Selection [1/2]: " method_choice
+        read_tty "Selection [1/2]: " method_choice
         if [[ -z "$method_choice" ]]; then
             method_choice="1"
         fi
@@ -739,6 +757,7 @@ main() {
         err "meshchatx binary not found at: $bin_path"
         exit 1
     fi
+    ok "meshchatx is installed at: ${bin_path}"
 
     local exec_cmd="${bin_path} --headless --host ${bind_host} --port ${bind_port} --storage-dir ${storage_dir} --reticulum-config-dir ${rns_dir}${no_https_flag}"
     local path_env="${venv_path}/bin:${USER_HOME}/.local/bin:/usr/bin:/bin"
