@@ -2421,6 +2421,7 @@
         "retry_failed_confirm": "Başarısız veya iptal edilen {count} iletinin tümü yeniden gönderilsin mi?",
         "retry_unavailable": "Ek artık mevcut olmadığı için bu mesaj yeniden denenemiyor. Eki tekrar ekleyin ve yeni bir mesaj gönderin.",
         "send_oversized_confirm": "Bu ileti {size} boyutunda. Varsayılan 900 KB teslim sınırına sahip alıcılar onu reddedebilir. Yine de gönderilsin mi?",
+        "send_exceeds_delivery_limit": "Bu ileti doğrudan teslimat için çok büyük (en fazla {max}).",
         "failed_delete_conversations": "Sohbetler silinemedi",
         "failed_export_folders": "Klasörler dışa aktarılamadı",
         "folders_imported": "Klasörler içe aktarıldı",

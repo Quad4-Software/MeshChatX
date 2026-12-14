@@ -2421,6 +2421,7 @@
         "retry_failed_confirm": "Lähetetäänkö uudelleen kaikki {count} epäonnistunutta tai peruttua viestiä?",
         "retry_unavailable": "Tätä viestiä ei voi yrittää uudelleen, koska sen liite ei ole enää saatavilla. Liitä se uudelleen ja lähetä uusi viesti.",
         "send_oversized_confirm": "Tämä viesti on {size}. Vastaanottajat, joilla on oletusraja 900 kt, voivat hylätä sen. Lähetetäänkö silti?",
+        "send_exceeds_delivery_limit": "Tämä viesti on liian suuri suoraan toimitukseen (enintään {max}).",
         "failed_delete_conversations": "Keskustelujen poisto epäonnistui",
         "failed_export_folders": "Kansioiden vienti epäonnistui",
         "folders_imported": "Kansiot tuotu",
