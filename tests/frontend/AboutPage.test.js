@@ -1,6 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import AboutPage from "@/components/about/AboutPage.vue";
+import AboutPage, { aboutPageStaticMethods } from "@/components/about/AboutPage.vue";
 import DesktopUtils from "@/js/DesktopUtils";
 import DialogUtils from "@/js/DialogUtils";
 import ToastUtils from "@/js/ToastUtils";
@@ -258,10 +258,10 @@ describe("AboutPage.vue", () => {
 
         expect(axiosMock.get).toHaveBeenCalledTimes(5); // info, sessions, health, snapshots, backups
 
-        vi.advanceTimersByTime(5000);
+        vi.advanceTimersByTime(15000);
         expect(axiosMock.get).toHaveBeenCalledTimes(7); // +info +sessions from updateInterval
 
-        vi.advanceTimersByTime(5000);
+        vi.advanceTimersByTime(15000);
         expect(axiosMock.get).toHaveBeenCalledTimes(9); // +info +sessions again
     });
 
@@ -411,7 +411,7 @@ describe("AboutPage.vue", () => {
         });
         const wrapper = mountAboutPage();
         await wrapper.vm.$nextTick();
-        const scheduleSpy = vi.spyOn(wrapper.vm, "scheduleRestoreRelaunch");
+        const scheduleSpy = vi.spyOn(aboutPageStaticMethods, "scheduleRestoreRelaunch");
 
         await wrapper.vm.runAutoRecover();
 

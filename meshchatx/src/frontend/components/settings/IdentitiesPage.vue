@@ -371,7 +371,7 @@
                         type="button"
                         class="w-full secondary-chip justify-center"
                         :disabled="identityRestoreInProgress"
-                        @click="$refs.identityFileInput?.click()"
+                        @click="identityFileInput?.click()"
                     >
                         <MaterialDesignIcon
                             v-if="identityRestoreInProgress"
@@ -427,7 +427,9 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import LxmfUserIcon from "../LxmfUserIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
@@ -438,304 +440,351 @@ import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import * as identitiesApi from "../../js/api/identities.js";
 import * as identityApi from "../../js/api/identity.js";
 
-export default {
-    name: "IdentitiesPage",
-    components: {
-        MaterialDesignIcon,
-        LxmfUserIcon,
-    },
-    data() {
-        return {
-            identities: [],
-            isLoading: false,
-            showCreateModal: false,
-            showImportModal: false,
-            newIdentityName: "",
-            isCreating: false,
-            identityRestoreBase32: "",
-            identityRestoreInProgress: false,
-            identityRestoreMessage: "",
-            identityRestoreError: "",
-            identityRestoreFile: null,
-            expandedAddressHashes: {},
-        };
-    },
-    computed: {
-        currentIdentity() {
-            return this.identities.find((i) => i.is_current) || null;
-        },
-        otherIdentities() {
-            return this.identities.filter((i) => !i.is_current);
-        },
-    },
-    mounted() {
-        this.getIdentities();
-        GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT, this.onIdentitySwitchAborted);
-    },
-    beforeUnmount() {
-        GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT, this.onIdentitySwitchAborted);
-    },
-    methods: {
-        closeCreateModal() {
-            this.showCreateModal = false;
-        },
-        closeImportModal() {
-            this.showImportModal = false;
-        },
-        onIdentitySwitchAborted() {
-            this.isCreating = false;
-        },
-        onIdentitySwitched() {
-            this.getIdentities();
-            this.isCreating = false;
-        },
-        toggleAddresses(hash) {
-            this.expandedAddressHashes = {
-                ...this.expandedAddressHashes,
-                [hash]: !this.expandedAddressHashes[hash],
-            };
-        },
-        async copyAddress(value) {
-            if (!value) return;
-            try {
-                await navigator.clipboard.writeText(value);
-                ToastUtils.success(this.$t("common.copied"));
-            } catch {
-                ToastUtils.error(this.$t("identities.identity_copy_failed"));
+defineOptions({ name: "IdentitiesPage" });
+
+let t;
+try {
+    ({ t } = useI18n({ useScope: "global" }));
+} catch {
+    const instance = getCurrentInstance();
+    t = (key, params) => {
+        const proxyT = instance?.proxy?.$t;
+        if (typeof proxyT === "function") {
+            return proxyT(key, params);
+        }
+        return key;
+    };
+}
+
+const identities = ref([]);
+const isLoading = ref(false);
+const showCreateModal = ref(false);
+const showImportModal = ref(false);
+const newIdentityName = ref("");
+const isCreating = ref(false);
+const identityRestoreBase32 = ref("");
+const identityRestoreInProgress = ref(false);
+const identityRestoreMessage = ref("");
+const identityRestoreError = ref("");
+const identityRestoreFile = ref(null);
+const expandedAddressHashes = ref({});
+const identityFileInput = ref(null);
+
+const currentIdentity = computed(() => identities.value.find((i) => i.is_current) || null);
+const otherIdentities = computed(() => identities.value.filter((i) => !i.is_current));
+
+function closeCreateModal() {
+    showCreateModal.value = false;
+}
+
+function closeImportModal() {
+    showImportModal.value = false;
+}
+
+function onIdentitySwitchAborted() {
+    isCreating.value = false;
+}
+
+function onIdentitySwitched() {
+    void getIdentities();
+    isCreating.value = false;
+}
+
+function toggleAddresses(hash) {
+    expandedAddressHashes.value = {
+        ...expandedAddressHashes.value,
+        [hash]: !expandedAddressHashes.value[hash],
+    };
+}
+
+async function copyAddress(value) {
+    if (!value) return;
+    try {
+        await navigator.clipboard.writeText(value);
+        ToastUtils.success(t("common.copied"));
+    } catch {
+        ToastUtils.error(t("identities.identity_copy_failed"));
+    }
+}
+
+async function getIdentities() {
+    isLoading.value = true;
+    try {
+        const response = await window.api.get(apiPath("/identities"));
+        identities.value = response.data?.identities ?? [];
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("identities.failed_load"));
+    } finally {
+        isLoading.value = false;
+    }
+}
+
+async function downloadIdentityFile() {
+    try {
+        const response = await identityApi.downloadBackup(
+            {},
+            {
+                responseType: "arraybuffer",
             }
-        },
-        async getIdentities() {
-            this.isLoading = true;
-            try {
-                const response = await window.api.get(apiPath("/identities"));
-                this.identities = response.data?.identities ?? [];
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("identities.failed_load"));
-            } finally {
-                this.isLoading = false;
+        );
+        await DownloadUtils.downloadFromApiResponse(response, "identity");
+        ToastUtils.success(t("identities.identity_exported"));
+    } catch {
+        ToastUtils.error(t("identities.identity_export_failed"));
+    }
+}
+
+async function copyIdentityBase32() {
+    try {
+        const response = await window.api.post(apiPath("/identity/backup/base32"));
+        const base32 = response.data?.identity_base32 ?? "";
+        if (!base32) {
+            ToastUtils.error(t("identities.no_identity_available"));
+            return;
+        }
+        await navigator.clipboard.writeText(base32);
+        ToastUtils.success(t("identities.identity_copied"));
+    } catch {
+        ToastUtils.error(t("identities.identity_copy_failed"));
+    }
+}
+
+async function downloadAllIdentities() {
+    try {
+        const response = await identitiesApi.postExportAll(
+            {},
+            {
+                responseType: "arraybuffer",
             }
-        },
-        async downloadIdentityFile() {
-            try {
-                const response = await identityApi.downloadBackup(
-                    {},
-                    {
-                        responseType: "arraybuffer",
-                    }
-                );
-                await DownloadUtils.downloadFromApiResponse(response, "identity");
-                ToastUtils.success(this.$t("identities.identity_exported"));
-            } catch {
-                ToastUtils.error(this.$t("identities.identity_export_failed"));
-            }
-        },
-        async copyIdentityBase32() {
-            try {
-                const response = await window.api.post(apiPath("/identity/backup/base32"));
-                const base32 = response.data?.identity_base32 ?? "";
-                if (!base32) {
-                    ToastUtils.error(this.$t("identities.no_identity_available"));
-                    return;
-                }
-                await navigator.clipboard.writeText(base32);
-                ToastUtils.success(this.$t("identities.identity_copied"));
-            } catch {
-                ToastUtils.error(this.$t("identities.identity_copy_failed"));
-            }
-        },
-        async downloadAllIdentities() {
-            try {
-                const response = await identitiesApi.postExportAll(
-                    {},
-                    {
-                        responseType: "arraybuffer",
-                    }
-                );
-                await DownloadUtils.downloadFromApiResponse(response, "identities_export.zip");
-                ToastUtils.success(this.$t("identities.export_all_success"));
-            } catch (e) {
-                const msg = e?.response?.data?.message || this.$t("identities.export_all_failed");
-                ToastUtils.error(msg);
-            }
-        },
-        onIdentityRestoreFileChange(event) {
-            const files = event.target.files;
-            const file = files?.[0] || null;
-            this.identityRestoreError = "";
-            this.identityRestoreMessage = "";
-            if (!file) {
-                event.target.value = "";
-                return;
-            }
-            if (file.size === 0) {
-                this.identityRestoreError = this.$t("identities.identity_restore_empty_file");
-                ToastUtils.error(this.identityRestoreError);
-                event.target.value = "";
-                return;
-            }
-            if (file.size > 65536) {
-                this.identityRestoreError = this.$t("identities.identity_restore_file_too_large");
-                ToastUtils.error(this.identityRestoreError);
-                event.target.value = "";
-                return;
-            }
-            this.identityRestoreFile = file;
-            this.restoreIdentityFile();
-            event.target.value = "";
-        },
-        normalizeBase32(value) {
-            return String(value || "").replace(/\s+/g, "");
-        },
-        async maybeSwitchToRestoredIdentity(identity) {
-            if (!identity?.hash) {
-                return;
-            }
-            const switchNow = await DialogUtils.confirm(
-                this.$t("identities.switch_after_restore_confirm", {
-                    name: identity.display_name || identity.hash,
-                })
-            );
-            if (!switchNow) {
-                return;
-            }
-            await this.switchIdentity({
-                hash: identity.hash,
-                display_name: identity.display_name || identity.hash,
-                is_current: false,
+        );
+        await DownloadUtils.downloadFromApiResponse(response, "identities_export.zip");
+        ToastUtils.success(t("identities.export_all_success"));
+    } catch (e) {
+        const msg = e?.response?.data?.message || t("identities.export_all_failed");
+        ToastUtils.error(msg);
+    }
+}
+
+function onIdentityRestoreFileChange(event) {
+    const files = event.target.files;
+    const file = files?.[0] || null;
+    identityRestoreError.value = "";
+    identityRestoreMessage.value = "";
+    if (!file) {
+        event.target.value = "";
+        return;
+    }
+    if (file.size === 0) {
+        identityRestoreError.value = t("identities.identity_restore_empty_file");
+        ToastUtils.error(identityRestoreError.value);
+        event.target.value = "";
+        return;
+    }
+    if (file.size > 65536) {
+        identityRestoreError.value = t("identities.identity_restore_file_too_large");
+        ToastUtils.error(identityRestoreError.value);
+        event.target.value = "";
+        return;
+    }
+    identityRestoreFile.value = file;
+    void restoreIdentityFile();
+    event.target.value = "";
+}
+
+function normalizeBase32(value) {
+    return String(value || "").replace(/\s+/g, "");
+}
+
+async function maybeSwitchToRestoredIdentity(identity) {
+    if (!identity?.hash) {
+        return;
+    }
+    const switchNow = await DialogUtils.confirm(
+        t("identities.switch_after_restore_confirm", {
+            name: identity.display_name || identity.hash,
+        })
+    );
+    if (!switchNow) {
+        return;
+    }
+    await switchIdentity({
+        hash: identity.hash,
+        display_name: identity.display_name || identity.hash,
+        is_current: false,
+    });
+}
+
+async function restoreIdentityFile() {
+    if (identityRestoreInProgress.value || !identityRestoreFile.value) return;
+    identityRestoreInProgress.value = true;
+    identityRestoreMessage.value = "";
+    identityRestoreError.value = "";
+    try {
+        const formData = new FormData();
+        formData.append("file", identityRestoreFile.value);
+        const response = await identityApi.restoreIdentity(formData, {
+            headers: { "Content-Type": "multipart/form-data" },
+        });
+        const message = response.data?.message ?? t("identities.identity_restored");
+        identityRestoreMessage.value = message;
+        identityRestoreFile.value = null;
+        ToastUtils.success(message);
+        await getIdentities();
+        showImportModal.value = false;
+        await maybeSwitchToRestoredIdentity(response.data?.identity);
+    } catch (e) {
+        const msg = e?.response?.data?.message || t("identities.identity_restore_failed");
+        identityRestoreError.value = msg;
+        ToastUtils.error(msg);
+    } finally {
+        identityRestoreInProgress.value = false;
+    }
+}
+
+async function restoreIdentityBase32() {
+    const normalized = normalizeBase32(identityRestoreBase32.value);
+    if (identityRestoreInProgress.value || !normalized) return;
+    identityRestoreInProgress.value = true;
+    identityRestoreMessage.value = "";
+    identityRestoreError.value = "";
+    try {
+        const response = await window.api.post(apiPath("/identity/restore"), {
+            base32: normalized,
+        });
+        const message = response.data?.message ?? t("identities.identity_restored");
+        identityRestoreMessage.value = message;
+        identityRestoreBase32.value = "";
+        ToastUtils.success(message);
+        await getIdentities();
+        showImportModal.value = false;
+        await maybeSwitchToRestoredIdentity(response.data?.identity);
+    } catch (e) {
+        const msg = e?.response?.data?.message || t("identities.identity_restore_failed");
+        identityRestoreError.value = msg;
+        ToastUtils.error(msg);
+    } finally {
+        identityRestoreInProgress.value = false;
+    }
+}
+
+async function createIdentity() {
+    if (!newIdentityName.value) {
+        ToastUtils.warning(t("identities.enter_display_name_warning"));
+        return;
+    }
+
+    isCreating.value = true;
+    try {
+        await window.api.post(apiPath("/identities/create"), {
+            display_name: newIdentityName.value,
+        });
+        ToastUtils.success(t("identities.created"));
+        showCreateModal.value = false;
+        newIdentityName.value = "";
+        await getIdentities();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("identities.failed_create"));
+    } finally {
+        isCreating.value = false;
+    }
+}
+
+async function switchIdentity(identity) {
+    if (identity.is_current) return;
+
+    if (!(await DialogUtils.confirm(t("identities.switch_confirm", { name: identity.display_name })))) {
+        return;
+    }
+
+    try {
+        isCreating.value = true;
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHING_START);
+
+        const response = await window.api.post(apiPath("/identities/switch"), {
+            identity_hash: identity.hash,
+        });
+
+        if (response.data.hotswapped) {
+            GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED_APPLY, {
+                identity_hash: response.data.identity_hash ?? identity.hash,
+                display_name: response.data.display_name ?? identity.display_name ?? "",
+                requires_reauth: Boolean(response.data.requires_reauth),
             });
-        },
-        async restoreIdentityFile() {
-            if (this.identityRestoreInProgress || !this.identityRestoreFile) return;
-            this.identityRestoreInProgress = true;
-            this.identityRestoreMessage = "";
-            this.identityRestoreError = "";
-            try {
-                const formData = new FormData();
-                formData.append("file", this.identityRestoreFile);
-                const response = await identityApi.restoreIdentity(formData, {
-                    headers: { "Content-Type": "multipart/form-data" },
-                });
-                const message = response.data?.message ?? this.$t("identities.identity_restored");
-                this.identityRestoreMessage = message;
-                this.identityRestoreFile = null;
-                ToastUtils.success(message);
-                await this.getIdentities();
-                this.showImportModal = false;
-                await this.maybeSwitchToRestoredIdentity(response.data?.identity);
-            } catch (e) {
-                const msg = e?.response?.data?.message || this.$t("identities.identity_restore_failed");
-                this.identityRestoreError = msg;
-                ToastUtils.error(msg);
-            } finally {
-                this.identityRestoreInProgress = false;
-            }
-        },
-        async restoreIdentityBase32() {
-            const normalized = this.normalizeBase32(this.identityRestoreBase32);
-            if (this.identityRestoreInProgress || !normalized) return;
-            this.identityRestoreInProgress = true;
-            this.identityRestoreMessage = "";
-            this.identityRestoreError = "";
-            try {
-                const response = await window.api.post(apiPath("/identity/restore"), {
-                    base32: normalized,
-                });
-                const message = response.data?.message ?? this.$t("identities.identity_restored");
-                this.identityRestoreMessage = message;
-                this.identityRestoreBase32 = "";
-                ToastUtils.success(message);
-                await this.getIdentities();
-                this.showImportModal = false;
-                await this.maybeSwitchToRestoredIdentity(response.data?.identity);
-            } catch (e) {
-                const msg = e?.response?.data?.message || this.$t("identities.identity_restore_failed");
-                this.identityRestoreError = msg;
-                ToastUtils.error(msg);
-            } finally {
-                this.identityRestoreInProgress = false;
-            }
-        },
-        async createIdentity() {
-            if (!this.newIdentityName) {
-                ToastUtils.warning(this.$t("identities.enter_display_name_warning"));
-                return;
-            }
+        } else {
+            ToastUtils.info(t("identities.switch_scheduled"));
+            isCreating.value = false;
+            GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT);
+            setTimeout(() => {
+                window.location.reload();
+            }, 2000);
+        }
+    } catch (e) {
+        console.error(e);
+        const errorMsg = e.response?.data?.message || t("identities.failed_switch") || "Failed to switch identity";
+        ToastUtils.error(errorMsg);
+        isCreating.value = false;
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT);
+    }
+}
 
-            this.isCreating = true;
-            try {
-                await window.api.post(apiPath("/identities/create"), {
-                    display_name: this.newIdentityName,
-                });
-                ToastUtils.success(this.$t("identities.created"));
-                this.showCreateModal = false;
-                this.newIdentityName = "";
-                await this.getIdentities();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("identities.failed_create"));
-            } finally {
-                this.isCreating = false;
-            }
-        },
-        async switchIdentity(identity) {
-            if (identity.is_current) return;
+async function deleteIdentity(identity) {
+    if (!(await DialogUtils.confirm(t("identities.delete_confirm", { name: identity.display_name })))) {
+        return;
+    }
 
-            if (!(await DialogUtils.confirm(this.$t("identities.switch_confirm", { name: identity.display_name })))) {
-                return;
-            }
+    try {
+        await window.api.delete(apiPath(`/identities/${identity.hash}`));
+        ToastUtils.success(t("identities.deleted"));
+        await getIdentities();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("identities.failed_delete"));
+    }
+}
 
-            try {
-                this.isCreating = true;
-                GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHING_START);
+onMounted(() => {
+    void getIdentities();
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT, onIdentitySwitchAborted);
+});
 
-                const response = await window.api.post(apiPath("/identities/switch"), {
-                    identity_hash: identity.hash,
-                });
+onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT, onIdentitySwitchAborted);
+});
 
-                if (response.data.hotswapped) {
-                    GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED_APPLY, {
-                        identity_hash: response.data.identity_hash ?? identity.hash,
-                        display_name: response.data.display_name ?? identity.display_name ?? "",
-                        requires_reauth: Boolean(response.data.requires_reauth),
-                    });
-                } else {
-                    ToastUtils.info(this.$t("identities.switch_scheduled"));
-                    this.isCreating = false;
-                    GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT);
-                    setTimeout(() => {
-                        window.location.reload();
-                    }, 2000);
-                }
-            } catch (e) {
-                console.error(e);
-                const errorMsg =
-                    e.response?.data?.message || this.$t("identities.failed_switch") || "Failed to switch identity";
-                ToastUtils.error(errorMsg);
-                this.isCreating = false;
-                // Do not emit identity-switched on failure. Keep-alive pages treat
-                // that event as a real switch and clear identity-scoped UI.
-                GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT);
-            }
-        },
-        async deleteIdentity(identity) {
-            if (!(await DialogUtils.confirm(this.$t("identities.delete_confirm", { name: identity.display_name })))) {
-                return;
-            }
-
-            try {
-                await window.api.delete(apiPath(`/identities/${identity.hash}`));
-                ToastUtils.success(this.$t("identities.deleted"));
-                await this.getIdentities();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("identities.failed_delete"));
-            }
-        },
-    },
-};
+defineExpose({
+    identities,
+    isLoading,
+    currentIdentity,
+    otherIdentities,
+    showCreateModal,
+    showImportModal,
+    newIdentityName,
+    isCreating,
+    identityRestoreBase32,
+    identityRestoreInProgress,
+    identityRestoreMessage,
+    identityRestoreError,
+    identityRestoreFile,
+    expandedAddressHashes,
+    closeCreateModal,
+    closeImportModal,
+    getIdentities,
+    createIdentity,
+    switchIdentity,
+    restoreIdentityBase32,
+    restoreIdentityFile,
+    onIdentityRestoreFileChange,
+    downloadIdentityFile,
+    deleteIdentity,
+    downloadAllIdentities,
+    copyIdentityBase32,
+    copyAddress,
+    toggleAddresses,
+});
 </script>
 
 <style scoped>

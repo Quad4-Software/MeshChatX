@@ -480,7 +480,7 @@ describe("behavior contracts: locale, theme, and call audio", () => {
     it("Settings language change applies vue-i18n locale after PATCH", () => {
         const settings = readSource("meshchatx/src/frontend/components/settings/SettingsPage.vue");
         expect(settings).toContain("async onLanguageChange()");
-        expect(settings).toContain("setLocale(this.$i18n");
+        expect(settings).toContain("setLocale(resolveComponentI18n()");
         expect(settings).toContain("patchServerConfig");
     });
 

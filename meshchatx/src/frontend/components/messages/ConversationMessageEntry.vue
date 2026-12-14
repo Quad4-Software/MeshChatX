@@ -1423,7 +1423,8 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import LxmfUserIcon from "../LxmfUserIcon.vue";
 import AudioWaveformPlayer from "./AudioWaveformPlayer.vue";
@@ -1434,44 +1435,20 @@ import InViewAnimatedImg from "./InViewAnimatedImg.vue";
 import { isAnimatedRasterType } from "../../js/inViewObserver.js";
 import { formatTelemetryLocationCoords, telemetryLocationCoords } from "../../js/lxmfTelemetryLocation.js";
 
-export default {
-    name: "ConversationMessageEntry",
-    components: {
-        MaterialDesignIcon,
-        LxmfUserIcon,
-        AudioWaveformPlayer,
-        OutboundTransferProgressFooter,
-        MessageReactionsOverlay,
-        StickerView,
-        InViewAnimatedImg,
+defineOptions({ name: "ConversationMessageEntry" });
+
+const props = defineProps({
+    entry: {
+        type: Object,
+        required: true,
     },
-    props: {
-        entry: {
-            type: Object,
-            required: true,
-        },
-        cv: {
-            type: Object,
-            required: true,
-        },
+    cv: {
+        type: Object,
+        required: true,
     },
-    computed: {
-        // Computed caching collapses the per-render parent method calls: the
-        // template used to invoke these viewers dozens of times per row.
-        imageGroupItems() {
-            return this.cv.imageGroupSortedChron(this.entry?.items || []);
-        },
-        parsedItems() {
-            return this.cv.getParsedItems(this.entry?.chatItem);
-        },
-        bubbleVm() {
-            return this.cv.bubbleViewModel(this.entry?.chatItem);
-        },
-    },
-    methods: {
-        isAnimatedRasterType,
-        telemetryLocationCoords,
-        formatTelemetryLocationCoords,
-    },
-};
+});
+
+const imageGroupItems = computed(() => props.cv.imageGroupSortedChron(props.entry?.items || []));
+const parsedItems = computed(() => props.cv.getParsedItems(props.entry?.chatItem));
+const bubbleVm = computed(() => props.cv.bubbleViewModel(props.entry?.chatItem));
 </script>

@@ -94,9 +94,21 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import {
+    computed,
+    getCurrentInstance,
+    nextTick,
+    onActivated,
+    onBeforeUnmount,
+    onDeactivated,
+    onMounted,
+    ref,
+    watch,
+} from "vue";
+import { useI18n } from "vue-i18n";
+import { useRoute } from "vue-router";
 import { useConfigStore } from "../../js/stores/configStore";
-
 import MapPage from "./MapPage.vue";
 import MapTabContextMenu from "./internal/MapTabContextMenu.vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
@@ -107,6 +119,8 @@ import { loadMapTabs, saveMapTabs } from "../../js/browserLayoutStore";
 import { LEGACY_MAP_STATE_KEY, legacyMapTabStateKey, mapViewStateKey } from "../../js/mapStateKeys.js";
 import { shouldOpenCustomContextMenu } from "../../js/contextMenuUtils.js";
 
+defineOptions({ name: "MapBrowser" });
+
 const DOUBLE_TAP_MS = 400;
 
 function createStorageId() {
@@ -116,432 +130,515 @@ function createStorageId() {
     return `map-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export default {
-    name: "MapBrowser",
-    components: {
-        MapPage,
-        MapTabContextMenu,
-        MaterialDesignIcon,
-    },
-    data() {
-        return {
-            tabs: [],
-            activeTabId: null,
-            nextTabId: 1,
-            nextTabNumber: 1,
-            isWideViewport: false,
-            mediaQuery: null,
-            mediaQueryListener: null,
-            renamingTabId: null,
-            renameDraft: "",
-            lastLabelTap: { tabId: null, time: 0 },
-            isRouteActive: true,
-            tabContextMenu: {
-                show: false,
-                justOpened: false,
-                x: 0,
-                y: 0,
-                tabId: null,
-            },
-        };
-    },
-    computed: {
-        showTabStrip() {
-            return this.isWideViewport && this.tabs.length > 0;
-        },
-        activeTab() {
-            return this.tabs.find((tab) => tab.id === this.activeTabId) || null;
-        },
-        tabContextMenuTabIndex() {
-            return this.tabs.findIndex((tab) => tab.id === this.tabContextMenu.tabId);
-        },
-        tabContextMenuCanCloseRight() {
-            const index = this.tabContextMenuTabIndex;
-            return index >= 0 && index < this.tabs.length - 1;
-        },
-        tabLayoutSignature() {
-            const tabs = this.tabs
-                .map((tab) => `${tab.storageId || ""}|${tab.title || ""}|${tab.userRenamed ? "1" : "0"}`)
-                .join("\u241f");
-            const activeIndex = this.tabs.findIndex((tab) => tab.id === this.activeTabId);
-            return `${activeIndex}\u241e${tabs}`;
-        },
-    },
-    watch: {
-        tabLayoutSignature() {
-            this.persistTabs();
-        },
-    },
-    async mounted() {
-        this.setupViewportWatcher();
-        window.addEventListener("keydown", this.handleKeydown, true);
-        GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-
-        if (!(await this.restoreTabs())) {
-            const storageId = createStorageId();
-            await this.migrateLegacyMapState(storageId);
-            await this.addTab(null, true, storageId);
+let t;
+try {
+    ({ t } = useI18n({ useScope: "global" }));
+} catch {
+    const instance = getCurrentInstance();
+    t = (key, params) => {
+        const proxyT = instance?.proxy?.$t;
+        if (typeof proxyT === "function") {
+            return proxyT(key, params);
         }
-    },
-    activated() {
-        this.isRouteActive = true;
-    },
-    deactivated() {
-        this.isRouteActive = false;
-    },
-    beforeUnmount() {
-        GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        this.teardownViewportWatcher();
-        window.removeEventListener("keydown", this.handleKeydown, true);
-    },
-    methods: {
-        onIdentitySwitched() {
-            this.tabs = [];
-            this.activeTabId = null;
-            saveMapTabs({ tabs: [], activeIndex: 0 });
-            const storageId = createStorageId();
-            void this.addTab(null, true, storageId);
-        },
-        setupViewportWatcher() {
-            if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-                this.isWideViewport = false;
-                return;
-            }
-            this.mediaQuery = window.matchMedia("(min-width: 768px)");
-            this.isWideViewport = this.mediaQuery.matches;
-            this.mediaQueryListener = (event) => {
-                this.isWideViewport = event.matches;
-            };
-            if (typeof this.mediaQuery.addEventListener === "function") {
-                this.mediaQuery.addEventListener("change", this.mediaQueryListener);
-            } else if (typeof this.mediaQuery.addListener === "function") {
-                this.mediaQuery.addListener(this.mediaQueryListener);
-            }
-        },
-        teardownViewportWatcher() {
-            if (!this.mediaQuery || !this.mediaQueryListener) {
-                return;
-            }
-            if (typeof this.mediaQuery.removeEventListener === "function") {
-                this.mediaQuery.removeEventListener("change", this.mediaQueryListener);
-            } else if (typeof this.mediaQuery.removeListener === "function") {
-                this.mediaQuery.removeListener(this.mediaQueryListener);
-            }
-            this.mediaQuery = null;
-            this.mediaQueryListener = null;
-        },
-        defaultTabTitle(tabNumber = this.nextTabNumber) {
-            return this.$t("map.tab_default_name", { number: tabNumber });
-        },
-        addTab(title = null, activate = true, storageId = null) {
-            const tabNumber = this.nextTabNumber++;
-            const id = this.nextTabId++;
-            const resolvedStorageId = storageId || createStorageId();
-            this.tabs.push({
-                id,
-                storageId: resolvedStorageId,
-                title: title || this.defaultTabTitle(tabNumber),
-                userRenamed: Boolean(title),
-                tabNumber,
-            });
-            if (activate) {
-                this.activeTabId = id;
-            }
-            return id;
-        },
-        tabTitle(tab) {
-            if (tab.title) {
-                return tab.title;
-            }
-            return this.$t("map.new_tab");
-        },
-        onMapUpdateTitle(tabId, title) {
-            const tab = this.tabs.find((entry) => entry.id === tabId);
-            if (!tab || tab.userRenamed) {
-                return;
-            }
-            const trimmed = typeof title === "string" ? title.trim() : "";
-            if (!trimmed) {
-                return;
-            }
-            tab.title = trimmed.slice(0, 64);
-        },
-        startRename(tabId) {
-            const tab = this.tabs.find((entry) => entry.id === tabId);
-            if (!tab) {
-                return;
-            }
-            this.renamingTabId = tabId;
-            this.renameDraft = this.tabTitle(tab);
-            this.$nextTick(() => {
-                const input = this.$refs.renameInput;
-                const el = Array.isArray(input) ? input.find((node) => node) : input;
-                el?.focus?.();
-                el?.select?.();
-            });
-        },
-        commitRename() {
-            if (this.renamingTabId == null) {
-                return;
-            }
-            const tab = this.tabs.find((entry) => entry.id === this.renamingTabId);
-            if (tab) {
-                const trimmed = this.renameDraft.trim();
-                tab.title = trimmed || this.defaultTabTitle(this.nextTabNumber - 1);
-                tab.userRenamed = Boolean(trimmed);
-            }
-            this.renamingTabId = null;
-            this.renameDraft = "";
-        },
-        cancelRename() {
-            this.renamingTabId = null;
-            this.renameDraft = "";
-        },
-        onTabLabelTouchEnd(tab, event) {
-            const now = Date.now();
-            if (this.lastLabelTap.tabId === tab.id && now - this.lastLabelTap.time <= DOUBLE_TAP_MS) {
-                this.lastLabelTap = { tabId: null, time: 0 };
-                this.startRename(tab.id);
-                event.preventDefault();
-                return;
-            }
-            this.lastLabelTap = { tabId: tab.id, time: now };
-        },
-        selectRelativeTab(offset) {
-            if (this.tabs.length < 2) {
-                return;
-            }
-            const index = this.tabs.findIndex((tab) => tab.id === this.activeTabId);
-            if (index === -1) {
-                return;
-            }
-            const nextIndex = (index + offset + this.tabs.length) % this.tabs.length;
-            this.selectTab(this.tabs[nextIndex].id);
-        },
-        selectTabByIndex(index) {
-            if (index >= 0 && index < this.tabs.length) {
-                this.selectTab(this.tabs[index].id);
-            }
-        },
-        handleKeydown(event) {
-            if (!this.isWideViewport || this.$route?.name !== "map") {
-                return;
-            }
+        return key;
+    };
+}
 
-            const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
-            const mod = isMac ? event.metaKey : event.ctrlKey;
-            const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
-            const isInput =
-                ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName) ||
-                document.activeElement?.isContentEditable;
-            if (isInput && !hasModifier) {
-                return;
-            }
+const mapBrowserInstance = getCurrentInstance();
+let routerRoute = null;
+try {
+    routerRoute = useRoute();
+} catch {
+    routerRoute = null;
+}
 
-            const key = event.key.toLowerCase();
+function currentRouteName() {
+    return mapBrowserInstance?.proxy?.$route?.name ?? routerRoute?.name;
+}
 
-            if (mod && key === "t") {
-                event.preventDefault();
-                event.stopPropagation();
-                this.addTab();
-                return;
-            }
-            if (mod && key === "w") {
-                event.preventDefault();
-                event.stopPropagation();
-                if (this.activeTabId != null) {
-                    this.closeTab(this.activeTabId);
-                }
-                return;
-            }
-            if (event.ctrlKey && key === "tab") {
-                event.preventDefault();
-                event.stopPropagation();
-                this.selectRelativeTab(event.shiftKey ? -1 : 1);
-                return;
-            }
-            if (event.ctrlKey && key === "pageup") {
-                event.preventDefault();
-                event.stopPropagation();
-                this.selectRelativeTab(-1);
-                return;
-            }
-            if (event.ctrlKey && key === "pagedown") {
-                event.preventDefault();
-                event.stopPropagation();
-                this.selectRelativeTab(1);
-                return;
-            }
-            if (mod && key >= "1" && key <= "9") {
-                event.preventDefault();
-                event.stopPropagation();
-                this.selectTabByIndex(parseInt(key, 10) - 1);
-            }
-        },
-        async migrateLegacyMapState(storageId) {
-            try {
-                const identityHash = useConfigStore().config?.identity_hash || null;
-                const tabKey = mapViewStateKey(identityHash, storageId);
-                const existing = await TileCache.getMapState(tabKey);
-                if (existing) {
-                    return;
-                }
-                const unscopedTab = await TileCache.getMapState(legacyMapTabStateKey(storageId));
-                if (unscopedTab) {
-                    await TileCache.setMapState(tabKey, unscopedTab);
-                    return;
-                }
-                const legacy = await TileCache.getMapState(LEGACY_MAP_STATE_KEY);
-                if (!legacy) {
-                    return;
-                }
-                await TileCache.setMapState(tabKey, legacy);
-            } catch {
-                // migration is best-effort
-            }
-        },
-        async restoreTabs() {
-            const saved = loadMapTabs();
-            if (!saved || saved.tabs.length === 0) {
-                return false;
-            }
+const tabs = ref([]);
+const activeTabId = ref(null);
+const nextTabId = ref(1);
+const nextTabNumber = ref(1);
+const isWideViewport = ref(false);
+let mediaQuery = null;
+let mediaQueryListener = null;
+const renamingTabId = ref(null);
+const renameDraft = ref("");
+const lastLabelTap = ref({ tabId: null, time: 0 });
+const isRouteActive = ref(true);
 
-            let maxTabNumber = 0;
-            this.tabs = saved.tabs.map((tab, index) => {
-                const tabNumber = Number.isInteger(tab.tabNumber) && tab.tabNumber > 0 ? tab.tabNumber : index + 1;
-                maxTabNumber = Math.max(maxTabNumber, tabNumber);
-                return {
-                    id: this.nextTabId++,
-                    storageId: typeof tab.storageId === "string" && tab.storageId ? tab.storageId : createStorageId(),
-                    title: typeof tab.title === "string" && tab.title ? tab.title : this.defaultTabTitle(tabNumber),
-                    userRenamed: tab.userRenamed === true,
-                    tabNumber,
-                };
-            });
+function activateMapRoute() {
+    isRouteActive.value = true;
+}
 
-            if (this.tabs.length === 0) {
-                return false;
-            }
+function deactivateMapRoute() {
+    isRouteActive.value = false;
+}
 
-            this.nextTabNumber = maxTabNumber + 1;
+onActivated(activateMapRoute);
+onDeactivated(deactivateMapRoute);
+const tabContextMenu = ref({
+    show: false,
+    justOpened: false,
+    x: 0,
+    y: 0,
+    tabId: null,
+});
+const renameInput = ref(null);
 
-            const activeIndex =
-                Number.isInteger(saved.activeIndex) && saved.activeIndex >= 0 && saved.activeIndex < this.tabs.length
-                    ? saved.activeIndex
-                    : 0;
-            this.activeTabId = this.tabs[activeIndex].id;
+const showTabStrip = computed(() => isWideViewport.value && tabs.value.length > 0);
+const activeTab = computed(() => tabs.value.find((tab) => tab.id === activeTabId.value) || null);
+const tabContextMenuTabIndex = computed(() => tabs.value.findIndex((tab) => tab.id === tabContextMenu.value.tabId));
+const tabContextMenuCanCloseRight = computed(() => {
+    const index = tabContextMenuTabIndex.value;
+    return index >= 0 && index < tabs.value.length - 1;
+});
+const tabLayoutSignature = computed(() => {
+    const tabParts = tabs.value
+        .map((tab) => `${tab.storageId || ""}|${tab.title || ""}|${tab.userRenamed ? "1" : "0"}`)
+        .join("\u241f");
+    const activeIndex = tabs.value.findIndex((tab) => tab.id === activeTabId.value);
+    return `${activeIndex}\u241e${tabParts}`;
+});
 
-            await this.migrateLegacyMapState(this.tabs[0].storageId);
-            return true;
-        },
-        persistTabs() {
-            const activeIndex = this.tabs.findIndex((tab) => tab.id === this.activeTabId);
-            saveMapTabs({
-                tabs: this.tabs.map((tab) => ({
-                    storageId: tab.storageId,
-                    title: tab.title || null,
-                    userRenamed: tab.userRenamed === true,
-                    tabNumber: tab.tabNumber || null,
-                })),
-                activeIndex: activeIndex < 0 ? 0 : activeIndex,
-            });
-        },
-        openTabContextMenu(event, tab) {
-            if (!shouldOpenCustomContextMenu(event)) {
-                return;
-            }
-            if (event && typeof event.preventDefault === "function") {
-                event.preventDefault();
-            }
-            this.selectTab(tab.id);
-            this.tabContextMenu = {
-                show: true,
-                justOpened: true,
-                x: event.clientX,
-                y: event.clientY,
-                tabId: tab.id,
-            };
-            setTimeout(() => {
-                this.tabContextMenu.justOpened = false;
-            }, 50);
-        },
-        onContextRenameTab() {
-            const tabId = this.tabContextMenu.tabId;
-            this.tabContextMenu.show = false;
-            if (tabId != null) {
-                this.startRename(tabId);
-            }
-        },
-        onContextNewTab() {
-            this.tabContextMenu.show = false;
-            this.addTab();
-        },
-        onContextCloseTab() {
-            const tabId = this.tabContextMenu.tabId;
-            this.tabContextMenu.show = false;
-            if (tabId != null) {
-                this.closeTab(tabId);
-            }
-        },
-        onContextCloseTabsRight() {
-            const tabId = this.tabContextMenu.tabId;
-            this.tabContextMenu.show = false;
-            const index = this.tabs.findIndex((tab) => tab.id === tabId);
-            if (index === -1) {
-                return;
-            }
-            for (const tab of this.tabs.slice(index + 1)) {
-                this.closeTab(tab.id);
-            }
-        },
-        onContextCloseOtherTabs() {
-            const keepId = this.tabContextMenu.tabId;
-            this.tabContextMenu.show = false;
-            for (const tab of [...this.tabs]) {
-                if (tab.id !== keepId) {
-                    this.closeTab(tab.id);
-                }
-            }
-        },
-        onContextCloseAllTabs() {
-            this.tabContextMenu.show = false;
-            for (const tab of [...this.tabs]) {
-                this.closeTab(tab.id);
-            }
-        },
-        selectTab(tabId) {
-            if (this.renamingTabId != null) {
-                this.commitRename();
-            }
-            if (this.activeTabId === tabId) {
-                return;
-            }
-            this.activeTabId = tabId;
-        },
-        closeTab(tabId) {
-            if (this.renamingTabId === tabId) {
-                this.cancelRename();
-            }
+watch(tabLayoutSignature, () => {
+    persistTabs();
+});
 
-            const index = this.tabs.findIndex((tab) => tab.id === tabId);
-            if (index === -1) {
-                return;
-            }
+function onIdentitySwitched() {
+    tabs.value = [];
+    activeTabId.value = null;
+    saveMapTabs({ tabs: [], activeIndex: 0 });
+    const storageId = createStorageId();
+    void addTab(null, true, storageId);
+}
 
-            const closing = this.tabs[index];
-            const wasActive = closing.id === this.activeTabId;
-            this.tabs.splice(index, 1);
+function setupViewportWatcher() {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+        isWideViewport.value = false;
+        return;
+    }
+    mediaQuery = window.matchMedia("(min-width: 768px)");
+    isWideViewport.value = mediaQuery.matches;
+    mediaQueryListener = (event) => {
+        isWideViewport.value = event.matches;
+    };
+    if (typeof mediaQuery.addEventListener === "function") {
+        mediaQuery.addEventListener("change", mediaQueryListener);
+    } else if (typeof mediaQuery.addListener === "function") {
+        mediaQuery.addListener(mediaQueryListener);
+    }
+}
 
-            if (this.tabs.length === 0) {
-                this.addTab();
-                return;
-            }
+function teardownViewportWatcher() {
+    if (!mediaQuery || !mediaQueryListener) {
+        return;
+    }
+    if (typeof mediaQuery.removeEventListener === "function") {
+        mediaQuery.removeEventListener("change", mediaQueryListener);
+    } else if (typeof mediaQuery.removeListener === "function") {
+        mediaQuery.removeListener(mediaQueryListener);
+    }
+    mediaQuery = null;
+    mediaQueryListener = null;
+}
 
-            if (wasActive) {
-                const neighbour = this.tabs[index] || this.tabs[index - 1] || this.tabs[0];
-                this.activeTabId = neighbour.id;
-            }
-        },
-    },
-};
+function defaultTabTitle(tabNumber = nextTabNumber.value) {
+    return t("map.tab_default_name", { number: tabNumber });
+}
+
+function addTab(title = null, activate = true, storageId = null) {
+    const tabNumber = nextTabNumber.value++;
+    const id = nextTabId.value++;
+    const resolvedStorageId = storageId || createStorageId();
+    tabs.value.push({
+        id,
+        storageId: resolvedStorageId,
+        title: title || defaultTabTitle(tabNumber),
+        userRenamed: Boolean(title),
+        tabNumber,
+    });
+    if (activate) {
+        activeTabId.value = id;
+    }
+    return id;
+}
+
+function tabTitle(tab) {
+    if (tab.title) {
+        return tab.title;
+    }
+    return t("map.new_tab");
+}
+
+function onMapUpdateTitle(tabId, title) {
+    const tab = tabs.value.find((entry) => entry.id === tabId);
+    if (!tab || tab.userRenamed) {
+        return;
+    }
+    const trimmed = typeof title === "string" ? title.trim() : "";
+    if (!trimmed) {
+        return;
+    }
+    tab.title = trimmed.slice(0, 64);
+}
+
+function startRename(tabId) {
+    const tab = tabs.value.find((entry) => entry.id === tabId);
+    if (!tab) {
+        return;
+    }
+    renamingTabId.value = tabId;
+    renameDraft.value = tabTitle(tab);
+    nextTick(() => {
+        const input = renameInput.value;
+        const el = Array.isArray(input) ? input.find((node) => node) : input;
+        el?.focus?.();
+        el?.select?.();
+    });
+}
+
+function commitRename() {
+    if (renamingTabId.value == null) {
+        return;
+    }
+    const tab = tabs.value.find((entry) => entry.id === renamingTabId.value);
+    if (tab) {
+        const trimmed = renameDraft.value.trim();
+        tab.title = trimmed || defaultTabTitle(nextTabNumber.value - 1);
+        tab.userRenamed = Boolean(trimmed);
+    }
+    renamingTabId.value = null;
+    renameDraft.value = "";
+}
+
+function cancelRename() {
+    renamingTabId.value = null;
+    renameDraft.value = "";
+}
+
+function onTabLabelTouchEnd(tab, event) {
+    const now = Date.now();
+    if (lastLabelTap.value.tabId === tab.id && now - lastLabelTap.value.time <= DOUBLE_TAP_MS) {
+        lastLabelTap.value = { tabId: null, time: 0 };
+        startRename(tab.id);
+        event.preventDefault();
+        return;
+    }
+    lastLabelTap.value = { tabId: tab.id, time: now };
+}
+
+function selectRelativeTab(offset) {
+    if (tabs.value.length < 2) {
+        return;
+    }
+    const index = tabs.value.findIndex((tab) => tab.id === activeTabId.value);
+    if (index === -1) {
+        return;
+    }
+    const nextIndex = (index + offset + tabs.value.length) % tabs.value.length;
+    selectTab(tabs.value[nextIndex].id);
+}
+
+function selectTabByIndex(index) {
+    if (index >= 0 && index < tabs.value.length) {
+        selectTab(tabs.value[index].id);
+    }
+}
+
+function handleKeydown(event) {
+    if (!isWideViewport.value || currentRouteName() !== "map") {
+        return;
+    }
+
+    const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
+    const mod = isMac ? event.metaKey : event.ctrlKey;
+    const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
+    const isInput =
+        ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+    if (isInput && !hasModifier) {
+        return;
+    }
+
+    const key = event.key.toLowerCase();
+
+    if (mod && key === "t") {
+        event.preventDefault();
+        event.stopPropagation();
+        addTab();
+        return;
+    }
+    if (mod && key === "w") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (activeTabId.value != null) {
+            closeTab(activeTabId.value);
+        }
+        return;
+    }
+    if (event.ctrlKey && key === "tab") {
+        event.preventDefault();
+        event.stopPropagation();
+        selectRelativeTab(event.shiftKey ? -1 : 1);
+        return;
+    }
+    if (event.ctrlKey && key === "pageup") {
+        event.preventDefault();
+        event.stopPropagation();
+        selectRelativeTab(-1);
+        return;
+    }
+    if (event.ctrlKey && key === "pagedown") {
+        event.preventDefault();
+        event.stopPropagation();
+        selectRelativeTab(1);
+        return;
+    }
+    if (mod && key >= "1" && key <= "9") {
+        event.preventDefault();
+        event.stopPropagation();
+        selectTabByIndex(parseInt(key, 10) - 1);
+    }
+}
+
+async function migrateLegacyMapState(storageId) {
+    try {
+        const identityHash = useConfigStore().config?.identity_hash || null;
+        const tabKey = mapViewStateKey(identityHash, storageId);
+        const existing = await TileCache.getMapState(tabKey);
+        if (existing) {
+            return;
+        }
+        const unscopedTab = await TileCache.getMapState(legacyMapTabStateKey(storageId));
+        if (unscopedTab) {
+            await TileCache.setMapState(tabKey, unscopedTab);
+            return;
+        }
+        const legacy = await TileCache.getMapState(LEGACY_MAP_STATE_KEY);
+        if (!legacy) {
+            return;
+        }
+        await TileCache.setMapState(tabKey, legacy);
+    } catch {
+        // migration is best-effort
+    }
+}
+
+async function restoreTabs() {
+    const saved = loadMapTabs();
+    if (!saved || saved.tabs.length === 0) {
+        return false;
+    }
+
+    let maxTabNumber = 0;
+    tabs.value = saved.tabs.map((tab, index) => {
+        const tabNumber = Number.isInteger(tab.tabNumber) && tab.tabNumber > 0 ? tab.tabNumber : index + 1;
+        maxTabNumber = Math.max(maxTabNumber, tabNumber);
+        return {
+            id: nextTabId.value++,
+            storageId: typeof tab.storageId === "string" && tab.storageId ? tab.storageId : createStorageId(),
+            title: typeof tab.title === "string" && tab.title ? tab.title : defaultTabTitle(tabNumber),
+            userRenamed: tab.userRenamed === true,
+            tabNumber,
+        };
+    });
+
+    if (tabs.value.length === 0) {
+        return false;
+    }
+
+    nextTabNumber.value = maxTabNumber + 1;
+
+    const activeIndex =
+        Number.isInteger(saved.activeIndex) && saved.activeIndex >= 0 && saved.activeIndex < tabs.value.length
+            ? saved.activeIndex
+            : 0;
+    activeTabId.value = tabs.value[activeIndex].id;
+
+    await migrateLegacyMapState(tabs.value[0].storageId);
+    return true;
+}
+
+function persistTabs() {
+    const activeIndex = tabs.value.findIndex((tab) => tab.id === activeTabId.value);
+    saveMapTabs({
+        tabs: tabs.value.map((tab) => ({
+            storageId: tab.storageId,
+            title: tab.title || null,
+            userRenamed: tab.userRenamed === true,
+            tabNumber: tab.tabNumber || null,
+        })),
+        activeIndex: activeIndex < 0 ? 0 : activeIndex,
+    });
+}
+
+function openTabContextMenu(event, tab) {
+    if (!shouldOpenCustomContextMenu(event)) {
+        return;
+    }
+    if (event && typeof event.preventDefault === "function") {
+        event.preventDefault();
+    }
+    selectTab(tab.id);
+    tabContextMenu.value = {
+        show: true,
+        justOpened: true,
+        x: event.clientX,
+        y: event.clientY,
+        tabId: tab.id,
+    };
+    setTimeout(() => {
+        tabContextMenu.value.justOpened = false;
+    }, 50);
+}
+
+function onContextRenameTab() {
+    const tabId = tabContextMenu.value.tabId;
+    tabContextMenu.value.show = false;
+    if (tabId != null) {
+        startRename(tabId);
+    }
+}
+
+function onContextNewTab() {
+    tabContextMenu.value.show = false;
+    addTab();
+}
+
+function onContextCloseTab() {
+    const tabId = tabContextMenu.value.tabId;
+    tabContextMenu.value.show = false;
+    if (tabId != null) {
+        closeTab(tabId);
+    }
+}
+
+function onContextCloseTabsRight() {
+    const tabId = tabContextMenu.value.tabId;
+    tabContextMenu.value.show = false;
+    const index = tabs.value.findIndex((tab) => tab.id === tabId);
+    if (index === -1) {
+        return;
+    }
+    for (const tab of tabs.value.slice(index + 1)) {
+        closeTab(tab.id);
+    }
+}
+
+function onContextCloseOtherTabs() {
+    const keepId = tabContextMenu.value.tabId;
+    tabContextMenu.value.show = false;
+    for (const tab of [...tabs.value]) {
+        if (tab.id !== keepId) {
+            closeTab(tab.id);
+        }
+    }
+}
+
+function onContextCloseAllTabs() {
+    tabContextMenu.value.show = false;
+    for (const tab of [...tabs.value]) {
+        closeTab(tab.id);
+    }
+}
+
+function selectTab(tabId) {
+    if (renamingTabId.value != null) {
+        commitRename();
+    }
+    if (activeTabId.value === tabId) {
+        return;
+    }
+    activeTabId.value = tabId;
+}
+
+function closeTab(tabId) {
+    if (renamingTabId.value === tabId) {
+        cancelRename();
+    }
+
+    const index = tabs.value.findIndex((tab) => tab.id === tabId);
+    if (index === -1) {
+        return;
+    }
+
+    const closing = tabs.value[index];
+    const wasActive = closing.id === activeTabId.value;
+    tabs.value.splice(index, 1);
+
+    if (tabs.value.length === 0) {
+        addTab();
+        return;
+    }
+
+    if (wasActive) {
+        const neighbour = tabs.value[index] || tabs.value[index - 1] || tabs.value[0];
+        activeTabId.value = neighbour.id;
+    }
+}
+
+onMounted(async () => {
+    setupViewportWatcher();
+    window.addEventListener("keydown", handleKeydown, true);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+
+    if (!(await restoreTabs())) {
+        const storageId = createStorageId();
+        await migrateLegacyMapState(storageId);
+        await addTab(null, true, storageId);
+    }
+});
+
+onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    teardownViewportWatcher();
+    window.removeEventListener("keydown", handleKeydown, true);
+});
+
+defineExpose({
+    tabs,
+    activeTabId,
+    nextTabId,
+    nextTabNumber,
+    isWideViewport,
+    renamingTabId,
+    renameDraft,
+    lastLabelTap,
+    isRouteActive,
+    activateMapRoute,
+    deactivateMapRoute,
+    tabContextMenu,
+    showTabStrip,
+    activeTab,
+    tabContextMenuTabIndex,
+    tabContextMenuCanCloseRight,
+    tabLayoutSignature,
+    addTab,
+    tabTitle,
+    onMapUpdateTitle,
+    startRename,
+    commitRename,
+    cancelRename,
+    onTabLabelTouchEnd,
+    selectRelativeTab,
+    selectTabByIndex,
+    handleKeydown,
+    migrateLegacyMapState,
+    restoreTabs,
+    persistTabs,
+    openTabContextMenu,
+    onContextRenameTab,
+    onContextNewTab,
+    onContextCloseTab,
+    onContextCloseTabsRight,
+    onContextCloseOtherTabs,
+    onContextCloseAllTabs,
+    selectTab,
+    closeTab,
+    onIdentitySwitched,
+    setupViewportWatcher,
+    teardownViewportWatcher,
+    defaultTabTitle,
+});
 </script>

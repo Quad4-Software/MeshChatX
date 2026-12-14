@@ -5,6 +5,7 @@
  */
 
 import { flushPromises, mount } from "@vue/test-utils";
+import { mountToolsPageGlobals } from "./testI18n.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import LinkUtils from "@/js/LinkUtils.js";
 import Utils from "@/js/Utils.js";
@@ -149,7 +150,15 @@ describe("repository URL and print XSS references", () => {
         });
     });
 
-    it("PaperMessagePage printQRCode escapes destinationHash in document.write", () => {
+    it("PaperMessagePage printQRCode escapes destinationHash in document.write", async () => {
+        const destinationHash = '</div><script>alert(1)</script><div class="x">';
+        const wrapper = mount(PaperMessagePage, {
+            global: mountToolsPageGlobals(),
+        });
+        wrapper.vm.destinationHash = destinationHash;
+        wrapper.vm.generatedUri = "lxmf://paper";
+        await flushPromises();
+        wrapper.get("canvas").element.toDataURL = () => "data:image/png;base64,abc";
         const writes = [];
         const printWindow = {
             document: {
@@ -157,24 +166,15 @@ describe("repository URL and print XSS references", () => {
                 close: vi.fn(),
             },
         };
-        const openSpy = vi.spyOn(window, "open").mockReturnValue(printWindow);
-        const ctx = {
-            $refs: {
-                qrcode: {
-                    toDataURL: () => "data:image/png;base64,abc",
-                },
-            },
-            destinationHash: '</div><script>alert(1)</script><div class="x">',
-            $t: (k) => k,
-        };
-        PaperMessagePage.methods.printQRCode.call(ctx);
+        vi.spyOn(window, "open").mockReturnValue(printWindow);
+        wrapper.vm.printQRCode();
         expect(writes.length).toBe(1);
         const html = writes[0];
         const recipient = html.match(/Recipient:\s*([^<]*)/);
-        expect(recipient?.[1]).toBe(Utils.escapeHtml(ctx.destinationHash));
+        expect(recipient?.[1]).toBe(Utils.escapeHtml(destinationHash));
         expect(html).toContain("&lt;script&gt;");
         expect(html).not.toMatch(/Recipient:\s*<\/div><script/i);
-        openSpy.mockRestore();
+        wrapper.unmount();
     });
 
     it("PaperMessageModal printQRCode escapes messageHash in document.write", async () => {

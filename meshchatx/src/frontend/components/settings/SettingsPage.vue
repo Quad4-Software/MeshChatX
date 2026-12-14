@@ -3210,9 +3210,19 @@
     </div>
 </template>
 
-<script>
-import { getCurrentInstance } from "vue";
-import { mapStores } from "pinia";
+<script setup>
+import {
+    computed,
+    getCurrentInstance,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    reactive,
+    ref,
+    shallowRef,
+    watch,
+} from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useAuthStore } from "../../js/stores/authStore";
 import { useConfigStore } from "../../js/stores/configStore";
 import Utils from "../../js/Utils";
@@ -3257,7 +3267,7 @@ import {
     publishPatchedConfig,
 } from "../../js/settings/settingsConfigService";
 import { applyAppearanceTheme } from "../../theme/themeEngine.js";
-import { normalizeUiLocaleCode, setLocale } from "../../js/localeLoader.js";
+import { getUiI18n, normalizeUiLocaleCode, setLocale } from "../../js/localeLoader.js";
 import { applyTransportMode } from "../../js/settings/settingsTransportService";
 import * as maintenanceClient from "../../js/settings/settingsMaintenanceClient";
 import { useMessageAgePurge } from "../../js/settings/useMessageAgePurge.js";
@@ -3272,7 +3282,6 @@ import {
     persistVisualiserRenderer,
     persistVisualiserViewMode,
 } from "../../js/settings/settingsVisualiserPrefs";
-
 import {
     incomingDeliveryBytesFromCustom,
     incomingDeliveryBytesFromPresetKey,
@@ -3306,2785 +3315,3278 @@ import {
     normalizeNomadFavouritesLayout,
     saveNomadFavouritesLayout,
 } from "../../js/nomadFavouritesLayoutStore.js";
+import { useTranslateUi } from "../../js/localeLoader.js";
 
-// Rollout gate: keep the updates section hidden until the staged update
-// rollout is finalized. Mirrors UPDATE_ROLLOUT_ENABLED in update_types.py.
 const UPDATE_SYSTEM_ROLLOUT = false;
 
-export default {
-    name: "SettingsPage",
-    components: {
-        MaterialDesignIcon,
-        EmptyState,
-        Toggle,
-        ManagementIdentityPicker,
-        ShortcutRecorder,
-        SettingsSectionBlock,
-        SettingsNav,
-        PluginsSettingsSection,
-        UpdatesSettingsSection,
-        LanguageSettingsSection,
-        DesktopSettingsSection,
-        StrangerProtectionSettingsSection,
-        BanishmentSettingsSection,
-        StickersSettingsSection,
-        GifsSettingsSection,
-        TelephonySettingsSection,
-        AppearanceSettingsSection,
-        BatterySettingsSection,
-        ExperimentalLiveSettingsSection,
-        VisualiserSettingsSection,
-        BlockedSettingsSection,
-        AndroidSettingsSection,
-        ArchiverSettingsSection,
-        BandwidthSettingsSection,
-        MicronWasmUpdateModal,
-        NotificationSoundSettings,
-    },
-    setup() {
-        const inst = getCurrentInstance();
-        return {
-            ...useMessageAgePurge({
-                t: (key, params) => inst?.proxy.$t(key, params),
-            }),
-            ...useSelfTest({
-                t: (key) => inst?.proxy.$t(key),
-            }),
-            ...useBatterySaver({
-                t: (key, params) => inst?.proxy.$t(key, params),
-            }),
-            ...useReticulumInstance({
-                t: (key, params) => inst?.proxy.$t(key, params),
-                getRpcKeyVisible: () => inst?.proxy.rpcKeyVisible,
-            }),
-        };
-    },
-    data() {
-        return {
-            DesktopUtils,
-            KeyboardShortcuts,
-            UPDATE_SYSTEM_ROLLOUT,
-            shortcutsExpanded: typeof window !== "undefined" ? window.innerWidth >= 1024 : true,
-            config: {
-                display_name: "",
-                identity_hash: "",
-                lxmf_address_hash: "",
-                theme: "system",
-                theme_preset: "default",
-                accent_color: null,
-                custom_canvas_color: null,
-                custom_surface_color: null,
-                is_transport_enabled: false,
-                auto_resend_failed_messages_when_announce_received: null,
-                allow_auto_resending_failed_messages_with_attachments: null,
-                auto_send_failed_messages_to_propagation_node: null,
-                delivery_helptips_enabled: true,
-                show_suggested_community_interfaces: null,
-                lxmf_delivery_transfer_limit_in_bytes: 1000 * 1000 * 10,
-                lxmf_propagation_transfer_limit_in_bytes: 1000 * 256,
-                lxmf_propagation_sync_limit_in_bytes: 1000 * 10240,
-                lxmf_local_propagation_node_enabled: null,
-                lxmf_propagation_sequential_validation: true,
-                lxmf_propagation_static_peers_bypass_sequential: true,
-                lxmf_propagation_max_inbound_syncs: 3,
-                lxmf_preferred_propagation_node_destination_hash: null,
-                lxmf_preferred_propagation_node_auto_select: null,
-                archives_max_storage_gb: 1,
-                backup_max_count: 5,
-                block_attachments_from_strangers: true,
-                block_all_from_strangers: false,
-                show_unknown_contact_banner: true,
-                warn_on_stranger_links: true,
-                banished_effect_enabled: true,
-                banished_text: "BANISHED",
-                banished_color: "#dc2626",
-                blackhole_integration_enabled: true,
-                announce_store_lxmf_delivery: true,
-                announce_store_lxst_telephony: true,
-                announce_store_nomadnetwork_node: true,
-                announce_store_lxmf_propagation: true,
-                announce_store_map_data: false,
-                announce_max_stored_lxmf_delivery: 1000,
-                announce_max_stored_nomadnetwork_node: 1000,
-                announce_max_stored_lxmf_propagation: 1000,
-                announce_max_stored_map_data: 1000,
-                announce_fetch_limit_lxmf_delivery: 500,
-                announce_fetch_limit_nomadnetwork_node: 500,
-                announce_fetch_limit_lxmf_propagation: 500,
-                announce_fetch_limit_map_data: 500,
-                announce_search_max_fetch: 2000,
-                discovered_interfaces_max_return: 500,
-                message_font_size: 14,
-                messages_sidebar_position: "left",
-                messages_multi_pane_enabled: true,
-                nomad_tabs_enabled: true,
-                nomad_private_tabs_enabled: true,
-                nomad_history_enabled: true,
-                rrc_enabled: true,
-                rrc_unread_badges_enabled: true,
-                message_icon_size: 28,
-                ui_transparency: 0,
-                ui_glass_enabled: true,
-                live_transport_mode: "auto",
-                webtransport_sidecar_enabled: false,
-                message_outbound_bubble_color: "#4f46e5",
-                message_inbound_bubble_color: null,
-                message_failed_bubble_color: "#ef4444",
-                message_waiting_bubble_color: "#e5e7eb",
-                telephone_tone_generator_enabled: true,
-                telephone_tone_generator_volume: 50,
-                location_source: "disabled",
-                location_manual_lat: "0.0",
-                location_manual_lon: "0.0",
-                location_manual_alt: "0.0",
-                map_default_lat: "0.0",
-                map_default_lon: "0.0",
-                map_default_zoom: 2,
-                map_tile_server_url: "https://s3.quad4.io/pmtiles/planet.pmtiles",
-                map_nominatim_api_url: "https://geocoder.quad4.io",
-                map_offline_enabled: true,
-                map_tile_cache_enabled: true,
-                map_coordinate_format: "wgs84",
-                map_overlay_max_bytes: 8 * 1024 * 1024,
-                map_overlay_max_features: 50000,
-                map_overlay_max_kmz_uncompressed_bytes: 16 * 1024 * 1024,
-                map_overlay_max_sources: 64,
-                map_overlay_max_concurrent_jobs: 2,
-                map_overlay_path_timeout_seconds: 30,
-                map_overlay_transfer_timeout_seconds: 120,
-                map_overlay_job_timeout_seconds: 300,
-                map_overlay_max_retries: 3,
-                map_overlay_retry_delay_seconds: 2,
-                telemetry_enabled: false,
-                limited_bandwidth_enabled: false,
-                gitea_base_url: "",
-                csp_extra_connect_src: "",
-                csp_extra_img_src: "",
-                csp_extra_frame_src: "",
-                csp_extra_script_src: "",
-                csp_extra_style_src: "",
-                nomad_render_markdown_enabled: true,
-                nomad_render_html_enabled: true,
-                nomad_render_plaintext_enabled: true,
-                nomad_micron_wasm_enabled: true,
-                nomad_micron_default_engine: "js",
-                nomad_default_page_path: "/page/index.mu",
-                local_message_auto_delete_enabled: false,
-                local_message_auto_delete_value: 30,
-                local_message_auto_delete_unit: "days",
-                privacy_mode_enabled: false,
-                multi_session_warning_enabled: true,
-                translation_models_url: "https://s3.quad4.io/firefox-models",
-            },
-            serverSecurity: {
-                listen_host: null,
-                listen_port: null,
-                https_enabled: true,
-                is_loopback_bind: true,
-                web_ui_ip_allowlist: "",
-                auth_enabled: false,
-                landlock_requested: false,
-                landlock_active: false,
-                landlock_kernel_supported: false,
-                landlock_auto_enabled: false,
-                landlock_disabled_by_env: false,
-                appcontainer_requested: false,
-                appcontainer_active: false,
-                appcontainer_supported: false,
-                appcontainer_auto_enabled: false,
-                appcontainer_disabled_by_env: false,
-                seccomp_requested: false,
-                seccomp_active: false,
-                seccomp_kernel_supported: false,
-                seccomp_auto_enabled: false,
-                seccomp_disabled_by_env: false,
-            },
-            exposureAckFirewall: false,
-            exposureAckVpn: false,
-            oidcClientSecret: "",
-            oidcSecretDirty: false,
-            oidcSecretClear: false,
-            saveTimeouts: {},
-            lxmfIncomingDeliveryPreset: "10mb",
-            lxmfIncomingDeliveryCustomAmount: 10,
-            lxmfIncomingDeliveryCustomUnit: "mb",
-            lxmfPropagationTransferLimitInputMb: 0.256,
-            lxmfPropagationSyncLimitInputMb: 10.24,
-            lastRememberedInboundStampCost: 8,
-            shortcuts: [],
-            reloadingRns: false,
-            reloadRnsStatusMessage: "",
+defineOptions({ name: "SettingsPage" });
 
-            searchQuery: "",
-            searchTabFilter: null,
-            settingsMode: "simple",
-            activeSettingsTab: DEFAULT_SETTINGS_TAB,
-            micronWasmUpdateModalOpen: false,
-            micronWasmReleaseLabel: null,
-            micronWasmReleaseIsOverride: false,
-            trustedTelemetryPeers: [],
-            stickerCount: 0,
-            stickerImportReplaceDuplicates: false,
-            gifCount: 0,
-            gifImportReplaceDuplicates: false,
-            visualiserShowDisabledInterfaces: false,
-            visualiserShowDiscoveredInterfaces: false,
-            visualiserRenderer: "auto",
-            visualiserViewMode: "flat",
+const instance = getCurrentInstance();
+const ownerInstance = instance;
+const exposeI18n = shallowRef(null);
+function resolveComponentI18n() {
+    const inst = getCurrentInstance() ?? ownerInstance;
+    return exposeI18n.value ?? inst?.proxy?.$i18n ?? getUiI18n();
+}
+const injectedRouter = useRouter();
+const injectedRoute = useRoute();
+function resolveRouter() {
+    return instance?.proxy?.$router ?? injectedRouter;
+}
+function resolveRoute() {
+    return instance?.proxy?.$route ?? injectedRoute ?? { query: {}, params: {}, meta: {} };
+}
+const configStore = useConfigStore();
+const t = useTranslateUi();
+const settingsSearchInput = ref(null);
+const importFile = ref(null);
+const importFolderFile = ref(null);
+const nomadnetFavouritesImportFile = ref(null);
+const shortcutsExpanded = ref(typeof window !== "undefined" ? window.innerWidth >= 1024 : true);
+const config = reactive({
+    display_name: "",
+    identity_hash: "",
+    lxmf_address_hash: "",
+    theme: "system",
+    theme_preset: "default",
+    accent_color: null,
+    custom_canvas_color: null,
+    custom_surface_color: null,
+    is_transport_enabled: false,
+    auto_resend_failed_messages_when_announce_received: null,
+    allow_auto_resending_failed_messages_with_attachments: null,
+    auto_send_failed_messages_to_propagation_node: null,
+    delivery_helptips_enabled: true,
+    show_suggested_community_interfaces: null,
+    lxmf_delivery_transfer_limit_in_bytes: 1000 * 1000 * 10,
+    lxmf_propagation_transfer_limit_in_bytes: 1000 * 256,
+    lxmf_propagation_sync_limit_in_bytes: 1000 * 10240,
+    lxmf_local_propagation_node_enabled: null,
+    lxmf_propagation_sequential_validation: true,
+    lxmf_propagation_static_peers_bypass_sequential: true,
+    lxmf_propagation_max_inbound_syncs: 3,
+    lxmf_preferred_propagation_node_destination_hash: null,
+    lxmf_preferred_propagation_node_auto_select: null,
+    archives_max_storage_gb: 1,
+    backup_max_count: 5,
+    block_attachments_from_strangers: true,
+    block_all_from_strangers: false,
+    show_unknown_contact_banner: true,
+    warn_on_stranger_links: true,
+    banished_effect_enabled: true,
+    banished_text: "BANISHED",
+    banished_color: "#dc2626",
+    blackhole_integration_enabled: true,
+    announce_store_lxmf_delivery: true,
+    announce_store_lxst_telephony: true,
+    announce_store_nomadnetwork_node: true,
+    announce_store_lxmf_propagation: true,
+    announce_store_map_data: false,
+    announce_max_stored_lxmf_delivery: 1000,
+    announce_max_stored_nomadnetwork_node: 1000,
+    announce_max_stored_lxmf_propagation: 1000,
+    announce_max_stored_map_data: 1000,
+    announce_fetch_limit_lxmf_delivery: 500,
+    announce_fetch_limit_nomadnetwork_node: 500,
+    announce_fetch_limit_lxmf_propagation: 500,
+    announce_fetch_limit_map_data: 500,
+    announce_search_max_fetch: 2000,
+    discovered_interfaces_max_return: 500,
+    message_font_size: 14,
+    messages_sidebar_position: "left",
+    messages_multi_pane_enabled: true,
+    nomad_tabs_enabled: true,
+    nomad_private_tabs_enabled: true,
+    nomad_history_enabled: true,
+    rrc_enabled: true,
+    rrc_unread_badges_enabled: true,
+    message_icon_size: 28,
+    ui_transparency: 0,
+    ui_glass_enabled: true,
+    live_transport_mode: "auto",
+    webtransport_sidecar_enabled: false,
+    message_outbound_bubble_color: "#4f46e5",
+    message_inbound_bubble_color: null,
+    message_failed_bubble_color: "#ef4444",
+    message_waiting_bubble_color: "#e5e7eb",
+    telephone_tone_generator_enabled: true,
+    telephone_tone_generator_volume: 50,
+    location_source: "disabled",
+    location_manual_lat: "0.0",
+    location_manual_lon: "0.0",
+    location_manual_alt: "0.0",
+    map_default_lat: "0.0",
+    map_default_lon: "0.0",
+    map_default_zoom: 2,
+    map_tile_server_url: "https://s3.quad4.io/pmtiles/planet.pmtiles",
+    map_nominatim_api_url: "https://geocoder.quad4.io",
+    map_offline_enabled: true,
+    map_tile_cache_enabled: true,
+    map_coordinate_format: "wgs84",
+    map_overlay_max_bytes: 8 * 1024 * 1024,
+    map_overlay_max_features: 50000,
+    map_overlay_max_kmz_uncompressed_bytes: 16 * 1024 * 1024,
+    map_overlay_max_sources: 64,
+    map_overlay_max_concurrent_jobs: 2,
+    map_overlay_path_timeout_seconds: 30,
+    map_overlay_transfer_timeout_seconds: 120,
+    map_overlay_job_timeout_seconds: 300,
+    map_overlay_max_retries: 3,
+    map_overlay_retry_delay_seconds: 2,
+    telemetry_enabled: false,
+    limited_bandwidth_enabled: false,
+    gitea_base_url: "",
+    csp_extra_connect_src: "",
+    csp_extra_img_src: "",
+    csp_extra_frame_src: "",
+    csp_extra_script_src: "",
+    csp_extra_style_src: "",
+    nomad_render_markdown_enabled: true,
+    nomad_render_html_enabled: true,
+    nomad_render_plaintext_enabled: true,
+    nomad_micron_wasm_enabled: true,
+    nomad_micron_default_engine: "js",
+    nomad_default_page_path: "/page/index.mu",
+    local_message_auto_delete_enabled: false,
+    local_message_auto_delete_value: 30,
+    local_message_auto_delete_unit: "days",
+    privacy_mode_enabled: false,
+    multi_session_warning_enabled: true,
+    translation_models_url: "https://s3.quad4.io/firefox-models",
+});
+const serverSecurity = reactive({
+    listen_host: null,
+    listen_port: null,
+    https_enabled: true,
+    is_loopback_bind: true,
+    web_ui_ip_allowlist: "",
+    auth_enabled: false,
+    landlock_requested: false,
+    landlock_active: false,
+    landlock_kernel_supported: false,
+    landlock_auto_enabled: false,
+    landlock_disabled_by_env: false,
+    appcontainer_requested: false,
+    appcontainer_active: false,
+    appcontainer_supported: false,
+    appcontainer_auto_enabled: false,
+    appcontainer_disabled_by_env: false,
+    seccomp_requested: false,
+    seccomp_active: false,
+    seccomp_kernel_supported: false,
+    seccomp_auto_enabled: false,
+    seccomp_disabled_by_env: false,
+});
+const exposureAckFirewall = ref(false);
+const exposureAckVpn = ref(false);
+const oidcClientSecret = ref("");
+const oidcSecretDirty = ref(false);
+const oidcSecretClear = ref(false);
+const saveTimeouts = reactive({});
+const lxmfIncomingDeliveryPreset = ref("10mb");
+const lxmfIncomingDeliveryCustomAmount = ref(10);
+const lxmfIncomingDeliveryCustomUnit = ref("mb");
+const lxmfPropagationTransferLimitInputMb = ref(0.256);
+const lxmfPropagationSyncLimitInputMb = ref(10.24);
+const lastRememberedInboundStampCost = ref(8);
+const shortcuts = ref([]);
+const reloadingRns = ref(false);
+const reloadRnsStatusMessage = ref("");
+const searchQuery = ref("");
+const searchTabFilter = ref(null);
+const settingsMode = ref("simple");
+const activeSettingsTab = ref(DEFAULT_SETTINGS_TAB);
+const micronWasmUpdateModalOpen = ref(false);
+const micronWasmReleaseLabel = ref(null);
+const micronWasmReleaseIsOverride = ref(false);
+const trustedTelemetryPeers = ref([]);
+const stickerCount = ref(0);
+const stickerImportReplaceDuplicates = ref(false);
+const gifCount = ref(0);
+const gifImportReplaceDuplicates = ref(false);
+const visualiserShowDisabledInterfaces = ref(false);
+const visualiserShowDiscoveredInterfaces = ref(false);
+const visualiserRenderer = ref("auto");
+const visualiserViewMode = ref("flat");
+const rpcKeyVisible = ref(false);
+const desktopCloseSettings = reactive({
+    closeBehavior: "ask",
+    trayEnabled: true,
+});
+const screenSecurityEnabled = ref(false);
+const screenSecuritySaving = ref(false);
+const showWindowsScreenSecurity = ref(false);
+const androidShellPrivacy = reactive({
+    blockScreenshots: false,
+    clearClipboardOnBackground: false,
+});
+const androidRemoteBackendUrl = ref("");
+const androidEffectiveBackendUrl = ref("");
+const androidRemoteBackendActive = ref(false);
+let onWindowResize = null;
 
-            rpcKeyVisible: false,
-            desktopCloseSettings: {
-                closeBehavior: "ask",
-                trayEnabled: true,
-            },
-            screenSecurityEnabled: false,
-            screenSecuritySaving: false,
-            showWindowsScreenSecurity: false,
-            androidShellPrivacy: {
-                blockScreenshots: false,
-                clearClipboardOnBackground: false,
-            },
-            androidRemoteBackendUrl: "",
-            androidEffectiveBackendUrl: "",
-            androidRemoteBackendActive: false,
+function replaceConfigState(next) {
+    const source = next && typeof next === "object" ? next : {};
+    for (const key of Object.keys(config)) {
+        delete config[key];
+    }
+    Object.assign(config, source);
+}
+
+const __useMessageAgePurge = useMessageAgePurge({ t });
+const {
+    messageAgePurgeMode,
+    messageAgePurgeDays,
+    messageAgePurgeBeforeDate,
+    messageAgePurgePreviewCount,
+    messageAgePurgePreviewLoading,
+    messageAgePurgeBusy,
+    messageAgeFilterParams,
+    refreshMessageAgePurgePreview,
+    exportOldMessagesArchive,
+    purgeOldMessages,
+} = __useMessageAgePurge;
+const __useSelfTest = useSelfTest({ t });
+const {
+    selfTestRunning,
+    selfTestResults,
+    selfTestExpandedReasons,
+    isSelfTestReasonExpanded,
+    toggleSelfTestReason,
+    runSelfTest,
+    selfTestChecks,
+    allSelfTestChecksPassed,
+} = __useSelfTest;
+const __useBatterySaver = useBatterySaver({ t });
+const {
+    batterySaver,
+    batteryInterfaceRows,
+    batteryBitrateBusy,
+    loadBatterySaverPrefsFromStorage,
+    loadBatteryInterfaceRows,
+    patchBatterySaver,
+    onBatterySaverEnabledChange,
+    onBatteryBitrateLimitChange,
+    applyBatteryBitrateLimitsNow,
+    restoreBatteryBitrateLimitsNow,
+} = __useBatterySaver;
+const __useReticulumInstance = useReticulumInstance({
+    t,
+    getRpcKeyVisible: () => rpcKeyVisible.value,
+});
+const {
+    reticulumInstance,
+    reticulumInstanceSaving,
+    remoteManagementAllowedText,
+    settingsMgmtIdentityPath,
+    settingsMgmtIdentityHash,
+    loadReticulumInstanceSettings,
+    patchReticulumInstance,
+    onShareInstanceChange,
+    onLocalHopsDeltaChange,
+    onRespondToProbesChange,
+    onEnableRemoteManagementChange,
+    saveRemoteManagementAllowed,
+    onSettingsMgmtIdentityHash,
+    onSharedInstanceTypeChange,
+    onInstanceNameChange,
+    onTuningChange,
+    copyRpcConfigSnippet,
+    displayedRpcConfigSnippet,
+} = __useReticulumInstance;
+
+const sectionKeywords = computed(() => {
+    return getAllSettingsSectionKeywords();
+});
+const micronWasmBundledInBuild = computed(() => {
+    return isMicronWasmBundled();
+});
+const oidcRedirectUri = computed(() => {
+    return window.location.origin + apiPath("/auth/oidc/callback");
+});
+const maintenanceActions = computed(() => {
+    return [
+        {
+            key: "messages",
+            icon: "forum-remove-outline",
+            title: "maintenance.clear_messages",
+            desc: "maintenance.clear_messages_desc",
+            handler: clearMessages,
+        },
+        {
+            key: "duplicates",
+            icon: "content-duplicate",
+            title: "maintenance.clear_duplicates",
+            desc: "maintenance.clear_duplicates_desc",
+            handler: clearDuplicateMessages,
+        },
+        {
+            key: "announces",
+            icon: "broadcast-off",
+            title: "maintenance.clear_announces",
+            desc: "maintenance.clear_announces_desc",
+            handler: clearAnnounces,
+        },
+        {
+            key: "nomadnet_favs",
+            icon: "bookmark-remove",
+            title: "maintenance.clear_nomadnet_favs",
+            desc: "maintenance.clear_nomadnet_favs_desc",
+            handler: clearNomadnetFavorites,
+        },
+        {
+            key: "lxmf_icons",
+            icon: "account-off",
+            title: "maintenance.clear_lxmf_icons",
+            desc: "maintenance.clear_lxmf_icons_desc",
+            handler: clearLxmfIcons,
+        },
+        {
+            key: "stickers",
+            icon: "emoticon-outline",
+            title: "maintenance.clear_stickers",
+            desc: "maintenance.clear_stickers_desc",
+            handler: clearStickers,
+        },
+        {
+            key: "gifs",
+            icon: "file-gif-box",
+            title: "maintenance.clear_gifs",
+            desc: "maintenance.clear_gifs_desc",
+            handler: clearGifs,
+        },
+        {
+            key: "archives",
+            icon: "delete-sweep",
+            title: "maintenance.clear_archives",
+            desc: "maintenance.clear_archives_desc",
+            handler: clearArchives,
+        },
+        {
+            key: "reticulum_docs",
+            icon: "book-remove",
+            title: "maintenance.clear_reticulum_docs",
+            desc: "maintenance.clear_reticulum_docs_desc",
+            handler: clearReticulumDocs,
+        },
+        {
+            key: "path_table",
+            icon: "map-marker-remove",
+            title: "maintenance.clear_path_table",
+            desc: "maintenance.clear_path_table_desc",
+            handler: clearPathTable,
+        },
+    ];
+});
+const settingsSearchActive = computed(() => {
+    return normalizeSearchString(searchQuery.value).length > 0;
+});
+const settingsSearchDisplay = computed(() => {
+    return normalizeSearchString(searchQuery.value) || searchQuery.value;
+});
+const settingsSearchMatchedKeys = computed(() => {
+    if (!settingsSearchActive.value) {
+        return null;
+    }
+    const translate = (key) => t(key);
+    const strict = ALL_SETTINGS_SECTIONS.filter(
+        (key) => sectionAvailable(key) && matchesSettingSearch(sectionSearchTexts(key), translate, searchQuery.value)
+    );
+    if (strict.length > 0) {
+        return new Set(strict);
+    }
+    return new Set(
+        ALL_SETTINGS_SECTIONS.filter(
+            (key) =>
+                sectionAvailable(key) &&
+                matchesSettingSearchFuzzy(sectionSearchTexts(key), translate, searchQuery.value)
+        )
+    );
+});
+const effectiveSettingsTab = computed(() => {
+    if (settingsMode.value === "simple") {
+        const tab = getSettingsTab(activeSettingsTab.value);
+        if (!settingsTabHasVisibleSections(tab, "simple")) {
+            const first = SETTINGS_TABS.find((t) => settingsTabHasVisibleSections(t, "simple"));
+            if (first) {
+                return first.id;
+            }
+        }
+    }
+    return activeSettingsTab.value;
+});
+const settingsNavActiveTab = computed(() => {
+    if (settingsSearchActive.value) {
+        const filter = searchTabFilter.value;
+        if (filter && settingsSearchMatchCounts.value[filter] > 0) {
+            return filter;
+        }
+        return "";
+    }
+    return effectiveSettingsTab.value;
+});
+const settingsSearchMatchCounts = computed(() => {
+    /** @type {Record<string, number>} */
+    const counts = {};
+    const matched = settingsSearchMatchedKeys.value;
+    for (const tab of SETTINGS_TABS) {
+        counts[tab.id] = matched ? tab.sections.filter((sectionKey) => matched.has(sectionKey)).length : 0;
+    }
+    return counts;
+});
+const settingsSearchMatchTotal = computed(() => {
+    return settingsSearchMatchedKeys.value ? settingsSearchMatchedKeys.value.size : 0;
+});
+const hasSearchResults = computed(() => {
+    if (!settingsSearchActive.value) return true;
+    return settingsSearchMatchTotal.value > 0;
+});
+const safeConfig = computed(() => {
+    if (!config) {
+        return {
+            display_name: "",
+            identity_hash: "",
+            lxmf_address_hash: "",
+            theme: "system",
+            is_transport_enabled: false,
+            location_source: "disabled",
+            location_manual_lat: "0.0",
+            location_manual_lon: "0.0",
+            location_manual_alt: "0.0",
         };
-    },
-    computed: {
-        ...mapStores(useConfigStore),
-        sectionKeywords() {
-            return getAllSettingsSectionKeywords();
+    }
+    return config;
+});
+const previewTextStyle = computed(() => {
+    const size = config?.message_font_size || 14;
+    return { "font-size": `${size}px` };
+});
+const messageIconPreviewStyle = computed(() => {
+    const size = Number(config?.message_icon_size) || 28;
+    return {
+        width: `${size}px`,
+        height: `${size}px`,
+        minWidth: `${size}px`,
+        minHeight: `${size}px`,
+        transition: "width 120ms linear, height 120ms linear",
+    };
+});
+const inboundStampsEnabled = computed(() => {
+    const c = config?.lxmf_inbound_stamp_cost;
+    return (typeof c === "number" ? c : Number(c) || 0) > 0;
+});
+const mapOverlayLimitFields = computed(() => {
+    return [
+        {
+            key: "map_overlay_max_bytes",
+            labelKey: "app.map_overlay_max_bytes",
+            min: 65536,
+            max: 67108864,
         },
-        micronWasmBundledInBuild() {
-            return isMicronWasmBundled();
+        {
+            key: "map_overlay_max_features",
+            labelKey: "app.map_overlay_max_features",
+            min: 100,
+            max: 500000,
         },
-        oidcRedirectUri() {
-            return window.location.origin + apiPath("/auth/oidc/callback");
+        {
+            key: "map_overlay_max_kmz_uncompressed_bytes",
+            labelKey: "app.map_overlay_max_kmz_uncompressed_bytes",
+            min: 262144,
+            max: 134217728,
         },
-        maintenanceActions() {
-            return [
-                {
-                    key: "messages",
-                    icon: "forum-remove-outline",
-                    title: "maintenance.clear_messages",
-                    desc: "maintenance.clear_messages_desc",
-                    handler: this.clearMessages,
-                },
-                {
-                    key: "duplicates",
-                    icon: "content-duplicate",
-                    title: "maintenance.clear_duplicates",
-                    desc: "maintenance.clear_duplicates_desc",
-                    handler: this.clearDuplicateMessages,
-                },
-                {
-                    key: "announces",
-                    icon: "broadcast-off",
-                    title: "maintenance.clear_announces",
-                    desc: "maintenance.clear_announces_desc",
-                    handler: this.clearAnnounces,
-                },
-                {
-                    key: "nomadnet_favs",
-                    icon: "bookmark-remove",
-                    title: "maintenance.clear_nomadnet_favs",
-                    desc: "maintenance.clear_nomadnet_favs_desc",
-                    handler: this.clearNomadnetFavorites,
-                },
-                {
-                    key: "lxmf_icons",
-                    icon: "account-off",
-                    title: "maintenance.clear_lxmf_icons",
-                    desc: "maintenance.clear_lxmf_icons_desc",
-                    handler: this.clearLxmfIcons,
-                },
-                {
-                    key: "stickers",
-                    icon: "emoticon-outline",
-                    title: "maintenance.clear_stickers",
-                    desc: "maintenance.clear_stickers_desc",
-                    handler: this.clearStickers,
-                },
-                {
-                    key: "gifs",
-                    icon: "file-gif-box",
-                    title: "maintenance.clear_gifs",
-                    desc: "maintenance.clear_gifs_desc",
-                    handler: this.clearGifs,
-                },
-                {
-                    key: "archives",
-                    icon: "delete-sweep",
-                    title: "maintenance.clear_archives",
-                    desc: "maintenance.clear_archives_desc",
-                    handler: this.clearArchives,
-                },
-                {
-                    key: "reticulum_docs",
-                    icon: "book-remove",
-                    title: "maintenance.clear_reticulum_docs",
-                    desc: "maintenance.clear_reticulum_docs_desc",
-                    handler: this.clearReticulumDocs,
-                },
-                {
-                    key: "path_table",
-                    icon: "map-marker-remove",
-                    title: "maintenance.clear_path_table",
-                    desc: "maintenance.clear_path_table_desc",
-                    handler: this.clearPathTable,
-                },
-            ];
+        {
+            key: "map_overlay_max_sources",
+            labelKey: "app.map_overlay_max_sources",
+            min: 1,
+            max: 256,
         },
-        settingsSearchActive() {
-            return normalizeSearchString(this.searchQuery).length > 0;
+        {
+            key: "map_overlay_max_concurrent_jobs",
+            labelKey: "app.map_overlay_max_concurrent_jobs",
+            min: 1,
+            max: 8,
         },
-        settingsSearchDisplay() {
-            return normalizeSearchString(this.searchQuery) || this.searchQuery;
+        {
+            key: "map_overlay_path_timeout_seconds",
+            labelKey: "app.map_overlay_path_timeout_seconds",
+            min: 5,
+            max: 300,
         },
-        // Sections matching the current search query. Strict matching is
-        // tried first. When it finds nothing, a typo-tolerant pass lets
-        // queries like "mesages" still surface the right section.
-        settingsSearchMatchedKeys() {
-            if (!this.settingsSearchActive) {
-                return null;
+        {
+            key: "map_overlay_transfer_timeout_seconds",
+            labelKey: "app.map_overlay_transfer_timeout_seconds",
+            min: 15,
+            max: 600,
+        },
+        {
+            key: "map_overlay_job_timeout_seconds",
+            labelKey: "app.map_overlay_job_timeout_seconds",
+            min: 30,
+            max: 1800,
+        },
+        {
+            key: "map_overlay_max_retries",
+            labelKey: "app.map_overlay_max_retries",
+            min: 0,
+            max: 10,
+        },
+        {
+            key: "map_overlay_retry_delay_seconds",
+            labelKey: "app.map_overlay_retry_delay_seconds",
+            min: 1,
+            max: 120,
+        },
+    ];
+});
+const isMeshChatXAndroid = computed(() => {
+    return (
+        typeof window !== "undefined" &&
+        window.MeshChatXAndroid &&
+        typeof window.MeshChatXAndroid.getPlatform === "function" &&
+        window.MeshChatXAndroid.getPlatform() === "android"
+    );
+});
+const isAndroidLocationSourceAvailable = computed(() => {
+    return isAndroidLocationSupported();
+});
+
+watch(
+    () => resolveRoute().query,
+    () => {
+        applyRouteTarget();
+    }
+);
+
+onMounted(() => {
+    // listen for websocket events
+    onWsEvent(WS_EVENTS.CONFIG, onConfigEvent);
+    onWsEvent(WS_EVENTS.KEYBOARD_SHORTCUTS, onKeyboardShortcutsEvent);
+    onWsEvent(WS_EVENTS.RETICULUM_RELOAD_STATUS, onReloadStatusEvent);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    GlobalEmitter.on(MICRON_WASM_OVERRIDE_CHANGED_EVENT, refreshMicronWasmReleaseInfo);
+    window.addEventListener("keydown", onSettingsSearchHotkey);
+
+    getConfig();
+    refreshMicronWasmReleaseInfo();
+    getServerSecurity();
+    loadExposureAcknowledgements();
+    getTrustedTelemetryPeers();
+    loadStickerCount();
+    loadGifCount();
+    loadVisualiserDisplayPrefsFromStorage();
+    loadBatterySaverPrefsFromStorage();
+    loadBatteryInterfaceRows();
+    loadDesktopCloseSettings();
+    loadScreenSecuritySettings();
+    loadReticulumInstanceSettings();
+    loadAndroidShellPrivacy();
+    try {
+        const savedMode = localStorage.getItem(STORAGE_KEYS.SETTINGS_MODE);
+        if (savedMode === "simple" || savedMode === "advanced") {
+            settingsMode.value = savedMode;
+        }
+    } catch {
+        /* ignore */
+    }
+    applyRouteTarget();
+});
+
+onBeforeUnmount(() => {
+    // stop listening for websocket events
+    offWsEvent(WS_EVENTS.CONFIG, onConfigEvent);
+    offWsEvent(WS_EVENTS.KEYBOARD_SHORTCUTS, onKeyboardShortcutsEvent);
+    offWsEvent(WS_EVENTS.RETICULUM_RELOAD_STATUS, onReloadStatusEvent);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    GlobalEmitter.off(MICRON_WASM_OVERRIDE_CHANGED_EVENT, refreshMicronWasmReleaseInfo);
+    window.removeEventListener("keydown", onSettingsSearchHotkey);
+    // Fire any pending debounced saves instead of dropping the last
+    // edits made before leaving the page.
+    flushPendingConfigSaves();
+});
+
+function onIdentitySwitched() {
+    // Debounced saves read config at fire time. Letting them
+    // run now would PATCH the new identity with the old one's
+    // values.
+    cancelPendingConfigSaves();
+    getConfig();
+    getServerSecurity();
+    getTrustedTelemetryPeers();
+    loadStickerCount();
+    loadGifCount();
+    loadBatteryInterfaceRows();
+    loadReticulumInstanceSettings();
+    loadAndroidShellPrivacy();
+}
+
+function onLiveTransportModeChange(value) {
+    const mode = ["auto", "websocket", "webtransport"].includes(value) ? value : "auto";
+    config.live_transport_mode = mode;
+    updateConfig({ live_transport_mode: mode }, "live_transport_mode");
+}
+
+function onWebtransportSidecarChange(value) {
+    const enabled = value === true;
+    config.webtransport_sidecar_enabled = enabled;
+    updateConfig({ webtransport_sidecar_enabled: enabled }, "webtransport_sidecar_enabled");
+}
+
+async function loadDesktopCloseSettings() {
+    if (!DesktopUtils.isDesktop()) {
+        return;
+    }
+    try {
+        const settings = await DesktopUtils.getCloseSettings();
+        if (settings && typeof settings === "object") {
+            Object.assign(desktopCloseSettings, {
+                closeBehavior: settings.closeBehavior || "ask",
+                trayEnabled: settings.trayEnabled !== false,
+            });
+        }
+    } catch (e) {
+        console.log(e);
+    }
+}
+
+async function loadScreenSecuritySettings() {
+    showWindowsScreenSecurity.value =
+        typeof DesktopUtils.isWindowsDesktop === "function" && DesktopUtils.isWindowsDesktop();
+    if (!showWindowsScreenSecurity.value) {
+        return;
+    }
+    try {
+        const settings = await DesktopUtils.getScreenSecuritySettings();
+        screenSecurityEnabled.value = settings?.enabled === true;
+    } catch (e) {
+        console.log(e);
+    }
+}
+
+async function onScreenSecurityChange(value) {
+    if (screenSecuritySaving.value) {
+        return;
+    }
+    screenSecuritySaving.value = true;
+    const enabled = value === true;
+    try {
+        if (!enabled) {
+            const confirmed = await DialogUtils.confirm(t("app.screen_security_disable_confirm"));
+            if (!confirmed) {
+                screenSecurityEnabled.value = true;
+                return;
             }
-            const translate = (key) => this.$t(key);
-            const strict = ALL_SETTINGS_SECTIONS.filter(
-                (key) =>
-                    this.sectionAvailable(key) &&
-                    matchesSettingSearch(this.sectionSearchTexts(key), translate, this.searchQuery)
-            );
-            if (strict.length > 0) {
-                return new Set(strict);
+        }
+        const settings = await DesktopUtils.setScreenSecurityEnabled(enabled);
+        screenSecurityEnabled.value = settings?.enabled === true;
+        ToastUtils.success(
+            screenSecurityEnabled.value
+                ? t("app.screen_security_enabled_toast")
+                : t("app.screen_security_disabled_toast")
+        );
+    } catch (e) {
+        console.log(e);
+        screenSecurityEnabled.value = !enabled;
+        ToastUtils.error(t("common.save_failed"));
+    } finally {
+        screenSecuritySaving.value = false;
+    }
+}
+
+async function onDesktopTrayEnabledChange(value) {
+    desktopCloseSettings.trayEnabled = value === true;
+    try {
+        const settings = await DesktopUtils.setCloseSettings({
+            trayEnabled: desktopCloseSettings.trayEnabled,
+        });
+        if (settings && typeof settings === "object") {
+            Object.assign(desktopCloseSettings, {
+                closeBehavior: settings.closeBehavior || desktopCloseSettings.closeBehavior,
+                trayEnabled: settings.trayEnabled !== false,
+            });
+        }
+    } catch (e) {
+        console.log(e);
+        ToastUtils.error(t("common.save_failed"));
+    }
+}
+
+async function onDesktopCloseBehaviorChange(value) {
+    if (typeof value === "string" && value) {
+        desktopCloseSettings.closeBehavior = value;
+    }
+    try {
+        const settings = await DesktopUtils.setCloseSettings({
+            closeBehavior: desktopCloseSettings.closeBehavior,
+        });
+        if (settings && typeof settings === "object") {
+            Object.assign(desktopCloseSettings, {
+                closeBehavior: settings.closeBehavior || desktopCloseSettings.closeBehavior,
+                trayEnabled: settings.trayEnabled !== false,
+            });
+        }
+    } catch (e) {
+        console.log(e);
+        ToastUtils.error(t("common.save_failed"));
+    }
+}
+
+function loadVisualiserDisplayPrefsFromStorage() {
+    const p = loadVisualiserDisplayPrefs();
+    visualiserShowDisabledInterfaces.value = p.showDisabledInterfaces;
+    visualiserShowDiscoveredInterfaces.value = p.showDiscoveredInterfaces;
+    visualiserRenderer.value = p.renderer || "auto";
+    visualiserViewMode.value = normalizeVisualiserViewMode(p.viewMode);
+}
+
+function onVisualiserShowDisabledChange(val) {
+    visualiserShowDisabledInterfaces.value = val;
+    persistVisualiserShowDisabled(val);
+}
+
+function onVisualiserShowDiscoveredChange(val) {
+    visualiserShowDiscoveredInterfaces.value = val;
+    persistVisualiserShowDiscovered(val);
+}
+
+function onVisualiserRendererChange() {
+    persistVisualiserRenderer(visualiserRenderer.value);
+}
+
+function onVisualiserViewModeChange() {
+    persistVisualiserViewMode(visualiserViewMode.value);
+}
+
+async function getTrustedTelemetryPeers() {
+    try {
+        const response = await window.api.get(apiPath("/telemetry/trusted-peers"));
+        trustedTelemetryPeers.value = response.data.trusted_peers;
+    } catch (e) {
+        console.error("Failed to fetch trusted telemetry peers", e);
+    }
+}
+
+async function revokeTelemetryTrust(peer) {
+    try {
+        await window.api.patch(apiPath(`/telephone/contacts/${peer.id}`), {
+            is_telemetry_trusted: false,
+        });
+        getTrustedTelemetryPeers();
+        ToastUtils.success(t("app.telemetry_trust_revoked", { name: peer.name }));
+    } catch (e) {
+        ToastUtils.error(t("app.telemetry_trust_failed"));
+        console.error(e);
+    }
+}
+
+function onSettingsSearchInput(e) {
+    const el = e?.target;
+    if (!el || el.tagName !== "INPUT") return;
+    searchQuery.value = el.value;
+    if (!normalizeSearchString(searchQuery.value)) {
+        searchTabFilter.value = null;
+    }
+}
+
+function onSettingsSearchCompositionEnd(e) {
+    const el = e?.target;
+    if (!el || el.tagName !== "INPUT") return;
+    searchQuery.value = el.value;
+}
+
+function clearSettingsSearch() {
+    searchQuery.value = "";
+    searchTabFilter.value = null;
+}
+
+function onSettingsSearchHotkey(e) {
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+    const active = document.activeElement;
+    const inField = active && (["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName) || active.isContentEditable);
+    if (inField) return;
+    e.preventDefault();
+    const input = (getCurrentInstance() ?? ownerInstance)?.proxy?.$refs.settingsSearchInput;
+    if (input && typeof input.focus === "function") {
+        input.focus();
+        if (typeof input.select === "function") {
+            input.select();
+        }
+    }
+}
+
+function onSettingsNavSelect(tabId) {
+    if (settingsSearchActive.value) {
+        searchTabFilter.value = searchTabFilter.value === tabId ? null : tabId;
+        return;
+    }
+    selectSettingsTab(tabId);
+}
+
+function sectionAvailable(sectionKey) {
+    if (sectionKey === "plugins" && useAuthStore().pluginsEnabled === false) {
+        return false;
+    }
+    if (sectionKey === "updates" && !UPDATE_SYSTEM_ROLLOUT) {
+        return false;
+    }
+    return true;
+}
+
+function sectionSearchTexts(sectionKey) {
+    const keywords = sectionKeywords.value[sectionKey] || [];
+    return [...keywords, ...settingsSectionSearchExtras(sectionKey)];
+}
+
+function sectionMatchesQuery(sectionKey) {
+    if (!sectionAvailable(sectionKey)) return false;
+    const matched = settingsSearchMatchedKeys.value;
+    if (!matched) return true;
+    return matched.has(sectionKey);
+}
+
+function shareAndroidApk() {
+    const bridge = new AndroidBridge();
+    if (!bridge.shareApk()) {
+        ToastUtils.error(t("settings.share_apk_failed"));
+    }
+}
+
+function loadAndroidShellPrivacy() {
+    if (!isMeshChatXAndroid.value) {
+        return;
+    }
+    const bridge = new AndroidBridge();
+    Object.assign(androidShellPrivacy, {
+        blockScreenshots: bridge.getBlockScreenshots(),
+        clearClipboardOnBackground: bridge.getClearClipboardOnBackground(),
+    });
+    androidRemoteBackendUrl.value = bridge.getRemoteBackendUrl() || "";
+    androidEffectiveBackendUrl.value = bridge.getEffectiveBackendUrl() || "";
+    androidRemoteBackendActive.value = bridge.isRemoteBackend() === true;
+}
+
+function applyAndroidRemoteBackend() {
+    const bridge = new AndroidBridge();
+    const draft = (androidRemoteBackendUrl.value || "").trim();
+    const result = bridge.setRemoteBackendUrlAndRestart(draft);
+    if (result === "invalid") {
+        ToastUtils.error(t("settings.android_remote_backend_invalid"));
+        return;
+    }
+    if (result === "unsupported") {
+        ToastUtils.error(t("settings.android_privacy_save_failed"));
+        return;
+    }
+    if (result === "unchanged") {
+        ToastUtils.info(t("settings.android_remote_backend_unchanged"));
+        return;
+    }
+    ToastUtils.success(t("settings.android_remote_backend_restarting"));
+}
+
+function clearAndroidRemoteBackend() {
+    androidRemoteBackendUrl.value = "";
+    const bridge = new AndroidBridge();
+    const result = bridge.setRemoteBackendUrlAndRestart("");
+    if (result === "unsupported") {
+        ToastUtils.error(t("settings.android_privacy_save_failed"));
+        return;
+    }
+    if (result === "unchanged") {
+        ToastUtils.info(t("settings.android_remote_backend_already_local"));
+        return;
+    }
+    ToastUtils.success(t("settings.android_remote_backend_restarting"));
+}
+
+function saveAndroidBlockScreenshots() {
+    const bridge = new AndroidBridge();
+    const enabled = Boolean(androidShellPrivacy.blockScreenshots);
+    if (!bridge.setBlockScreenshots(enabled)) {
+        androidShellPrivacy.blockScreenshots = !enabled;
+        ToastUtils.error(t("settings.android_privacy_save_failed"));
+        return;
+    }
+    ToastUtils.success(
+        enabled ? t("settings.android_block_screenshots_on") : t("settings.android_block_screenshots_off")
+    );
+}
+
+function saveAndroidClearClipboardOnBackground() {
+    const bridge = new AndroidBridge();
+    const enabled = Boolean(androidShellPrivacy.clearClipboardOnBackground);
+    if (!bridge.setClearClipboardOnBackground(enabled)) {
+        androidShellPrivacy.clearClipboardOnBackground = !enabled;
+        ToastUtils.error(t("settings.android_privacy_save_failed"));
+        return;
+    }
+    ToastUtils.success(
+        enabled
+            ? t("settings.android_clear_clipboard_on_background_on")
+            : t("settings.android_clear_clipboard_on_background_off")
+    );
+}
+
+function matchesSearch(...texts) {
+    return matchesSettingSearch(texts, (k) => t(k), searchQuery.value);
+}
+
+function showSection(sectionKey) {
+    if (!sectionAvailable(sectionKey)) {
+        return false;
+    }
+    if (settingsSearchActive.value) {
+        if (!sectionMatchesQuery(sectionKey)) {
+            return false;
+        }
+        const filter = searchTabFilter.value;
+        if (filter && settingsSearchMatchCounts.value[filter] > 0) {
+            return settingsSectionBelongsToTab(sectionKey, filter);
+        }
+        return true;
+    }
+    if (settingsMode.value === "simple" && isAdvancedSettingsSection(sectionKey)) {
+        return false;
+    }
+    const tab = SETTINGS_TABS.find((entry) => entry.id === effectiveSettingsTab.value);
+    return Boolean(tab && tab.sections.includes(sectionKey));
+}
+
+function applyRouteTarget() {
+    const requestedSection = resolveRoute()?.query?.section;
+    const requestedTab = resolveRoute()?.query?.tab;
+    if (typeof requestedSection === "string" && requestedSection) {
+        const tab = SETTINGS_TABS.find((entry) => entry.sections.includes(requestedSection));
+        if (tab) {
+            selectSettingsTab(tab.id);
+        }
+        nextTick(() => {
+            const el = document.querySelector(`[data-settings-section="${requestedSection}"]`);
+            if (el && typeof el.scrollIntoView === "function") {
+                el.scrollIntoView({ behavior: "smooth", block: "start" });
             }
-            return new Set(
-                ALL_SETTINGS_SECTIONS.filter(
-                    (key) =>
-                        this.sectionAvailable(key) &&
-                        matchesSettingSearchFuzzy(this.sectionSearchTexts(key), translate, this.searchQuery)
-                )
-            );
+        });
+        return;
+    }
+    if (typeof requestedTab === "string" && requestedTab) {
+        selectSettingsTab(requestedTab);
+    }
+}
+
+function selectSettingsTab(tabId) {
+    const normalized = normalizeSettingsTabId(tabId);
+    // Programmatic selection of an all-advanced tab while in simple
+    // mode promotes to advanced so the request is not silently dropped.
+    if (
+        settingsMode.value === "simple" &&
+        !settingsSearchActive.value &&
+        !settingsTabHasVisibleSections(getSettingsTab(normalized), "simple")
+    ) {
+        onSettingsModeChange("advanced");
+    }
+    activeSettingsTab.value = normalized;
+}
+
+function onSettingsModeChange(mode) {
+    settingsMode.value = mode === "simple" ? "simple" : "advanced";
+    try {
+        localStorage.setItem(STORAGE_KEYS.SETTINGS_MODE, settingsMode.value);
+    } catch {
+        /* ignore */
+    }
+}
+
+function onConfigEvent(json) {
+    if (json.config) {
+        const merged = { ...config, ...json.config };
+        // Keep fields whose debounced save is still pending so an
+        // in-flight edit is not reverted mid-debounce.
+        for (const key of pendingConfigSaveKeys()) {
+            if (config && key in config) {
+                merged[key] = config[key];
+            }
+        }
+        replaceConfigState(merged);
+        sanitizeColorConfigFields();
+        syncLxmfTransferLimitInputs();
+    }
+}
+
+function onKeyboardShortcutsEvent(json) {
+    shortcuts.value = json.shortcuts;
+}
+
+function onReloadStatusEvent(json) {
+    const message = json.message || t("app.reloading_rns");
+    reloadRnsStatusMessage.value = message;
+    reloadingRns.value = json.in_progress !== false;
+    const toastKey = "settings-rns-reload";
+    if (json.level === "error") {
+        ToastUtils.dismiss(toastKey);
+        ToastUtils.error(message, 7000);
+    } else if (json.level === "success") {
+        ToastUtils.dismiss(toastKey);
+        ToastUtils.success(message, 5000);
+    } else {
+        ToastUtils.info(message, 2500, toastKey);
+    }
+}
+
+function onWebsocketMessage(message) {
+    let json;
+    try {
+        if (message && typeof message === "object" && typeof message.type === "string" && message.data === undefined) {
+            json = message;
+        } else {
+            const raw = typeof message === "string" ? message : message?.data;
+            json = typeof raw === "string" ? JSON.parse(raw) : message;
+        }
+    } catch {
+        return;
+    }
+    if (!json || typeof json !== "object" || typeof json.type !== "string") {
+        return;
+    }
+    switch (json.type) {
+        case "config":
+            return onConfigEvent(json);
+        case "keyboard_shortcuts":
+            return onKeyboardShortcutsEvent(json);
+        case "reticulum_reload_status":
+            return onReloadStatusEvent(json);
+        default:
+            break;
+    }
+}
+
+async function getConfig() {
+    try {
+        const merged = await fetchMergedConfig(window.api, config);
+        if (merged) {
+            replaceConfigState(configPreservingPendingSaves(merged));
+            normalizeConfigColors(config);
+            syncLxmfTransferLimitInputs();
+            const inbound = Number(config.lxmf_inbound_stamp_cost);
+            if (inbound > 0) {
+                lastRememberedInboundStampCost.value = Math.min(254, inbound);
+            }
+        }
+        getKeyboardShortcuts();
+    } catch (e) {
+        console.log(e);
+    }
+}
+
+function loadExposureAcknowledgements() {
+    try {
+        exposureAckFirewall.value = localStorage.getItem(STORAGE_KEYS.EXPOSURE_ACK_FIREWALL) === "1";
+        exposureAckVpn.value = localStorage.getItem(STORAGE_KEYS.EXPOSURE_ACK_VPN) === "1";
+    } catch {
+        exposureAckFirewall.value = false;
+        exposureAckVpn.value = false;
+    }
+}
+
+function persistExposureAcknowledgements() {
+    try {
+        localStorage.setItem(STORAGE_KEYS.EXPOSURE_ACK_FIREWALL, exposureAckFirewall.value ? "1" : "0");
+        localStorage.setItem(STORAGE_KEYS.EXPOSURE_ACK_VPN, exposureAckVpn.value ? "1" : "0");
+    } catch {
+        // ignore storage failures
+    }
+}
+
+async function getServerSecurity() {
+    try {
+        const response = await window.api.get(apiPath("/server/security"));
+        Object.assign(serverSecurity, response.data);
+    } catch (e) {
+        console.log(e);
+    }
+}
+
+async function onPrivacyModeChange(value) {
+    await updateConfig({ privacy_mode_enabled: value }, "privacy_mode_enabled");
+}
+
+async function onMultiSessionWarningChange(value) {
+    await updateConfig({ multi_session_warning_enabled: value }, "multi_session_warning_enabled");
+}
+
+function onWebUiAllowlistChange() {
+    queueConfigSave(
+        "webUiAllowlist",
+        async () => {
+            try {
+                const response = await window.api.patch(apiPath("/server/security"), {
+                    web_ui_ip_allowlist: serverSecurity.web_ui_ip_allowlist,
+                });
+                Object.assign(serverSecurity, response.data);
+                ToastUtils.success(t("app.setting_auto_saved", { label: t("app.web_ui_ip_allowlist") }));
+            } catch (e) {
+                ToastUtils.error(t("common.save_failed"));
+                console.log(e);
+            }
         },
-        // The tab that should actually render when not searching. In simple
-        // mode an all-advanced tab falls back to the first visible tab.
-        effectiveSettingsTab() {
-            if (this.settingsMode === "simple") {
-                const tab = getSettingsTab(this.activeSettingsTab);
-                if (!settingsTabHasVisibleSections(tab, "simple")) {
-                    const first = SETTINGS_TABS.find((t) => settingsTabHasVisibleSections(t, "simple"));
-                    if (first) {
-                        return first.id;
+        800,
+        []
+    );
+}
+
+function getKeyboardShortcuts() {
+    WebSocketConnection.send(
+        JSON.stringify({
+            type: "keyboard_shortcuts.get",
+        })
+    );
+}
+
+function getShortcutKeys(action) {
+    const shortcut = shortcuts.value.find((s) => s.action === action);
+    if (shortcut) return shortcut.keys;
+
+    // Fallback to default
+    const def = KeyboardShortcuts.getDefaultShortcuts().find((s) => s.action === action);
+    return def ? def.keys : [];
+}
+
+async function saveShortcut(action, keys) {
+    await KeyboardShortcuts.saveShortcut(action, keys);
+    ToastUtils.success(t("settings.shortcut_saved"));
+}
+
+async function deleteShortcut(action) {
+    await KeyboardShortcuts.deleteShortcut(action);
+    ToastUtils.success(t("settings.shortcut_deleted"));
+}
+
+function queueConfigSave(key, run, delay, configKeys = null) {
+    cancelConfigSave(key);
+    const entry = { timer: null, run, configKeys: configKeys || [key] };
+    entry.timer = setTimeout(() => {
+        if (saveTimeouts[key] === entry) {
+            saveTimeouts[key] = null;
+        }
+        run();
+    }, delay);
+    saveTimeouts[key] = entry;
+}
+
+function cancelConfigSave(key) {
+    const entry = saveTimeouts[key];
+    if (entry) {
+        clearTimeout(entry.timer);
+        saveTimeouts[key] = null;
+    }
+}
+
+function cancelPendingConfigSaves() {
+    for (const key of Object.keys(saveTimeouts)) {
+        cancelConfigSave(key);
+    }
+}
+
+function flushPendingConfigSaves() {
+    for (const key of Object.keys(saveTimeouts)) {
+        const entry = saveTimeouts[key];
+        if (!entry) {
+            continue;
+        }
+        clearTimeout(entry.timer);
+        saveTimeouts[key] = null;
+        // Fire the pending save now instead of silently dropping
+        // the last edits made before leaving the page.
+        Promise.resolve()
+            .then(() => entry.run())
+            .catch((e) => console.log(e));
+    }
+}
+
+function pendingConfigSaveKeys() {
+    const keys = new Set();
+    for (const entry of Object.values(saveTimeouts)) {
+        if (!entry) {
+            continue;
+        }
+        for (const k of entry.configKeys || []) {
+            keys.add(k);
+        }
+    }
+    return keys;
+}
+
+function configPreservingPendingSaves(next) {
+    if (!next || typeof next !== "object") {
+        return next;
+    }
+    const pending = pendingConfigSaveKeys();
+    if (pending.size === 0) {
+        return next;
+    }
+    const merged = { ...next };
+    for (const key of pending) {
+        if (config && key in config) {
+            merged[key] = config[key];
+        }
+    }
+    return merged;
+}
+
+async function onLimitedBandwidthEnabledChange(value) {
+    config.limited_bandwidth_enabled = value === true;
+    await updateConfig({ limited_bandwidth_enabled: config.limited_bandwidth_enabled }, "limited_bandwidth");
+}
+
+async function updateConfig(configPatch, label = null) {
+    try {
+        const newConfig = await patchServerConfig(configPatch, window.api);
+        publishPatchedConfig(newConfig);
+        replaceConfigState(configPreservingPendingSaves(newConfig));
+        normalizeConfigColors(config);
+        syncLxmfTransferLimitInputs();
+        if (label) {
+            ToastUtils.success(t("app.setting_auto_saved", { label: t(`app.${label}`) }));
+        }
+    } catch (e) {
+        const detail = e?.response?.data?.error || e?.response?.data?.message;
+        ToastUtils.error(detail || t("common.save_failed"));
+        console.log(e);
+        try {
+            const fresh = await fetchMergedConfig(window.api, config);
+            if (fresh) {
+                for (const key of Object.keys(configPatch)) {
+                    if (key in fresh) {
+                        config[key] = fresh[key];
                     }
                 }
-            }
-            return this.activeSettingsTab;
-        },
-        settingsNavActiveTab() {
-            if (this.settingsSearchActive) {
-                const filter = this.searchTabFilter;
-                if (filter && this.settingsSearchMatchCounts[filter] > 0) {
-                    return filter;
-                }
-                return "";
-            }
-            return this.effectiveSettingsTab;
-        },
-        settingsSearchMatchCounts() {
-            /** @type {Record<string, number>} */
-            const counts = {};
-            const matched = this.settingsSearchMatchedKeys;
-            for (const tab of SETTINGS_TABS) {
-                counts[tab.id] = matched ? tab.sections.filter((sectionKey) => matched.has(sectionKey)).length : 0;
-            }
-            return counts;
-        },
-        settingsSearchMatchTotal() {
-            return this.settingsSearchMatchedKeys ? this.settingsSearchMatchedKeys.size : 0;
-        },
-        hasSearchResults() {
-            if (!this.settingsSearchActive) return true;
-            return this.settingsSearchMatchTotal > 0;
-        },
-        safeConfig() {
-            if (!this.config) {
-                return {
-                    display_name: "",
-                    identity_hash: "",
-                    lxmf_address_hash: "",
-                    theme: "system",
-                    is_transport_enabled: false,
-                    location_source: "disabled",
-                    location_manual_lat: "0.0",
-                    location_manual_lon: "0.0",
-                    location_manual_alt: "0.0",
-                };
-            }
-            return this.config;
-        },
-        previewTextStyle() {
-            const size = this.config?.message_font_size || 14;
-            return { "font-size": `${size}px` };
-        },
-        messageIconPreviewStyle() {
-            const size = Number(this.config?.message_icon_size) || 28;
-            return {
-                width: `${size}px`,
-                height: `${size}px`,
-                minWidth: `${size}px`,
-                minHeight: `${size}px`,
-                transition: "width 120ms linear, height 120ms linear",
-            };
-        },
-        inboundStampsEnabled() {
-            const c = this.config?.lxmf_inbound_stamp_cost;
-            return (typeof c === "number" ? c : Number(c) || 0) > 0;
-        },
-        mapOverlayLimitFields() {
-            return [
-                {
-                    key: "map_overlay_max_bytes",
-                    labelKey: "app.map_overlay_max_bytes",
-                    min: 65536,
-                    max: 67108864,
-                },
-                {
-                    key: "map_overlay_max_features",
-                    labelKey: "app.map_overlay_max_features",
-                    min: 100,
-                    max: 500000,
-                },
-                {
-                    key: "map_overlay_max_kmz_uncompressed_bytes",
-                    labelKey: "app.map_overlay_max_kmz_uncompressed_bytes",
-                    min: 262144,
-                    max: 134217728,
-                },
-                {
-                    key: "map_overlay_max_sources",
-                    labelKey: "app.map_overlay_max_sources",
-                    min: 1,
-                    max: 256,
-                },
-                {
-                    key: "map_overlay_max_concurrent_jobs",
-                    labelKey: "app.map_overlay_max_concurrent_jobs",
-                    min: 1,
-                    max: 8,
-                },
-                {
-                    key: "map_overlay_path_timeout_seconds",
-                    labelKey: "app.map_overlay_path_timeout_seconds",
-                    min: 5,
-                    max: 300,
-                },
-                {
-                    key: "map_overlay_transfer_timeout_seconds",
-                    labelKey: "app.map_overlay_transfer_timeout_seconds",
-                    min: 15,
-                    max: 600,
-                },
-                {
-                    key: "map_overlay_job_timeout_seconds",
-                    labelKey: "app.map_overlay_job_timeout_seconds",
-                    min: 30,
-                    max: 1800,
-                },
-                {
-                    key: "map_overlay_max_retries",
-                    labelKey: "app.map_overlay_max_retries",
-                    min: 0,
-                    max: 10,
-                },
-                {
-                    key: "map_overlay_retry_delay_seconds",
-                    labelKey: "app.map_overlay_retry_delay_seconds",
-                    min: 1,
-                    max: 120,
-                },
-            ];
-        },
-        isMeshChatXAndroid() {
-            return (
-                typeof window !== "undefined" &&
-                window.MeshChatXAndroid &&
-                typeof window.MeshChatXAndroid.getPlatform === "function" &&
-                window.MeshChatXAndroid.getPlatform() === "android"
-            );
-        },
-        isAndroidLocationSourceAvailable() {
-            return isAndroidLocationSupported();
-        },
-    },
-    watch: {
-        "$route.query"() {
-            this.applyRouteTarget();
-        },
-    },
-    beforeUnmount() {
-        // stop listening for websocket events
-        offWsEvent(WS_EVENTS.CONFIG, this.onConfigEvent);
-        offWsEvent(WS_EVENTS.KEYBOARD_SHORTCUTS, this.onKeyboardShortcutsEvent);
-        offWsEvent(WS_EVENTS.RETICULUM_RELOAD_STATUS, this.onReloadStatusEvent);
-        GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        GlobalEmitter.off(MICRON_WASM_OVERRIDE_CHANGED_EVENT, this.refreshMicronWasmReleaseInfo);
-        window.removeEventListener("keydown", this.onSettingsSearchHotkey);
-        // Fire any pending debounced saves instead of dropping the last
-        // edits made before leaving the page.
-        this.flushPendingConfigSaves();
-    },
-    mounted() {
-        // listen for websocket events
-        onWsEvent(WS_EVENTS.CONFIG, this.onConfigEvent);
-        onWsEvent(WS_EVENTS.KEYBOARD_SHORTCUTS, this.onKeyboardShortcutsEvent);
-        onWsEvent(WS_EVENTS.RETICULUM_RELOAD_STATUS, this.onReloadStatusEvent);
-        GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        GlobalEmitter.on(MICRON_WASM_OVERRIDE_CHANGED_EVENT, this.refreshMicronWasmReleaseInfo);
-        window.addEventListener("keydown", this.onSettingsSearchHotkey);
-
-        this.getConfig();
-        this.refreshMicronWasmReleaseInfo();
-        this.getServerSecurity();
-        this.loadExposureAcknowledgements();
-        this.getTrustedTelemetryPeers();
-        this.loadStickerCount();
-        this.loadGifCount();
-        this.loadVisualiserDisplayPrefsFromStorage();
-        this.loadBatterySaverPrefsFromStorage();
-        this.loadBatteryInterfaceRows();
-        this.loadDesktopCloseSettings();
-        this.loadScreenSecuritySettings();
-        this.loadReticulumInstanceSettings();
-        this.loadAndroidShellPrivacy();
-        try {
-            const savedMode = localStorage.getItem(STORAGE_KEYS.SETTINGS_MODE);
-            if (savedMode === "simple" || savedMode === "advanced") {
-                this.settingsMode = savedMode;
             }
         } catch {
-            /* ignore */
+            // keep local state if the resync fetch also fails
         }
-        this.applyRouteTarget();
-    },
-    methods: {
-        onIdentitySwitched() {
-            // Debounced saves read this.config at fire time. Letting them
-            // run now would PATCH the new identity with the old one's
-            // values.
-            this.cancelPendingConfigSaves();
-            this.getConfig();
-            this.getServerSecurity();
-            this.getTrustedTelemetryPeers();
-            this.loadStickerCount();
-            this.loadGifCount();
-            this.loadBatteryInterfaceRows();
-            this.loadReticulumInstanceSettings();
-            this.loadAndroidShellPrivacy();
-        },
-        onLiveTransportModeChange(value) {
-            const mode = ["auto", "websocket", "webtransport"].includes(value) ? value : "auto";
-            this.config.live_transport_mode = mode;
-            this.updateConfig({ live_transport_mode: mode }, "live_transport_mode");
-        },
-        onWebtransportSidecarChange(value) {
-            const enabled = value === true;
-            this.config.webtransport_sidecar_enabled = enabled;
-            this.updateConfig({ webtransport_sidecar_enabled: enabled }, "webtransport_sidecar_enabled");
-        },
-        async loadDesktopCloseSettings() {
-            if (!DesktopUtils.isDesktop()) {
-                return;
-            }
-            try {
-                const settings = await DesktopUtils.getCloseSettings();
-                if (settings && typeof settings === "object") {
-                    this.desktopCloseSettings = {
-                        closeBehavior: settings.closeBehavior || "ask",
-                        trayEnabled: settings.trayEnabled !== false,
-                    };
-                }
-            } catch (e) {
-                console.log(e);
-            }
-        },
-        async loadScreenSecuritySettings() {
-            this.showWindowsScreenSecurity =
-                typeof DesktopUtils.isWindowsDesktop === "function" && DesktopUtils.isWindowsDesktop();
-            if (!this.showWindowsScreenSecurity) {
-                return;
-            }
-            try {
-                const settings = await DesktopUtils.getScreenSecuritySettings();
-                this.screenSecurityEnabled = settings?.enabled === true;
-            } catch (e) {
-                console.log(e);
-            }
-        },
-        async onScreenSecurityChange(value) {
-            if (this.screenSecuritySaving) {
-                return;
-            }
-            this.screenSecuritySaving = true;
-            const enabled = value === true;
-            try {
-                if (!enabled) {
-                    const confirmed = await DialogUtils.confirm(this.$t("app.screen_security_disable_confirm"));
-                    if (!confirmed) {
-                        this.screenSecurityEnabled = true;
-                        return;
-                    }
-                }
-                const settings = await DesktopUtils.setScreenSecurityEnabled(enabled);
-                this.screenSecurityEnabled = settings?.enabled === true;
-                ToastUtils.success(
-                    this.screenSecurityEnabled
-                        ? this.$t("app.screen_security_enabled_toast")
-                        : this.$t("app.screen_security_disabled_toast")
-                );
-            } catch (e) {
-                console.log(e);
-                this.screenSecurityEnabled = !enabled;
-                ToastUtils.error(this.$t("common.save_failed"));
-            } finally {
-                this.screenSecuritySaving = false;
-            }
-        },
-        async onDesktopTrayEnabledChange(value) {
-            this.desktopCloseSettings.trayEnabled = value === true;
-            try {
-                const settings = await DesktopUtils.setCloseSettings({
-                    trayEnabled: this.desktopCloseSettings.trayEnabled,
-                });
-                if (settings && typeof settings === "object") {
-                    this.desktopCloseSettings = {
-                        closeBehavior: settings.closeBehavior || this.desktopCloseSettings.closeBehavior,
-                        trayEnabled: settings.trayEnabled !== false,
-                    };
-                }
-            } catch (e) {
-                console.log(e);
-                ToastUtils.error(this.$t("common.save_failed"));
-            }
-        },
-        async onDesktopCloseBehaviorChange(value) {
-            if (typeof value === "string" && value) {
-                this.desktopCloseSettings.closeBehavior = value;
-            }
-            try {
-                const settings = await DesktopUtils.setCloseSettings({
-                    closeBehavior: this.desktopCloseSettings.closeBehavior,
-                });
-                if (settings && typeof settings === "object") {
-                    this.desktopCloseSettings = {
-                        closeBehavior: settings.closeBehavior || this.desktopCloseSettings.closeBehavior,
-                        trayEnabled: settings.trayEnabled !== false,
-                    };
-                }
-            } catch (e) {
-                console.log(e);
-                ToastUtils.error(this.$t("common.save_failed"));
-            }
-        },
-        loadVisualiserDisplayPrefsFromStorage() {
-            const p = loadVisualiserDisplayPrefs();
-            this.visualiserShowDisabledInterfaces = p.showDisabledInterfaces;
-            this.visualiserShowDiscoveredInterfaces = p.showDiscoveredInterfaces;
-            this.visualiserRenderer = p.renderer || "auto";
-            this.visualiserViewMode = normalizeVisualiserViewMode(p.viewMode);
-        },
-        onVisualiserShowDisabledChange(val) {
-            this.visualiserShowDisabledInterfaces = val;
-            persistVisualiserShowDisabled(val);
-        },
-        onVisualiserShowDiscoveredChange(val) {
-            this.visualiserShowDiscoveredInterfaces = val;
-            persistVisualiserShowDiscovered(val);
-        },
-        onVisualiserRendererChange() {
-            persistVisualiserRenderer(this.visualiserRenderer);
-        },
-        onVisualiserViewModeChange() {
-            persistVisualiserViewMode(this.visualiserViewMode);
-        },
-        async getTrustedTelemetryPeers() {
-            try {
-                const response = await window.api.get(apiPath("/telemetry/trusted-peers"));
-                this.trustedTelemetryPeers = response.data.trusted_peers;
-            } catch (e) {
-                console.error("Failed to fetch trusted telemetry peers", e);
-            }
-        },
-        async revokeTelemetryTrust(peer) {
-            try {
-                await window.api.patch(apiPath(`/telephone/contacts/${peer.id}`), {
-                    is_telemetry_trusted: false,
-                });
-                this.getTrustedTelemetryPeers();
-                ToastUtils.success(this.$t("app.telemetry_trust_revoked", { name: peer.name }));
-            } catch (e) {
-                ToastUtils.error(this.$t("app.telemetry_trust_failed"));
-                console.error(e);
-            }
-        },
-        onSettingsSearchInput(e) {
-            const el = e?.target;
-            if (!el || el.tagName !== "INPUT") return;
-            this.searchQuery = el.value;
-            if (!normalizeSearchString(this.searchQuery)) {
-                this.searchTabFilter = null;
-            }
-        },
-        onSettingsSearchCompositionEnd(e) {
-            const el = e?.target;
-            if (!el || el.tagName !== "INPUT") return;
-            this.searchQuery = el.value;
-        },
-        clearSettingsSearch() {
-            this.searchQuery = "";
-            this.searchTabFilter = null;
-        },
-        onSettingsSearchHotkey(e) {
-            if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
-            const active = document.activeElement;
-            const inField =
-                active && (["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName) || active.isContentEditable);
-            if (inField) return;
-            e.preventDefault();
-            const input = this.$refs.settingsSearchInput;
-            if (input && typeof input.focus === "function") {
-                input.focus();
-                if (typeof input.select === "function") {
-                    input.select();
-                }
-            }
-        },
-        onSettingsNavSelect(tabId) {
-            if (this.settingsSearchActive) {
-                this.searchTabFilter = this.searchTabFilter === tabId ? null : tabId;
-                return;
-            }
-            this.selectSettingsTab(tabId);
-        },
-        sectionAvailable(sectionKey) {
-            if (sectionKey === "plugins" && useAuthStore().pluginsEnabled === false) {
-                return false;
-            }
-            if (sectionKey === "updates" && !UPDATE_SYSTEM_ROLLOUT) {
-                return false;
-            }
-            return true;
-        },
-        sectionSearchTexts(sectionKey) {
-            const keywords = this.sectionKeywords[sectionKey] || [];
-            return [...keywords, ...settingsSectionSearchExtras(sectionKey)];
-        },
-        sectionMatchesQuery(sectionKey) {
-            if (!this.sectionAvailable(sectionKey)) return false;
-            const matched = this.settingsSearchMatchedKeys;
-            if (!matched) return true;
-            return matched.has(sectionKey);
-        },
-        shareAndroidApk() {
-            const bridge = new AndroidBridge();
-            if (!bridge.shareApk()) {
-                ToastUtils.error(this.$t("settings.share_apk_failed"));
-            }
-        },
-        loadAndroidShellPrivacy() {
-            if (!this.isMeshChatXAndroid) {
-                return;
-            }
-            const bridge = new AndroidBridge();
-            this.androidShellPrivacy = {
-                blockScreenshots: bridge.getBlockScreenshots(),
-                clearClipboardOnBackground: bridge.getClearClipboardOnBackground(),
-            };
-            this.androidRemoteBackendUrl = bridge.getRemoteBackendUrl() || "";
-            this.androidEffectiveBackendUrl = bridge.getEffectiveBackendUrl() || "";
-            this.androidRemoteBackendActive = bridge.isRemoteBackend() === true;
-        },
-        applyAndroidRemoteBackend() {
-            const bridge = new AndroidBridge();
-            const draft = (this.androidRemoteBackendUrl || "").trim();
-            const result = bridge.setRemoteBackendUrlAndRestart(draft);
-            if (result === "invalid") {
-                ToastUtils.error(this.$t("settings.android_remote_backend_invalid"));
-                return;
-            }
-            if (result === "unsupported") {
-                ToastUtils.error(this.$t("settings.android_privacy_save_failed"));
-                return;
-            }
-            if (result === "unchanged") {
-                ToastUtils.info(this.$t("settings.android_remote_backend_unchanged"));
-                return;
-            }
-            ToastUtils.success(this.$t("settings.android_remote_backend_restarting"));
-        },
-        clearAndroidRemoteBackend() {
-            this.androidRemoteBackendUrl = "";
-            const bridge = new AndroidBridge();
-            const result = bridge.setRemoteBackendUrlAndRestart("");
-            if (result === "unsupported") {
-                ToastUtils.error(this.$t("settings.android_privacy_save_failed"));
-                return;
-            }
-            if (result === "unchanged") {
-                ToastUtils.info(this.$t("settings.android_remote_backend_already_local"));
-                return;
-            }
-            ToastUtils.success(this.$t("settings.android_remote_backend_restarting"));
-        },
-        saveAndroidBlockScreenshots() {
-            const bridge = new AndroidBridge();
-            const enabled = Boolean(this.androidShellPrivacy.blockScreenshots);
-            if (!bridge.setBlockScreenshots(enabled)) {
-                this.androidShellPrivacy.blockScreenshots = !enabled;
-                ToastUtils.error(this.$t("settings.android_privacy_save_failed"));
-                return;
-            }
-            ToastUtils.success(
-                enabled
-                    ? this.$t("settings.android_block_screenshots_on")
-                    : this.$t("settings.android_block_screenshots_off")
-            );
-        },
-        saveAndroidClearClipboardOnBackground() {
-            const bridge = new AndroidBridge();
-            const enabled = Boolean(this.androidShellPrivacy.clearClipboardOnBackground);
-            if (!bridge.setClearClipboardOnBackground(enabled)) {
-                this.androidShellPrivacy.clearClipboardOnBackground = !enabled;
-                ToastUtils.error(this.$t("settings.android_privacy_save_failed"));
-                return;
-            }
-            ToastUtils.success(
-                enabled
-                    ? this.$t("settings.android_clear_clipboard_on_background_on")
-                    : this.$t("settings.android_clear_clipboard_on_background_off")
-            );
-        },
-        matchesSearch(...texts) {
-            return matchesSettingSearch(texts, (k) => this.$t(k), this.searchQuery);
-        },
-        showSection(sectionKey) {
-            if (!this.sectionAvailable(sectionKey)) {
-                return false;
-            }
-            if (this.settingsSearchActive) {
-                if (!this.sectionMatchesQuery(sectionKey)) {
-                    return false;
-                }
-                const filter = this.searchTabFilter;
-                if (filter && this.settingsSearchMatchCounts[filter] > 0) {
-                    return settingsSectionBelongsToTab(sectionKey, filter);
-                }
-                return true;
-            }
-            if (this.settingsMode === "simple" && isAdvancedSettingsSection(sectionKey)) {
-                return false;
-            }
-            const tab = SETTINGS_TABS.find((entry) => entry.id === this.effectiveSettingsTab);
-            return Boolean(tab && tab.sections.includes(sectionKey));
-        },
-        applyRouteTarget() {
-            const requestedSection = this.$route?.query?.section;
-            const requestedTab = this.$route?.query?.tab;
-            if (typeof requestedSection === "string" && requestedSection) {
-                const tab = SETTINGS_TABS.find((entry) => entry.sections.includes(requestedSection));
-                if (tab) {
-                    this.selectSettingsTab(tab.id);
-                }
-                this.$nextTick(() => {
-                    const el = document.querySelector(`[data-settings-section="${requestedSection}"]`);
-                    if (el && typeof el.scrollIntoView === "function") {
-                        el.scrollIntoView({ behavior: "smooth", block: "start" });
-                    }
-                });
-                return;
-            }
-            if (typeof requestedTab === "string" && requestedTab) {
-                this.selectSettingsTab(requestedTab);
-            }
-        },
-        selectSettingsTab(tabId) {
-            const normalized = normalizeSettingsTabId(tabId);
-            // Programmatic selection of an all-advanced tab while in simple
-            // mode promotes to advanced so the request is not silently dropped.
-            if (
-                this.settingsMode === "simple" &&
-                !this.settingsSearchActive &&
-                !settingsTabHasVisibleSections(getSettingsTab(normalized), "simple")
-            ) {
-                this.onSettingsModeChange("advanced");
-            }
-            this.activeSettingsTab = normalized;
-        },
-        onSettingsModeChange(mode) {
-            this.settingsMode = mode === "simple" ? "simple" : "advanced";
-            try {
-                localStorage.setItem(STORAGE_KEYS.SETTINGS_MODE, this.settingsMode);
-            } catch {
-                /* ignore */
-            }
-        },
-        onConfigEvent(json) {
-            if (json.config) {
-                const merged = { ...this.config, ...json.config };
-                // Keep fields whose debounced save is still pending so an
-                // in-flight edit is not reverted mid-debounce.
-                for (const key of this.pendingConfigSaveKeys()) {
-                    if (this.config && key in this.config) {
-                        merged[key] = this.config[key];
-                    }
-                }
-                this.config = merged;
-                this.sanitizeColorConfigFields();
-                this.syncLxmfTransferLimitInputs();
-            }
-        },
-        onKeyboardShortcutsEvent(json) {
-            this.shortcuts = json.shortcuts;
-        },
-        onReloadStatusEvent(json) {
-            const message = json.message || this.$t("app.reloading_rns");
-            this.reloadRnsStatusMessage = message;
-            this.reloadingRns = json.in_progress !== false;
-            const toastKey = "settings-rns-reload";
-            if (json.level === "error") {
-                ToastUtils.dismiss(toastKey);
-                ToastUtils.error(message, 7000);
-            } else if (json.level === "success") {
-                ToastUtils.dismiss(toastKey);
-                ToastUtils.success(message, 5000);
-            } else {
-                ToastUtils.info(message, 2500, toastKey);
-            }
-        },
-        onWebsocketMessage(message) {
-            let json;
-            try {
-                if (
-                    message &&
-                    typeof message === "object" &&
-                    typeof message.type === "string" &&
-                    message.data === undefined
-                ) {
-                    json = message;
-                } else {
-                    const raw = typeof message === "string" ? message : message?.data;
-                    json = typeof raw === "string" ? JSON.parse(raw) : message;
-                }
-            } catch {
-                return;
-            }
-            if (!json || typeof json !== "object" || typeof json.type !== "string") {
-                return;
-            }
-            switch (json.type) {
-                case "config":
-                    return this.onConfigEvent(json);
-                case "keyboard_shortcuts":
-                    return this.onKeyboardShortcutsEvent(json);
-                case "reticulum_reload_status":
-                    return this.onReloadStatusEvent(json);
-                default:
-                    break;
-            }
-        },
-        async getConfig() {
-            try {
-                const merged = await fetchMergedConfig(window.api, this.config);
-                if (merged) {
-                    this.config = this.configPreservingPendingSaves(merged);
-                    normalizeConfigColors(this.config);
-                    this.syncLxmfTransferLimitInputs();
-                    const inbound = Number(this.config.lxmf_inbound_stamp_cost);
-                    if (inbound > 0) {
-                        this.lastRememberedInboundStampCost = Math.min(254, inbound);
-                    }
-                }
-                this.getKeyboardShortcuts();
-            } catch (e) {
-                console.log(e);
-            }
-        },
-        loadExposureAcknowledgements() {
-            try {
-                this.exposureAckFirewall = localStorage.getItem(STORAGE_KEYS.EXPOSURE_ACK_FIREWALL) === "1";
-                this.exposureAckVpn = localStorage.getItem(STORAGE_KEYS.EXPOSURE_ACK_VPN) === "1";
-            } catch {
-                this.exposureAckFirewall = false;
-                this.exposureAckVpn = false;
-            }
-        },
-        persistExposureAcknowledgements() {
-            try {
-                localStorage.setItem(STORAGE_KEYS.EXPOSURE_ACK_FIREWALL, this.exposureAckFirewall ? "1" : "0");
-                localStorage.setItem(STORAGE_KEYS.EXPOSURE_ACK_VPN, this.exposureAckVpn ? "1" : "0");
-            } catch {
-                // ignore storage failures
-            }
-        },
-        async getServerSecurity() {
-            try {
-                const response = await window.api.get(apiPath("/server/security"));
-                this.serverSecurity = { ...this.serverSecurity, ...response.data };
-            } catch (e) {
-                console.log(e);
-            }
-        },
-        async onPrivacyModeChange(value) {
-            await this.updateConfig({ privacy_mode_enabled: value }, "privacy_mode_enabled");
-        },
-        async onMultiSessionWarningChange(value) {
-            await this.updateConfig({ multi_session_warning_enabled: value }, "multi_session_warning_enabled");
-        },
-        onWebUiAllowlistChange() {
-            this.queueConfigSave(
-                "webUiAllowlist",
-                async () => {
-                    try {
-                        const response = await window.api.patch(apiPath("/server/security"), {
-                            web_ui_ip_allowlist: this.serverSecurity.web_ui_ip_allowlist,
-                        });
-                        this.serverSecurity = { ...this.serverSecurity, ...response.data };
-                        ToastUtils.success(
-                            this.$t("app.setting_auto_saved", { label: this.$t("app.web_ui_ip_allowlist") })
-                        );
-                    } catch (e) {
-                        ToastUtils.error(this.$t("common.save_failed"));
-                        console.log(e);
-                    }
-                },
-                800,
-                []
-            );
-        },
-        getKeyboardShortcuts() {
-            WebSocketConnection.send(
-                JSON.stringify({
-                    type: "keyboard_shortcuts.get",
-                })
-            );
-        },
-        getShortcutKeys(action) {
-            const shortcut = this.shortcuts.find((s) => s.action === action);
-            if (shortcut) return shortcut.keys;
+    }
+}
 
-            // Fallback to default
-            const def = KeyboardShortcuts.getDefaultShortcuts().find((s) => s.action === action);
-            return def ? def.keys : [];
+async function onMapOverlayLimitChange(key) {
+    const field = mapOverlayLimitFields.value.find((f) => f.key === key);
+    let value = Number(config[key]);
+    if (!Number.isFinite(value)) {
+        return;
+    }
+    if (field) {
+        value = Math.max(field.min, Math.min(field.max, Math.trunc(value)));
+        config[key] = value;
+    }
+    await updateConfig({ [key]: value }, key);
+}
+
+function syncLxmfTransferLimitInputs() {
+    const incoming = syncIncomingDeliveryFieldsFromBytes(config.lxmf_delivery_transfer_limit_in_bytes);
+    lxmfIncomingDeliveryPreset.value = incoming.preset;
+    lxmfIncomingDeliveryCustomAmount.value = incoming.customAmount;
+    lxmfIncomingDeliveryCustomUnit.value = incoming.customUnit;
+    lxmfPropagationTransferLimitInputMb.value = bytesToMb(config.lxmf_propagation_transfer_limit_in_bytes);
+    lxmfPropagationSyncLimitInputMb.value = bytesToMb(config.lxmf_propagation_sync_limit_in_bytes);
+}
+
+function bytesToMb(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) {
+        return 0;
+    }
+    return Math.max(0.001, Math.round((n / 1000000) * 1000) / 1000);
+}
+
+function mbToBytes(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) {
+        return 1000;
+    }
+    return Math.max(1000, Math.round(n * 1000000));
+}
+
+function formatByteSize(bytes) {
+    const value = Number(bytes);
+    if (!Number.isFinite(value) || value < 0) return "0 B";
+    if (value < 1000) return `${Math.round(value)} B`;
+    if (value < 1000 * 1000) return `${(value / 1000).toFixed(1)} KB`;
+    if (value < 1000 * 1000 * 1000) return `${(value / (1000 * 1000)).toFixed(2)} MB`;
+    return `${(value / (1000 * 1000 * 1000)).toFixed(2)} GB`;
+}
+
+function sanitizeColorConfigFields() {
+    if (!config) return;
+    normalizeConfigColors(config);
+}
+
+async function onAnnounceLimitsChange() {
+    const c = config;
+    await updateConfig(
+        {
+            announce_max_stored_lxmf_delivery: numOrNull(c.announce_max_stored_lxmf_delivery),
+            announce_max_stored_nomadnetwork_node: numOrNull(c.announce_max_stored_nomadnetwork_node),
+            announce_max_stored_lxmf_propagation: numOrNull(c.announce_max_stored_lxmf_propagation),
+            announce_max_stored_map_data: numOrNull(c.announce_max_stored_map_data),
+            announce_fetch_limit_lxmf_delivery: numOrNull(c.announce_fetch_limit_lxmf_delivery),
+            announce_fetch_limit_nomadnetwork_node: numOrNull(c.announce_fetch_limit_nomadnetwork_node),
+            announce_fetch_limit_lxmf_propagation: numOrNull(c.announce_fetch_limit_lxmf_propagation),
+            announce_fetch_limit_map_data: numOrNull(c.announce_fetch_limit_map_data),
+            announce_search_max_fetch: numOrNull(c.announce_search_max_fetch),
+            discovered_interfaces_max_return: numOrNull(c.discovered_interfaces_max_return),
         },
-        async saveShortcut(action, keys) {
-            await KeyboardShortcuts.saveShortcut(action, keys);
-            ToastUtils.success(this.$t("settings.shortcut_saved"));
+        "announce_limits"
+    );
+}
+
+async function onAnnounceStoreToggle(key, value) {
+    config[key] = value;
+    await updateConfig({ [key]: value }, key);
+}
+
+async function copyValue(value, label) {
+    if (!value) {
+        ToastUtils.warning(`Nothing to copy for ${label}`);
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(value);
+        ToastUtils.success(`${label} copied to clipboard`);
+    } catch {
+        ToastUtils.info(`${label}: ${value}`);
+    }
+}
+
+async function onThemeChange() {
+    applyAppearanceTheme(config);
+    await updateConfig(
+        {
+            theme: config.theme,
         },
-        async deleteShortcut(action) {
-            await KeyboardShortcuts.deleteShortcut(action);
-            ToastUtils.success(this.$t("settings.shortcut_deleted"));
+        "theme"
+    );
+}
+
+async function onThemePresetChange() {
+    applyAppearanceTheme(config);
+    await updateConfig(
+        {
+            theme_preset: config.theme_preset,
         },
-        // Debounced config saves are tracked as {timer, run, configKeys}
-        // entries so they can be cancelled on identity switch, flushed on
-        // unmount, and so a wholesale config replace can keep fields that
-        // still have a save in flight.
-        queueConfigSave(key, run, delay, configKeys = null) {
-            this.cancelConfigSave(key);
-            const entry = { timer: null, run, configKeys: configKeys || [key] };
-            entry.timer = setTimeout(() => {
-                if (this.saveTimeouts[key] === entry) {
-                    this.saveTimeouts[key] = null;
-                }
-                run();
-            }, delay);
-            this.saveTimeouts[key] = entry;
-        },
-        cancelConfigSave(key) {
-            const entry = this.saveTimeouts[key];
-            if (entry) {
-                clearTimeout(entry.timer);
-                this.saveTimeouts[key] = null;
-            }
-        },
-        cancelPendingConfigSaves() {
-            for (const key of Object.keys(this.saveTimeouts)) {
-                this.cancelConfigSave(key);
-            }
-        },
-        flushPendingConfigSaves() {
-            for (const key of Object.keys(this.saveTimeouts)) {
-                const entry = this.saveTimeouts[key];
-                if (!entry) {
-                    continue;
-                }
-                clearTimeout(entry.timer);
-                this.saveTimeouts[key] = null;
-                // Fire the pending save now instead of silently dropping
-                // the last edits made before leaving the page.
-                Promise.resolve()
-                    .then(() => entry.run())
-                    .catch((e) => console.log(e));
-            }
-        },
-        pendingConfigSaveKeys() {
-            const keys = new Set();
-            for (const entry of Object.values(this.saveTimeouts)) {
-                if (!entry) {
-                    continue;
-                }
-                for (const k of entry.configKeys || []) {
-                    keys.add(k);
-                }
-            }
-            return keys;
-        },
-        configPreservingPendingSaves(next) {
-            if (!next || typeof next !== "object") {
-                return next;
-            }
-            const pending = this.pendingConfigSaveKeys();
-            if (pending.size === 0) {
-                return next;
-            }
-            const merged = { ...next };
-            for (const key of pending) {
-                if (this.config && key in this.config) {
-                    merged[key] = this.config[key];
-                }
-            }
-            return merged;
-        },
-        async onLimitedBandwidthEnabledChange(value) {
-            this.config.limited_bandwidth_enabled = value === true;
-            await this.updateConfig(
-                { limited_bandwidth_enabled: this.config.limited_bandwidth_enabled },
-                "limited_bandwidth"
-            );
-        },
-        async updateConfig(config, label = null) {
-            try {
-                const newConfig = await patchServerConfig(config, window.api);
-                publishPatchedConfig(newConfig);
-                this.config = this.configPreservingPendingSaves(newConfig);
-                normalizeConfigColors(this.config);
-                this.syncLxmfTransferLimitInputs();
-                if (label) {
-                    ToastUtils.success(this.$t("app.setting_auto_saved", { label: this.$t(`app.${label}`) }));
-                }
-            } catch (e) {
-                const detail = e?.response?.data?.error || e?.response?.data?.message;
-                ToastUtils.error(detail || this.$t("common.save_failed"));
-                console.log(e);
-                try {
-                    const fresh = await fetchMergedConfig(window.api, this.config);
-                    if (fresh) {
-                        for (const key of Object.keys(config)) {
-                            if (key in fresh) {
-                                this.config[key] = fresh[key];
-                            }
-                        }
-                    }
-                } catch {
-                    // keep local state if the resync fetch also fails
-                }
-            }
-        },
-        async onMapOverlayLimitChange(key) {
-            const field = this.mapOverlayLimitFields.find((f) => f.key === key);
-            let value = Number(this.config[key]);
-            if (!Number.isFinite(value)) {
-                return;
-            }
-            if (field) {
-                value = Math.max(field.min, Math.min(field.max, Math.trunc(value)));
-                this.config[key] = value;
-            }
-            await this.updateConfig({ [key]: value }, key);
-        },
-        syncLxmfTransferLimitInputs() {
-            const incoming = syncIncomingDeliveryFieldsFromBytes(this.config.lxmf_delivery_transfer_limit_in_bytes);
-            this.lxmfIncomingDeliveryPreset = incoming.preset;
-            this.lxmfIncomingDeliveryCustomAmount = incoming.customAmount;
-            this.lxmfIncomingDeliveryCustomUnit = incoming.customUnit;
-            this.lxmfPropagationTransferLimitInputMb = this.bytesToMb(
-                this.config.lxmf_propagation_transfer_limit_in_bytes
-            );
-            this.lxmfPropagationSyncLimitInputMb = this.bytesToMb(this.config.lxmf_propagation_sync_limit_in_bytes);
-        },
-        bytesToMb(value) {
-            const n = Number(value);
-            if (!Number.isFinite(n) || n <= 0) {
-                return 0;
-            }
-            return Math.max(0.001, Math.round((n / 1000000) * 1000) / 1000);
-        },
-        mbToBytes(value) {
-            const n = Number(value);
-            if (!Number.isFinite(n) || n <= 0) {
-                return 1000;
-            }
-            return Math.max(1000, Math.round(n * 1000000));
-        },
-        formatByteSize(bytes) {
-            const value = Number(bytes);
-            if (!Number.isFinite(value) || value < 0) return "0 B";
-            if (value < 1000) return `${Math.round(value)} B`;
-            if (value < 1000 * 1000) return `${(value / 1000).toFixed(1)} KB`;
-            if (value < 1000 * 1000 * 1000) return `${(value / (1000 * 1000)).toFixed(2)} MB`;
-            return `${(value / (1000 * 1000 * 1000)).toFixed(2)} GB`;
-        },
-        sanitizeColorConfigFields() {
-            if (!this.config) return;
-            normalizeConfigColors(this.config);
-        },
-        async onAnnounceLimitsChange() {
-            const c = this.config;
-            await this.updateConfig(
+        "theme_preset"
+    );
+}
+
+function onAccentColorChange() {
+    queueConfigSave(
+        "accent_color",
+        async () => {
+            applyAppearanceTheme(config);
+            await updateConfig(
                 {
-                    announce_max_stored_lxmf_delivery: numOrNull(c.announce_max_stored_lxmf_delivery),
-                    announce_max_stored_nomadnetwork_node: numOrNull(c.announce_max_stored_nomadnetwork_node),
-                    announce_max_stored_lxmf_propagation: numOrNull(c.announce_max_stored_lxmf_propagation),
-                    announce_max_stored_map_data: numOrNull(c.announce_max_stored_map_data),
-                    announce_fetch_limit_lxmf_delivery: numOrNull(c.announce_fetch_limit_lxmf_delivery),
-                    announce_fetch_limit_nomadnetwork_node: numOrNull(c.announce_fetch_limit_nomadnetwork_node),
-                    announce_fetch_limit_lxmf_propagation: numOrNull(c.announce_fetch_limit_lxmf_propagation),
-                    announce_fetch_limit_map_data: numOrNull(c.announce_fetch_limit_map_data),
-                    announce_search_max_fetch: numOrNull(c.announce_search_max_fetch),
-                    discovered_interfaces_max_return: numOrNull(c.discovered_interfaces_max_return),
+                    accent_color: config.accent_color,
                 },
-                "announce_limits"
+                "accent_color"
             );
         },
-        async onAnnounceStoreToggle(key, value) {
-            this.config[key] = value;
-            await this.updateConfig({ [key]: value }, key);
+        600
+    );
+}
+
+function onCustomCanvasColorChange() {
+    queueConfigSave(
+        "custom_canvas_color",
+        async () => {
+            applyAppearanceTheme(config);
+            await updateConfig(
+                {
+                    custom_canvas_color: config.custom_canvas_color,
+                },
+                "custom_canvas_color"
+            );
         },
-        async copyValue(value, label) {
-            if (!value) {
-                ToastUtils.warning(`Nothing to copy for ${label}`);
-                return;
+        600
+    );
+}
+
+function onCustomSurfaceColorChange() {
+    queueConfigSave(
+        "custom_surface_color",
+        async () => {
+            applyAppearanceTheme(config);
+            await updateConfig(
+                {
+                    custom_surface_color: config.custom_surface_color,
+                },
+                "custom_surface_color"
+            );
+        },
+        600
+    );
+}
+
+async function onMessagesSidebarPositionChange() {
+    const v = config.messages_sidebar_position === "right" ? "right" : "left";
+    config.messages_sidebar_position = v;
+    await updateConfig(
+        {
+            messages_sidebar_position: v,
+        },
+        "messages_sidebar_position"
+    );
+}
+
+async function onAppSidebarLayoutChange() {
+    const v = config.app_sidebar_layout === "classic" ? "classic" : "grouped";
+    config.app_sidebar_layout = v;
+    await updateConfig(
+        {
+            app_sidebar_layout: v,
+        },
+        "app_sidebar_layout"
+    );
+}
+
+async function onMessageFontSizeChange() {
+    queueConfigSave(
+        "message_font_size",
+        async () => {
+            await updateConfig(
+                {
+                    message_font_size: config.message_font_size,
+                },
+                "message_font_size"
+            );
+        },
+        1000
+    );
+}
+
+async function onDisplayNameChange() {
+    if (!String(config.display_name ?? "").trim()) {
+        // An empty field is a step towards typing a new name. Saving
+        // it would bounce the saved name back into the field and
+        // report a save that changed nothing.
+        cancelConfigSave("display_name");
+        return;
+    }
+    queueConfigSave(
+        "display_name",
+        async () => {
+            await updateConfig(
+                {
+                    display_name: config.display_name,
+                },
+                "display_name"
+            );
+        },
+        600
+    );
+}
+
+async function onDisplayNameBlur() {
+    if (String(config.display_name ?? "").trim()) {
+        return;
+    }
+    // Leaving the field empty restores the saved name and says so,
+    // instead of silently reverting after a claimed save.
+    await getConfig();
+    ToastUtils.info(t("app.display_name_required"));
+}
+
+async function onMessageIconSizeChange() {
+    queueConfigSave(
+        "message_icon_size",
+        async () => {
+            await updateConfig(
+                {
+                    message_icon_size: config.message_icon_size,
+                },
+                "message_icon_size"
+            );
+        },
+        1000
+    );
+}
+
+function onUiTransparencyChange() {
+    queueConfigSave(
+        "ui_transparency",
+        async () => {
+            const n = Number(config.ui_transparency);
+            const v = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0;
+            config.ui_transparency = v;
+            await updateConfig(
+                {
+                    ui_transparency: v,
+                },
+                "ui_transparency"
+            );
+        },
+        400
+    );
+}
+
+async function onUiGlassEnabledChange() {
+    await updateConfig(
+        {
+            ui_glass_enabled: config.ui_glass_enabled,
+        },
+        "ui_glass_enabled"
+    );
+}
+
+async function onMessagesMultiPaneEnabledChange() {
+    await updateConfig(
+        {
+            messages_multi_pane_enabled: config.messages_multi_pane_enabled,
+        },
+        "messages_multi_pane_enabled"
+    );
+}
+
+async function onNomadTabsEnabledChange() {
+    await updateConfig(
+        {
+            nomad_tabs_enabled: config.nomad_tabs_enabled,
+        },
+        "nomad_tabs_enabled"
+    );
+}
+
+async function onNomadPrivateTabsEnabledChange() {
+    await updateConfig(
+        {
+            nomad_private_tabs_enabled: config.nomad_private_tabs_enabled,
+        },
+        "nomad_private_tabs_enabled"
+    );
+}
+
+async function onNomadHistoryEnabledChange() {
+    await updateConfig(
+        {
+            nomad_history_enabled: config.nomad_history_enabled,
+        },
+        "nomad_history_enabled"
+    );
+}
+
+async function onUiFontFamilyChange() {
+    await updateConfig(
+        {
+            ui_font_family: config.ui_font_family,
+        },
+        "ui_font_family"
+    );
+}
+
+async function onUiCustomFontChange(payload) {
+    if (!payload || typeof payload !== "object") return;
+    const patch = {};
+    if (typeof payload.ui_font_family === "string") patch.ui_font_family = payload.ui_font_family;
+    if (typeof payload.ui_custom_font_name === "string") patch.ui_custom_font_name = payload.ui_custom_font_name;
+    if (typeof payload.ui_custom_font_data === "string") patch.ui_custom_font_data = payload.ui_custom_font_data;
+    if (Object.keys(patch).length) {
+        Object.assign(config, patch);
+        await updateConfig(patch, "ui_font_family");
+    }
+}
+
+async function onRrcEnabledChange() {
+    await updateConfig(
+        {
+            rrc_enabled: config.rrc_enabled,
+        },
+        "rrc_enabled"
+    );
+}
+
+async function onRrcUnreadBadgesEnabledChange() {
+    await updateConfig(
+        {
+            rrc_unread_badges_enabled: config.rrc_unread_badges_enabled,
+        },
+        "rrc_unread_badges_enabled"
+    );
+}
+
+async function resetAppearanceDefaults() {
+    config.theme = "system";
+    config.theme_preset = "default";
+    config.accent_color = null;
+    config.custom_canvas_color = null;
+    config.custom_surface_color = null;
+    config.messages_sidebar_position = "left";
+    config.app_sidebar_layout = "grouped";
+    config.message_font_size = 14;
+    config.message_icon_size = 28;
+    config.ui_transparency = 0;
+    config.ui_glass_enabled = true;
+    config.message_outbound_bubble_color = "#4f46e5";
+    config.message_inbound_bubble_color = null;
+    config.message_failed_bubble_color = "#ef4444";
+    config.message_waiting_bubble_color = "#e5e7eb";
+    applyAppearanceTheme(config);
+    await updateConfig(
+        {
+            theme: "system",
+            theme_preset: "default",
+            accent_color: null,
+            custom_canvas_color: null,
+            custom_surface_color: null,
+            messages_sidebar_position: "left",
+            app_sidebar_layout: "grouped",
+            message_font_size: 14,
+            message_icon_size: 28,
+            ui_transparency: 0,
+            ui_glass_enabled: true,
+            message_outbound_bubble_color: "#4f46e5",
+            message_inbound_bubble_color: null,
+            message_failed_bubble_color: "#ef4444",
+            message_waiting_bubble_color: "#e5e7eb",
+        },
+        "appearance"
+    );
+}
+
+async function onMessageBubbleColorChange(type) {
+    const timeoutKey = `message_${type}_bubble_color`;
+    queueConfigSave(
+        timeoutKey,
+        async () => {
+            const configKey = `message_${type}_bubble_color`;
+            await updateConfig(
+                {
+                    [configKey]: config[configKey],
+                },
+                configKey
+            );
+        },
+        1000
+    );
+}
+
+function onDetailedOutboundSendStatusChange(event) {
+    const checked = event.target.checked;
+    useConfigStore().detailedOutboundSendStatus = checked;
+    try {
+        localStorage.setItem(STORAGE_KEYS.DETAILED_OUTBOUND_SEND_STATUS, checked ? "true" : "false");
+    } catch {
+        // ignore
+    }
+}
+
+function onOutboundTransferProgressEnabledChange(event) {
+    const checked = event.target.checked;
+    useConfigStore().outboundTransferProgressEnabled = checked;
+    try {
+        localStorage.setItem(STORAGE_KEYS.OUTBOUND_TRANSFER_PROGRESS_ENABLED, checked ? "true" : "false");
+    } catch {
+        // ignore
+    }
+}
+
+function onMessageTimestampGroupingChange(event) {
+    const checked = event.target.checked;
+    useConfigStore().messageTimestampGroupingEnabled = checked;
+    try {
+        localStorage.setItem(STORAGE_KEYS.MESSAGE_TIMESTAMP_GROUPING_ENABLED, checked ? "true" : "false");
+    } catch {
+        // ignore
+    }
+}
+
+async function onLanguageSectionChange(language) {
+    config.language = language;
+    await onLanguageChange();
+}
+
+async function onLanguageChange() {
+    const code = normalizeUiLocaleCode(config.language);
+    config.language = code;
+    await setLocale(resolveComponentI18n(), code);
+    await updateConfig(
+        {
+            language: code,
+        },
+        "language"
+    );
+}
+
+async function onAutoResendFailedMessagesWhenAnnounceReceivedChangeWrapper(value) {
+    config.auto_resend_failed_messages_when_announce_received = value;
+    await onAutoResendFailedMessagesWhenAnnounceReceivedChange();
+}
+
+async function onDeliveryHelptipsEnabledChangeWrapper(value) {
+    config.delivery_helptips_enabled = value;
+    await onDeliveryHelptipsEnabledChange();
+}
+
+async function onDeliveryHelptipsEnabledChange() {
+    await updateConfig(
+        {
+            delivery_helptips_enabled: config.delivery_helptips_enabled,
+        },
+        "delivery_helptips"
+    );
+}
+
+async function onAutoResendFailedMessagesWhenAnnounceReceivedChange() {
+    await updateConfig(
+        {
+            auto_resend_failed_messages_when_announce_received:
+                config.auto_resend_failed_messages_when_announce_received,
+        },
+        "auto_resend"
+    );
+}
+
+async function onAllowAutoResendingFailedMessagesWithAttachmentsChangeWrapper(value) {
+    config.allow_auto_resending_failed_messages_with_attachments = value;
+    await onAllowAutoResendingFailedMessagesWithAttachmentsChange();
+}
+
+async function onAllowAutoResendingFailedMessagesWithAttachmentsChange() {
+    await updateConfig(
+        {
+            allow_auto_resending_failed_messages_with_attachments:
+                config.allow_auto_resending_failed_messages_with_attachments,
+        },
+        "retry_attachments"
+    );
+}
+
+async function onAutoSendFailedMessagesToPropagationNodeChangeWrapper(value) {
+    config.auto_send_failed_messages_to_propagation_node = value;
+    await onAutoSendFailedMessagesToPropagationNodeChange();
+}
+
+async function onAutoSendFailedMessagesToPropagationNodeChange() {
+    await updateConfig(
+        {
+            auto_send_failed_messages_to_propagation_node: config.auto_send_failed_messages_to_propagation_node,
+        },
+        "auto_fallback"
+    );
+}
+
+async function onShowSuggestedCommunityInterfacesChangeWrapper(value) {
+    config.show_suggested_community_interfaces = value;
+    await onShowSuggestedCommunityInterfacesChange();
+}
+
+async function onShowSuggestedCommunityInterfacesChange() {
+    await updateConfig(
+        {
+            show_suggested_community_interfaces: config.show_suggested_community_interfaces,
+        },
+        "community_interfaces"
+    );
+}
+
+async function onLxmfPreferredPropagationNodeDestinationHashChange() {
+    queueConfigSave(
+        "preferred_node",
+        async () => {
+            await savePreferredPropagationNodeHash(false);
+        },
+        1000,
+        ["lxmf_preferred_propagation_node_destination_hash"]
+    );
+}
+
+function onPreferredPropagationNodePaste(event) {
+    const text = event.clipboardData?.getData("text") || "";
+    const parsed = Utils.parseDestinationHash(text);
+    if (!parsed) {
+        return;
+    }
+    event.preventDefault();
+    config.lxmf_preferred_propagation_node_destination_hash = parsed;
+    savePreferredPropagationNodeHash(true);
+}
+
+async function pastePreferredPropagationNodeHash() {
+    const result = await readTextFromClipboard();
+    if (!result.ok) {
+        ToastUtils.error(t("messages.failed_read_clipboard"));
+        return;
+    }
+    const parsed = Utils.parseDestinationHash(result.text);
+    if (!parsed) {
+        ToastUtils.error(t("tools.propagation_nodes.invalid_hash"));
+        return;
+    }
+    config.lxmf_preferred_propagation_node_destination_hash = parsed;
+    await savePreferredPropagationNodeHash(true);
+}
+
+async function clearPreferredPropagationNodeHash() {
+    config.lxmf_preferred_propagation_node_destination_hash = "";
+    await savePreferredPropagationNodeHash(true);
+}
+
+async function savePreferredPropagationNodeHash(showInvalidToast) {
+    cancelConfigSave("preferred_node");
+    const raw = config.lxmf_preferred_propagation_node_destination_hash;
+    const trimmed = (raw || "").toString().trim();
+    if (!trimmed) {
+        await updateConfig(
+            {
+                lxmf_preferred_propagation_node_destination_hash: null,
+            },
+            "preferred_node"
+        );
+        return;
+    }
+    const parsed = Utils.parseDestinationHash(trimmed);
+    if (!parsed) {
+        if (showInvalidToast) {
+            ToastUtils.error(t("tools.propagation_nodes.invalid_hash"));
+        }
+        return;
+    }
+    config.lxmf_preferred_propagation_node_destination_hash = parsed;
+    const patch = {
+        lxmf_preferred_propagation_node_destination_hash: parsed,
+    };
+    if (config.lxmf_preferred_propagation_node_auto_select) {
+        patch.lxmf_preferred_propagation_node_auto_select = false;
+        config.lxmf_preferred_propagation_node_auto_select = false;
+    }
+    await updateConfig(patch, "preferred_node");
+}
+
+async function onLxmfPreferredPropagationNodeAutoSelectChange() {
+    await updateConfig(
+        {
+            lxmf_preferred_propagation_node_auto_select: config.lxmf_preferred_propagation_node_auto_select,
+        },
+        "auto_select_node"
+    );
+}
+
+async function onLxmfLocalPropagationNodeEnabledChangeWrapper(value) {
+    config.lxmf_local_propagation_node_enabled = value;
+    await onLxmfLocalPropagationNodeEnabledChange();
+}
+
+async function onLxmfLocalPropagationNodeEnabledChange() {
+    await updateConfig(
+        {
+            lxmf_local_propagation_node_enabled: config.lxmf_local_propagation_node_enabled,
+        },
+        "local_node"
+    );
+}
+
+async function onLxmfPreferredPropagationNodeAutoSyncIntervalSecondsChange() {
+    await updateConfig(
+        {
+            lxmf_preferred_propagation_node_auto_sync_interval_seconds:
+                config.lxmf_preferred_propagation_node_auto_sync_interval_seconds,
+        },
+        "auto_sync"
+    );
+}
+
+async function onLxmfIncomingDeliveryPresetChange() {
+    if (lxmfIncomingDeliveryPreset.value === "custom") {
+        const incoming = syncIncomingDeliveryFieldsFromBytes(config.lxmf_delivery_transfer_limit_in_bytes);
+        lxmfIncomingDeliveryCustomAmount.value = incoming.customAmount;
+        lxmfIncomingDeliveryCustomUnit.value = incoming.customUnit;
+        return;
+    }
+    const bytes = incomingDeliveryBytesFromPresetKey(lxmfIncomingDeliveryPreset.value);
+    if (bytes == null) {
+        return;
+    }
+    await updateConfig(
+        {
+            lxmf_delivery_transfer_limit_in_bytes: bytes,
+        },
+        "incoming_message_size"
+    );
+}
+
+async function onLxmfIncomingDeliveryCustomChange() {
+    if (lxmfIncomingDeliveryPreset.value !== "custom") {
+        return;
+    }
+    queueConfigSave(
+        "delivery_transfer_limit",
+        async () => {
+            await updateConfig({
+                lxmf_delivery_transfer_limit_in_bytes: incomingDeliveryBytesFromCustom(
+                    lxmfIncomingDeliveryCustomAmount.value,
+                    lxmfIncomingDeliveryCustomUnit.value
+                ),
+            });
+        },
+        1000,
+        ["lxmf_delivery_transfer_limit_in_bytes"]
+    );
+}
+
+async function onLxmfPropagationTransferLimitChange() {
+    queueConfigSave(
+        "propagation_transfer_limit",
+        async () => {
+            await updateConfig({
+                lxmf_propagation_transfer_limit_in_bytes: mbToBytes(lxmfPropagationTransferLimitInputMb.value),
+            });
+        },
+        1000,
+        ["lxmf_propagation_transfer_limit_in_bytes"]
+    );
+}
+
+async function onLxmfPropagationSyncLimitChange() {
+    queueConfigSave(
+        "propagation_sync_limit",
+        async () => {
+            await updateConfig({
+                lxmf_propagation_sync_limit_in_bytes: mbToBytes(lxmfPropagationSyncLimitInputMb.value),
+            });
+        },
+        1000,
+        ["lxmf_propagation_sync_limit_in_bytes"]
+    );
+}
+
+async function onInboundStampsEnabledChange(enabled) {
+    if (!enabled) {
+        const cur = Number(config.lxmf_inbound_stamp_cost);
+        if (cur > 0) {
+            lastRememberedInboundStampCost.value = Math.min(254, cur);
+        }
+        config.lxmf_inbound_stamp_cost = 0;
+        await updateConfig(
+            {
+                lxmf_inbound_stamp_cost: 0,
+            },
+            "inbound_stamp_cost_label"
+        );
+        return;
+    }
+    const restore = Math.min(254, Math.max(1, Number(lastRememberedInboundStampCost.value) || 8));
+    config.lxmf_inbound_stamp_cost = restore;
+    await updateConfig(
+        {
+            lxmf_inbound_stamp_cost: restore,
+        },
+        "inbound_stamp_cost_label"
+    );
+}
+
+async function onLxmfInboundStampCostChange() {
+    queueConfigSave(
+        "inbound_stamp",
+        async () => {
+            let cost = Number(config.lxmf_inbound_stamp_cost);
+            if (!cost || cost < 1) {
+                cost = 8;
+                config.lxmf_inbound_stamp_cost = cost;
+            } else if (cost > 254) {
+                cost = 254;
+                config.lxmf_inbound_stamp_cost = cost;
             }
-            try {
-                await navigator.clipboard.writeText(value);
-                ToastUtils.success(`${label} copied to clipboard`);
-            } catch {
-                ToastUtils.info(`${label}: ${value}`);
-            }
-        },
-        async onThemeChange() {
-            applyAppearanceTheme(this.config);
-            await this.updateConfig(
+            lastRememberedInboundStampCost.value = cost;
+            await updateConfig(
                 {
-                    theme: this.config.theme,
-                },
-                "theme"
-            );
-        },
-        async onThemePresetChange() {
-            applyAppearanceTheme(this.config);
-            await this.updateConfig(
-                {
-                    theme_preset: this.config.theme_preset,
-                },
-                "theme_preset"
-            );
-        },
-        onAccentColorChange() {
-            this.queueConfigSave(
-                "accent_color",
-                async () => {
-                    applyAppearanceTheme(this.config);
-                    await this.updateConfig(
-                        {
-                            accent_color: this.config.accent_color,
-                        },
-                        "accent_color"
-                    );
-                },
-                600
-            );
-        },
-        onCustomCanvasColorChange() {
-            this.queueConfigSave(
-                "custom_canvas_color",
-                async () => {
-                    applyAppearanceTheme(this.config);
-                    await this.updateConfig(
-                        {
-                            custom_canvas_color: this.config.custom_canvas_color,
-                        },
-                        "custom_canvas_color"
-                    );
-                },
-                600
-            );
-        },
-        onCustomSurfaceColorChange() {
-            this.queueConfigSave(
-                "custom_surface_color",
-                async () => {
-                    applyAppearanceTheme(this.config);
-                    await this.updateConfig(
-                        {
-                            custom_surface_color: this.config.custom_surface_color,
-                        },
-                        "custom_surface_color"
-                    );
-                },
-                600
-            );
-        },
-        async onMessagesSidebarPositionChange() {
-            const v = this.config.messages_sidebar_position === "right" ? "right" : "left";
-            this.config.messages_sidebar_position = v;
-            await this.updateConfig(
-                {
-                    messages_sidebar_position: v,
-                },
-                "messages_sidebar_position"
-            );
-        },
-        async onAppSidebarLayoutChange() {
-            const v = this.config.app_sidebar_layout === "classic" ? "classic" : "grouped";
-            this.config.app_sidebar_layout = v;
-            await this.updateConfig(
-                {
-                    app_sidebar_layout: v,
-                },
-                "app_sidebar_layout"
-            );
-        },
-        async onMessageFontSizeChange() {
-            this.queueConfigSave(
-                "message_font_size",
-                async () => {
-                    await this.updateConfig(
-                        {
-                            message_font_size: this.config.message_font_size,
-                        },
-                        "message_font_size"
-                    );
-                },
-                1000
-            );
-        },
-        async onDisplayNameChange() {
-            if (!String(this.config.display_name ?? "").trim()) {
-                // An empty field is a step towards typing a new name. Saving
-                // it would bounce the saved name back into the field and
-                // report a save that changed nothing.
-                this.cancelConfigSave("display_name");
-                return;
-            }
-            this.queueConfigSave(
-                "display_name",
-                async () => {
-                    await this.updateConfig(
-                        {
-                            display_name: this.config.display_name,
-                        },
-                        "display_name"
-                    );
-                },
-                600
-            );
-        },
-        async onDisplayNameBlur() {
-            if (String(this.config.display_name ?? "").trim()) {
-                return;
-            }
-            // Leaving the field empty restores the saved name and says so,
-            // instead of silently reverting after a claimed save.
-            await this.getConfig();
-            ToastUtils.info(this.$t("app.display_name_required"));
-        },
-        async onMessageIconSizeChange() {
-            this.queueConfigSave(
-                "message_icon_size",
-                async () => {
-                    await this.updateConfig(
-                        {
-                            message_icon_size: this.config.message_icon_size,
-                        },
-                        "message_icon_size"
-                    );
-                },
-                1000
-            );
-        },
-        onUiTransparencyChange() {
-            this.queueConfigSave(
-                "ui_transparency",
-                async () => {
-                    const n = Number(this.config.ui_transparency);
-                    const v = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0;
-                    this.config.ui_transparency = v;
-                    await this.updateConfig(
-                        {
-                            ui_transparency: v,
-                        },
-                        "ui_transparency"
-                    );
-                },
-                400
-            );
-        },
-        async onUiGlassEnabledChange() {
-            await this.updateConfig(
-                {
-                    ui_glass_enabled: this.config.ui_glass_enabled,
-                },
-                "ui_glass_enabled"
-            );
-        },
-        async onMessagesMultiPaneEnabledChange() {
-            await this.updateConfig(
-                {
-                    messages_multi_pane_enabled: this.config.messages_multi_pane_enabled,
-                },
-                "messages_multi_pane_enabled"
-            );
-        },
-        async onNomadTabsEnabledChange() {
-            await this.updateConfig(
-                {
-                    nomad_tabs_enabled: this.config.nomad_tabs_enabled,
-                },
-                "nomad_tabs_enabled"
-            );
-        },
-        async onNomadPrivateTabsEnabledChange() {
-            await this.updateConfig(
-                {
-                    nomad_private_tabs_enabled: this.config.nomad_private_tabs_enabled,
-                },
-                "nomad_private_tabs_enabled"
-            );
-        },
-        async onNomadHistoryEnabledChange() {
-            await this.updateConfig(
-                {
-                    nomad_history_enabled: this.config.nomad_history_enabled,
-                },
-                "nomad_history_enabled"
-            );
-        },
-        async onUiFontFamilyChange() {
-            await this.updateConfig(
-                {
-                    ui_font_family: this.config.ui_font_family,
-                },
-                "ui_font_family"
-            );
-        },
-        async onUiCustomFontChange(payload) {
-            if (!payload || typeof payload !== "object") return;
-            const patch = {};
-            if (typeof payload.ui_font_family === "string") patch.ui_font_family = payload.ui_font_family;
-            if (typeof payload.ui_custom_font_name === "string")
-                patch.ui_custom_font_name = payload.ui_custom_font_name;
-            if (typeof payload.ui_custom_font_data === "string")
-                patch.ui_custom_font_data = payload.ui_custom_font_data;
-            if (Object.keys(patch).length) {
-                this.config = { ...this.config, ...patch };
-                await this.updateConfig(patch, "ui_font_family");
-            }
-        },
-        async onRrcEnabledChange() {
-            await this.updateConfig(
-                {
-                    rrc_enabled: this.config.rrc_enabled,
-                },
-                "rrc_enabled"
-            );
-        },
-        async onRrcUnreadBadgesEnabledChange() {
-            await this.updateConfig(
-                {
-                    rrc_unread_badges_enabled: this.config.rrc_unread_badges_enabled,
-                },
-                "rrc_unread_badges_enabled"
-            );
-        },
-        async resetAppearanceDefaults() {
-            this.config.theme = "system";
-            this.config.theme_preset = "default";
-            this.config.accent_color = null;
-            this.config.custom_canvas_color = null;
-            this.config.custom_surface_color = null;
-            this.config.messages_sidebar_position = "left";
-            this.config.app_sidebar_layout = "grouped";
-            this.config.message_font_size = 14;
-            this.config.message_icon_size = 28;
-            this.config.ui_transparency = 0;
-            this.config.ui_glass_enabled = true;
-            this.config.message_outbound_bubble_color = "#4f46e5";
-            this.config.message_inbound_bubble_color = null;
-            this.config.message_failed_bubble_color = "#ef4444";
-            this.config.message_waiting_bubble_color = "#e5e7eb";
-            applyAppearanceTheme(this.config);
-            await this.updateConfig(
-                {
-                    theme: "system",
-                    theme_preset: "default",
-                    accent_color: null,
-                    custom_canvas_color: null,
-                    custom_surface_color: null,
-                    messages_sidebar_position: "left",
-                    app_sidebar_layout: "grouped",
-                    message_font_size: 14,
-                    message_icon_size: 28,
-                    ui_transparency: 0,
-                    ui_glass_enabled: true,
-                    message_outbound_bubble_color: "#4f46e5",
-                    message_inbound_bubble_color: null,
-                    message_failed_bubble_color: "#ef4444",
-                    message_waiting_bubble_color: "#e5e7eb",
-                },
-                "appearance"
-            );
-        },
-        async onMessageBubbleColorChange(type) {
-            const timeoutKey = `message_${type}_bubble_color`;
-            this.queueConfigSave(
-                timeoutKey,
-                async () => {
-                    const configKey = `message_${type}_bubble_color`;
-                    await this.updateConfig(
-                        {
-                            [configKey]: this.config[configKey],
-                        },
-                        configKey
-                    );
-                },
-                1000
-            );
-        },
-        onDetailedOutboundSendStatusChange(event) {
-            const checked = event.target.checked;
-            useConfigStore().detailedOutboundSendStatus = checked;
-            try {
-                localStorage.setItem(STORAGE_KEYS.DETAILED_OUTBOUND_SEND_STATUS, checked ? "true" : "false");
-            } catch {
-                // ignore
-            }
-        },
-        onOutboundTransferProgressEnabledChange(event) {
-            const checked = event.target.checked;
-            useConfigStore().outboundTransferProgressEnabled = checked;
-            try {
-                localStorage.setItem(STORAGE_KEYS.OUTBOUND_TRANSFER_PROGRESS_ENABLED, checked ? "true" : "false");
-            } catch {
-                // ignore
-            }
-        },
-        onMessageTimestampGroupingChange(event) {
-            const checked = event.target.checked;
-            useConfigStore().messageTimestampGroupingEnabled = checked;
-            try {
-                localStorage.setItem(STORAGE_KEYS.MESSAGE_TIMESTAMP_GROUPING_ENABLED, checked ? "true" : "false");
-            } catch {
-                // ignore
-            }
-        },
-        async onLanguageSectionChange(language) {
-            this.config.language = language;
-            await this.onLanguageChange();
-        },
-        async onLanguageChange() {
-            const code = normalizeUiLocaleCode(this.config.language);
-            this.config.language = code;
-            await setLocale(this.$i18n, code);
-            await this.updateConfig(
-                {
-                    language: code,
-                },
-                "language"
-            );
-        },
-        async onAutoResendFailedMessagesWhenAnnounceReceivedChangeWrapper(value) {
-            this.config.auto_resend_failed_messages_when_announce_received = value;
-            await this.onAutoResendFailedMessagesWhenAnnounceReceivedChange();
-        },
-        async onDeliveryHelptipsEnabledChangeWrapper(value) {
-            this.config.delivery_helptips_enabled = value;
-            await this.onDeliveryHelptipsEnabledChange();
-        },
-        async onDeliveryHelptipsEnabledChange() {
-            await this.updateConfig(
-                {
-                    delivery_helptips_enabled: this.config.delivery_helptips_enabled,
-                },
-                "delivery_helptips"
-            );
-        },
-        async onAutoResendFailedMessagesWhenAnnounceReceivedChange() {
-            await this.updateConfig(
-                {
-                    auto_resend_failed_messages_when_announce_received:
-                        this.config.auto_resend_failed_messages_when_announce_received,
-                },
-                "auto_resend"
-            );
-        },
-        async onAllowAutoResendingFailedMessagesWithAttachmentsChangeWrapper(value) {
-            this.config.allow_auto_resending_failed_messages_with_attachments = value;
-            await this.onAllowAutoResendingFailedMessagesWithAttachmentsChange();
-        },
-        async onAllowAutoResendingFailedMessagesWithAttachmentsChange() {
-            await this.updateConfig(
-                {
-                    allow_auto_resending_failed_messages_with_attachments:
-                        this.config.allow_auto_resending_failed_messages_with_attachments,
-                },
-                "retry_attachments"
-            );
-        },
-        async onAutoSendFailedMessagesToPropagationNodeChangeWrapper(value) {
-            this.config.auto_send_failed_messages_to_propagation_node = value;
-            await this.onAutoSendFailedMessagesToPropagationNodeChange();
-        },
-        async onAutoSendFailedMessagesToPropagationNodeChange() {
-            await this.updateConfig(
-                {
-                    auto_send_failed_messages_to_propagation_node:
-                        this.config.auto_send_failed_messages_to_propagation_node,
-                },
-                "auto_fallback"
-            );
-        },
-        async onShowSuggestedCommunityInterfacesChangeWrapper(value) {
-            this.config.show_suggested_community_interfaces = value;
-            await this.onShowSuggestedCommunityInterfacesChange();
-        },
-        async onShowSuggestedCommunityInterfacesChange() {
-            await this.updateConfig(
-                {
-                    show_suggested_community_interfaces: this.config.show_suggested_community_interfaces,
-                },
-                "community_interfaces"
-            );
-        },
-        async onLxmfPreferredPropagationNodeDestinationHashChange() {
-            this.queueConfigSave(
-                "preferred_node",
-                async () => {
-                    await this.savePreferredPropagationNodeHash(false);
-                },
-                1000,
-                ["lxmf_preferred_propagation_node_destination_hash"]
-            );
-        },
-        onPreferredPropagationNodePaste(event) {
-            const text = event.clipboardData?.getData("text") || "";
-            const parsed = Utils.parseDestinationHash(text);
-            if (!parsed) {
-                return;
-            }
-            event.preventDefault();
-            this.config.lxmf_preferred_propagation_node_destination_hash = parsed;
-            this.savePreferredPropagationNodeHash(true);
-        },
-        async pastePreferredPropagationNodeHash() {
-            const result = await readTextFromClipboard();
-            if (!result.ok) {
-                ToastUtils.error(this.$t("messages.failed_read_clipboard"));
-                return;
-            }
-            const parsed = Utils.parseDestinationHash(result.text);
-            if (!parsed) {
-                ToastUtils.error(this.$t("tools.propagation_nodes.invalid_hash"));
-                return;
-            }
-            this.config.lxmf_preferred_propagation_node_destination_hash = parsed;
-            await this.savePreferredPropagationNodeHash(true);
-        },
-        async clearPreferredPropagationNodeHash() {
-            this.config.lxmf_preferred_propagation_node_destination_hash = "";
-            await this.savePreferredPropagationNodeHash(true);
-        },
-        async savePreferredPropagationNodeHash(showInvalidToast) {
-            this.cancelConfigSave("preferred_node");
-            const raw = this.config.lxmf_preferred_propagation_node_destination_hash;
-            const trimmed = (raw || "").toString().trim();
-            if (!trimmed) {
-                await this.updateConfig(
-                    {
-                        lxmf_preferred_propagation_node_destination_hash: null,
-                    },
-                    "preferred_node"
-                );
-                return;
-            }
-            const parsed = Utils.parseDestinationHash(trimmed);
-            if (!parsed) {
-                if (showInvalidToast) {
-                    ToastUtils.error(this.$t("tools.propagation_nodes.invalid_hash"));
-                }
-                return;
-            }
-            this.config.lxmf_preferred_propagation_node_destination_hash = parsed;
-            const patch = {
-                lxmf_preferred_propagation_node_destination_hash: parsed,
-            };
-            if (this.config.lxmf_preferred_propagation_node_auto_select) {
-                patch.lxmf_preferred_propagation_node_auto_select = false;
-                this.config.lxmf_preferred_propagation_node_auto_select = false;
-            }
-            await this.updateConfig(patch, "preferred_node");
-        },
-        async onLxmfPreferredPropagationNodeAutoSelectChange() {
-            await this.updateConfig(
-                {
-                    lxmf_preferred_propagation_node_auto_select:
-                        this.config.lxmf_preferred_propagation_node_auto_select,
-                },
-                "auto_select_node"
-            );
-        },
-        async onLxmfLocalPropagationNodeEnabledChangeWrapper(value) {
-            this.config.lxmf_local_propagation_node_enabled = value;
-            await this.onLxmfLocalPropagationNodeEnabledChange();
-        },
-        async onLxmfLocalPropagationNodeEnabledChange() {
-            await this.updateConfig(
-                {
-                    lxmf_local_propagation_node_enabled: this.config.lxmf_local_propagation_node_enabled,
-                },
-                "local_node"
-            );
-        },
-        async onLxmfPreferredPropagationNodeAutoSyncIntervalSecondsChange() {
-            await this.updateConfig(
-                {
-                    lxmf_preferred_propagation_node_auto_sync_interval_seconds:
-                        this.config.lxmf_preferred_propagation_node_auto_sync_interval_seconds,
-                },
-                "auto_sync"
-            );
-        },
-        async onLxmfIncomingDeliveryPresetChange() {
-            if (this.lxmfIncomingDeliveryPreset === "custom") {
-                const incoming = syncIncomingDeliveryFieldsFromBytes(this.config.lxmf_delivery_transfer_limit_in_bytes);
-                this.lxmfIncomingDeliveryCustomAmount = incoming.customAmount;
-                this.lxmfIncomingDeliveryCustomUnit = incoming.customUnit;
-                return;
-            }
-            const bytes = incomingDeliveryBytesFromPresetKey(this.lxmfIncomingDeliveryPreset);
-            if (bytes == null) {
-                return;
-            }
-            await this.updateConfig(
-                {
-                    lxmf_delivery_transfer_limit_in_bytes: bytes,
-                },
-                "incoming_message_size"
-            );
-        },
-        async onLxmfIncomingDeliveryCustomChange() {
-            if (this.lxmfIncomingDeliveryPreset !== "custom") {
-                return;
-            }
-            this.queueConfigSave(
-                "delivery_transfer_limit",
-                async () => {
-                    await this.updateConfig({
-                        lxmf_delivery_transfer_limit_in_bytes: incomingDeliveryBytesFromCustom(
-                            this.lxmfIncomingDeliveryCustomAmount,
-                            this.lxmfIncomingDeliveryCustomUnit
-                        ),
-                    });
-                },
-                1000,
-                ["lxmf_delivery_transfer_limit_in_bytes"]
-            );
-        },
-        async onLxmfPropagationTransferLimitChange() {
-            this.queueConfigSave(
-                "propagation_transfer_limit",
-                async () => {
-                    await this.updateConfig({
-                        lxmf_propagation_transfer_limit_in_bytes: this.mbToBytes(
-                            this.lxmfPropagationTransferLimitInputMb
-                        ),
-                    });
-                },
-                1000,
-                ["lxmf_propagation_transfer_limit_in_bytes"]
-            );
-        },
-        async onLxmfPropagationSyncLimitChange() {
-            this.queueConfigSave(
-                "propagation_sync_limit",
-                async () => {
-                    await this.updateConfig({
-                        lxmf_propagation_sync_limit_in_bytes: this.mbToBytes(this.lxmfPropagationSyncLimitInputMb),
-                    });
-                },
-                1000,
-                ["lxmf_propagation_sync_limit_in_bytes"]
-            );
-        },
-        async onInboundStampsEnabledChange(enabled) {
-            if (!enabled) {
-                const cur = Number(this.config.lxmf_inbound_stamp_cost);
-                if (cur > 0) {
-                    this.lastRememberedInboundStampCost = Math.min(254, cur);
-                }
-                this.config.lxmf_inbound_stamp_cost = 0;
-                await this.updateConfig(
-                    {
-                        lxmf_inbound_stamp_cost: 0,
-                    },
-                    "inbound_stamp_cost_label"
-                );
-                return;
-            }
-            const restore = Math.min(254, Math.max(1, Number(this.lastRememberedInboundStampCost) || 8));
-            this.config.lxmf_inbound_stamp_cost = restore;
-            await this.updateConfig(
-                {
-                    lxmf_inbound_stamp_cost: restore,
+                    lxmf_inbound_stamp_cost: cost,
                 },
                 "inbound_stamp_cost_label"
             );
         },
-        async onLxmfInboundStampCostChange() {
-            this.queueConfigSave(
-                "inbound_stamp",
-                async () => {
-                    let cost = Number(this.config.lxmf_inbound_stamp_cost);
-                    if (!cost || cost < 1) {
-                        cost = 8;
-                        this.config.lxmf_inbound_stamp_cost = cost;
-                    } else if (cost > 254) {
-                        cost = 254;
-                        this.config.lxmf_inbound_stamp_cost = cost;
-                    }
-                    this.lastRememberedInboundStampCost = cost;
-                    await this.updateConfig(
-                        {
-                            lxmf_inbound_stamp_cost: cost,
-                        },
-                        "inbound_stamp_cost_label"
-                    );
-                },
-                1000,
-                ["lxmf_inbound_stamp_cost"]
-            );
-        },
-        async onLxmfPropagationNodeStampCostChange() {
-            this.queueConfigSave(
-                "propagation_stamp",
-                async () => {
-                    await this.updateConfig(
-                        {
-                            lxmf_propagation_node_stamp_cost: this.config.lxmf_propagation_node_stamp_cost,
-                        },
-                        "propagation_stamp_cost_label"
-                    );
-                },
-                1000,
-                ["lxmf_propagation_node_stamp_cost"]
-            );
-        },
-        async onLxmfPropagationSequentialValidationChange(value) {
-            await this.updateConfig({
-                lxmf_propagation_sequential_validation: value,
-            });
-        },
-        async onLxmfPropagationStaticPeersBypassChange(value) {
-            await this.updateConfig({
-                lxmf_propagation_static_peers_bypass_sequential: value,
-            });
-        },
-        async onLxmfPropagationMaxInboundSyncsChange() {
-            this.queueConfigSave(
-                "propagation_max_inbound_syncs",
-                async () => {
-                    let v = Number(this.config.lxmf_propagation_max_inbound_syncs);
-                    if (!v || v < 1) v = 1;
-                    else if (v > 64) v = 64;
-                    this.config.lxmf_propagation_max_inbound_syncs = v;
-                    await this.updateConfig({
-                        lxmf_propagation_max_inbound_syncs: v,
-                    });
-                },
-                1000,
-                ["lxmf_propagation_max_inbound_syncs"]
-            );
-        },
-        async onLxmfFloodProtectionEnabledChange(value) {
-            await this.updateConfig({
-                lxmf_flood_protection_enabled: value,
-            });
-        },
-        async onLxmfFloodThresholdChange() {
-            this.queueConfigSave(
-                "flood_threshold",
-                async () => {
-                    let v = Number(this.config.lxmf_flood_threshold_per_minute);
-                    if (!v || v < 1) v = 30;
-                    else if (v > 1000) v = 1000;
-                    this.config.lxmf_flood_threshold_per_minute = v;
-                    await this.updateConfig({
-                        lxmf_flood_threshold_per_minute: v,
-                    });
-                },
-                1000,
-                ["lxmf_flood_threshold_per_minute"]
-            );
-        },
-        async onLxmfFloodMaxStampCostChange() {
-            this.queueConfigSave(
-                "flood_max_cost",
-                async () => {
-                    let v = Number(this.config.lxmf_flood_max_stamp_cost);
-                    if (!v || v < 1) v = 24;
-                    else if (v > 254) v = 254;
-                    this.config.lxmf_flood_max_stamp_cost = v;
-                    await this.updateConfig({
-                        lxmf_flood_max_stamp_cost: v,
-                    });
-                },
-                1000,
-                ["lxmf_flood_max_stamp_cost"]
-            );
-        },
-        async onLxmfFloodCooldownChange() {
-            this.queueConfigSave(
-                "flood_cooldown",
-                async () => {
-                    let v = Number(this.config.lxmf_flood_cooldown_seconds);
-                    if (!v || v < 30) v = 30;
-                    else if (v > 3600) v = 3600;
-                    this.config.lxmf_flood_cooldown_seconds = v;
-                    await this.updateConfig({
-                        lxmf_flood_cooldown_seconds: v,
-                    });
-                },
-                1000,
-                ["lxmf_flood_cooldown_seconds"]
-            );
-        },
-        async onPageArchiverEnabledChangeWrapper(value) {
-            this.config.page_archiver_enabled = value;
-            await this.updateConfig(
+        1000,
+        ["lxmf_inbound_stamp_cost"]
+    );
+}
+
+async function onLxmfPropagationNodeStampCostChange() {
+    queueConfigSave(
+        "propagation_stamp",
+        async () => {
+            await updateConfig(
                 {
-                    page_archiver_enabled: this.config.page_archiver_enabled,
+                    lxmf_propagation_node_stamp_cost: config.lxmf_propagation_node_stamp_cost,
+                },
+                "propagation_stamp_cost_label"
+            );
+        },
+        1000,
+        ["lxmf_propagation_node_stamp_cost"]
+    );
+}
+
+async function onLxmfPropagationSequentialValidationChange(value) {
+    await updateConfig({
+        lxmf_propagation_sequential_validation: value,
+    });
+}
+
+async function onLxmfPropagationStaticPeersBypassChange(value) {
+    await updateConfig({
+        lxmf_propagation_static_peers_bypass_sequential: value,
+    });
+}
+
+async function onLxmfPropagationMaxInboundSyncsChange() {
+    queueConfigSave(
+        "propagation_max_inbound_syncs",
+        async () => {
+            let v = Number(config.lxmf_propagation_max_inbound_syncs);
+            if (!v || v < 1) v = 1;
+            else if (v > 64) v = 64;
+            config.lxmf_propagation_max_inbound_syncs = v;
+            await updateConfig({
+                lxmf_propagation_max_inbound_syncs: v,
+            });
+        },
+        1000,
+        ["lxmf_propagation_max_inbound_syncs"]
+    );
+}
+
+async function onLxmfFloodProtectionEnabledChange(value) {
+    await updateConfig({
+        lxmf_flood_protection_enabled: value,
+    });
+}
+
+async function onLxmfFloodThresholdChange() {
+    queueConfigSave(
+        "flood_threshold",
+        async () => {
+            let v = Number(config.lxmf_flood_threshold_per_minute);
+            if (!v || v < 1) v = 30;
+            else if (v > 1000) v = 1000;
+            config.lxmf_flood_threshold_per_minute = v;
+            await updateConfig({
+                lxmf_flood_threshold_per_minute: v,
+            });
+        },
+        1000,
+        ["lxmf_flood_threshold_per_minute"]
+    );
+}
+
+async function onLxmfFloodMaxStampCostChange() {
+    queueConfigSave(
+        "flood_max_cost",
+        async () => {
+            let v = Number(config.lxmf_flood_max_stamp_cost);
+            if (!v || v < 1) v = 24;
+            else if (v > 254) v = 254;
+            config.lxmf_flood_max_stamp_cost = v;
+            await updateConfig({
+                lxmf_flood_max_stamp_cost: v,
+            });
+        },
+        1000,
+        ["lxmf_flood_max_stamp_cost"]
+    );
+}
+
+async function onLxmfFloodCooldownChange() {
+    queueConfigSave(
+        "flood_cooldown",
+        async () => {
+            let v = Number(config.lxmf_flood_cooldown_seconds);
+            if (!v || v < 30) v = 30;
+            else if (v > 3600) v = 3600;
+            config.lxmf_flood_cooldown_seconds = v;
+            await updateConfig({
+                lxmf_flood_cooldown_seconds: v,
+            });
+        },
+        1000,
+        ["lxmf_flood_cooldown_seconds"]
+    );
+}
+
+async function onPageArchiverEnabledChangeWrapper(value) {
+    config.page_archiver_enabled = value;
+    await updateConfig(
+        {
+            page_archiver_enabled: config.page_archiver_enabled,
+        },
+        "page_archiver"
+    );
+}
+
+async function onPageArchiverConfigChange() {
+    queueConfigSave(
+        "page_archiver",
+        async () => {
+            await updateConfig(
+                {
+                    page_archiver_max_versions: config.page_archiver_max_versions,
+                    archives_max_storage_gb: config.archives_max_storage_gb,
                 },
                 "page_archiver"
             );
         },
-        async onPageArchiverConfigChange() {
-            this.queueConfigSave(
-                "page_archiver",
-                async () => {
-                    await this.updateConfig(
-                        {
-                            page_archiver_max_versions: this.config.page_archiver_max_versions,
-                            archives_max_storage_gb: this.config.archives_max_storage_gb,
-                        },
-                        "page_archiver"
-                    );
-                },
-                1000,
-                ["page_archiver_max_versions", "archives_max_storage_gb"]
-            );
+        1000,
+        ["page_archiver_max_versions", "archives_max_storage_gb"]
+    );
+}
+
+async function onNomadRendererMarkdownToggle(value) {
+    config.nomad_render_markdown_enabled = value;
+    await updateConfig(
+        {
+            nomad_render_markdown_enabled: config.nomad_render_markdown_enabled,
         },
-        async onNomadRendererMarkdownToggle(value) {
-            this.config.nomad_render_markdown_enabled = value;
-            await this.updateConfig(
+        null
+    );
+}
+
+async function onNomadRendererHtmlToggle(value) {
+    config.nomad_render_html_enabled = value;
+    await updateConfig(
+        {
+            nomad_render_html_enabled: config.nomad_render_html_enabled,
+        },
+        null
+    );
+}
+
+async function onNomadRendererPlaintextToggle(value) {
+    config.nomad_render_plaintext_enabled = value;
+    await updateConfig(
+        {
+            nomad_render_plaintext_enabled: config.nomad_render_plaintext_enabled,
+        },
+        null
+    );
+}
+
+async function onNomadMicronWasmToggle(value) {
+    const prev = config.nomad_micron_wasm_enabled;
+    config.nomad_micron_wasm_enabled = value;
+    try {
+        const newConfig = await patchServerConfig({ nomad_micron_wasm_enabled: value }, window.api);
+        replaceConfigState(newConfig);
+        normalizeConfigColors(config);
+        syncLxmfTransferLimitInputs();
+    } catch (e) {
+        config.nomad_micron_wasm_enabled = prev;
+        ToastUtils.error(t("common.save_failed"));
+        console.log(e);
+    }
+}
+
+async function onNomadMicronDefaultEngineSelect(ev) {
+    const v = ev.target.value === "wasm" ? "wasm" : "js";
+    const prev = config.nomad_micron_default_engine === "wasm" ? "wasm" : "js";
+    if (v === prev) {
+        return;
+    }
+    try {
+        const newConfig = await patchServerConfig({ nomad_micron_default_engine: v }, window.api);
+        replaceConfigState(newConfig);
+        normalizeConfigColors(config);
+        syncLxmfTransferLimitInputs();
+    } catch (e) {
+        ev.target.value = prev;
+        ToastUtils.error(t("common.save_failed"));
+        console.log(e);
+    }
+}
+
+function onMicronWasmOverrideSaved() {
+    refreshMicronWasmReleaseInfo();
+}
+
+async function refreshMicronWasmReleaseInfo() {
+    if (!isMicronWasmBundled()) {
+        micronWasmReleaseLabel.value = null;
+        micronWasmReleaseIsOverride.value = false;
+        return;
+    }
+    micronWasmReleaseLabel.value = await getEffectiveMicronWasmReleaseLabel();
+    try {
+        const override = await getMicronWasmRuntimeOverride();
+        micronWasmReleaseIsOverride.value = Boolean(override?.wasmBytes);
+    } catch {
+        micronWasmReleaseIsOverride.value = false;
+    }
+}
+
+async function onNomadDefaultPagePathChange() {
+    await updateConfig(
+        {
+            nomad_default_page_path: config.nomad_default_page_path,
+        },
+        null
+    );
+}
+
+async function onNomadImageLoadingPolicyChange() {
+    if (!config) {
+        return;
+    }
+    const policy = String(config.nomad_image_loading_policy || "manual");
+    const allowed = ["never", "manual", "auto", "always"];
+    const safePolicy = allowed.includes(policy) ? policy : "manual";
+    config.nomad_image_loading_policy = safePolicy;
+    await updateConfig(
+        {
+            nomad_image_loading_policy: safePolicy,
+        },
+        null
+    );
+}
+
+async function onStrangerAttachmentBlockChange(value) {
+    if (!config) return;
+    config.block_attachments_from_strangers = value;
+    await updateConfig({ block_attachments_from_strangers: value }, "stranger_protection");
+}
+
+async function onBlockAllFromStrangersChange(value) {
+    if (!config) return;
+    config.block_all_from_strangers = value;
+    await updateConfig({ block_all_from_strangers: value }, "stranger_protection");
+}
+
+async function onShowUnknownContactBannerChange(value) {
+    if (!config) return;
+    config.show_unknown_contact_banner = value;
+    await updateConfig({ show_unknown_contact_banner: value }, "stranger_protection");
+}
+
+async function onWarnOnStrangerLinksChange(value) {
+    if (!config) return;
+    config.warn_on_stranger_links = value;
+    await updateConfig({ warn_on_stranger_links: value }, "stranger_protection");
+}
+
+async function onLocalMessageAutoDeleteEnabledChange(value) {
+    config.local_message_auto_delete_enabled = value;
+    await updateConfig({ local_message_auto_delete_enabled: value }, "privacy_data");
+}
+
+function onLocalMessageAutoDeleteParamsChange() {
+    queueConfigSave(
+        "localMessageAutoDelete",
+        async () => {
+            const { value: v, unit: u } = normalizeRetentionValue(
+                config.local_message_auto_delete_value,
+                config.local_message_auto_delete_unit
+            );
+            config.local_message_auto_delete_value = v;
+            config.local_message_auto_delete_unit = u;
+            await updateConfig(
                 {
-                    nomad_render_markdown_enabled: this.config.nomad_render_markdown_enabled,
+                    local_message_auto_delete_value: v,
+                    local_message_auto_delete_unit: u,
                 },
-                null
+                "privacy_data"
             );
         },
-        async onNomadRendererHtmlToggle(value) {
-            this.config.nomad_render_html_enabled = value;
-            await this.updateConfig(
+        400,
+        ["local_message_auto_delete_value", "local_message_auto_delete_unit"]
+    );
+}
+
+async function onBanishedEffectEnabledChange(value) {
+    config.banished_effect_enabled = value;
+    await updateConfig(
+        {
+            banished_effect_enabled: value,
+        },
+        "banishment"
+    );
+}
+
+function onBanishedTextChange(value) {
+    config.banished_text = value;
+    onBanishedConfigChange();
+}
+
+function onBanishedColorChange(value) {
+    config.banished_color = value;
+    onBanishedConfigChange();
+}
+
+async function onBanishedConfigChange() {
+    queueConfigSave(
+        "banished",
+        async () => {
+            await updateConfig(
                 {
-                    nomad_render_html_enabled: this.config.nomad_render_html_enabled,
-                },
-                null
-            );
-        },
-        async onNomadRendererPlaintextToggle(value) {
-            this.config.nomad_render_plaintext_enabled = value;
-            await this.updateConfig(
-                {
-                    nomad_render_plaintext_enabled: this.config.nomad_render_plaintext_enabled,
-                },
-                null
-            );
-        },
-        async onNomadMicronWasmToggle(value) {
-            const prev = this.config.nomad_micron_wasm_enabled;
-            this.config.nomad_micron_wasm_enabled = value;
-            try {
-                const newConfig = await patchServerConfig({ nomad_micron_wasm_enabled: value }, window.api);
-                this.config = newConfig;
-                normalizeConfigColors(this.config);
-                this.syncLxmfTransferLimitInputs();
-            } catch (e) {
-                this.config.nomad_micron_wasm_enabled = prev;
-                ToastUtils.error(this.$t("common.save_failed"));
-                console.log(e);
-            }
-        },
-        async onNomadMicronDefaultEngineSelect(ev) {
-            const v = ev.target.value === "wasm" ? "wasm" : "js";
-            const prev = this.config.nomad_micron_default_engine === "wasm" ? "wasm" : "js";
-            if (v === prev) {
-                return;
-            }
-            try {
-                const newConfig = await patchServerConfig({ nomad_micron_default_engine: v }, window.api);
-                this.config = newConfig;
-                normalizeConfigColors(this.config);
-                this.syncLxmfTransferLimitInputs();
-            } catch (e) {
-                ev.target.value = prev;
-                ToastUtils.error(this.$t("common.save_failed"));
-                console.log(e);
-            }
-        },
-        onMicronWasmOverrideSaved() {
-            this.refreshMicronWasmReleaseInfo();
-        },
-        async refreshMicronWasmReleaseInfo() {
-            if (!isMicronWasmBundled()) {
-                this.micronWasmReleaseLabel = null;
-                this.micronWasmReleaseIsOverride = false;
-                return;
-            }
-            this.micronWasmReleaseLabel = await getEffectiveMicronWasmReleaseLabel();
-            try {
-                const override = await getMicronWasmRuntimeOverride();
-                this.micronWasmReleaseIsOverride = Boolean(override?.wasmBytes);
-            } catch {
-                this.micronWasmReleaseIsOverride = false;
-            }
-        },
-        async onNomadDefaultPagePathChange() {
-            await this.updateConfig(
-                {
-                    nomad_default_page_path: this.config.nomad_default_page_path,
-                },
-                null
-            );
-        },
-        async onNomadImageLoadingPolicyChange() {
-            if (!this.config) {
-                return;
-            }
-            const policy = String(this.config.nomad_image_loading_policy || "manual");
-            const allowed = ["never", "manual", "auto", "always"];
-            const safePolicy = allowed.includes(policy) ? policy : "manual";
-            this.config.nomad_image_loading_policy = safePolicy;
-            await this.updateConfig(
-                {
-                    nomad_image_loading_policy: safePolicy,
-                },
-                null
-            );
-        },
-        async onStrangerAttachmentBlockChange(value) {
-            if (!this.config) return;
-            this.config.block_attachments_from_strangers = value;
-            await this.updateConfig({ block_attachments_from_strangers: value }, "stranger_protection");
-        },
-        async onBlockAllFromStrangersChange(value) {
-            if (!this.config) return;
-            this.config.block_all_from_strangers = value;
-            await this.updateConfig({ block_all_from_strangers: value }, "stranger_protection");
-        },
-        async onShowUnknownContactBannerChange(value) {
-            if (!this.config) return;
-            this.config.show_unknown_contact_banner = value;
-            await this.updateConfig({ show_unknown_contact_banner: value }, "stranger_protection");
-        },
-        async onWarnOnStrangerLinksChange(value) {
-            if (!this.config) return;
-            this.config.warn_on_stranger_links = value;
-            await this.updateConfig({ warn_on_stranger_links: value }, "stranger_protection");
-        },
-        async onLocalMessageAutoDeleteEnabledChange(value) {
-            this.config.local_message_auto_delete_enabled = value;
-            await this.updateConfig({ local_message_auto_delete_enabled: value }, "privacy_data");
-        },
-        onLocalMessageAutoDeleteParamsChange() {
-            this.queueConfigSave(
-                "localMessageAutoDelete",
-                async () => {
-                    const { value: v, unit: u } = normalizeRetentionValue(
-                        this.config.local_message_auto_delete_value,
-                        this.config.local_message_auto_delete_unit
-                    );
-                    this.config.local_message_auto_delete_value = v;
-                    this.config.local_message_auto_delete_unit = u;
-                    await this.updateConfig(
-                        {
-                            local_message_auto_delete_value: v,
-                            local_message_auto_delete_unit: u,
-                        },
-                        "privacy_data"
-                    );
-                },
-                400,
-                ["local_message_auto_delete_value", "local_message_auto_delete_unit"]
-            );
-        },
-        async onBanishedEffectEnabledChange(value) {
-            this.config.banished_effect_enabled = value;
-            await this.updateConfig(
-                {
-                    banished_effect_enabled: value,
+                    banished_text: config.banished_text,
+                    banished_color: config.banished_color,
                 },
                 "banishment"
             );
         },
-        onBanishedTextChange(value) {
-            this.config.banished_text = value;
-            this.onBanishedConfigChange();
+        1000,
+        ["banished_text", "banished_color"]
+    );
+}
+
+async function onCrawlerEnabledChange(value) {
+    await updateConfig(
+        {
+            crawler_enabled: value,
         },
-        onBanishedColorChange(value) {
-            this.config.banished_color = value;
-            this.onBanishedConfigChange();
-        },
-        async onBanishedConfigChange() {
-            this.queueConfigSave(
-                "banished",
-                async () => {
-                    await this.updateConfig(
-                        {
-                            banished_text: this.config.banished_text,
-                            banished_color: this.config.banished_color,
-                        },
-                        "banishment"
-                    );
-                },
-                1000,
-                ["banished_text", "banished_color"]
-            );
-        },
-        async onCrawlerEnabledChange(value) {
-            await this.updateConfig(
+        "smart_crawler"
+    );
+}
+
+async function onCrawlerConfigChange() {
+    queueConfigSave(
+        "crawler",
+        async () => {
+            await updateConfig(
                 {
-                    crawler_enabled: value,
+                    crawler_max_retries: config.crawler_max_retries,
+                    crawler_retry_delay_seconds: config.crawler_retry_delay_seconds,
+                    crawler_max_concurrent: config.crawler_max_concurrent,
+                    crawler_max_hops: config.crawler_max_hops,
+                    crawler_max_rtt_ms: config.crawler_max_rtt_ms,
+                    crawler_max_depth: config.crawler_max_depth,
+                    crawler_max_pages_per_node: config.crawler_max_pages_per_node,
+                    crawler_requests_per_day_per_node: config.crawler_requests_per_day_per_node,
+                    crawler_refresh_days: config.crawler_refresh_days,
                 },
                 "smart_crawler"
             );
         },
-        async onCrawlerConfigChange() {
-            this.queueConfigSave(
-                "crawler",
-                async () => {
-                    await this.updateConfig(
-                        {
-                            crawler_max_retries: this.config.crawler_max_retries,
-                            crawler_retry_delay_seconds: this.config.crawler_retry_delay_seconds,
-                            crawler_max_concurrent: this.config.crawler_max_concurrent,
-                            crawler_max_hops: this.config.crawler_max_hops,
-                            crawler_max_rtt_ms: this.config.crawler_max_rtt_ms,
-                            crawler_max_depth: this.config.crawler_max_depth,
-                            crawler_max_pages_per_node: this.config.crawler_max_pages_per_node,
-                            crawler_requests_per_day_per_node: this.config.crawler_requests_per_day_per_node,
-                            crawler_refresh_days: this.config.crawler_refresh_days,
-                        },
-                        "smart_crawler"
-                    );
-                },
-                1000,
-                [
-                    "crawler_max_retries",
-                    "crawler_retry_delay_seconds",
-                    "crawler_max_concurrent",
-                    "crawler_max_hops",
-                    "crawler_max_rtt_ms",
-                    "crawler_max_depth",
-                    "crawler_max_pages_per_node",
-                    "crawler_requests_per_day_per_node",
-                    "crawler_refresh_days",
-                ]
-            );
-        },
-        async onTelephoneEnabledChange(value) {
-            this.config.telephone_enabled = value;
-            try {
-                const newConfig = await patchServerConfig({ telephone_enabled: value }, window.api);
-                this.config = this.configPreservingPendingSaves(newConfig);
-                ToastUtils.success(value ? this.$t("call.telephony_enabled") : this.$t("call.telephony_disabled"));
-            } catch {
-                ToastUtils.error(this.$t("call.failed_to_update_call_settings"));
-            }
-        },
-        async onDesktopOpenCallsInSeparateWindowChange(value) {
-            this.config.desktop_open_calls_in_separate_window = value;
-            await this.updateConfig(
-                {
-                    desktop_open_calls_in_separate_window: value,
-                },
-                "desktop_open_calls_in_separate_window"
-            );
-        },
-        async onDesktopHardwareAccelerationEnabledChange(value) {
-            this.config.desktop_hardware_acceleration_enabled = value;
-            await this.updateConfig(
-                {
-                    desktop_hardware_acceleration_enabled: value,
-                },
-                "desktop_hardware_acceleration_enabled"
-            );
-        },
-        async onAuthEnabledChange(value) {
-            await this.updateConfig(
-                {
-                    auth_enabled: value,
-                },
-                "authentication"
-            );
-            this.serverSecurity.auth_enabled = !!value;
+        1000,
+        [
+            "crawler_max_retries",
+            "crawler_retry_delay_seconds",
+            "crawler_max_concurrent",
+            "crawler_max_hops",
+            "crawler_max_rtt_ms",
+            "crawler_max_depth",
+            "crawler_max_pages_per_node",
+            "crawler_requests_per_day_per_node",
+            "crawler_refresh_days",
+        ]
+    );
+}
 
-            if (value) {
-                // if enabled, redirect to setup page if password not set
-                // or just to auth page in general
-                this.$router.push({ name: "auth" });
+async function onTelephoneEnabledChange(value) {
+    config.telephone_enabled = value;
+    try {
+        const newConfig = await patchServerConfig({ telephone_enabled: value }, window.api);
+        replaceConfigState(configPreservingPendingSaves(newConfig));
+        ToastUtils.success(value ? t("call.telephony_enabled") : t("call.telephony_disabled"));
+    } catch {
+        ToastUtils.error(t("call.failed_to_update_call_settings"));
+    }
+}
+
+async function onDesktopOpenCallsInSeparateWindowChange(value) {
+    config.desktop_open_calls_in_separate_window = value;
+    await updateConfig(
+        {
+            desktop_open_calls_in_separate_window: value,
+        },
+        "desktop_open_calls_in_separate_window"
+    );
+}
+
+async function onDesktopHardwareAccelerationEnabledChange(value) {
+    config.desktop_hardware_acceleration_enabled = value;
+    await updateConfig(
+        {
+            desktop_hardware_acceleration_enabled: value,
+        },
+        "desktop_hardware_acceleration_enabled"
+    );
+}
+
+async function onAuthEnabledChange(value) {
+    await updateConfig(
+        {
+            auth_enabled: value,
+        },
+        "authentication"
+    );
+    serverSecurity.auth_enabled = !!value;
+
+    if (value) {
+        // if enabled, redirect to setup page if password not set
+        // or just to auth page in general
+        resolveRouter().push({ name: "auth" });
+    }
+}
+
+async function onOidcEnabledChange(value) {
+    await updateConfig({ oidc_enabled: value }, "oidc_settings");
+}
+
+function onOidcSecretChange() {
+    oidcSecretDirty.value = true;
+    oidcSecretClear.value = false;
+    onOidcConfigChange();
+}
+
+function clearOidcSecret() {
+    oidcClientSecret.value = "";
+    oidcSecretDirty.value = false;
+    oidcSecretClear.value = true;
+    onOidcConfigChange();
+}
+
+function onOidcConfigChange() {
+    queueConfigSave(
+        "oidc",
+        async () => {
+            const payload = {
+                oidc_issuer_url: config.oidc_issuer_url,
+                oidc_client_id: config.oidc_client_id,
+                oidc_display_name: config.oidc_display_name,
+                oidc_scopes: config.oidc_scopes,
+            };
+            if (oidcSecretClear.value) {
+                payload.oidc_client_secret = null;
+            } else if (oidcSecretDirty.value && oidcClientSecret.value) {
+                // An empty field means unchanged, not cleared. Only an
+                // explicit clear action sends null.
+                payload.oidc_client_secret = oidcClientSecret.value;
             }
+            await updateConfig(payload, "oidc_settings");
+            oidcClientSecret.value = "";
+            oidcSecretDirty.value = false;
+            oidcSecretClear.value = false;
         },
-        async onOidcEnabledChange(value) {
-            await this.updateConfig({ oidc_enabled: value }, "oidc_settings");
-        },
-        onOidcSecretChange() {
-            this.oidcSecretDirty = true;
-            this.oidcSecretClear = false;
-            this.onOidcConfigChange();
-        },
-        clearOidcSecret() {
-            this.oidcClientSecret = "";
-            this.oidcSecretDirty = false;
-            this.oidcSecretClear = true;
-            this.onOidcConfigChange();
-        },
-        onOidcConfigChange() {
-            this.queueConfigSave(
-                "oidc",
-                async () => {
-                    const payload = {
-                        oidc_issuer_url: this.config.oidc_issuer_url,
-                        oidc_client_id: this.config.oidc_client_id,
-                        oidc_display_name: this.config.oidc_display_name,
-                        oidc_scopes: this.config.oidc_scopes,
-                    };
-                    if (this.oidcSecretClear) {
-                        payload.oidc_client_secret = null;
-                    } else if (this.oidcSecretDirty && this.oidcClientSecret) {
-                        // An empty field means unchanged, not cleared. Only an
-                        // explicit clear action sends null.
-                        payload.oidc_client_secret = this.oidcClientSecret;
-                    }
-                    await this.updateConfig(payload, "oidc_settings");
-                    this.oidcClientSecret = "";
-                    this.oidcSecretDirty = false;
-                    this.oidcSecretClear = false;
+        1000,
+        ["oidc_issuer_url", "oidc_client_id", "oidc_display_name", "oidc_scopes", "oidc_client_secret"]
+    );
+}
+
+async function onGiteaConfigChange() {
+    queueConfigSave(
+        "gitea",
+        async () => {
+            await updateConfig(
+                {
+                    gitea_base_url: config.gitea_base_url,
                 },
-                1000,
-                ["oidc_issuer_url", "oidc_client_id", "oidc_display_name", "oidc_scopes", "oidc_client_secret"]
+                "Infrastructure"
             );
         },
-        async onGiteaConfigChange() {
-            this.queueConfigSave(
-                "gitea",
-                async () => {
-                    await this.updateConfig(
-                        {
-                            gitea_base_url: this.config.gitea_base_url,
-                        },
-                        "Infrastructure"
-                    );
+        1000,
+        ["gitea_base_url"]
+    );
+}
+
+async function onCspConfigChange() {
+    queueConfigSave(
+        "csp",
+        async () => {
+            await updateConfig(
+                {
+                    csp_extra_connect_src: config.csp_extra_connect_src,
+                    csp_extra_img_src: config.csp_extra_img_src,
+                    csp_extra_frame_src: config.csp_extra_frame_src,
+                    csp_extra_script_src: config.csp_extra_script_src,
+                    csp_extra_style_src: config.csp_extra_style_src,
                 },
-                1000,
-                ["gitea_base_url"]
+                "csp_settings"
             );
         },
-        async onCspConfigChange() {
-            this.queueConfigSave(
-                "csp",
-                async () => {
-                    await this.updateConfig(
-                        {
-                            csp_extra_connect_src: this.config.csp_extra_connect_src,
-                            csp_extra_img_src: this.config.csp_extra_img_src,
-                            csp_extra_frame_src: this.config.csp_extra_frame_src,
-                            csp_extra_script_src: this.config.csp_extra_script_src,
-                            csp_extra_style_src: this.config.csp_extra_style_src,
-                        },
-                        "csp_settings"
-                    );
+        1000,
+        [
+            "csp_extra_connect_src",
+            "csp_extra_img_src",
+            "csp_extra_frame_src",
+            "csp_extra_script_src",
+            "csp_extra_style_src",
+        ]
+    );
+}
+
+async function onBackupConfigChange() {
+    queueConfigSave(
+        "backup",
+        async () => {
+            await updateConfig(
+                {
+                    backup_max_count: config.backup_max_count,
                 },
-                1000,
-                [
-                    "csp_extra_connect_src",
-                    "csp_extra_img_src",
-                    "csp_extra_frame_src",
-                    "csp_extra_script_src",
-                    "csp_extra_style_src",
-                ]
+                "backup_max_count"
             );
         },
-        async onBackupConfigChange() {
-            this.queueConfigSave(
-                "backup",
-                async () => {
-                    await this.updateConfig(
-                        {
-                            backup_max_count: this.config.backup_max_count,
-                        },
-                        "backup_max_count"
-                    );
-                },
-                1000,
-                ["backup_max_count"]
-            );
-        },
-        async flushArchivedPages() {
-            if (!(await DialogUtils.confirm(this.$t("settings.flush_archived_pages_confirm")))) {
-                return;
-            }
-            const sent = WebSocketConnection.send(
-                JSON.stringify({
-                    type: "nomadnet.page.archive.flush",
+        1000,
+        ["backup_max_count"]
+    );
+}
+
+async function flushArchivedPages() {
+    if (!(await DialogUtils.confirm(t("settings.flush_archived_pages_confirm")))) {
+        return;
+    }
+    const sent = WebSocketConnection.send(
+        JSON.stringify({
+            type: "nomadnet.page.archive.flush",
+        })
+    );
+    if (sent) {
+        ToastUtils.success(t("settings.archived_pages_flushed"));
+    } else {
+        ToastUtils.error(t("settings.archived_pages_flush_failed"));
+    }
+}
+
+async function onIsTransportEnabledChangeWrapper(value) {
+    config.is_transport_enabled = value;
+    await onIsTransportEnabledChange();
+}
+
+async function onIsTransportEnabledChange() {
+    const requested = !!config.is_transport_enabled;
+    try {
+        const response = await applyTransportMode(requested, window.api);
+        const data = response?.data;
+        if (data && typeof data.transport_enabled === "boolean") {
+            config.is_transport_enabled = data.transport_enabled;
+        }
+        if (data?.message) {
+            ToastUtils.success(data.message);
+        }
+    } catch (e) {
+        config.is_transport_enabled = !requested;
+        const detail = e?.response?.data?.message || e?.response?.data?.error;
+        ToastUtils.error(
+            detail || (requested ? t("settings.failed_enable_transport") : t("settings.failed_disable_transport"))
+        );
+        await getConfig();
+    }
+    await loadReticulumInstanceSettings();
+}
+
+async function reloadRns() {
+    if (reloadingRns.value) return;
+
+    try {
+        reloadingRns.value = true;
+        reloadRnsStatusMessage.value = t("app.reloading_rns");
+        ToastUtils.loading(t("app.reloading_rns"), 0, "settings-rns-reload");
+        const response = await maintenanceClient.reloadReticulum(window.api);
+        if (response?.data?.message) {
+            reloadRnsStatusMessage.value = response.data.message;
+        }
+    } catch (e) {
+        const detail = e?.response?.data?.error || e?.response?.data?.message;
+        ToastUtils.error(detail || t("settings.failed_reload_reticulum"));
+    } finally {
+        ToastUtils.dismiss("settings-rns-reload");
+        reloadingRns.value = false;
+    }
+}
+
+async function clearMessages() {
+    if (!(await DialogUtils.confirm(t("maintenance.clear_confirm")))) return;
+    try {
+        await maintenanceClient.clearMessages(window.api);
+        ToastUtils.success(t("maintenance.messages_cleared"));
+    } catch {
+        ToastUtils.error(t("common.error"));
+    }
+}
+
+async function clearDuplicateMessages() {
+    if (!(await DialogUtils.confirm(t("maintenance.clear_duplicates_confirm")))) return;
+    try {
+        const { deleted } = await maintenanceClient.clearDuplicateMessages(window.api);
+        ToastUtils.success(t("maintenance.clear_duplicates_done", { count: deleted }));
+    } catch {
+        ToastUtils.error(t("common.error"));
+    }
+}
+
+async function clearAnnounces() {
+    if (!(await DialogUtils.confirm(t("maintenance.clear_confirm")))) return;
+    try {
+        await maintenanceClient.clearAnnounces(window.api);
+        ToastUtils.success(t("maintenance.announces_cleared"));
+    } catch {
+        ToastUtils.error(t("common.error"));
+    }
+}
+
+async function clearNomadnetFavorites() {
+    if (!(await DialogUtils.confirm(t("maintenance.clear_confirm")))) return;
+    try {
+        await maintenanceClient.clearNomadnetFavorites(window.api);
+        ToastUtils.success(t("maintenance.favourites_cleared"));
+    } catch {
+        ToastUtils.error(t("common.error"));
+    }
+}
+
+async function clearLxmfIcons() {
+    if (!(await DialogUtils.confirm(t("maintenance.clear_confirm")))) return;
+    try {
+        await maintenanceClient.clearLxmfIcons(window.api);
+        ToastUtils.success(t("maintenance.lxmf_icons_cleared"));
+    } catch {
+        ToastUtils.error(t("common.error"));
+    }
+}
+
+async function clearStickers() {
+    if (!(await DialogUtils.confirm(t("maintenance.clear_confirm")))) return;
+    try {
+        await maintenanceClient.clearStickers(window.api);
+        ToastUtils.success(t("maintenance.stickers_cleared"));
+        await loadStickerCount();
+    } catch {
+        ToastUtils.error(t("common.error"));
+    }
+}
+
+async function loadStickerCount() {
+    stickerCount.value = await maintenanceClient.fetchStickerCount(window.api);
+}
+
+async function exportStickers() {
+    try {
+        const response = await window.api.get(apiPath("/stickers/export"));
+        const dataStr = JSON.stringify(response.data, null, 2);
+        const exportFileDefaultName = `meshchat_stickers_${new Date().toISOString().slice(0, 10)}.json`;
+        await DownloadUtils.downloadFile(exportFileDefaultName, new Blob([dataStr], { type: "application/json" }));
+        ToastUtils.success(t("stickers.export_done"));
+    } catch {
+        ToastUtils.error(t("stickers.import_failed"));
+    }
+}
+
+async function importStickers(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+        try {
+            const data = JSON.parse(e.target.result);
+            const response = await window.api.post(apiPath("/stickers/import"), {
+                ...data,
+                replace_duplicates: stickerImportReplaceDuplicates.value,
+            });
+            const r = response.data;
+            ToastUtils.success(
+                t("stickers.import_success", {
+                    imported: r.imported ?? 0,
+                    skipped_duplicates: r.skipped_duplicates ?? 0,
+                    skipped_invalid: r.skipped_invalid ?? 0,
                 })
             );
-            if (sent) {
-                ToastUtils.success(this.$t("settings.archived_pages_flushed"));
-            } else {
-                ToastUtils.error(this.$t("settings.archived_pages_flush_failed"));
-            }
-        },
-        async onIsTransportEnabledChangeWrapper(value) {
-            this.config.is_transport_enabled = value;
-            await this.onIsTransportEnabledChange();
-        },
-        async onIsTransportEnabledChange() {
-            const requested = !!this.config.is_transport_enabled;
-            try {
-                const response = await applyTransportMode(requested, window.api);
-                const data = response?.data;
-                if (data && typeof data.transport_enabled === "boolean") {
-                    this.config.is_transport_enabled = data.transport_enabled;
-                }
-                if (data?.message) {
-                    ToastUtils.success(data.message);
-                }
-            } catch (e) {
-                this.config.is_transport_enabled = !requested;
-                const detail = e?.response?.data?.message || e?.response?.data?.error;
-                ToastUtils.error(
-                    detail ||
-                        (requested
-                            ? this.$t("settings.failed_enable_transport")
-                            : this.$t("settings.failed_disable_transport"))
-                );
-                await this.getConfig();
-            }
-            await this.loadReticulumInstanceSettings();
-        },
-        async reloadRns() {
-            if (this.reloadingRns) return;
+            await loadStickerCount();
+        } catch {
+            ToastUtils.error(t("stickers.import_failed"));
+        }
+    };
+    reader.readAsText(file);
+    event.target.value = "";
+}
 
-            try {
-                this.reloadingRns = true;
-                this.reloadRnsStatusMessage = this.$t("app.reloading_rns");
-                ToastUtils.loading(this.$t("app.reloading_rns"), 0, "settings-rns-reload");
-                const response = await maintenanceClient.reloadReticulum(window.api);
-                if (response?.data?.message) {
-                    this.reloadRnsStatusMessage = response.data.message;
-                }
-            } catch (e) {
-                const detail = e?.response?.data?.error || e?.response?.data?.message;
-                ToastUtils.error(detail || this.$t("settings.failed_reload_reticulum"));
-            } finally {
-                ToastUtils.dismiss("settings-rns-reload");
-                this.reloadingRns = false;
-            }
-        },
-        async clearMessages() {
-            if (!(await DialogUtils.confirm(this.$t("maintenance.clear_confirm")))) return;
-            try {
-                await maintenanceClient.clearMessages(window.api);
-                ToastUtils.success(this.$t("maintenance.messages_cleared"));
-            } catch {
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        async clearDuplicateMessages() {
-            if (!(await DialogUtils.confirm(this.$t("maintenance.clear_duplicates_confirm")))) return;
-            try {
-                const { deleted } = await maintenanceClient.clearDuplicateMessages(window.api);
-                ToastUtils.success(this.$t("maintenance.clear_duplicates_done", { count: deleted }));
-            } catch {
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        async clearAnnounces() {
-            if (!(await DialogUtils.confirm(this.$t("maintenance.clear_confirm")))) return;
-            try {
-                await maintenanceClient.clearAnnounces(window.api);
-                ToastUtils.success(this.$t("maintenance.announces_cleared"));
-            } catch {
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        async clearNomadnetFavorites() {
-            if (!(await DialogUtils.confirm(this.$t("maintenance.clear_confirm")))) return;
-            try {
-                await maintenanceClient.clearNomadnetFavorites(window.api);
-                ToastUtils.success(this.$t("maintenance.favourites_cleared"));
-            } catch {
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        async clearLxmfIcons() {
-            if (!(await DialogUtils.confirm(this.$t("maintenance.clear_confirm")))) return;
-            try {
-                await maintenanceClient.clearLxmfIcons(window.api);
-                ToastUtils.success(this.$t("maintenance.lxmf_icons_cleared"));
-            } catch {
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        async clearStickers() {
-            if (!(await DialogUtils.confirm(this.$t("maintenance.clear_confirm")))) return;
-            try {
-                await maintenanceClient.clearStickers(window.api);
-                ToastUtils.success(this.$t("maintenance.stickers_cleared"));
-                await this.loadStickerCount();
-            } catch {
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        async loadStickerCount() {
-            this.stickerCount = await maintenanceClient.fetchStickerCount(window.api);
-        },
-        async exportStickers() {
-            try {
-                const response = await window.api.get(apiPath("/stickers/export"));
-                const dataStr = JSON.stringify(response.data, null, 2);
-                const exportFileDefaultName = `meshchat_stickers_${new Date().toISOString().slice(0, 10)}.json`;
-                await DownloadUtils.downloadFile(
-                    exportFileDefaultName,
-                    new Blob([dataStr], { type: "application/json" })
-                );
-                ToastUtils.success(this.$t("stickers.export_done"));
-            } catch {
-                ToastUtils.error(this.$t("stickers.import_failed"));
-            }
-        },
-        async importStickers(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = async (e) => {
-                try {
-                    const data = JSON.parse(e.target.result);
-                    const response = await window.api.post(apiPath("/stickers/import"), {
-                        ...data,
-                        replace_duplicates: this.stickerImportReplaceDuplicates,
-                    });
-                    const r = response.data;
-                    ToastUtils.success(
-                        this.$t("stickers.import_success", {
-                            imported: r.imported ?? 0,
-                            skipped_duplicates: r.skipped_duplicates ?? 0,
-                            skipped_invalid: r.skipped_invalid ?? 0,
-                        })
-                    );
-                    await this.loadStickerCount();
-                } catch {
-                    ToastUtils.error(this.$t("stickers.import_failed"));
-                }
-            };
-            reader.readAsText(file);
-            event.target.value = "";
-        },
-        async clearGifs() {
-            if (!(await DialogUtils.confirm(this.$t("maintenance.clear_confirm")))) return;
-            try {
-                await maintenanceClient.clearGifs(window.api);
-                ToastUtils.success(this.$t("maintenance.gifs_cleared"));
-                await this.loadGifCount();
-            } catch {
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        async loadGifCount() {
-            this.gifCount = await maintenanceClient.fetchGifCount(window.api);
-        },
-        async exportGifs() {
-            try {
-                const response = await window.api.get(apiPath("/gifs/export"));
-                const dataStr = JSON.stringify(response.data, null, 2);
-                const exportFileDefaultName = `meshchat_gifs_${new Date().toISOString().slice(0, 10)}.json`;
-                await DownloadUtils.downloadFile(
-                    exportFileDefaultName,
-                    new Blob([dataStr], { type: "application/json" })
-                );
-                ToastUtils.success(this.$t("gifs.export_done"));
-            } catch {
-                ToastUtils.error(this.$t("gifs.import_failed"));
-            }
-        },
-        async importGifs(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = async (e) => {
-                try {
-                    const data = JSON.parse(e.target.result);
-                    const response = await window.api.post(apiPath("/gifs/import"), {
-                        ...data,
-                        replace_duplicates: this.gifImportReplaceDuplicates,
-                    });
-                    const r = response.data;
-                    ToastUtils.success(
-                        this.$t("gifs.import_success", {
-                            imported: r.imported ?? 0,
-                            skipped_duplicates: r.skipped_duplicates ?? 0,
-                            skipped_invalid: r.skipped_invalid ?? 0,
-                        })
-                    );
-                    await this.loadGifCount();
-                } catch {
-                    ToastUtils.error(this.$t("gifs.import_failed"));
-                }
-            };
-            reader.readAsText(file);
-            event.target.value = "";
-        },
-        async clearArchives() {
-            if (!(await DialogUtils.confirm(this.$t("maintenance.clear_confirm")))) return;
-            try {
-                await maintenanceClient.clearArchives(window.api);
-                ToastUtils.success(this.$t("maintenance.archives_cleared"));
-            } catch {
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        async clearReticulumDocs() {
-            if (!(await DialogUtils.confirm(this.$t("maintenance.clear_confirm")))) return;
-            try {
-                await maintenanceClient.clearReticulumDocs(window.api);
-                ToastUtils.success(this.$t("maintenance.docs_cleared"));
-            } catch {
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        async clearPathTable() {
-            if (!(await DialogUtils.confirm(this.$t("maintenance.clear_confirm")))) return;
-            try {
-                await maintenanceClient.clearPathTable(window.api);
-                ToastUtils.success(this.$t("maintenance.path_table_cleared"));
-            } catch {
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        async exportMessages() {
-            try {
-                const bundle = await maintenanceClient.exportMessagesBundle(window.api);
-                const dataStr = JSON.stringify(bundle, null, 2);
-                const blob = new Blob([dataStr], { type: "application/json" });
-                const exportFileDefaultName = `meshchat_messages_${new Date().toISOString().slice(0, 10)}.json`;
-                await DownloadUtils.downloadFile(exportFileDefaultName, blob);
-                ToastUtils.success(this.$t("maintenance.export_messages_done"));
-            } catch {
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        triggerImport() {
-            this.$refs.importFile.click();
-        },
-        async importMessages(event) {
-            const file = event.target.files[0];
-            if (!file) return;
+async function clearGifs() {
+    if (!(await DialogUtils.confirm(t("maintenance.clear_confirm")))) return;
+    try {
+        await maintenanceClient.clearGifs(window.api);
+        ToastUtils.success(t("maintenance.gifs_cleared"));
+        await loadGifCount();
+    } catch {
+        ToastUtils.error(t("common.error"));
+    }
+}
 
-            try {
-                const { imported } = await importMessagesFromFile(file);
-                ToastUtils.success(this.$t("maintenance.import_success", { count: imported }));
-            } catch {
-                ToastUtils.error(this.$t("maintenance.import_failed"));
-            }
-            event.target.value = "";
-        },
-        async exportFolders() {
-            try {
-                const response = await window.api.get(apiPath("/lxmf/folders/export"));
-                const dataStr = JSON.stringify(response.data, null, 2);
-                const blob = new Blob([dataStr], { type: "application/json" });
-                const exportFileDefaultName = `meshchat_folders_${new Date().toISOString().slice(0, 10)}.json`;
-                await DownloadUtils.downloadFile(exportFileDefaultName, blob);
-                ToastUtils.success(this.$t("settings.folders_exported"));
-            } catch {
-                ToastUtils.error(this.$t("settings.failed_export_folders"));
-            }
-        },
-        triggerFolderImport() {
-            this.$refs.importFolderFile.click();
-        },
-        async importFolders(event) {
-            const file = event.target.files[0];
-            if (!file) return;
+async function loadGifCount() {
+    gifCount.value = await maintenanceClient.fetchGifCount(window.api);
+}
 
-            const reader = new FileReader();
-            reader.onload = async (e) => {
-                try {
-                    const data = JSON.parse(e.target.result);
-                    if (!data.folders || !data.mappings) throw new Error("Invalid file format");
+async function exportGifs() {
+    try {
+        const response = await window.api.get(apiPath("/gifs/export"));
+        const dataStr = JSON.stringify(response.data, null, 2);
+        const exportFileDefaultName = `meshchat_gifs_${new Date().toISOString().slice(0, 10)}.json`;
+        await DownloadUtils.downloadFile(exportFileDefaultName, new Blob([dataStr], { type: "application/json" }));
+        ToastUtils.success(t("gifs.export_done"));
+    } catch {
+        ToastUtils.error(t("gifs.import_failed"));
+    }
+}
 
-                    await window.api.post(apiPath("/lxmf/folders/import"), data);
-                    ToastUtils.success(this.$t("settings.folders_imported"));
-                } catch {
-                    ToastUtils.error(this.$t("settings.failed_import_folders"));
-                }
-            };
-            reader.readAsText(file);
-            // Reset input
-            event.target.value = "";
-        },
-        normalizeNomadnetFavouritesLayoutShape(layout) {
-            return normalizeNomadFavouritesLayout(layout);
-        },
-        parseNomadnetFavouritesImportData(data) {
-            if (!data || typeof data !== "object") {
-                return null;
-            }
-            if (data.format === "meshchatx/nomadnet_favourites/v1" && data.layout && typeof data.layout === "object") {
-                const layout = this.normalizeNomadnetFavouritesLayoutShape(data.layout);
-                return layout ? { kind: "full", layout } : null;
-            }
-            if (data.format === "meshchatx/nomadnet_favourites_section/v1") {
-                const sec = data.section;
-                if (!sec || typeof sec.id !== "string") {
-                    return null;
-                }
-                return { kind: "section", payload: data };
-            }
-            const layout = this.normalizeNomadnetFavouritesLayoutShape(data);
-            return layout ? { kind: "full", layout } : null;
-        },
-        async mergeNomadnetFavouritesSectionImport(payload) {
-            const sec = payload.section;
-            const hashes = Array.isArray(payload.destination_hashes)
-                ? payload.destination_hashes.filter((h) => typeof h === "string")
-                : [];
-            const loaded = await loadNomadFavouritesLayout(window.api);
-            let base = loaded || { sections: [], sectionOrder: [], favouritesBySection: {} };
-            const sections = [...base.sections];
-            const sectionOrder = [...base.sectionOrder];
-            const favouritesBySection = { ...base.favouritesBySection };
-            const idx = sections.findIndex((s) => s.id === sec.id);
-            const sectionObj = {
-                id: sec.id,
-                name:
-                    typeof sec.name === "string" && sec.name.trim() !== "" ? sec.name : this.$t("nomadnet.favourites"),
-                collapsed: sec.collapsed === true,
-            };
-            if (idx === -1) {
-                sections.push(sectionObj);
-                if (!sectionOrder.includes(sec.id)) {
-                    sectionOrder.push(sec.id);
-                }
-            } else {
-                sections[idx] = { ...sections[idx], ...sectionObj };
-            }
-            favouritesBySection[sec.id] = hashes;
-            const merged = this.normalizeNomadnetFavouritesLayoutShape({
-                sections,
-                sectionOrder,
-                favouritesBySection,
+async function importGifs(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+        try {
+            const data = JSON.parse(e.target.result);
+            const response = await window.api.post(apiPath("/gifs/import"), {
+                ...data,
+                replace_duplicates: gifImportReplaceDuplicates.value,
             });
-            if (!merged) {
-                throw new Error("invalid layout");
+            const r = response.data;
+            ToastUtils.success(
+                t("gifs.import_success", {
+                    imported: r.imported ?? 0,
+                    skipped_duplicates: r.skipped_duplicates ?? 0,
+                    skipped_invalid: r.skipped_invalid ?? 0,
+                })
+            );
+            await loadGifCount();
+        } catch {
+            ToastUtils.error(t("gifs.import_failed"));
+        }
+    };
+    reader.readAsText(file);
+    event.target.value = "";
+}
+
+async function clearArchives() {
+    if (!(await DialogUtils.confirm(t("maintenance.clear_confirm")))) return;
+    try {
+        await maintenanceClient.clearArchives(window.api);
+        ToastUtils.success(t("maintenance.archives_cleared"));
+    } catch {
+        ToastUtils.error(t("common.error"));
+    }
+}
+
+async function clearReticulumDocs() {
+    if (!(await DialogUtils.confirm(t("maintenance.clear_confirm")))) return;
+    try {
+        await maintenanceClient.clearReticulumDocs(window.api);
+        ToastUtils.success(t("maintenance.docs_cleared"));
+    } catch {
+        ToastUtils.error(t("common.error"));
+    }
+}
+
+async function clearPathTable() {
+    if (!(await DialogUtils.confirm(t("maintenance.clear_confirm")))) return;
+    try {
+        await maintenanceClient.clearPathTable(window.api);
+        ToastUtils.success(t("maintenance.path_table_cleared"));
+    } catch {
+        ToastUtils.error(t("common.error"));
+    }
+}
+
+async function exportMessages() {
+    try {
+        const bundle = await maintenanceClient.exportMessagesBundle(window.api);
+        const dataStr = JSON.stringify(bundle, null, 2);
+        const blob = new Blob([dataStr], { type: "application/json" });
+        const exportFileDefaultName = `meshchat_messages_${new Date().toISOString().slice(0, 10)}.json`;
+        await DownloadUtils.downloadFile(exportFileDefaultName, blob);
+        ToastUtils.success(t("maintenance.export_messages_done"));
+    } catch {
+        ToastUtils.error(t("common.error"));
+    }
+}
+
+function triggerImport() {
+    (getCurrentInstance() ?? ownerInstance)?.proxy?.$refs.importFile.click();
+}
+
+async function importMessages(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    try {
+        const { imported } = await importMessagesFromFile(file);
+        ToastUtils.success(t("maintenance.import_success", { count: imported }));
+    } catch {
+        ToastUtils.error(t("maintenance.import_failed"));
+    }
+    event.target.value = "";
+}
+
+async function exportFolders() {
+    try {
+        const response = await window.api.get(apiPath("/lxmf/folders/export"));
+        const dataStr = JSON.stringify(response.data, null, 2);
+        const blob = new Blob([dataStr], { type: "application/json" });
+        const exportFileDefaultName = `meshchat_folders_${new Date().toISOString().slice(0, 10)}.json`;
+        await DownloadUtils.downloadFile(exportFileDefaultName, blob);
+        ToastUtils.success(t("settings.folders_exported"));
+    } catch {
+        ToastUtils.error(t("settings.failed_export_folders"));
+    }
+}
+
+function triggerFolderImport() {
+    (getCurrentInstance() ?? ownerInstance)?.proxy?.$refs.importFolderFile.click();
+}
+
+async function importFolders(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+        try {
+            const data = JSON.parse(e.target.result);
+            if (!data.folders || !data.mappings) throw new Error("Invalid file format");
+
+            await window.api.post(apiPath("/lxmf/folders/import"), data);
+            ToastUtils.success(t("settings.folders_imported"));
+        } catch {
+            ToastUtils.error(t("settings.failed_import_folders"));
+        }
+    };
+    reader.readAsText(file);
+    // Reset input
+    event.target.value = "";
+}
+
+function normalizeNomadnetFavouritesLayoutShape(layout) {
+    return normalizeNomadFavouritesLayout(layout);
+}
+
+function parseNomadnetFavouritesImportData(data) {
+    if (!data || typeof data !== "object") {
+        return null;
+    }
+    if (data.format === "meshchatx/nomadnet_favourites/v1" && data.layout && typeof data.layout === "object") {
+        const layout = normalizeNomadnetFavouritesLayoutShape(data.layout);
+        return layout ? { kind: "full", layout } : null;
+    }
+    if (data.format === "meshchatx/nomadnet_favourites_section/v1") {
+        const sec = data.section;
+        if (!sec || typeof sec.id !== "string") {
+            return null;
+        }
+        return { kind: "section", payload: data };
+    }
+    const layout = normalizeNomadnetFavouritesLayoutShape(data);
+    return layout ? { kind: "full", layout } : null;
+}
+
+async function mergeNomadnetFavouritesSectionImport(payload) {
+    const sec = payload.section;
+    const hashes = Array.isArray(payload.destination_hashes)
+        ? payload.destination_hashes.filter((h) => typeof h === "string")
+        : [];
+    const loaded = await loadNomadFavouritesLayout(window.api);
+    let base = loaded || { sections: [], sectionOrder: [], favouritesBySection: {} };
+    const sections = [...base.sections];
+    const sectionOrder = [...base.sectionOrder];
+    const favouritesBySection = { ...base.favouritesBySection };
+    const idx = sections.findIndex((s) => s.id === sec.id);
+    const sectionObj = {
+        id: sec.id,
+        name: typeof sec.name === "string" && sec.name.trim() !== "" ? sec.name : t("nomadnet.favourites"),
+        collapsed: sec.collapsed === true,
+    };
+    if (idx === -1) {
+        sections.push(sectionObj);
+        if (!sectionOrder.includes(sec.id)) {
+            sectionOrder.push(sec.id);
+        }
+    } else {
+        sections[idx] = { ...sections[idx], ...sectionObj };
+    }
+    favouritesBySection[sec.id] = hashes;
+    const merged = normalizeNomadnetFavouritesLayoutShape({
+        sections,
+        sectionOrder,
+        favouritesBySection,
+    });
+    if (!merged) {
+        throw new Error("invalid layout");
+    }
+    await saveNomadFavouritesLayout(window.api, merged);
+}
+
+async function exportNomadnetFavouritesLayout() {
+    let layout = { sections: [], sectionOrder: [], favouritesBySection: {} };
+    try {
+        const loaded = await loadNomadFavouritesLayout(window.api);
+        if (loaded) {
+            layout = loaded;
+        }
+    } catch {
+        // keep empty layout
+    }
+    let favourites = [];
+    try {
+        const response = await window.api.get(apiPath("/favourites"));
+        favourites = response.data.favourites || [];
+    } catch {
+        // continue without favourite records
+    }
+    const body = {
+        format: "meshchatx/nomadnet_favourites/v1",
+        exported_at: new Date().toISOString(),
+        favourites,
+        layout,
+    };
+    const blob = new Blob([JSON.stringify(body, null, 2)], { type: "application/json" });
+    try {
+        await DownloadUtils.downloadFile(
+            `meshchat_nomadnet_favourites_${new Date().toISOString().slice(0, 10)}.json`,
+            blob
+        );
+        ToastUtils.success(t("maintenance.nomadnet_favourites_exported"));
+    } catch {
+        ToastUtils.error(t("maintenance.nomadnet_favourites_export_failed"));
+    }
+}
+
+function triggerNomadnetFavouritesImport() {
+    (getCurrentInstance() ?? ownerInstance)?.proxy?.$refs.nomadnetFavouritesImportFile.click();
+}
+
+function importNomadnetFavouritesLayoutFile(event) {
+    const file = event.target.files[0];
+    if (!file) {
+        return;
+    }
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+        try {
+            const data = JSON.parse(e.target.result);
+            const parsed = parseNomadnetFavouritesImportData(data);
+            if (!parsed) {
+                throw new Error("invalid file");
             }
-            await saveNomadFavouritesLayout(window.api, merged);
-        },
-        async exportNomadnetFavouritesLayout() {
-            let layout = { sections: [], sectionOrder: [], favouritesBySection: {} };
-            try {
-                const loaded = await loadNomadFavouritesLayout(window.api);
-                if (loaded) {
-                    layout = loaded;
-                }
-            } catch {
-                // keep empty layout
+            if (Array.isArray(data.favourites) && data.favourites.length > 0) {
+                await window.api.post(apiPath("/favourites/import"), {
+                    favourites: data.favourites,
+                });
             }
-            let favourites = [];
-            try {
-                const response = await window.api.get(apiPath("/favourites"));
-                favourites = response.data.favourites || [];
-            } catch {
-                // continue without favourite records
+            if (parsed.kind === "full") {
+                await saveNomadFavouritesLayout(window.api, parsed.layout);
+            } else if (parsed.kind === "section") {
+                await mergeNomadnetFavouritesSectionImport(parsed.payload);
+            } else {
+                throw new Error("invalid file");
             }
-            const body = {
-                format: "meshchatx/nomadnet_favourites/v1",
-                exported_at: new Date().toISOString(),
-                favourites,
-                layout,
-            };
-            const blob = new Blob([JSON.stringify(body, null, 2)], { type: "application/json" });
-            try {
-                await DownloadUtils.downloadFile(
-                    `meshchat_nomadnet_favourites_${new Date().toISOString().slice(0, 10)}.json`,
-                    blob
-                );
-                ToastUtils.success(this.$t("maintenance.nomadnet_favourites_exported"));
-            } catch {
-                ToastUtils.error(this.$t("maintenance.nomadnet_favourites_export_failed"));
-            }
-        },
-        triggerNomadnetFavouritesImport() {
-            this.$refs.nomadnetFavouritesImportFile.click();
-        },
-        importNomadnetFavouritesLayoutFile(event) {
-            const file = event.target.files[0];
-            if (!file) {
-                return;
-            }
-            const reader = new FileReader();
-            reader.onload = async (e) => {
-                try {
-                    const data = JSON.parse(e.target.result);
-                    const parsed = this.parseNomadnetFavouritesImportData(data);
-                    if (!parsed) {
-                        throw new Error("invalid file");
-                    }
-                    if (Array.isArray(data.favourites) && data.favourites.length > 0) {
-                        await window.api.post(apiPath("/favourites/import"), {
-                            favourites: data.favourites,
-                        });
-                    }
-                    if (parsed.kind === "full") {
-                        await saveNomadFavouritesLayout(window.api, parsed.layout);
-                    } else if (parsed.kind === "section") {
-                        await this.mergeNomadnetFavouritesSectionImport(parsed.payload);
-                    } else {
-                        throw new Error("invalid file");
-                    }
-                    GlobalEmitter.emit(EMITTER_EVENTS.NOMADNET_FAVOURITES_LAYOUT_IMPORTED);
-                    ToastUtils.success(this.$t("maintenance.nomadnet_favourites_imported"));
-                } catch {
-                    ToastUtils.error(this.$t("maintenance.nomadnet_favourites_import_failed"));
-                }
-            };
-            reader.readAsText(file);
-            event.target.value = "";
-        },
-        formatSecondsAgo: function (seconds) {
-            return Utils.formatSecondsAgo(seconds);
-        },
-        formatSecondsAgoForI18n: function (seconds) {
-            return Utils.formatSecondsAgoForI18n(seconds);
-        },
+            GlobalEmitter.emit(EMITTER_EVENTS.NOMADNET_FAVOURITES_LAYOUT_IMPORTED);
+            ToastUtils.success(t("maintenance.nomadnet_favourites_imported"));
+        } catch {
+            ToastUtils.error(t("maintenance.nomadnet_favourites_import_failed"));
+        }
+    };
+    reader.readAsText(file);
+    event.target.value = "";
+}
+
+defineExpose({
+    activeSettingsTab,
+    allSelfTestChecksPassed,
+    androidEffectiveBackendUrl,
+    androidRemoteBackendActive,
+    androidRemoteBackendUrl,
+    androidShellPrivacy,
+    applyAndroidRemoteBackend,
+    applyBatteryBitrateLimitsNow,
+    applyRouteTarget,
+    batteryBitrateBusy,
+    batteryInterfaceRows,
+    batterySaver,
+    bytesToMb,
+    cancelConfigSave,
+    cancelPendingConfigSaves,
+    clearAndroidRemoteBackend,
+    clearAnnounces,
+    clearArchives,
+    clearDuplicateMessages,
+    clearGifs,
+    clearLxmfIcons,
+    clearMessages,
+    clearNomadnetFavorites,
+    clearOidcSecret,
+    clearPathTable,
+    clearPreferredPropagationNodeHash,
+    clearReticulumDocs,
+    clearSettingsSearch,
+    clearStickers,
+    config,
+    configPreservingPendingSaves,
+    configStore,
+    copyRpcConfigSnippet,
+    copyValue,
+    deleteShortcut,
+    desktopCloseSettings,
+    displayedRpcConfigSnippet,
+    effectiveSettingsTab,
+    exportFolders,
+    exportGifs,
+    exportMessages,
+    exportNomadnetFavouritesLayout,
+    exportOldMessagesArchive,
+    exportStickers,
+    exposureAckFirewall,
+    exposureAckVpn,
+    flushArchivedPages,
+    flushPendingConfigSaves,
+    formatByteSize,
+    getConfig,
+    getKeyboardShortcuts,
+    getServerSecurity,
+    getShortcutKeys,
+    getTrustedTelemetryPeers,
+    gifCount,
+    gifImportReplaceDuplicates,
+    hasSearchResults,
+    importFolders,
+    importGifs,
+    importMessages,
+    importNomadnetFavouritesLayoutFile,
+    importStickers,
+    inboundStampsEnabled,
+    isAndroidLocationSourceAvailable,
+    isMeshChatXAndroid,
+    isSelfTestReasonExpanded,
+    lastRememberedInboundStampCost,
+    loadAndroidShellPrivacy,
+    loadBatteryInterfaceRows,
+    loadBatterySaverPrefsFromStorage,
+    loadDesktopCloseSettings,
+    loadExposureAcknowledgements,
+    loadGifCount,
+    loadReticulumInstanceSettings,
+    loadScreenSecuritySettings,
+    loadStickerCount,
+    loadVisualiserDisplayPrefsFromStorage,
+    lxmfIncomingDeliveryCustomAmount,
+    lxmfIncomingDeliveryCustomUnit,
+    lxmfIncomingDeliveryPreset,
+    lxmfPropagationSyncLimitInputMb,
+    lxmfPropagationTransferLimitInputMb,
+    maintenanceActions,
+    mapOverlayLimitFields,
+    matchesSearch,
+    mbToBytes,
+    mergeNomadnetFavouritesSectionImport,
+    messageAgeFilterParams,
+    messageAgePurgeBeforeDate,
+    messageAgePurgeBusy,
+    messageAgePurgeDays,
+    messageAgePurgeMode,
+    messageAgePurgePreviewCount,
+    messageAgePurgePreviewLoading,
+    messageIconPreviewStyle,
+    micronWasmBundledInBuild,
+    micronWasmReleaseIsOverride,
+    micronWasmReleaseLabel,
+    micronWasmUpdateModalOpen,
+    normalizeNomadnetFavouritesLayoutShape,
+    oidcClientSecret,
+    oidcRedirectUri,
+    oidcSecretClear,
+    oidcSecretDirty,
+    onAccentColorChange,
+    onAllowAutoResendingFailedMessagesWithAttachmentsChange,
+    onAllowAutoResendingFailedMessagesWithAttachmentsChangeWrapper,
+    onAnnounceLimitsChange,
+    onAnnounceStoreToggle,
+    onAppSidebarLayoutChange,
+    onAuthEnabledChange,
+    onAutoResendFailedMessagesWhenAnnounceReceivedChange,
+    onAutoResendFailedMessagesWhenAnnounceReceivedChangeWrapper,
+    onAutoSendFailedMessagesToPropagationNodeChange,
+    onAutoSendFailedMessagesToPropagationNodeChangeWrapper,
+    onBackupConfigChange,
+    onBanishedColorChange,
+    onBanishedConfigChange,
+    onBanishedEffectEnabledChange,
+    onBanishedTextChange,
+    onBatteryBitrateLimitChange,
+    onBatterySaverEnabledChange,
+    onBlockAllFromStrangersChange,
+    onConfigEvent,
+    onCrawlerConfigChange,
+    onCrawlerEnabledChange,
+    onCspConfigChange,
+    onCustomCanvasColorChange,
+    onCustomSurfaceColorChange,
+    onDeliveryHelptipsEnabledChange,
+    onDeliveryHelptipsEnabledChangeWrapper,
+    onDesktopCloseBehaviorChange,
+    onDesktopHardwareAccelerationEnabledChange,
+    onDesktopOpenCallsInSeparateWindowChange,
+    onDesktopTrayEnabledChange,
+    onDetailedOutboundSendStatusChange,
+    onDisplayNameBlur,
+    onDisplayNameChange,
+    onEnableRemoteManagementChange,
+    onGiteaConfigChange,
+    onIdentitySwitched,
+    onInboundStampsEnabledChange,
+    onInstanceNameChange,
+    onIsTransportEnabledChange,
+    onIsTransportEnabledChangeWrapper,
+    onKeyboardShortcutsEvent,
+    onLanguageChange,
+    onLanguageSectionChange,
+    onLimitedBandwidthEnabledChange,
+    onLiveTransportModeChange,
+    onLocalHopsDeltaChange,
+    onLocalMessageAutoDeleteEnabledChange,
+    onLocalMessageAutoDeleteParamsChange,
+    onLxmfFloodCooldownChange,
+    onLxmfFloodMaxStampCostChange,
+    onLxmfFloodProtectionEnabledChange,
+    onLxmfFloodThresholdChange,
+    onLxmfInboundStampCostChange,
+    onLxmfIncomingDeliveryCustomChange,
+    onLxmfIncomingDeliveryPresetChange,
+    onLxmfLocalPropagationNodeEnabledChange,
+    onLxmfLocalPropagationNodeEnabledChangeWrapper,
+    onLxmfPreferredPropagationNodeAutoSelectChange,
+    onLxmfPreferredPropagationNodeAutoSyncIntervalSecondsChange,
+    onLxmfPreferredPropagationNodeDestinationHashChange,
+    onLxmfPropagationMaxInboundSyncsChange,
+    onLxmfPropagationNodeStampCostChange,
+    onLxmfPropagationSequentialValidationChange,
+    onLxmfPropagationStaticPeersBypassChange,
+    onLxmfPropagationSyncLimitChange,
+    onLxmfPropagationTransferLimitChange,
+    onMapOverlayLimitChange,
+    onMessageBubbleColorChange,
+    onMessageFontSizeChange,
+    onMessageIconSizeChange,
+    onMessageTimestampGroupingChange,
+    onMessagesMultiPaneEnabledChange,
+    onMessagesSidebarPositionChange,
+    onMicronWasmOverrideSaved,
+    onMultiSessionWarningChange,
+    onNomadDefaultPagePathChange,
+    onNomadHistoryEnabledChange,
+    onNomadImageLoadingPolicyChange,
+    onNomadMicronDefaultEngineSelect,
+    onNomadMicronWasmToggle,
+    onNomadPrivateTabsEnabledChange,
+    onNomadRendererHtmlToggle,
+    onNomadRendererMarkdownToggle,
+    onNomadRendererPlaintextToggle,
+    onNomadTabsEnabledChange,
+    onOidcConfigChange,
+    onOidcEnabledChange,
+    onOidcSecretChange,
+    onOutboundTransferProgressEnabledChange,
+    onPageArchiverConfigChange,
+    onPageArchiverEnabledChangeWrapper,
+    onPreferredPropagationNodePaste,
+    onPrivacyModeChange,
+    onReloadStatusEvent,
+    onRespondToProbesChange,
+    onRrcEnabledChange,
+    onRrcUnreadBadgesEnabledChange,
+    onScreenSecurityChange,
+    onSettingsMgmtIdentityHash,
+    onSettingsModeChange,
+    onSettingsNavSelect,
+    onSettingsSearchCompositionEnd,
+    onSettingsSearchHotkey,
+    onSettingsSearchInput,
+    onShareInstanceChange,
+    onSharedInstanceTypeChange,
+    onShowSuggestedCommunityInterfacesChange,
+    onShowSuggestedCommunityInterfacesChangeWrapper,
+    onShowUnknownContactBannerChange,
+    onStrangerAttachmentBlockChange,
+    onTelephoneEnabledChange,
+    onThemeChange,
+    onThemePresetChange,
+    onTuningChange,
+    onUiCustomFontChange,
+    onUiFontFamilyChange,
+    onUiGlassEnabledChange,
+    onUiTransparencyChange,
+    onVisualiserRendererChange,
+    onVisualiserShowDisabledChange,
+    onVisualiserShowDiscoveredChange,
+    onVisualiserViewModeChange,
+    onWarnOnStrangerLinksChange,
+    onWebUiAllowlistChange,
+    onWebsocketMessage,
+    onWebtransportSidecarChange,
+    onWindowResize,
+    parseNomadnetFavouritesImportData,
+    pastePreferredPropagationNodeHash,
+    patchBatterySaver,
+    patchReticulumInstance,
+    pendingConfigSaveKeys,
+    persistExposureAcknowledgements,
+    previewTextStyle,
+    purgeOldMessages,
+    queueConfigSave,
+    refreshMessageAgePurgePreview,
+    refreshMicronWasmReleaseInfo,
+    reloadRns,
+    reloadRnsStatusMessage,
+    reloadingRns,
+    remoteManagementAllowedText,
+    resetAppearanceDefaults,
+    restoreBatteryBitrateLimitsNow,
+    reticulumInstance,
+    reticulumInstanceSaving,
+    revokeTelemetryTrust,
+    rpcKeyVisible,
+    runSelfTest,
+    safeConfig,
+    sanitizeColorConfigFields,
+    saveAndroidBlockScreenshots,
+    saveAndroidClearClipboardOnBackground,
+    savePreferredPropagationNodeHash,
+    saveRemoteManagementAllowed,
+    saveShortcut,
+    saveTimeouts,
+    screenSecurityEnabled,
+    screenSecuritySaving,
+    searchQuery,
+    searchTabFilter,
+    sectionAvailable,
+    sectionKeywords,
+    sectionMatchesQuery,
+    sectionSearchTexts,
+    selectSettingsTab,
+    selfTestChecks,
+    selfTestExpandedReasons,
+    selfTestResults,
+    selfTestRunning,
+    serverSecurity,
+    settingsMgmtIdentityHash,
+    settingsMgmtIdentityPath,
+    settingsMode,
+    settingsNavActiveTab,
+    settingsSearchActive,
+    settingsSearchDisplay,
+    settingsSearchMatchCounts,
+    settingsSearchMatchTotal,
+    settingsSearchMatchedKeys,
+    shareAndroidApk,
+    shortcuts,
+    shortcutsExpanded,
+    showSection,
+    showWindowsScreenSecurity,
+    stickerCount,
+    stickerImportReplaceDuplicates,
+    syncLxmfTransferLimitInputs,
+    toggleSelfTestReason,
+    triggerFolderImport,
+    triggerImport,
+    triggerNomadnetFavouritesImport,
+    trustedTelemetryPeers,
+    updateConfig,
+    visualiserRenderer,
+    visualiserShowDisabledInterfaces,
+    visualiserShowDiscoveredInterfaces,
+    visualiserViewMode,
+    get $i18n() {
+        return exposeI18n.value;
     },
-};
+    set $i18n(value) {
+        exposeI18n.value = value;
+    },
+    $refs: instance?.proxy?.$refs,
+});
 </script>
 
 <style scoped>

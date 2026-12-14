@@ -542,8 +542,10 @@ describe("DocsPage.vue", () => {
         await nextTick();
         await nextTick();
 
-        wrapper.vm.$refs.docsFrame = { style: { opacity: "0" } };
+        const frame = wrapper.vm.$refs.docsFrame;
+        expect(frame).toBeTruthy();
+        frame.style.opacity = "0";
         wrapper.vm.onReticulumFrameLoad();
-        expect(wrapper.vm.$refs.docsFrame.style.opacity).toBe("1");
+        expect(frame.style.opacity).toBe("1");
     });
 });

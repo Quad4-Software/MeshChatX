@@ -2599,7 +2599,10 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useTranslateUi } from "../../js/localeLoader.js";
 import { useInterfaceChangesStore } from "../../js/stores/interfaceChangesStore.js";
 import DialogUtils from "../../js/DialogUtils";
 import { apiPath } from "../../js/constants";
@@ -2625,1803 +2628,1966 @@ import { brand } from "../../js/brand.js";
 import AndroidBridge from "../../js/rnode/AndroidBridge";
 import { useRNodeInterfaceForm } from "../../js/interfaces/useRNodeInterfaceForm.js";
 
-export default {
-    name: "AddInterfacePage",
-    components: {
-        MaterialDesignIcon,
-        FormLabel,
-        BitrateInput,
-        DurationInput,
-        ExpandingSection,
-        AddInterfaceDiscoveryPanel,
-        Toggle,
-        BundledDocsHint,
-        DropDownMenu,
-        DropDownMenuItem,
-    },
-    setup() {
-        return { ...useRNodeInterfaceForm() };
-    },
-    data() {
-        return {
-            brand,
-            rawConfigInput: "",
-            detectedConfigs: [],
-            isSaving: false,
-            isEditingInterface: false,
+defineOptions({ name: "AddInterfacePage" });
 
-            customExternalTypeName: "",
-            customExternalOptionsJson: "{}",
-            docsReticulumInterfacesOverview: RETICULUM_MANUAL_INTERFACES_OVERVIEW_REL,
-            interfaceModulesPath: "",
-            installedInterfaceModules: [],
-            interfaceModuleOverwrite: false,
-            interfaceModuleBusy: false,
+const docsReticulumInterfacesOverview = RETICULUM_MANUAL_INTERFACES_OVERVIEW_REL;
 
-            config: null,
+const instance = getCurrentInstance();
+const ownerInstance = instance;
+const injectedRouter = useRouter();
+const injectedRoute = useRoute();
+function resolveRouter() {
+    return instance?.proxy?.$router ?? injectedRouter;
+}
+function resolveRoute() {
+    return instance?.proxy?.$route ?? injectedRoute;
+}
+const t = useTranslateUi();
+const rawConfigInput = ref("");
+const detectedConfigs = ref([]);
+const isSaving = ref(false);
+const isEditingInterface = ref(false);
+const customExternalTypeName = ref("");
+const customExternalOptionsJson = ref("{}");
+const interfaceModulesPath = ref("");
+const installedInterfaceModules = ref([]);
+const interfaceModuleOverwrite = ref(false);
+const interfaceModuleBusy = ref(false);
+const config = ref(null);
+const communityInterfaces = ref([]);
+const communityInterfacesFetchDone = ref(false);
+const communityTypeFilter = ref("all");
+const comports = ref([]);
+const comportsLoading = ref(false);
+const comportsLoaded = ref(false);
+const comportsError = ref(null);
+const comportsRequestSeq = ref(0);
+const hostKernelInterfaces = ref([]);
+const hostKernelInterfacesLoading = ref(false);
+const hostKernelInterfacesUnavailable = ref(null);
+const newInterfaceName = ref(null);
+const newInterfaceType = ref(null);
+const newInterfaceGroupID = ref(null);
+const newInterfaceMulticastAddressType = ref(null);
+const newInterfaceDevices = ref(null);
+const newInterfaceIgnoredDevices = ref(null);
+const newInterfaceDiscoveryScope = ref(null);
+const newInterfaceDiscoveryPort = ref(null);
+const newInterfaceDataPort = ref(null);
+const newInterfaceTargetHost = ref(null);
+const newInterfaceTargetPort = ref(null);
+const newInterfaceTransportIdentity = ref(null);
+const newInterfaceListenIp = ref(null);
+const newInterfaceListenPort = ref(null);
+const newInterfaceNetworkDevice = ref(null);
+const newInterfacePreferIPV6 = ref(false);
+const newInterfaceKISSFramingEnabled = ref(false);
+const newInterfaceI2PTunnelingEnabled = ref(false);
+const newInterfaceConnectTimeout = ref(null);
+const newInterfaceMaxReconnectTries = ref(null);
+const newInterfaceFixedMTU = ref(null);
+const newInterfaceBootstrapOnly = ref(true);
+const newInterfaceConfiguredBitrate = ref(null);
+const newInterfaceConnectable = ref(false);
+const newInterfaceBackboneListenMode = ref(false);
+const newInterfaceBackboneListenPort = ref(null);
+const newInterfaceBackboneListenIp = ref(null);
+const newInterfaceBackboneListenDevice = ref(null);
+const newInterfaceBlockFastFlapping = ref(true);
+const newInterfaceFastFlappingBlockTime = ref(720);
+const newInterfaceFastFlappingThreshold = ref(20);
+const newInterfaceFastFlappingGrace = ref(5);
+const newInterfaceClientLimit = ref(null);
+const newInterfaceHttpTunnelMode = ref("client");
+const newInterfaceHttpServerUrl = ref(null);
+const newInterfaceHttpPollInterval = ref(0.1);
+const newInterfaceHttpListenHost = ref("0.0.0.0");
+const newInterfaceHttpListenPort = ref(8080);
+const newInterfaceHttpMtu = ref(4096);
+const newInterfaceHttpVersion = ref(1);
+const newInterfaceHttpUserAgent = ref("RNS-HTTP-Tunnel/1.0");
+const newInterfaceHttpCheckUserAgent = ref(true);
+const newInterfaceHttpTlsVerify = ref(true);
+const newInterfaceHttpTlsCertfile = ref(null);
+const newInterfaceHttpTlsKeyfile = ref(null);
+const locallinkCapabilities = ref(null);
+const newInterfaceAwareMode = ref("subscribe");
+const newInterfaceAwarePeers = ref(4);
+const awarePermissionRequesting = ref(false);
+const androidBridge = ref(new AndroidBridge());
+const reticulumInstance = reactive({
+    share_instance: true,
+    local_hops_delta: false,
+    respond_to_probes: false,
+    enable_remote_management: false,
+    shared_instance_type: "",
+    instance_name: "default",
+    rpc_key: null,
+    rpc_config_snippet: null,
+    is_connected_to_shared_instance: false,
+    enable_transport: false,
+});
+const existingInterfaces = ref({});
+const sharedInterfaceSettings = reactive({
+    mode: null,
+    network_name: null,
+    passphrase: null,
+    ifac_size: null,
+    bitrate: null,
+    recursive_prs: false,
+    announces_from_internal: true,
+    announces_to_internal: false,
+    gravity: null,
+    hop_limiter: null,
+});
+const discovery = reactive({
+    discoverable: false,
+    discovery_name: "",
+    announce_interval: 360,
+    reachable_on: "",
+    discovery_stamp_value: 14,
+    discovery_encrypt: false,
+    publish_ifac: false,
+    latitude: null,
+    longitude: null,
+    height: null,
+    location_cmd: "",
+    discovery_frequency: null,
+    discovery_bandwidth: null,
+    discovery_modulation: null,
+});
+const reticulumDiscovery = reactive({
+    discover_interfaces: false,
+    interface_discovery_sources: "",
+    interface_discovery_whitelist: "",
+    interface_discovery_blacklist: "",
+    required_discovery_value: null,
+    autoconnect_discovered_interfaces: null,
+    default_bootstrap_only: false,
+    network_identity: "",
+});
+const savingDiscovery = ref(false);
+const newInterfaceForwardIp = ref(null);
+const newInterfaceForwardPort = ref(null);
+const newInterfaceIodineRole = ref("client");
+const newInterfaceIodineDomain = ref("");
+const I2PSettings = reactive({
+    newInterfacePeers: [],
+});
+const newInterfacePort = ref(null);
+const newInterfaceSpeed = ref(null);
+const newInterfaceDatabits = ref(null);
+const newInterfaceParity = ref(null);
+const newInterfaceStopbits = ref(null);
+const newInterfacePreamble = ref(null);
+const newInterfaceTXTail = ref(null);
+const newInterfacePersistence = ref(null);
+const newInterfaceSlotTime = ref(null);
+const newInterfaceSSID = ref(null);
+const newInterfaceCallsign = ref(null);
+const newInterfaceIDCallsign = ref(null);
+const newInterfaceIDInterval = ref(null);
+const newInterfaceFlowControl = ref(false);
+const newInterfaceAirtimeLimitLong = ref(null);
+const newInterfaceAirtimeLimitShort = ref(null);
+const newInterfaceCommand = ref(null);
+const newInterfaceRespawnDelay = ref(null);
+let onWindowResize = null;
+let _awarePermListener = null;
 
-            communityInterfaces: [],
-            communityInterfacesFetchDone: false,
-            communityTypeFilter: "all",
+const __useRNodeInterfaceForm = useRNodeInterfaceForm();
+const {
+    newInterfaceRNodeUseIP,
+    newInterfaceRNodeUseBle,
+    newInterfaceRNodeBlePeer,
+    newInterfaceRNodeUseBt,
+    newInterfaceRNodeBtPeer,
+    newInterfaceRNodeIPHost,
+    RNodeGHzValue,
+    RNodeMHzValue,
+    RNodekHzValue,
+    newInterfaceFrequency,
+    newInterfaceBandwidth,
+    newInterfaceTxpower,
+    newInterfaceSpreadingFactor,
+    newInterfaceCodingRate,
+    calculateFrequencyInHz,
+    buildRNodeTcpPort,
+    parseRnodeTcpHostFromPort,
+    effectiveRNodeBlePort,
+    effectiveRNodeBtPort,
+    setRNodeTransportIp,
+    setRNodeTransportBle,
+    setRNodeTransportBt,
+    updateRNodeCalculations,
+    calculateRNodeParameters,
+    addSubInterface,
+    removeSubInterface,
+    formattedFrequency,
+    RNodeInterfaceDefaults,
+    RNodeInterfaceLoRaParameters,
+} = __useRNodeInterfaceForm;
 
-            comports: [],
-            comportsLoading: false,
-            comportsLoaded: false,
-            comportsError: null,
-            comportsRequestSeq: 0,
+const brandHost = computed(() => {
+    try {
+        return new URL(brand.homepage).hostname;
+    } catch {
+        return brand.homepage;
+    }
+});
+const communityTypeFilterOptions = computed(() => {
+    return COMMUNITY_FILTER_OPTIONS;
+});
+const filteredCommunityInterfaces = computed(() => {
+    return filterCommunityInterfaces(communityInterfaces.value, communityTypeFilter.value);
+});
+const communityPresetsEnabled = computed(() => {
+    if (isEditingInterface.value) {
+        return false;
+    }
+    const c = config.value;
+    if (!c) {
+        return true;
+    }
+    const v = c.show_suggested_community_interfaces;
+    if (v === undefined || v === null) {
+        return true;
+    }
+    return parseBool(v);
+});
+const communityPresetsDismissed = computed(() => {
+    if (isEditingInterface.value || !config.value) {
+        return false;
+    }
+    const v = config.value.show_suggested_community_interfaces;
+    if (v === undefined || v === null) {
+        return false;
+    }
+    return !parseBool(v);
+});
+const reticulumMinFixedMtu = computed(() => {
+    return 500;
+});
+const serialPortsEmptyMessage = computed(() => {
+    return androidBridge.value.isAvailable()
+        ? t("interfaces.serial_ports_empty_android")
+        : t("interfaces.serial_ports_empty");
+});
+const serialPortMissingValue = computed(() => {
+    if (!newInterfacePort.value) {
+        return null;
+    }
+    return comports.value.some((port) => port.device === newInterfacePort.value) ? null : newInterfacePort.value;
+});
+const serialPortMissingOptionLabel = computed(() => {
+    const suffix = comportsLoaded.value ? ` (${t("interfaces.serial_port_not_detected")})` : "";
+    return `${serialPortMissingValue.value ?? ""}${suffix}`;
+});
+const transportEnabled = computed(() => {
+    if (config.value && config.value.is_transport_enabled === true) {
+        return true;
+    }
+    return reticulumInstance.enable_transport === true;
+});
+const hasExistingI2PInterface = computed(() => {
+    return Object.values(existingInterfaces.value || {}).some((iface) => iface && iface.type === "I2PInterface");
+});
+const canAddI2PInterface = computed(() => {
+    if (isEditingInterface.value && newInterfaceType.value === "I2PInterface") {
+        return true;
+    }
+    return transportEnabled.value && !hasExistingI2PInterface.value;
+});
+const awareInterfaceSupported = computed(() => {
+    const caps = locallinkCapabilities.value;
+    return Boolean(caps && caps.supported && caps.wifi_aware && caps.wifi_aware_available);
+});
+const awareNeedsPermission = computed(() => {
+    const caps = locallinkCapabilities.value;
+    return Boolean(awareInterfaceSupported.value && caps && !caps.permission_nearby_wifi);
+});
+const awareTileHint = computed(() => {
+    const caps = locallinkCapabilities.value;
+    if (caps === null) {
+        return t("interfaces.aware_checking");
+    }
+    if (!caps.supported) {
+        return t("interfaces.aware_android_only");
+    }
+    if (!caps.wifi_aware) {
+        return t("interfaces.aware_not_supported");
+    }
+    if (!caps.wifi_aware_available) {
+        return t("interfaces.aware_unavailable");
+    }
+    if (!caps.permission_nearby_wifi) {
+        return t("interfaces.aware_permission_required");
+    }
+    return null;
+});
+const iodineCommandHint = computed(() => {
+    const domain = (newInterfaceIodineDomain.value || "").trim() || "tunnel.example.com";
+    const serverIp = newInterfaceIodineRole.value === "server" ? newInterfaceListenIp.value || "10.0.0.1" : "10.0.0.1";
+    if (newInterfaceIodineRole.value === "server") {
+        return t("interfaces.iodine_hint_server", { domain, ip: serverIp });
+    }
+    return t("interfaces.iodine_hint_client", { domain });
+});
 
-            hostKernelInterfaces: [],
-            hostKernelInterfacesLoading: false,
-            hostKernelInterfacesUnavailable: null,
+watch(newInterfaceType, (value) => {
+    if (value === "__external__") {
+        loadInstalledInterfaceModules();
+    }
+    if (value === "IodineUDPInterface") {
+        applyIodineDefaults();
+    }
+});
+watch(newInterfaceIodineRole, () => {
+    if (newInterfaceType.value === "IodineUDPInterface") {
+        applyIodineDefaults();
+    }
+});
 
-            newInterfaceName: null,
-            newInterfaceType: null,
+onMounted(() => {
+    getConfig();
+    loadReticulumInstance();
+    loadExistingInterfaces();
+    loadReticulumDiscoveryConfig();
+    loadComports();
+    loadHostKernelInterfaces();
+    loadCommunityInterfaces();
+    loadLocalLinkCapabilities();
+    _awarePermListener = (event) => {
+        if (event?.detail?.group === "nearby_wifi") {
+            loadLocalLinkCapabilities();
+        }
+    };
+    window.addEventListener("meshchatx-android-permission", _awarePermListener);
+    if (newInterfaceType.value === "__external__") {
+        loadInstalledInterfaceModules();
+    }
 
-            newInterfaceGroupID: null,
-            newInterfaceMulticastAddressType: null,
-            newInterfaceDevices: null,
-            newInterfaceIgnoredDevices: null,
-            newInterfaceDiscoveryScope: null,
-            newInterfaceDiscoveryPort: null,
-            newInterfaceDataPort: null,
+    // check if we are editing an interface
+    const interfaceName = resolveRoute().query.interface_name;
+    if (interfaceName != null) {
+        isEditingInterface.value = true;
+        loadInterfaceToEdit(interfaceName);
+    }
 
-            newInterfaceTargetHost: null,
-            newInterfaceTargetPort: null,
-            newInterfaceTransportIdentity: null,
+    // check if we have a discovered interface prefill payload
+    if (resolveRoute().query.from_discovered) {
+        applyDiscoveredInterfacePrefill();
+    }
+});
 
-            newInterfaceListenIp: null,
-            newInterfaceListenPort: null,
-            newInterfaceNetworkDevice: null,
-            newInterfacePreferIPV6: false,
-            newInterfaceKISSFramingEnabled: false,
-            newInterfaceI2PTunnelingEnabled: false,
-            newInterfaceConnectTimeout: null,
-            newInterfaceMaxReconnectTries: null,
-            newInterfaceFixedMTU: null,
-            newInterfaceBootstrapOnly: true,
-            newInterfaceConfiguredBitrate: null,
-            newInterfaceConnectable: false,
-            newInterfaceBackboneListenMode: false,
-            newInterfaceBackboneListenPort: null,
-            newInterfaceBackboneListenIp: null,
-            newInterfaceBackboneListenDevice: null,
-            newInterfaceBlockFastFlapping: true,
-            newInterfaceFastFlappingBlockTime: 720,
-            newInterfaceFastFlappingThreshold: 20,
-            newInterfaceFastFlappingGrace: 5,
-            newInterfaceClientLimit: null,
-            newInterfaceHttpTunnelMode: "client",
-            newInterfaceHttpServerUrl: null,
-            newInterfaceHttpPollInterval: 0.1,
-            newInterfaceHttpListenHost: "0.0.0.0",
-            newInterfaceHttpListenPort: 8080,
-            newInterfaceHttpMtu: 4096,
-            newInterfaceHttpVersion: 1,
-            newInterfaceHttpUserAgent: "RNS-HTTP-Tunnel/1.0",
-            newInterfaceHttpCheckUserAgent: true,
-            newInterfaceHttpTlsVerify: true,
-            newInterfaceHttpTlsCertfile: null,
-            newInterfaceHttpTlsKeyfile: null,
+onBeforeUnmount(() => {
+    if (_awarePermListener) {
+        window.removeEventListener("meshchatx-android-permission", _awarePermListener);
+    }
+});
 
-            // WiFi Aware (Android only)
-            locallinkCapabilities: null,
-            newInterfaceAwareMode: "subscribe",
-            newInterfaceAwarePeers: 4,
-            awarePermissionRequesting: false,
-            androidBridge: new AndroidBridge(),
-            reticulumInstance: {
-                share_instance: true,
-                local_hops_delta: false,
-                respond_to_probes: false,
-                enable_remote_management: false,
-                shared_instance_type: "",
-                instance_name: "default",
-                rpc_key: null,
-                rpc_config_snippet: null,
-                is_connected_to_shared_instance: false,
-                enable_transport: false,
-            },
-            existingInterfaces: {},
+function communityPresetAddress(iface) {
+    return presetAddress(iface);
+}
 
-            sharedInterfaceSettings: {
-                mode: null,
-                network_name: null,
-                passphrase: null,
-                ifac_size: null,
-                bitrate: null,
-                recursive_prs: false,
-                announces_from_internal: true,
-                announces_to_internal: false,
-                gravity: null,
-                hop_limiter: null,
-            },
+async function loadLocalLinkCapabilities() {
+    try {
+        const res = await window.api.get(apiPath("/locallink/capabilities"));
+        locallinkCapabilities.value = res.data || { supported: false };
+    } catch {
+        locallinkCapabilities.value = { supported: false };
+    }
+}
 
-            discovery: {
-                discoverable: false,
-                discovery_name: "",
-                announce_interval: 360,
-                reachable_on: "",
-                discovery_stamp_value: 14,
-                discovery_encrypt: false,
-                publish_ifac: false,
-                latitude: null,
-                longitude: null,
-                height: null,
-                location_cmd: "",
-                discovery_frequency: null,
-                discovery_bandwidth: null,
-                discovery_modulation: null,
-            },
+async function requestAwarePermission() {
+    awarePermissionRequesting.value = true;
+    try {
+        const result = await androidBridge.value.requestPermission(AndroidBridge.PERM_NEARBY_WIFI);
+        if (result === "granted") {
+            await loadLocalLinkCapabilities();
+        } else if (result === "settings") {
+            ToastUtils.warning(t("tools.nearby.permission_settings"));
+        } else if (result !== "requested") {
+            ToastUtils.warning(t("interfaces.aware_permission_failed"));
+        }
+    } finally {
+        awarePermissionRequesting.value = false;
+    }
+}
 
-            reticulumDiscovery: {
-                discover_interfaces: false,
-                interface_discovery_sources: "",
-                interface_discovery_whitelist: "",
-                interface_discovery_blacklist: "",
-                required_discovery_value: null,
-                autoconnect_discovered_interfaces: null,
-                default_bootstrap_only: false,
-                network_identity: "",
-            },
+async function requestRNodeBluetoothPermission() {
+    // RNode BLE and classic Bluetooth both fail silently on Android
+    // without BLUETOOTH_CONNECT/BLUETOOTH_SCAN, so ask while the user
+    // is still looking at the form instead of after a dead attach.
+    if (!androidBridge.value.isAvailable()) {
+        return;
+    }
+    if (androidBridge.value.hasPermission(AndroidBridge.PERM_BLUETOOTH)) {
+        return;
+    }
+    const result = await androidBridge.value.requestPermission(AndroidBridge.PERM_BLUETOOTH);
+    if (result === "settings") {
+        ToastUtils.error(t("interfaces.rnode_bt_permission_denied"));
+    } else if (result !== "granted" && result !== "requested" && result !== true) {
+        ToastUtils.warning(t("interfaces.rnode_bt_permission_denied"));
+    }
+}
 
-            savingDiscovery: false,
-            newInterfaceForwardIp: null,
-            newInterfaceForwardPort: null,
-            newInterfaceIodineRole: "client",
-            newInterfaceIodineDomain: "",
+async function onRNodeBleToggled(value) {
+    setRNodeTransportBle(value);
+    if (value) {
+        await requestRNodeBluetoothPermission();
+    }
+}
 
-            I2PSettings: {
-                newInterfacePeers: [],
-            },
+async function onRNodeBtToggled(value) {
+    setRNodeTransportBt(value);
+    if (value) {
+        await requestRNodeBluetoothPermission();
+    }
+}
 
-            newInterfacePort: null,
+function applyDiscoveryPatch(patch) {
+    Object.assign(discovery, patch);
+}
 
-            // Serial, KISS, and AX25KISS options
-            newInterfaceSpeed: null,
-            newInterfaceDatabits: null,
-            newInterfaceParity: null,
-            newInterfaceStopbits: null,
+async function loadInstalledInterfaceModules() {
+    try {
+        const response = await window.api.get(apiPath("/reticulum/interface-modules"));
+        interfaceModulesPath.value = response.data?.interfacepath || "";
+        installedInterfaceModules.value = Array.isArray(response.data?.modules) ? response.data.modules : [];
+    } catch (e) {
+        console.log(e);
+        interfaceModulesPath.value = "";
+        installedInterfaceModules.value = [];
+    }
+}
 
-            // KISS and AX25KISS
-            newInterfacePreamble: null,
-            newInterfaceTXTail: null,
-            newInterfacePersistence: null,
-            newInterfaceSlotTime: null,
+function pickInterfaceModuleFile() {
+    const input = (getCurrentInstance() ?? ownerInstance)?.proxy?.$refs["interface-module-file-input"];
+    if (input) {
+        input.value = "";
+        input.click();
+    }
+}
 
-            // AX25 KISS only
-            newInterfaceSSID: null,
+async function onInterfaceModuleFileSelected(event) {
+    const file = event?.target?.files?.[0];
+    if (!file) {
+        return;
+    }
+    interfaceModuleBusy.value = true;
+    try {
+        const formData = new FormData();
+        formData.append("file", file, file.name);
+        if (interfaceModuleOverwrite.value) {
+            formData.append("overwrite", "1");
+        }
+        const response = await window.api.post(apiPath("/reticulum/interface-modules"), formData);
+        const typeName = response.data?.type;
+        if (typeName) {
+            customExternalTypeName.value = typeName;
+        }
+        ToastUtils.success(response.data?.message || t("interfaces.custom_external_install_success"));
+        await loadInstalledInterfaceModules();
+    } catch (e) {
+        const message = e?.response?.data?.message || t("interfaces.custom_external_install_failed");
+        ToastUtils.error(message);
+    } finally {
+        interfaceModuleBusy.value = false;
+        if (event?.target) {
+            event.target.value = "";
+        }
+    }
+}
 
-            // RNode and KISS
-            newInterfaceCallsign: null,
-            newInterfaceIDCallsign: null,
-            newInterfaceIDInterval: null,
-            newInterfaceFlowControl: false,
-            newInterfaceAirtimeLimitLong: null,
-            newInterfaceAirtimeLimitShort: null,
+async function deleteInstalledInterfaceModule(typeName) {
+    if (!typeName || interfaceModuleBusy.value) {
+        return;
+    }
+    interfaceModuleBusy.value = true;
+    try {
+        const response = await window.api.delete(
+            apiPath(`/reticulum/interface-modules/${encodeURIComponent(typeName)}`)
+        );
+        ToastUtils.success(response.data?.message || t("interfaces.custom_external_module_deleted"));
+        if (customExternalTypeName.value === typeName) {
+            customExternalTypeName.value = "";
+        }
+        await loadInstalledInterfaceModules();
+    } catch (e) {
+        const message = e?.response?.data?.message || t("interfaces.custom_external_module_delete_failed");
+        ToastUtils.error(message);
+    } finally {
+        interfaceModuleBusy.value = false;
+    }
+}
 
-            // Pipe interface
-            newInterfaceCommand: null,
-            newInterfaceRespawnDelay: null,
+async function getConfig() {
+    try {
+        const response = await window.api.get(apiPath("/config"));
+        config.value = response.data.config;
+    } catch (e) {
+        console.log(e);
+    }
+}
+
+async function loadReticulumInstance() {
+    try {
+        const response = await window.api.get(apiPath("/reticulum/instance"));
+        if (response.data?.instance) {
+            Object.assign(reticulumInstance, response.data.instance);
+        }
+    } catch (e) {
+        console.log(e);
+    }
+}
+
+async function loadExistingInterfaces() {
+    try {
+        const response = await window.api.get(apiPath("/reticulum/interfaces"));
+        existingInterfaces.value = response.data?.interfaces || {};
+    } catch (e) {
+        console.log(e);
+        existingInterfaces.value = {};
+    }
+}
+
+async function updateConfig(config) {
+    try {
+        const response = await window.api.patch(apiPath("/config"), config);
+        config.value = response.data.config;
+    } catch (e) {
+        ToastUtils.error(t("common.save_failed"));
+        console.log(e);
+    }
+}
+
+function parseBool(value) {
+    if (typeof value === "string") {
+        return ["true", "yes", "1", "y", "on"].includes(value.toLowerCase());
+    }
+    return Boolean(value);
+}
+
+async function loadReticulumDiscoveryConfig() {
+    try {
+        const response = await window.api.get(apiPath("/reticulum/discovery"));
+        const discovery = response.data?.discovery ?? {};
+        reticulumDiscovery.discover_interfaces = parseBool(discovery.discover_interfaces);
+        reticulumDiscovery.interface_discovery_whitelist = discovery.interface_discovery_whitelist ?? "";
+        reticulumDiscovery.interface_discovery_blacklist = discovery.interface_discovery_blacklist ?? "";
+        reticulumDiscovery.default_bootstrap_only = parseBool(discovery.default_bootstrap_only ?? false);
+        if (!isEditingInterface.value) {
+            newInterfaceBootstrapOnly.value = reticulumDiscovery.default_bootstrap_only;
+        }
+    } catch (e) {
+        console.log(e);
+    }
+}
+
+async function saveReticulumDiscoveryConfig() {
+    if (savingDiscovery.value) return;
+    savingDiscovery.value = true;
+    try {
+        const payload = {
+            discover_interfaces: reticulumDiscovery.discover_interfaces,
+            interface_discovery_whitelist: reticulumDiscovery.interface_discovery_whitelist || null,
+            interface_discovery_blacklist: reticulumDiscovery.interface_discovery_blacklist || null,
+            default_bootstrap_only: reticulumDiscovery.default_bootstrap_only,
         };
-    },
-    computed: {
-        brandHost() {
-            try {
-                return new URL(this.brand.homepage).hostname;
-            } catch {
-                return this.brand.homepage;
-            }
-        },
-        communityTypeFilterOptions() {
-            return COMMUNITY_FILTER_OPTIONS;
-        },
-        filteredCommunityInterfaces() {
-            return filterCommunityInterfaces(this.communityInterfaces, this.communityTypeFilter);
-        },
-        communityPresetsEnabled() {
-            if (this.isEditingInterface) {
-                return false;
-            }
-            const c = this.config;
-            if (!c) {
-                return true;
-            }
-            const v = c.show_suggested_community_interfaces;
-            if (v === undefined || v === null) {
-                return true;
-            }
-            return this.parseBool(v);
-        },
-        communityPresetsDismissed() {
-            if (this.isEditingInterface || !this.config) {
-                return false;
-            }
-            const v = this.config.show_suggested_community_interfaces;
-            if (v === undefined || v === null) {
-                return false;
-            }
-            return !this.parseBool(v);
-        },
-        reticulumMinFixedMtu() {
-            return 500;
-        },
-        serialPortsEmptyMessage() {
-            return this.androidBridge.isAvailable()
-                ? this.$t("interfaces.serial_ports_empty_android")
-                : this.$t("interfaces.serial_ports_empty");
-        },
-        serialPortMissingValue() {
-            if (!this.newInterfacePort) {
-                return null;
-            }
-            return this.comports.some((port) => port.device === this.newInterfacePort) ? null : this.newInterfacePort;
-        },
-        serialPortMissingOptionLabel() {
-            const suffix = this.comportsLoaded ? ` (${this.$t("interfaces.serial_port_not_detected")})` : "";
-            return `${this.serialPortMissingValue ?? ""}${suffix}`;
-        },
-        transportEnabled() {
-            if (this.config && this.config.is_transport_enabled === true) {
-                return true;
-            }
-            return this.reticulumInstance.enable_transport === true;
-        },
-        hasExistingI2PInterface() {
-            return Object.values(this.existingInterfaces || {}).some((iface) => iface && iface.type === "I2PInterface");
-        },
-        canAddI2PInterface() {
-            if (this.isEditingInterface && this.newInterfaceType === "I2PInterface") {
-                return true;
-            }
-            return this.transportEnabled && !this.hasExistingI2PInterface;
-        },
-        awareInterfaceSupported() {
-            const caps = this.locallinkCapabilities;
-            return Boolean(caps && caps.supported && caps.wifi_aware && caps.wifi_aware_available);
-        },
-        awareNeedsPermission() {
-            const caps = this.locallinkCapabilities;
-            return Boolean(this.awareInterfaceSupported && caps && !caps.permission_nearby_wifi);
-        },
-        awareTileHint() {
-            const caps = this.locallinkCapabilities;
-            if (caps === null) {
-                return this.$t("interfaces.aware_checking");
-            }
-            if (!caps.supported) {
-                return this.$t("interfaces.aware_android_only");
-            }
-            if (!caps.wifi_aware) {
-                return this.$t("interfaces.aware_not_supported");
-            }
-            if (!caps.wifi_aware_available) {
-                return this.$t("interfaces.aware_unavailable");
-            }
-            if (!caps.permission_nearby_wifi) {
-                return this.$t("interfaces.aware_permission_required");
-            }
-            return null;
-        },
-        iodineCommandHint() {
-            const domain = (this.newInterfaceIodineDomain || "").trim() || "tunnel.example.com";
-            const serverIp =
-                this.newInterfaceIodineRole === "server" ? this.newInterfaceListenIp || "10.0.0.1" : "10.0.0.1";
-            if (this.newInterfaceIodineRole === "server") {
-                return this.$t("interfaces.iodine_hint_server", { domain, ip: serverIp });
-            }
-            return this.$t("interfaces.iodine_hint_client", { domain });
-        },
-    },
-    watch: {
-        newInterfaceType(value) {
-            if (value === "__external__") {
-                this.loadInstalledInterfaceModules();
-            }
-            if (value === "IodineUDPInterface") {
-                this.applyIodineDefaults();
-            }
-        },
-        newInterfaceIodineRole() {
-            if (this.newInterfaceType === "IodineUDPInterface") {
-                this.applyIodineDefaults();
-            }
-        },
-    },
-    mounted() {
-        this.getConfig();
-        this.loadReticulumInstance();
-        this.loadExistingInterfaces();
-        this.loadReticulumDiscoveryConfig();
-        this.loadComports();
-        this.loadHostKernelInterfaces();
-        this.loadCommunityInterfaces();
-        this.loadLocalLinkCapabilities();
-        this._awarePermListener = (event) => {
-            if (event?.detail?.group === "nearby_wifi") {
-                this.loadLocalLinkCapabilities();
-            }
-        };
-        window.addEventListener("meshchatx-android-permission", this._awarePermListener);
-        if (this.newInterfaceType === "__external__") {
-            this.loadInstalledInterfaceModules();
+        await window.api.patch(apiPath("/reticulum/discovery"), payload);
+        ToastUtils.success("Discovery listener preferences saved.");
+    } catch (e) {
+        ToastUtils.error("Failed to save discovery preferences.");
+        console.log(e);
+    } finally {
+        savingDiscovery.value = false;
+    }
+}
+
+async function loadComports() {
+    const requestSeq = ++comportsRequestSeq.value;
+    comportsLoading.value = true;
+    comportsError.value = null;
+    try {
+        const response = await window.api.get(apiPath("/comports"));
+        if (requestSeq !== comportsRequestSeq.value) {
+            return;
+        }
+        comports.value = Array.isArray(response.data?.comports) ? response.data.comports : [];
+        comportsLoaded.value = true;
+    } catch (e) {
+        if (requestSeq !== comportsRequestSeq.value) {
+            return;
+        }
+        console.log(e);
+        comportsError.value = t("interfaces.comports_load_failed");
+    } finally {
+        if (requestSeq === comportsRequestSeq.value) {
+            comportsLoading.value = false;
+        }
+    }
+}
+
+function serialPortOptionLabel(port) {
+    const product = port.product || t("interfaces.serial_port_product_unknown");
+    const base = `${port.device} (${product})`;
+    return port.has_permission === false ? `${base} (${t("interfaces.serial_port_permission_suffix")})` : base;
+}
+
+function onSerialPortChange() {
+    const port = comports.value.find((entry) => entry.device === newInterfacePort.value);
+    if (port && port.has_permission === false) {
+        requestUsbSerialPermission(port.device);
+    }
+}
+
+async function requestUsbSerialPermission(deviceName) {
+    try {
+        const response = await window.api.post(apiPath("/comports/usb-permission"), {
+            device: deviceName,
+        });
+        if (response.data?.granted) {
+            ToastUtils.success(t("interfaces.usb_permission_granted"));
+            await loadComports();
+        } else if (response.data?.requested) {
+            ToastUtils.warning(t("interfaces.usb_permission_requested"));
+        } else {
+            ToastUtils.warning(t("interfaces.usb_permission_failed"));
+        }
+    } catch (e) {
+        console.log(e);
+        ToastUtils.error(t("interfaces.usb_permission_failed"));
+    }
+}
+
+function autoInterfaceChipActive(fieldKey, token) {
+    const raw = this[fieldKey];
+    if (raw == null || raw === "") {
+        return false;
+    }
+    return String(raw)
+        .split(",")
+        .map((s) => s.trim())
+        .includes(token);
+}
+
+function toggleAutoInterfaceCommaToken(fieldKey, token) {
+    const raw = this[fieldKey];
+    let str = raw == null || raw === "" ? "" : String(raw);
+    const tokens = str
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    const i = tokens.indexOf(token);
+    if (i === -1) {
+        tokens.push(token);
+    } else {
+        tokens.splice(i, 1);
+    }
+    const next = tokens.join(", ");
+    this[fieldKey] = next === "" ? null : next;
+}
+
+async function loadHostKernelInterfaces() {
+    hostKernelInterfacesLoading.value = true;
+    hostKernelInterfacesUnavailable.value = null;
+    try {
+        const response = await window.api.get(apiPath("/system/network-interfaces"));
+        hostKernelInterfaces.value = response.data.interfaces || [];
+        hostKernelInterfacesUnavailable.value = response.data.unavailable_reason || null;
+    } catch (e) {
+        hostKernelInterfaces.value = [];
+        hostKernelInterfacesUnavailable.value = e.response?.data?.message ?? e.message ?? "unavailable";
+        console.log(e);
+    } finally {
+        hostKernelInterfacesLoading.value = false;
+    }
+}
+
+async function loadCommunityInterfaces() {
+    try {
+        const response = await window.api.get(apiPath("/community-interfaces"));
+        communityInterfaces.value = response.data.interfaces ?? [];
+    } catch (e) {
+        console.log(e);
+        communityInterfaces.value = [];
+    } finally {
+        communityInterfacesFetchDone.value = true;
+    }
+}
+
+async function loadInterfaceToEdit(interfaceName) {
+    try {
+        const response = await window.api.get(apiPath("/reticulum/interfaces"));
+        const interfaces = response.data.interfaces;
+        const iface = interfaces[interfaceName];
+        if (!iface) {
+            DialogUtils.alert(t("interfaces.interface_not_found"));
+            resolveRouter().push({ name: "interfaces" });
+            return;
         }
 
-        // check if we are editing an interface
-        const interfaceName = this.$route.query.interface_name;
-        if (interfaceName != null) {
-            this.isEditingInterface = true;
-            this.loadInterfaceToEdit(interfaceName);
+        newInterfaceName.value = interfaceName;
+        newInterfaceType.value = iface.type;
+        customExternalTypeName.value = "";
+        customExternalOptionsJson.value = "{}";
+        if (!isDedicatedFormInterfaceType(iface.type)) {
+            newInterfaceType.value = "__external__";
+            customExternalTypeName.value = iface.type;
+            const skip = new Set(["type", "name", "interface_enabled", "enabled"]);
+            const flat = {};
+            for (const [k, v] of Object.entries(iface)) {
+                if (skip.has(k)) {
+                    continue;
+                }
+                if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+                    continue;
+                }
+                flat[k] = v;
+            }
+            customExternalOptionsJson.value = JSON.stringify(flat, null, 2);
         }
 
-        // check if we have a discovered interface prefill payload
-        if (this.$route.query.from_discovered) {
-            this.applyDiscoveredInterfacePrefill();
+        newInterfaceTargetHost.value = iface.target_host ?? iface.remote ?? null;
+        newInterfaceTargetPort.value = iface.target_port ?? null;
+        newInterfaceTransportIdentity.value = iface.transport_identity ?? null;
+        if (iface.type === "I2PInterface" && Array.isArray(iface.peers)) {
+            I2PSettings.newInterfacePeers = [...iface.peers];
         }
-    },
-    beforeUnmount() {
-        if (this._awarePermListener) {
-            window.removeEventListener("meshchatx-android-permission", this._awarePermListener);
+        newInterfaceListenIp.value = iface.listen_ip;
+        newInterfaceListenPort.value = iface.listen_port;
+        newInterfaceForwardIp.value = iface.forward_ip;
+        newInterfaceForwardPort.value = iface.forward_port;
+        newInterfaceNetworkDevice.value = iface.device;
+        newInterfacePreferIPV6.value = parseBool(iface.prefer_ipv6);
+        newInterfaceKISSFramingEnabled.value = parseBool(iface.kiss_framing);
+        newInterfaceI2PTunnelingEnabled.value = parseBool(iface.i2p_tunneled);
+        newInterfaceConnectTimeout.value = iface.connect_timeout ?? null;
+        newInterfaceMaxReconnectTries.value = iface.max_reconnect_tries ?? null;
+        newInterfaceFixedMTU.value = iface.fixed_mtu ?? null;
+        newInterfaceConnectable.value = iface.connectable === undefined ? false : parseBool(iface.connectable);
+
+        if (iface.type === "BackboneInterface") {
+            newInterfaceBackboneListenMode.value = iface.listen_port != null && iface.listen_port !== "";
+            newInterfaceBackboneListenIp.value = iface.listen_ip ?? null;
+            newInterfaceBackboneListenPort.value = iface.listen_port ?? null;
+            newInterfaceBackboneListenDevice.value = iface.device ?? null;
+            newInterfaceBlockFastFlapping.value =
+                iface.block_fast_flapping === undefined || iface.block_fast_flapping === null
+                    ? true
+                    : parseBool(iface.block_fast_flapping);
+            newInterfaceFastFlappingBlockTime.value =
+                iface.fast_flapping_block_time != null && iface.fast_flapping_block_time !== ""
+                    ? Number(iface.fast_flapping_block_time)
+                    : 720;
+            newInterfaceFastFlappingThreshold.value =
+                iface.fast_flapping_threshold != null && iface.fast_flapping_threshold !== ""
+                    ? Number(iface.fast_flapping_threshold)
+                    : 20;
+            newInterfaceFastFlappingGrace.value =
+                iface.fast_flapping_grace != null && iface.fast_flapping_grace !== ""
+                    ? Number(iface.fast_flapping_grace)
+                    : 5;
+            newInterfaceClientLimit.value =
+                iface.client_limit != null && iface.client_limit !== "" ? Number(iface.client_limit) : null;
         }
-    },
-    methods: {
-        communityPresetAddress(iface) {
-            return presetAddress(iface);
-        },
-        async loadLocalLinkCapabilities() {
-            try {
-                const res = await window.api.get(apiPath("/locallink/capabilities"));
-                this.locallinkCapabilities = res.data || { supported: false };
-            } catch {
-                this.locallinkCapabilities = { supported: false };
-            }
-        },
-        async requestAwarePermission() {
-            this.awarePermissionRequesting = true;
-            try {
-                const result = await this.androidBridge.requestPermission(AndroidBridge.PERM_NEARBY_WIFI);
-                if (result === "granted") {
-                    await this.loadLocalLinkCapabilities();
-                } else if (result === "settings") {
-                    ToastUtils.warning(this.$t("tools.nearby.permission_settings"));
-                } else if (result !== "requested") {
-                    ToastUtils.warning(this.$t("interfaces.aware_permission_failed"));
-                }
-            } finally {
-                this.awarePermissionRequesting = false;
-            }
-        },
-        async requestRNodeBluetoothPermission() {
-            // RNode BLE and classic Bluetooth both fail silently on Android
-            // without BLUETOOTH_CONNECT/BLUETOOTH_SCAN, so ask while the user
-            // is still looking at the form instead of after a dead attach.
-            if (!this.androidBridge.isAvailable()) {
-                return;
-            }
-            if (this.androidBridge.hasPermission(AndroidBridge.PERM_BLUETOOTH)) {
-                return;
-            }
-            const result = await this.androidBridge.requestPermission(AndroidBridge.PERM_BLUETOOTH);
-            if (result === "settings") {
-                ToastUtils.error(this.$t("interfaces.rnode_bt_permission_denied"));
-            } else if (result !== "granted" && result !== "requested" && result !== true) {
-                ToastUtils.warning(this.$t("interfaces.rnode_bt_permission_denied"));
-            }
-        },
-        async onRNodeBleToggled(value) {
-            this.setRNodeTransportBle(value);
-            if (value) {
-                await this.requestRNodeBluetoothPermission();
-            }
-        },
-        async onRNodeBtToggled(value) {
-            this.setRNodeTransportBt(value);
-            if (value) {
-                await this.requestRNodeBluetoothPermission();
-            }
-        },
-        applyDiscoveryPatch(patch) {
-            this.discovery = {
-                ...this.discovery,
-                ...patch,
-            };
-        },
-        async loadInstalledInterfaceModules() {
-            try {
-                const response = await window.api.get(apiPath("/reticulum/interface-modules"));
-                this.interfaceModulesPath = response.data?.interfacepath || "";
-                this.installedInterfaceModules = Array.isArray(response.data?.modules) ? response.data.modules : [];
-            } catch (e) {
-                console.log(e);
-                this.interfaceModulesPath = "";
-                this.installedInterfaceModules = [];
-            }
-        },
-        pickInterfaceModuleFile() {
-            const input = this.$refs["interface-module-file-input"];
-            if (input) {
-                input.value = "";
-                input.click();
-            }
-        },
-        async onInterfaceModuleFileSelected(event) {
-            const file = event?.target?.files?.[0];
-            if (!file) {
-                return;
-            }
-            this.interfaceModuleBusy = true;
-            try {
-                const formData = new FormData();
-                formData.append("file", file, file.name);
-                if (this.interfaceModuleOverwrite) {
-                    formData.append("overwrite", "1");
-                }
-                const response = await window.api.post(apiPath("/reticulum/interface-modules"), formData);
-                const typeName = response.data?.type;
-                if (typeName) {
-                    this.customExternalTypeName = typeName;
-                }
-                ToastUtils.success(response.data?.message || this.$t("interfaces.custom_external_install_success"));
-                await this.loadInstalledInterfaceModules();
-            } catch (e) {
-                const message = e?.response?.data?.message || this.$t("interfaces.custom_external_install_failed");
-                ToastUtils.error(message);
-            } finally {
-                this.interfaceModuleBusy = false;
-                if (event?.target) {
-                    event.target.value = "";
-                }
-            }
-        },
-        async deleteInstalledInterfaceModule(typeName) {
-            if (!typeName || this.interfaceModuleBusy) {
-                return;
-            }
-            this.interfaceModuleBusy = true;
-            try {
-                const response = await window.api.delete(
-                    apiPath(`/reticulum/interface-modules/${encodeURIComponent(typeName)}`)
-                );
-                ToastUtils.success(response.data?.message || this.$t("interfaces.custom_external_module_deleted"));
-                if (this.customExternalTypeName === typeName) {
-                    this.customExternalTypeName = "";
-                }
-                await this.loadInstalledInterfaceModules();
-            } catch (e) {
-                const message =
-                    e?.response?.data?.message || this.$t("interfaces.custom_external_module_delete_failed");
-                ToastUtils.error(message);
-            } finally {
-                this.interfaceModuleBusy = false;
-            }
-        },
-        async getConfig() {
-            try {
-                const response = await window.api.get(apiPath("/config"));
-                this.config = response.data.config;
-            } catch (e) {
-                console.log(e);
-            }
-        },
-        async loadReticulumInstance() {
-            try {
-                const response = await window.api.get(apiPath("/reticulum/instance"));
-                if (response.data?.instance) {
-                    this.reticulumInstance = {
-                        ...this.reticulumInstance,
-                        ...response.data.instance,
-                    };
-                }
-            } catch (e) {
-                console.log(e);
-            }
-        },
-        async loadExistingInterfaces() {
-            try {
-                const response = await window.api.get(apiPath("/reticulum/interfaces"));
-                this.existingInterfaces = response.data?.interfaces || {};
-            } catch (e) {
-                console.log(e);
-                this.existingInterfaces = {};
-            }
-        },
-        async updateConfig(config) {
-            try {
-                const response = await window.api.patch(apiPath("/config"), config);
-                this.config = response.data.config;
-            } catch (e) {
-                ToastUtils.error(this.$t("common.save_failed"));
-                console.log(e);
-            }
-        },
-        parseBool(value) {
-            if (typeof value === "string") {
-                return ["true", "yes", "1", "y", "on"].includes(value.toLowerCase());
-            }
-            return Boolean(value);
-        },
-        numOrNull,
-        parseRNodeFrequencyHz,
-        async loadReticulumDiscoveryConfig() {
-            try {
-                const response = await window.api.get(apiPath("/reticulum/discovery"));
-                const discovery = response.data?.discovery ?? {};
-                this.reticulumDiscovery.discover_interfaces = this.parseBool(discovery.discover_interfaces);
-                this.reticulumDiscovery.interface_discovery_whitelist = discovery.interface_discovery_whitelist ?? "";
-                this.reticulumDiscovery.interface_discovery_blacklist = discovery.interface_discovery_blacklist ?? "";
-                this.reticulumDiscovery.default_bootstrap_only = this.parseBool(
-                    discovery.default_bootstrap_only ?? false
-                );
-                if (!this.isEditingInterface) {
-                    this.newInterfaceBootstrapOnly = this.reticulumDiscovery.default_bootstrap_only;
-                }
-            } catch (e) {
-                console.log(e);
-            }
-        },
-        async saveReticulumDiscoveryConfig() {
-            if (this.savingDiscovery) return;
-            this.savingDiscovery = true;
-            try {
-                const payload = {
-                    discover_interfaces: this.reticulumDiscovery.discover_interfaces,
-                    interface_discovery_whitelist: this.reticulumDiscovery.interface_discovery_whitelist || null,
-                    interface_discovery_blacklist: this.reticulumDiscovery.interface_discovery_blacklist || null,
-                    default_bootstrap_only: this.reticulumDiscovery.default_bootstrap_only,
-                };
-                await window.api.patch(apiPath("/reticulum/discovery"), payload);
-                ToastUtils.success("Discovery listener preferences saved.");
-            } catch (e) {
-                ToastUtils.error("Failed to save discovery preferences.");
-                console.log(e);
-            } finally {
-                this.savingDiscovery = false;
-            }
-        },
-        async loadComports() {
-            const requestSeq = ++this.comportsRequestSeq;
-            this.comportsLoading = true;
-            this.comportsError = null;
-            try {
-                const response = await window.api.get(apiPath("/comports"));
-                if (requestSeq !== this.comportsRequestSeq) {
-                    return;
-                }
-                this.comports = Array.isArray(response.data?.comports) ? response.data.comports : [];
-                this.comportsLoaded = true;
-            } catch (e) {
-                if (requestSeq !== this.comportsRequestSeq) {
-                    return;
-                }
-                console.log(e);
-                this.comportsError = this.$t("interfaces.comports_load_failed");
-            } finally {
-                if (requestSeq === this.comportsRequestSeq) {
-                    this.comportsLoading = false;
-                }
-            }
-        },
-        serialPortOptionLabel(port) {
-            const product = port.product || this.$t("interfaces.serial_port_product_unknown");
-            const base = `${port.device} (${product})`;
-            return port.has_permission === false
-                ? `${base} (${this.$t("interfaces.serial_port_permission_suffix")})`
-                : base;
-        },
-        onSerialPortChange() {
-            const port = this.comports.find((entry) => entry.device === this.newInterfacePort);
-            if (port && port.has_permission === false) {
-                this.requestUsbSerialPermission(port.device);
-            }
-        },
-        async requestUsbSerialPermission(deviceName) {
-            try {
-                const response = await window.api.post(apiPath("/comports/usb-permission"), {
-                    device: deviceName,
-                });
-                if (response.data?.granted) {
-                    ToastUtils.success(this.$t("interfaces.usb_permission_granted"));
-                    await this.loadComports();
-                } else if (response.data?.requested) {
-                    ToastUtils.warning(this.$t("interfaces.usb_permission_requested"));
-                } else {
-                    ToastUtils.warning(this.$t("interfaces.usb_permission_failed"));
-                }
-            } catch (e) {
-                console.log(e);
-                ToastUtils.error(this.$t("interfaces.usb_permission_failed"));
-            }
-        },
-        autoInterfaceChipActive(fieldKey, token) {
-            const raw = this[fieldKey];
-            if (raw == null || raw === "") {
-                return false;
-            }
-            return String(raw)
-                .split(",")
-                .map((s) => s.trim())
-                .includes(token);
-        },
-        toggleAutoInterfaceCommaToken(fieldKey, token) {
-            const raw = this[fieldKey];
-            let str = raw == null || raw === "" ? "" : String(raw);
-            const tokens = str
-                .split(",")
-                .map((s) => s.trim())
-                .filter(Boolean);
-            const i = tokens.indexOf(token);
-            if (i === -1) {
-                tokens.push(token);
-            } else {
-                tokens.splice(i, 1);
-            }
-            const next = tokens.join(", ");
-            this[fieldKey] = next === "" ? null : next;
-        },
-        async loadHostKernelInterfaces() {
-            this.hostKernelInterfacesLoading = true;
-            this.hostKernelInterfacesUnavailable = null;
-            try {
-                const response = await window.api.get(apiPath("/system/network-interfaces"));
-                this.hostKernelInterfaces = response.data.interfaces || [];
-                this.hostKernelInterfacesUnavailable = response.data.unavailable_reason || null;
-            } catch (e) {
-                this.hostKernelInterfaces = [];
-                this.hostKernelInterfacesUnavailable = e.response?.data?.message ?? e.message ?? "unavailable";
-                console.log(e);
-            } finally {
-                this.hostKernelInterfacesLoading = false;
-            }
-        },
-        async loadCommunityInterfaces() {
-            try {
-                const response = await window.api.get(apiPath("/community-interfaces"));
-                this.communityInterfaces = response.data.interfaces ?? [];
-            } catch (e) {
-                console.log(e);
-                this.communityInterfaces = [];
-            } finally {
-                this.communityInterfacesFetchDone = true;
-            }
-        },
-        async loadInterfaceToEdit(interfaceName) {
-            try {
-                const response = await window.api.get(apiPath("/reticulum/interfaces"));
-                const interfaces = response.data.interfaces;
-                const iface = interfaces[interfaceName];
-                if (!iface) {
-                    DialogUtils.alert(this.$t("interfaces.interface_not_found"));
-                    this.$router.push({ name: "interfaces" });
-                    return;
-                }
 
-                this.newInterfaceName = interfaceName;
-                this.newInterfaceType = iface.type;
-                this.customExternalTypeName = "";
-                this.customExternalOptionsJson = "{}";
-                if (!this.isDedicatedFormInterfaceType(iface.type)) {
-                    this.newInterfaceType = "__external__";
-                    this.customExternalTypeName = iface.type;
-                    const skip = new Set(["type", "name", "interface_enabled", "enabled"]);
-                    const flat = {};
-                    for (const [k, v] of Object.entries(iface)) {
-                        if (skip.has(k)) {
-                            continue;
-                        }
-                        if (v !== null && typeof v === "object" && !Array.isArray(v)) {
-                            continue;
-                        }
-                        flat[k] = v;
-                    }
-                    this.customExternalOptionsJson = JSON.stringify(flat, null, 2);
-                }
-
-                this.newInterfaceTargetHost = iface.target_host ?? iface.remote ?? null;
-                this.newInterfaceTargetPort = iface.target_port ?? null;
-                this.newInterfaceTransportIdentity = iface.transport_identity ?? null;
-                if (iface.type === "I2PInterface" && Array.isArray(iface.peers)) {
-                    this.I2PSettings.newInterfacePeers = [...iface.peers];
-                }
-                this.newInterfaceListenIp = iface.listen_ip;
-                this.newInterfaceListenPort = iface.listen_port;
-                this.newInterfaceForwardIp = iface.forward_ip;
-                this.newInterfaceForwardPort = iface.forward_port;
-                this.newInterfaceNetworkDevice = iface.device;
-                this.newInterfacePreferIPV6 = this.parseBool(iface.prefer_ipv6);
-                this.newInterfaceKISSFramingEnabled = this.parseBool(iface.kiss_framing);
-                this.newInterfaceI2PTunnelingEnabled = this.parseBool(iface.i2p_tunneled);
-                this.newInterfaceConnectTimeout = iface.connect_timeout ?? null;
-                this.newInterfaceMaxReconnectTries = iface.max_reconnect_tries ?? null;
-                this.newInterfaceFixedMTU = iface.fixed_mtu ?? null;
-                this.newInterfaceConnectable =
-                    iface.connectable === undefined ? false : this.parseBool(iface.connectable);
-
-                if (iface.type === "BackboneInterface") {
-                    this.newInterfaceBackboneListenMode = iface.listen_port != null && iface.listen_port !== "";
-                    this.newInterfaceBackboneListenIp = iface.listen_ip ?? null;
-                    this.newInterfaceBackboneListenPort = iface.listen_port ?? null;
-                    this.newInterfaceBackboneListenDevice = iface.device ?? null;
-                    this.newInterfaceBlockFastFlapping =
-                        iface.block_fast_flapping === undefined || iface.block_fast_flapping === null
-                            ? true
-                            : this.parseBool(iface.block_fast_flapping);
-                    this.newInterfaceFastFlappingBlockTime =
-                        iface.fast_flapping_block_time != null && iface.fast_flapping_block_time !== ""
-                            ? Number(iface.fast_flapping_block_time)
-                            : 720;
-                    this.newInterfaceFastFlappingThreshold =
-                        iface.fast_flapping_threshold != null && iface.fast_flapping_threshold !== ""
-                            ? Number(iface.fast_flapping_threshold)
-                            : 20;
-                    this.newInterfaceFastFlappingGrace =
-                        iface.fast_flapping_grace != null && iface.fast_flapping_grace !== ""
-                            ? Number(iface.fast_flapping_grace)
-                            : 5;
-                    this.newInterfaceClientLimit =
-                        iface.client_limit != null && iface.client_limit !== "" ? Number(iface.client_limit) : null;
-                }
-
-                if (
-                    iface.type === "TCPClientInterface" ||
-                    (iface.type === "BackboneInterface" && !(iface.listen_port != null && iface.listen_port !== ""))
-                ) {
-                    this.newInterfaceBootstrapOnly =
-                        iface.bootstrap_only !== undefined &&
-                        iface.bootstrap_only !== null &&
-                        iface.bootstrap_only !== ""
-                            ? this.parseBool(iface.bootstrap_only)
-                            : false;
-                }
-
-                this.newInterfaceGroupID = iface.group_id ?? null;
-                this.newInterfaceMulticastAddressType = iface.multicast_address_type ?? null;
-                this.newInterfaceDevices = iface.devices ?? null;
-                this.newInterfaceIgnoredDevices = iface.ignored_devices ?? null;
-                this.newInterfaceDiscoveryScope = iface.discovery_scope ?? null;
-                this.newInterfaceDiscoveryPort = iface.discovery_port ?? null;
-                this.newInterfaceDataPort = iface.data_port ?? null;
-                this.newInterfaceConfiguredBitrate = iface.configured_bitrate ?? null;
-
-                if (iface.type === "HTTPInterface") {
-                    const tunnelMode = String(iface.mode || "client").toLowerCase();
-                    this.newInterfaceHttpTunnelMode = tunnelMode === "server" ? "server" : "client";
-                    this.newInterfaceHttpServerUrl = iface.server_url ?? null;
-                    this.newInterfaceHttpPollInterval =
-                        iface.poll_interval != null && iface.poll_interval !== "" ? Number(iface.poll_interval) : 0.1;
-                    this.newInterfaceHttpListenHost = iface.listen_host ?? "0.0.0.0";
-                    this.newInterfaceHttpListenPort = iface.listen_port ?? 8080;
-                    this.newInterfaceHttpMtu = iface.mtu != null && iface.mtu !== "" ? Number(iface.mtu) : 4096;
-                    this.newInterfaceHttpVersion =
-                        iface.http_version != null && iface.http_version !== "" ? Number(iface.http_version) : 1;
-                    this.newInterfaceHttpUserAgent = iface.user_agent ?? "RNS-HTTP-Tunnel/1.0";
-                    this.newInterfaceHttpCheckUserAgent =
-                        iface.check_user_agent === undefined || iface.check_user_agent === null
-                            ? true
-                            : this.parseBool(iface.check_user_agent);
-                    this.newInterfaceHttpTlsVerify =
-                        iface.tls_verify === undefined || iface.tls_verify === null
-                            ? true
-                            : this.parseBool(iface.tls_verify);
-                    this.newInterfaceHttpTlsCertfile = iface.tls_certfile ?? null;
-                    this.newInterfaceHttpTlsKeyfile = iface.tls_keyfile ?? null;
-                }
-
-                this.newInterfaceFlowControl = this.parseBool(iface.flow_control);
-                this.newInterfaceCallsign = iface.callsign ?? null;
-                this.newInterfaceIDCallsign = iface.id_callsign ?? null;
-                this.newInterfaceIDInterval = iface.id_interval ?? null;
-                this.newInterfaceAirtimeLimitLong = iface.airtime_limit_long ?? null;
-                this.newInterfaceAirtimeLimitShort = iface.airtime_limit_short ?? null;
-                this.newInterfaceSSID = iface.ssid ?? null;
-                this.newInterfaceSpeed = iface.speed ?? null;
-                this.newInterfaceDatabits = iface.databits ?? null;
-                this.newInterfaceParity = iface.parity ?? null;
-                this.newInterfaceStopbits = iface.stopbits ?? null;
-                this.newInterfacePreamble = iface.preamble ?? null;
-                this.newInterfaceTXTail = iface.txtail ?? null;
-                this.newInterfacePersistence = iface.persistence ?? null;
-                this.newInterfaceSlotTime = iface.slottime ?? null;
-
-                this.newInterfacePort = iface.port;
-                this.newInterfaceRNodeUseIP = false;
-                this.newInterfaceRNodeUseBle = false;
-                this.newInterfaceRNodeBlePeer = "";
-                this.newInterfaceRNodeUseBt = false;
-                this.newInterfaceRNodeBtPeer = "";
-                if (iface.port && String(iface.port).toLowerCase().startsWith("ble://")) {
-                    this.newInterfaceRNodeUseBle = true;
-                    this.newInterfaceRNodeBlePeer = String(iface.port);
-                } else if (iface.port && String(iface.port).toLowerCase().startsWith("bt://")) {
-                    this.newInterfaceRNodeUseBt = true;
-                    this.newInterfaceRNodeBtPeer = String(iface.port);
-                } else if (iface.ble_name || iface.ble_addr || this.parseBool(iface.force_ble)) {
-                    // Android-normalized BLE entry: ble_name/ble_addr/force_ble
-                    // replace the ble:// port written by the desktop scheme.
-                    this.newInterfaceRNodeUseBle = true;
-                    this.newInterfaceRNodeBlePeer = iface.ble_addr || iface.ble_name || "ble://";
-                } else if (
-                    this.parseBool(iface.allow_bluetooth) &&
-                    (iface.target_device_name || iface.target_device_address || !iface.port)
-                ) {
-                    // Android-normalized classic Bluetooth entry.
-                    this.newInterfaceRNodeUseBt = true;
-                    this.newInterfaceRNodeBtPeer = iface.target_device_address || iface.target_device_name || "bt://";
-                } else if (iface.port && String(iface.port).startsWith("tcp://")) {
-                    this.newInterfaceRNodeIPHost = this.parseRnodeTcpHostFromPort(iface.port);
-                    this.newInterfaceRNodeUseIP = true;
-                }
-                this.newInterfaceFrequency = iface.frequency;
-                this.newInterfaceBandwidth = iface.bandwidth;
-                this.newInterfaceTxpower = iface.txpower;
-                this.newInterfaceSpreadingFactor = iface.spreadingfactor;
-                this.newInterfaceCodingRate = iface.codingrate;
-                this.newInterfaceCommand = iface.command;
-                this.newInterfaceRespawnDelay = iface.respawn_delay;
-                if (iface.type === "AwareInterface") {
-                    this.newInterfaceAwareMode = iface.mode === "publish" ? "publish" : "subscribe";
-                    this.newInterfaceAwarePeers = iface.peers != null && iface.peers !== "" ? Number(iface.peers) : 4;
-                }
-                this.sharedInterfaceSettings.mode = ["HTTPInterface", "AwareInterface"].includes(iface.type)
-                    ? null
-                    : iface.mode;
-                this.sharedInterfaceSettings.bitrate = iface.bitrate;
-                this.sharedInterfaceSettings.network_name = iface.network_name;
-                this.sharedInterfaceSettings.passphrase = iface.passphrase;
-                this.sharedInterfaceSettings.recursive_prs = this.parseBool(iface.recursive_prs);
-                this.sharedInterfaceSettings.announces_from_internal =
-                    iface.announces_from_internal === undefined || iface.announces_from_internal === null
-                        ? true
-                        : this.parseBool(iface.announces_from_internal);
-                this.sharedInterfaceSettings.announces_to_internal = this.parseBool(iface.announces_to_internal);
-                this.sharedInterfaceSettings.gravity =
-                    iface.gravity !== undefined && iface.gravity !== null && iface.gravity !== ""
-                        ? Number(iface.gravity)
-                        : null;
-                this.sharedInterfaceSettings.hop_limiter =
-                    iface.hop_limiter !== undefined && iface.hop_limiter !== null && iface.hop_limiter !== ""
-                        ? Number(iface.hop_limiter)
-                        : null;
-
-                if (iface.frequency) {
-                    this.RNodeGHzValue = Math.floor(iface.frequency / 1e9);
-                    this.RNodeMHzValue = Math.floor((iface.frequency % 1e9) / 1e6);
-                    this.RNodekHzValue = Math.floor((iface.frequency % 1e6) / 1e3);
-                }
-
-                this.discovery.discoverable = this.parseBool(iface.discoverable);
-                this.discovery.discovery_name = iface.discovery_name ?? "";
-                this.discovery.announce_interval =
-                    iface.announce_interval != null && iface.announce_interval !== ""
-                        ? Number(iface.announce_interval)
-                        : 360;
-                this.discovery.reachable_on = iface.reachable_on ?? "";
-                this.discovery.discovery_stamp_value =
-                    iface.discovery_stamp_value != null && iface.discovery_stamp_value !== ""
-                        ? Number(iface.discovery_stamp_value)
-                        : 14;
-                this.discovery.discovery_encrypt = this.parseBool(iface.discovery_encrypt);
-                this.discovery.publish_ifac = this.parseBool(iface.publish_ifac);
-                this.discovery.latitude =
-                    iface.latitude != null && iface.latitude !== "" ? Number(iface.latitude) : null;
-                this.discovery.longitude =
-                    iface.longitude != null && iface.longitude !== "" ? Number(iface.longitude) : null;
-                this.discovery.height = iface.height != null && iface.height !== "" ? Number(iface.height) : null;
-                this.discovery.location_cmd = iface.location_cmd ?? "";
-                this.discovery.discovery_frequency =
-                    iface.discovery_frequency != null && iface.discovery_frequency !== ""
-                        ? Number(iface.discovery_frequency)
-                        : null;
-                this.discovery.discovery_bandwidth =
-                    iface.discovery_bandwidth != null && iface.discovery_bandwidth !== ""
-                        ? Number(iface.discovery_bandwidth)
-                        : null;
-                this.discovery.discovery_modulation =
-                    iface.discovery_modulation != null && iface.discovery_modulation !== ""
-                        ? Number(iface.discovery_modulation)
-                        : null;
-            } catch (e) {
-                console.log(e);
-            }
-        },
-        handleRawConfigInput() {
-            if (!this.rawConfigInput.trim()) {
-                this.detectedConfigs = [];
-                return;
-            }
-
-            const configs = [];
-            const sections = this.rawConfigInput.split(/\[\[(.*?)\]\]/);
-
-            // sections[0] is everything before the first [[...]]
-            for (let i = 1; i < sections.length; i += 2) {
-                const name = sections[i].trim();
-                const content = sections[i + 1] || "";
-                const config = { name };
-
-                // simple key-value extraction
-                const lines = content.split("\n");
-                for (const line of lines) {
-                    const match = line.match(/^\s*(\w+)\s*=\s*(.*?)\s*$/);
-                    if (match) {
-                        const key = match[1].trim();
-                        let value = match[2].trim();
-
-                        // clean up quotes if present
-                        if (
-                            (value.startsWith('"') && value.endsWith('"')) ||
-                            (value.startsWith("'") && value.endsWith("'"))
-                        ) {
-                            value = value.substring(1, value.length - 1);
-                        }
-
-                        config[key] = value;
-                    }
-                }
-
-                if (config.type) {
-                    configs.push(config);
-                }
-            }
-
-            this.detectedConfigs = configs;
-
-            // if only one config, auto-import it directly
-            if (configs.length === 1) {
-                this.quickAddInterfaceFromConfig(configs[0]);
-            }
-        },
-        applyConfig(config) {
-            if (!config) return;
-
-            this.newInterfaceName = config.name || this.newInterfaceName;
-            this.newInterfaceType = config.type;
-
-            // Map raw config keys to component data
-            if (config.target_host) this.newInterfaceTargetHost = config.target_host;
-            if (config.target_port) this.newInterfaceTargetPort = Number(config.target_port);
-            if (config.listen_ip) this.newInterfaceListenIp = config.listen_ip;
-            if (config.listen_port) this.newInterfaceListenPort = Number(config.listen_port);
-            if (config.forward_ip) this.newInterfaceForwardIp = config.forward_ip;
-            if (config.forward_port) this.newInterfaceForwardPort = Number(config.forward_port);
-            this.newInterfaceRNodeUseBle = false;
-            this.newInterfaceRNodeUseIP = false;
-            this.newInterfaceRNodeUseBt = false;
-            if (config.port) {
-                this.newInterfacePort = config.port;
-                if (String(config.port).toLowerCase().startsWith("ble://")) {
-                    this.newInterfaceRNodeUseBle = true;
-                    this.newInterfaceRNodeBlePeer = config.port;
-                } else if (String(config.port).toLowerCase().startsWith("bt://")) {
-                    this.newInterfaceRNodeUseBt = true;
-                    this.newInterfaceRNodeBtPeer = config.port;
-                } else if (config.port.startsWith("tcp://")) {
-                    this.newInterfaceRNodeIPHost = this.parseRnodeTcpHostFromPort(config.port);
-                    this.newInterfaceRNodeUseIP = true;
-                }
-            } else if (config.ble_name || config.ble_addr || this.parseBool(config.force_ble)) {
-                this.newInterfaceRNodeUseBle = true;
-                this.newInterfaceRNodeBlePeer = config.ble_addr || config.ble_name || "ble://";
-            } else if (this.parseBool(config.allow_bluetooth)) {
-                this.newInterfaceRNodeUseBt = true;
-                this.newInterfaceRNodeBtPeer = config.target_device_address || config.target_device_name || "bt://";
-            }
-
-            // Radio params
-            if (config.frequency) {
-                const hz = this.parseRNodeFrequencyHz(config.frequency);
-                if (hz != null && hz > 0) {
-                    this.RNodeGHzValue = Math.floor(hz / 1e9);
-                    this.RNodeMHzValue = Math.floor((hz % 1e9) / 1e6);
-                    this.RNodekHzValue = Math.floor((hz % 1e6) / 1e3);
-                }
-            }
-            if (config.bandwidth) this.newInterfaceBandwidth = Number(config.bandwidth);
-            if (config.txpower) this.newInterfaceTxpower = Number(config.txpower);
-            if (config.spreadingfactor) this.newInterfaceSpreadingFactor = Number(config.spreadingfactor);
-            if (config.codingrate) this.newInterfaceCodingRate = Number(config.codingrate);
-
-            // KISS/AX.25
-            if (config.callsign) this.newInterfaceCallsign = config.callsign;
-            if (config.ssid) this.newInterfaceSSID = config.ssid;
-            if (config.id_callsign) this.newInterfaceIDCallsign = config.id_callsign;
-            if (config.id_interval) this.newInterfaceIDInterval = Number(config.id_interval);
-            if (config.flow_control !== undefined) this.newInterfaceFlowControl = this.parseBool(config.flow_control);
-            if (config.preamble) this.newInterfacePreamble = Number(config.preamble);
-            if (config.txtail) this.newInterfaceTXTail = Number(config.txtail);
-            if (config.persistence) this.newInterfacePersistence = Number(config.persistence);
-            if (config.slottime) this.newInterfaceSlotTime = Number(config.slottime);
-            if (config.speed) this.newInterfaceSpeed = Number(config.speed);
-            if (config.databits) this.newInterfaceDatabits = Number(config.databits);
-            if (config.parity) this.newInterfaceParity = config.parity;
-            if (config.stopbits) this.newInterfaceStopbits = Number(config.stopbits);
-
-            // AutoInterface
-            if (config.group_id) this.newInterfaceGroupID = config.group_id;
-            if (config.discovery_scope) this.newInterfaceDiscoveryScope = config.discovery_scope;
-            if (config.discovery_port) this.newInterfaceDiscoveryPort = Number(config.discovery_port);
-            if (config.data_port) this.newInterfaceDataPort = Number(config.data_port);
-            if (config.multicast_address_type) this.newInterfaceMulticastAddressType = config.multicast_address_type;
-            if (config.devices) this.newInterfaceDevices = config.devices;
-            if (config.ignored_devices) this.newInterfaceIgnoredDevices = config.ignored_devices;
-            if (config.configured_bitrate) this.newInterfaceConfiguredBitrate = Number(config.configured_bitrate);
-
-            // TCP / Network extras
-            if (config.kiss_framing !== undefined)
-                this.newInterfaceKISSFramingEnabled = this.parseBool(config.kiss_framing);
-            if (config.i2p_tunneled !== undefined)
-                this.newInterfaceI2PTunnelingEnabled = this.parseBool(config.i2p_tunneled);
-            if (config.connect_timeout) this.newInterfaceConnectTimeout = Number(config.connect_timeout);
-            if (config.max_reconnect_tries) this.newInterfaceMaxReconnectTries = Number(config.max_reconnect_tries);
-            if (config.fixed_mtu) this.newInterfaceFixedMTU = Number(config.fixed_mtu);
-            if (config.bootstrap_only !== undefined && config.bootstrap_only !== null && config.bootstrap_only !== "") {
-                this.newInterfaceBootstrapOnly = this.parseBool(config.bootstrap_only);
-            }
-            if (config.device) this.newInterfaceNetworkDevice = config.device;
-            if (config.prefer_ipv6 !== undefined) this.newInterfacePreferIPV6 = this.parseBool(config.prefer_ipv6);
-            if (config.connectable !== undefined) this.newInterfaceConnectable = this.parseBool(config.connectable);
-
-            // RNode airtime / id callsign
-            if (config.airtime_limit_long) this.newInterfaceAirtimeLimitLong = Number(config.airtime_limit_long);
-            if (config.airtime_limit_short) this.newInterfaceAirtimeLimitShort = Number(config.airtime_limit_short);
-
-            // Advanced
-            if (config.mode) this.sharedInterfaceSettings.mode = config.mode;
-            if (config.bitrate) this.sharedInterfaceSettings.bitrate = Number(config.bitrate);
-            if (config.network_name) this.sharedInterfaceSettings.network_name = config.network_name;
-            if (config.passphrase) this.sharedInterfaceSettings.passphrase = config.passphrase;
-            if (config.recursive_prs !== undefined && config.recursive_prs !== null && config.recursive_prs !== "") {
-                this.sharedInterfaceSettings.recursive_prs = this.parseBool(config.recursive_prs);
-            }
-            if (
-                config.announces_from_internal !== undefined &&
-                config.announces_from_internal !== null &&
-                config.announces_from_internal !== ""
-            ) {
-                this.sharedInterfaceSettings.announces_from_internal = this.parseBool(config.announces_from_internal);
-            }
-            if (
-                config.announces_to_internal !== undefined &&
-                config.announces_to_internal !== null &&
-                config.announces_to_internal !== ""
-            ) {
-                this.sharedInterfaceSettings.announces_to_internal = this.parseBool(config.announces_to_internal);
-            }
-            if (config.gravity !== undefined && config.gravity !== null && config.gravity !== "") {
-                this.sharedInterfaceSettings.gravity = Number(config.gravity);
-            }
-            if (config.hop_limiter !== undefined && config.hop_limiter !== null && config.hop_limiter !== "") {
-                this.sharedInterfaceSettings.hop_limiter = Number(config.hop_limiter);
-            }
-            if (config.client_limit !== undefined && config.client_limit !== null && config.client_limit !== "") {
-                this.newInterfaceClientLimit = Number(config.client_limit);
-            }
-            if (
-                config.block_fast_flapping !== undefined &&
-                config.block_fast_flapping !== null &&
-                config.block_fast_flapping !== ""
-            ) {
-                this.newInterfaceBlockFastFlapping = this.parseBool(config.block_fast_flapping);
-            }
-            if (config.fast_flapping_block_time)
-                this.newInterfaceFastFlappingBlockTime = Number(config.fast_flapping_block_time);
-            if (config.fast_flapping_threshold)
-                this.newInterfaceFastFlappingThreshold = Number(config.fast_flapping_threshold);
-            if (config.fast_flapping_grace) this.newInterfaceFastFlappingGrace = Number(config.fast_flapping_grace);
-
-            if (config.discoverable !== undefined && config.discoverable !== null && config.discoverable !== "") {
-                this.discovery.discoverable = this.parseBool(config.discoverable);
-            }
-            if (config.discovery_name) this.discovery.discovery_name = config.discovery_name;
-            if (config.announce_interval != null && config.announce_interval !== "") {
-                this.discovery.announce_interval = Number(config.announce_interval);
-            }
-            if (config.reachable_on) this.discovery.reachable_on = config.reachable_on;
-            if (config.discovery_stamp_value)
-                this.discovery.discovery_stamp_value = Number(config.discovery_stamp_value);
-            if (config.discovery_encrypt !== undefined)
-                this.discovery.discovery_encrypt = this.parseBool(config.discovery_encrypt);
-            if (config.publish_ifac !== undefined) this.discovery.publish_ifac = this.parseBool(config.publish_ifac);
-            if (config.latitude != null && config.latitude !== "") {
-                this.discovery.latitude = Number(config.latitude);
-            }
-            if (config.longitude != null && config.longitude !== "") {
-                this.discovery.longitude = Number(config.longitude);
-            }
-            if (config.height) this.discovery.height = Number(config.height);
-            if (config.location_cmd) this.discovery.location_cmd = String(config.location_cmd);
-
-            ToastUtils.success(`Imported configuration for "${config.name}"`);
-
-            // clear input if applied
-            this.rawConfigInput = "";
-            this.detectedConfigs = [];
-        },
-        buildPayloadFromImportedConfig(config) {
-            const discoveryEnabled =
-                config.discoverable !== undefined && config.discoverable !== null && config.discoverable !== ""
-                    ? this.parseBool(config.discoverable)
+        if (
+            iface.type === "TCPClientInterface" ||
+            (iface.type === "BackboneInterface" && !(iface.listen_port != null && iface.listen_port !== ""))
+        ) {
+            newInterfaceBootstrapOnly.value =
+                iface.bootstrap_only !== undefined && iface.bootstrap_only !== null && iface.bootstrap_only !== ""
+                    ? parseBool(iface.bootstrap_only)
                     : false;
-            const backboneConnector =
-                config.type === "BackboneInterface" &&
-                Boolean(config.remote || config.target_host) &&
-                !(config.listen_port != null && String(config.listen_port).trim() !== "");
-            let bootstrapOnlyPayload;
-            if (config.type === "TCPClientInterface" || backboneConnector) {
-                if (
-                    config.bootstrap_only !== undefined &&
-                    config.bootstrap_only !== null &&
-                    config.bootstrap_only !== ""
-                ) {
-                    bootstrapOnlyPayload = this.parseBool(config.bootstrap_only);
+        }
+
+        newInterfaceGroupID.value = iface.group_id ?? null;
+        newInterfaceMulticastAddressType.value = iface.multicast_address_type ?? null;
+        newInterfaceDevices.value = iface.devices ?? null;
+        newInterfaceIgnoredDevices.value = iface.ignored_devices ?? null;
+        newInterfaceDiscoveryScope.value = iface.discovery_scope ?? null;
+        newInterfaceDiscoveryPort.value = iface.discovery_port ?? null;
+        newInterfaceDataPort.value = iface.data_port ?? null;
+        newInterfaceConfiguredBitrate.value = iface.configured_bitrate ?? null;
+
+        if (iface.type === "HTTPInterface") {
+            const tunnelMode = String(iface.mode || "client").toLowerCase();
+            newInterfaceHttpTunnelMode.value = tunnelMode === "server" ? "server" : "client";
+            newInterfaceHttpServerUrl.value = iface.server_url ?? null;
+            newInterfaceHttpPollInterval.value =
+                iface.poll_interval != null && iface.poll_interval !== "" ? Number(iface.poll_interval) : 0.1;
+            newInterfaceHttpListenHost.value = iface.listen_host ?? "0.0.0.0";
+            newInterfaceHttpListenPort.value = iface.listen_port ?? 8080;
+            newInterfaceHttpMtu.value = iface.mtu != null && iface.mtu !== "" ? Number(iface.mtu) : 4096;
+            newInterfaceHttpVersion.value =
+                iface.http_version != null && iface.http_version !== "" ? Number(iface.http_version) : 1;
+            newInterfaceHttpUserAgent.value = iface.user_agent ?? "RNS-HTTP-Tunnel/1.0";
+            newInterfaceHttpCheckUserAgent.value =
+                iface.check_user_agent === undefined || iface.check_user_agent === null
+                    ? true
+                    : parseBool(iface.check_user_agent);
+            newInterfaceHttpTlsVerify.value =
+                iface.tls_verify === undefined || iface.tls_verify === null ? true : parseBool(iface.tls_verify);
+            newInterfaceHttpTlsCertfile.value = iface.tls_certfile ?? null;
+            newInterfaceHttpTlsKeyfile.value = iface.tls_keyfile ?? null;
+        }
+
+        newInterfaceFlowControl.value = parseBool(iface.flow_control);
+        newInterfaceCallsign.value = iface.callsign ?? null;
+        newInterfaceIDCallsign.value = iface.id_callsign ?? null;
+        newInterfaceIDInterval.value = iface.id_interval ?? null;
+        newInterfaceAirtimeLimitLong.value = iface.airtime_limit_long ?? null;
+        newInterfaceAirtimeLimitShort.value = iface.airtime_limit_short ?? null;
+        newInterfaceSSID.value = iface.ssid ?? null;
+        newInterfaceSpeed.value = iface.speed ?? null;
+        newInterfaceDatabits.value = iface.databits ?? null;
+        newInterfaceParity.value = iface.parity ?? null;
+        newInterfaceStopbits.value = iface.stopbits ?? null;
+        newInterfacePreamble.value = iface.preamble ?? null;
+        newInterfaceTXTail.value = iface.txtail ?? null;
+        newInterfacePersistence.value = iface.persistence ?? null;
+        newInterfaceSlotTime.value = iface.slottime ?? null;
+
+        newInterfacePort.value = iface.port;
+        newInterfaceRNodeUseIP.value = false;
+        newInterfaceRNodeUseBle.value = false;
+        newInterfaceRNodeBlePeer.value = "";
+        newInterfaceRNodeUseBt.value = false;
+        newInterfaceRNodeBtPeer.value = "";
+        if (iface.port && String(iface.port).toLowerCase().startsWith("ble://")) {
+            newInterfaceRNodeUseBle.value = true;
+            newInterfaceRNodeBlePeer.value = String(iface.port);
+        } else if (iface.port && String(iface.port).toLowerCase().startsWith("bt://")) {
+            newInterfaceRNodeUseBt.value = true;
+            newInterfaceRNodeBtPeer.value = String(iface.port);
+        } else if (iface.ble_name || iface.ble_addr || parseBool(iface.force_ble)) {
+            // Android-normalized BLE entry: ble_name/ble_addr/force_ble
+            // replace the ble:// port written by the desktop scheme.
+            newInterfaceRNodeUseBle.value = true;
+            newInterfaceRNodeBlePeer.value = iface.ble_addr || iface.ble_name || "ble://";
+        } else if (
+            parseBool(iface.allow_bluetooth) &&
+            (iface.target_device_name || iface.target_device_address || !iface.port)
+        ) {
+            // Android-normalized classic Bluetooth entry.
+            newInterfaceRNodeUseBt.value = true;
+            newInterfaceRNodeBtPeer.value = iface.target_device_address || iface.target_device_name || "bt://";
+        } else if (iface.port && String(iface.port).startsWith("tcp://")) {
+            newInterfaceRNodeIPHost.value = parseRnodeTcpHostFromPort(iface.port);
+            newInterfaceRNodeUseIP.value = true;
+        }
+        newInterfaceFrequency.value = iface.frequency;
+        newInterfaceBandwidth.value = iface.bandwidth;
+        newInterfaceTxpower.value = iface.txpower;
+        newInterfaceSpreadingFactor.value = iface.spreadingfactor;
+        newInterfaceCodingRate.value = iface.codingrate;
+        newInterfaceCommand.value = iface.command;
+        newInterfaceRespawnDelay.value = iface.respawn_delay;
+        if (iface.type === "AwareInterface") {
+            newInterfaceAwareMode.value = iface.mode === "publish" ? "publish" : "subscribe";
+            newInterfaceAwarePeers.value = iface.peers != null && iface.peers !== "" ? Number(iface.peers) : 4;
+        }
+        sharedInterfaceSettings.mode = ["HTTPInterface", "AwareInterface"].includes(iface.type) ? null : iface.mode;
+        sharedInterfaceSettings.bitrate = iface.bitrate;
+        sharedInterfaceSettings.network_name = iface.network_name;
+        sharedInterfaceSettings.passphrase = iface.passphrase;
+        sharedInterfaceSettings.recursive_prs = parseBool(iface.recursive_prs);
+        sharedInterfaceSettings.announces_from_internal =
+            iface.announces_from_internal === undefined || iface.announces_from_internal === null
+                ? true
+                : parseBool(iface.announces_from_internal);
+        sharedInterfaceSettings.announces_to_internal = parseBool(iface.announces_to_internal);
+        sharedInterfaceSettings.gravity =
+            iface.gravity !== undefined && iface.gravity !== null && iface.gravity !== ""
+                ? Number(iface.gravity)
+                : null;
+        sharedInterfaceSettings.hop_limiter =
+            iface.hop_limiter !== undefined && iface.hop_limiter !== null && iface.hop_limiter !== ""
+                ? Number(iface.hop_limiter)
+                : null;
+
+        if (iface.frequency) {
+            RNodeGHzValue.value = Math.floor(iface.frequency / 1e9);
+            RNodeMHzValue.value = Math.floor((iface.frequency % 1e9) / 1e6);
+            RNodekHzValue.value = Math.floor((iface.frequency % 1e6) / 1e3);
+        }
+
+        discovery.discoverable = parseBool(iface.discoverable);
+        discovery.discovery_name = iface.discovery_name ?? "";
+        discovery.announce_interval =
+            iface.announce_interval != null && iface.announce_interval !== "" ? Number(iface.announce_interval) : 360;
+        discovery.reachable_on = iface.reachable_on ?? "";
+        discovery.discovery_stamp_value =
+            iface.discovery_stamp_value != null && iface.discovery_stamp_value !== ""
+                ? Number(iface.discovery_stamp_value)
+                : 14;
+        discovery.discovery_encrypt = parseBool(iface.discovery_encrypt);
+        discovery.publish_ifac = parseBool(iface.publish_ifac);
+        discovery.latitude = iface.latitude != null && iface.latitude !== "" ? Number(iface.latitude) : null;
+        discovery.longitude = iface.longitude != null && iface.longitude !== "" ? Number(iface.longitude) : null;
+        discovery.height = iface.height != null && iface.height !== "" ? Number(iface.height) : null;
+        discovery.location_cmd = iface.location_cmd ?? "";
+        discovery.discovery_frequency =
+            iface.discovery_frequency != null && iface.discovery_frequency !== ""
+                ? Number(iface.discovery_frequency)
+                : null;
+        discovery.discovery_bandwidth =
+            iface.discovery_bandwidth != null && iface.discovery_bandwidth !== ""
+                ? Number(iface.discovery_bandwidth)
+                : null;
+        discovery.discovery_modulation =
+            iface.discovery_modulation != null && iface.discovery_modulation !== ""
+                ? Number(iface.discovery_modulation)
+                : null;
+    } catch (e) {
+        console.log(e);
+    }
+}
+
+function handleRawConfigInput() {
+    if (!rawConfigInput.value.trim()) {
+        detectedConfigs.value = [];
+        return;
+    }
+
+    const configs = [];
+    const sections = rawConfigInput.value.split(/\[\[(.*?)\]\]/);
+
+    // sections[0] is everything before the first [[...]]
+    for (let i = 1; i < sections.length; i += 2) {
+        const name = sections[i].trim();
+        const content = sections[i + 1] || "";
+        const config = { name };
+
+        // simple key-value extraction
+        const lines = content.split("\n");
+        for (const line of lines) {
+            const match = line.match(/^\s*(\w+)\s*=\s*(.*?)\s*$/);
+            if (match) {
+                const key = match[1].trim();
+                let value = match[2].trim();
+
+                // clean up quotes if present
+                if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+                    value = value.substring(1, value.length - 1);
                 }
+
+                config[key] = value;
             }
-            const i2pPeers =
-                config.type === "I2PInterface"
-                    ? Array.isArray(config.i2p_peers)
-                        ? config.i2p_peers.map((p) => String(p).trim()).filter(Boolean)
-                        : Array.isArray(config.peers)
-                          ? config.peers.map((p) => String(p).trim()).filter(Boolean)
-                          : []
-                    : undefined;
-            return {
-                allow_overwriting_interface: false,
-                name: config.name,
-                type: config.type,
-                target_host: config.target_host || config.remote || null,
-                target_port: this.numOrNull(config.target_port),
-                transport_identity: config.transport_identity || null,
-                peers: i2pPeers,
-                listen_ip: config.listen_ip || null,
-                listen_port: this.numOrNull(config.listen_port),
-                port: config.port || null,
-                frequency: this.parseRNodeFrequencyHz(config.frequency) ?? this.numOrNull(config.frequency),
-                bandwidth: this.numOrNull(config.bandwidth),
-                txpower: this.numOrNull(config.txpower),
-                spreadingfactor: this.numOrNull(config.spreadingfactor),
-                codingrate: this.numOrNull(config.codingrate),
-                command: config.command || null,
-                respawn_delay: this.numOrNull(config.respawn_delay),
+        }
+
+        if (config.type) {
+            configs.push(config);
+        }
+    }
+
+    detectedConfigs.value = configs;
+
+    // if only one config, auto-import it directly
+    if (configs.length === 1) {
+        const inst = getCurrentInstance() ?? ownerInstance;
+        const quickAdd = inst?.setupState?.quickAddInterfaceFromConfig;
+        if (typeof quickAdd === "function") {
+            void quickAdd(configs[0]);
+        } else {
+            void quickAddInterfaceFromConfig(configs[0]);
+        }
+    }
+}
+
+function applyConfig(config) {
+    if (!config) return;
+
+    newInterfaceName.value = config.name || newInterfaceName.value;
+    newInterfaceType.value = config.type;
+
+    // Map raw config keys to component data
+    if (config.target_host) newInterfaceTargetHost.value = config.target_host;
+    if (config.target_port) newInterfaceTargetPort.value = Number(config.target_port);
+    if (config.listen_ip) newInterfaceListenIp.value = config.listen_ip;
+    if (config.listen_port) newInterfaceListenPort.value = Number(config.listen_port);
+    if (config.forward_ip) newInterfaceForwardIp.value = config.forward_ip;
+    if (config.forward_port) newInterfaceForwardPort.value = Number(config.forward_port);
+    newInterfaceRNodeUseBle.value = false;
+    newInterfaceRNodeUseIP.value = false;
+    newInterfaceRNodeUseBt.value = false;
+    if (config.port) {
+        newInterfacePort.value = config.port;
+        if (String(config.port).toLowerCase().startsWith("ble://")) {
+            newInterfaceRNodeUseBle.value = true;
+            newInterfaceRNodeBlePeer.value = config.port;
+        } else if (String(config.port).toLowerCase().startsWith("bt://")) {
+            newInterfaceRNodeUseBt.value = true;
+            newInterfaceRNodeBtPeer.value = config.port;
+        } else if (config.port.startsWith("tcp://")) {
+            newInterfaceRNodeIPHost.value = parseRnodeTcpHostFromPort(config.port);
+            newInterfaceRNodeUseIP.value = true;
+        }
+    } else if (config.ble_name || config.ble_addr || parseBool(config.force_ble)) {
+        newInterfaceRNodeUseBle.value = true;
+        newInterfaceRNodeBlePeer.value = config.ble_addr || config.ble_name || "ble://";
+    } else if (parseBool(config.allow_bluetooth)) {
+        newInterfaceRNodeUseBt.value = true;
+        newInterfaceRNodeBtPeer.value = config.target_device_address || config.target_device_name || "bt://";
+    }
+
+    // Radio params
+    if (config.frequency) {
+        const hz = parseRNodeFrequencyHz(config.frequency);
+        if (hz != null && hz > 0) {
+            RNodeGHzValue.value = Math.floor(hz / 1e9);
+            RNodeMHzValue.value = Math.floor((hz % 1e9) / 1e6);
+            RNodekHzValue.value = Math.floor((hz % 1e6) / 1e3);
+        }
+    }
+    if (config.bandwidth) newInterfaceBandwidth.value = Number(config.bandwidth);
+    if (config.txpower) newInterfaceTxpower.value = Number(config.txpower);
+    if (config.spreadingfactor) newInterfaceSpreadingFactor.value = Number(config.spreadingfactor);
+    if (config.codingrate) newInterfaceCodingRate.value = Number(config.codingrate);
+
+    // KISS/AX.25
+    if (config.callsign) newInterfaceCallsign.value = config.callsign;
+    if (config.ssid) newInterfaceSSID.value = config.ssid;
+    if (config.id_callsign) newInterfaceIDCallsign.value = config.id_callsign;
+    if (config.id_interval) newInterfaceIDInterval.value = Number(config.id_interval);
+    if (config.flow_control !== undefined) newInterfaceFlowControl.value = parseBool(config.flow_control);
+    if (config.preamble) newInterfacePreamble.value = Number(config.preamble);
+    if (config.txtail) newInterfaceTXTail.value = Number(config.txtail);
+    if (config.persistence) newInterfacePersistence.value = Number(config.persistence);
+    if (config.slottime) newInterfaceSlotTime.value = Number(config.slottime);
+    if (config.speed) newInterfaceSpeed.value = Number(config.speed);
+    if (config.databits) newInterfaceDatabits.value = Number(config.databits);
+    if (config.parity) newInterfaceParity.value = config.parity;
+    if (config.stopbits) newInterfaceStopbits.value = Number(config.stopbits);
+
+    // AutoInterface
+    if (config.group_id) newInterfaceGroupID.value = config.group_id;
+    if (config.discovery_scope) newInterfaceDiscoveryScope.value = config.discovery_scope;
+    if (config.discovery_port) newInterfaceDiscoveryPort.value = Number(config.discovery_port);
+    if (config.data_port) newInterfaceDataPort.value = Number(config.data_port);
+    if (config.multicast_address_type) newInterfaceMulticastAddressType.value = config.multicast_address_type;
+    if (config.devices) newInterfaceDevices.value = config.devices;
+    if (config.ignored_devices) newInterfaceIgnoredDevices.value = config.ignored_devices;
+    if (config.configured_bitrate) newInterfaceConfiguredBitrate.value = Number(config.configured_bitrate);
+
+    // TCP / Network extras
+    if (config.kiss_framing !== undefined) newInterfaceKISSFramingEnabled.value = parseBool(config.kiss_framing);
+    if (config.i2p_tunneled !== undefined) newInterfaceI2PTunnelingEnabled.value = parseBool(config.i2p_tunneled);
+    if (config.connect_timeout) newInterfaceConnectTimeout.value = Number(config.connect_timeout);
+    if (config.max_reconnect_tries) newInterfaceMaxReconnectTries.value = Number(config.max_reconnect_tries);
+    if (config.fixed_mtu) newInterfaceFixedMTU.value = Number(config.fixed_mtu);
+    if (config.bootstrap_only !== undefined && config.bootstrap_only !== null && config.bootstrap_only !== "") {
+        newInterfaceBootstrapOnly.value = parseBool(config.bootstrap_only);
+    }
+    if (config.device) newInterfaceNetworkDevice.value = config.device;
+    if (config.prefer_ipv6 !== undefined) newInterfacePreferIPV6.value = parseBool(config.prefer_ipv6);
+    if (config.connectable !== undefined) newInterfaceConnectable.value = parseBool(config.connectable);
+
+    // RNode airtime / id callsign
+    if (config.airtime_limit_long) newInterfaceAirtimeLimitLong.value = Number(config.airtime_limit_long);
+    if (config.airtime_limit_short) newInterfaceAirtimeLimitShort.value = Number(config.airtime_limit_short);
+
+    // Advanced
+    if (config.mode) sharedInterfaceSettings.mode = config.mode;
+    if (config.bitrate) sharedInterfaceSettings.bitrate = Number(config.bitrate);
+    if (config.network_name) sharedInterfaceSettings.network_name = config.network_name;
+    if (config.passphrase) sharedInterfaceSettings.passphrase = config.passphrase;
+    if (config.recursive_prs !== undefined && config.recursive_prs !== null && config.recursive_prs !== "") {
+        sharedInterfaceSettings.recursive_prs = parseBool(config.recursive_prs);
+    }
+    if (
+        config.announces_from_internal !== undefined &&
+        config.announces_from_internal !== null &&
+        config.announces_from_internal !== ""
+    ) {
+        sharedInterfaceSettings.announces_from_internal = parseBool(config.announces_from_internal);
+    }
+    if (
+        config.announces_to_internal !== undefined &&
+        config.announces_to_internal !== null &&
+        config.announces_to_internal !== ""
+    ) {
+        sharedInterfaceSettings.announces_to_internal = parseBool(config.announces_to_internal);
+    }
+    if (config.gravity !== undefined && config.gravity !== null && config.gravity !== "") {
+        sharedInterfaceSettings.gravity = Number(config.gravity);
+    }
+    if (config.hop_limiter !== undefined && config.hop_limiter !== null && config.hop_limiter !== "") {
+        sharedInterfaceSettings.hop_limiter = Number(config.hop_limiter);
+    }
+    if (config.client_limit !== undefined && config.client_limit !== null && config.client_limit !== "") {
+        newInterfaceClientLimit.value = Number(config.client_limit);
+    }
+    if (
+        config.block_fast_flapping !== undefined &&
+        config.block_fast_flapping !== null &&
+        config.block_fast_flapping !== ""
+    ) {
+        newInterfaceBlockFastFlapping.value = parseBool(config.block_fast_flapping);
+    }
+    if (config.fast_flapping_block_time)
+        newInterfaceFastFlappingBlockTime.value = Number(config.fast_flapping_block_time);
+    if (config.fast_flapping_threshold)
+        newInterfaceFastFlappingThreshold.value = Number(config.fast_flapping_threshold);
+    if (config.fast_flapping_grace) newInterfaceFastFlappingGrace.value = Number(config.fast_flapping_grace);
+
+    if (config.discoverable !== undefined && config.discoverable !== null && config.discoverable !== "") {
+        discovery.discoverable = parseBool(config.discoverable);
+    }
+    if (config.discovery_name) discovery.discovery_name = config.discovery_name;
+    if (config.announce_interval != null && config.announce_interval !== "") {
+        discovery.announce_interval = Number(config.announce_interval);
+    }
+    if (config.reachable_on) discovery.reachable_on = config.reachable_on;
+    if (config.discovery_stamp_value) discovery.discovery_stamp_value = Number(config.discovery_stamp_value);
+    if (config.discovery_encrypt !== undefined) discovery.discovery_encrypt = parseBool(config.discovery_encrypt);
+    if (config.publish_ifac !== undefined) discovery.publish_ifac = parseBool(config.publish_ifac);
+    if (config.latitude != null && config.latitude !== "") {
+        discovery.latitude = Number(config.latitude);
+    }
+    if (config.longitude != null && config.longitude !== "") {
+        discovery.longitude = Number(config.longitude);
+    }
+    if (config.height) discovery.height = Number(config.height);
+    if (config.location_cmd) discovery.location_cmd = String(config.location_cmd);
+
+    ToastUtils.success(`Imported configuration for "${config.name}"`);
+
+    // clear input if applied
+    rawConfigInput.value = "";
+    detectedConfigs.value = [];
+}
+
+function buildPayloadFromImportedConfig(config) {
+    const discoveryEnabled =
+        config.discoverable !== undefined && config.discoverable !== null && config.discoverable !== ""
+            ? parseBool(config.discoverable)
+            : false;
+    const backboneConnector =
+        config.type === "BackboneInterface" &&
+        Boolean(config.remote || config.target_host) &&
+        !(config.listen_port != null && String(config.listen_port).trim() !== "");
+    let bootstrapOnlyPayload;
+    if (config.type === "TCPClientInterface" || backboneConnector) {
+        if (config.bootstrap_only !== undefined && config.bootstrap_only !== null && config.bootstrap_only !== "") {
+            bootstrapOnlyPayload = parseBool(config.bootstrap_only);
+        }
+    }
+    const i2pPeers =
+        config.type === "I2PInterface"
+            ? Array.isArray(config.i2p_peers)
+                ? config.i2p_peers.map((p) => String(p).trim()).filter(Boolean)
+                : Array.isArray(config.peers)
+                  ? config.peers.map((p) => String(p).trim()).filter(Boolean)
+                  : []
+            : undefined;
+    return {
+        allow_overwriting_interface: false,
+        name: config.name,
+        type: config.type,
+        target_host: config.target_host || config.remote || null,
+        target_port: numOrNull(config.target_port),
+        transport_identity: config.transport_identity || null,
+        peers: i2pPeers,
+        listen_ip: config.listen_ip || null,
+        listen_port: numOrNull(config.listen_port),
+        port: config.port || null,
+        frequency: parseRNodeFrequencyHz(config.frequency) ?? numOrNull(config.frequency),
+        bandwidth: numOrNull(config.bandwidth),
+        txpower: numOrNull(config.txpower),
+        spreadingfactor: numOrNull(config.spreadingfactor),
+        codingrate: numOrNull(config.codingrate),
+        command: config.command || null,
+        respawn_delay: numOrNull(config.respawn_delay),
+        discoverable: discoveryEnabled ? "yes" : null,
+        discovery_name: discoveryEnabled ? config.discovery_name || config.name || null : null,
+        announce_interval: discoveryEnabled ? (numOrNull(config.announce_interval) ?? 360) : null,
+        reachable_on: discoveryEnabled ? config.reachable_on || config.target_host || null : null,
+        discovery_stamp_value: discoveryEnabled ? (numOrNull(config.discovery_stamp_value) ?? 14) : null,
+        discovery_encrypt: discoveryEnabled
+            ? config.discovery_encrypt !== undefined
+                ? parseBool(config.discovery_encrypt)
+                : false
+            : null,
+        publish_ifac: discoveryEnabled
+            ? config.publish_ifac !== undefined
+                ? parseBool(config.publish_ifac)
+                : false
+            : null,
+        latitude: discoveryEnabled ? numOrNull(config.latitude) : null,
+        longitude: discoveryEnabled ? numOrNull(config.longitude) : null,
+        height: discoveryEnabled ? numOrNull(config.height) : null,
+        location_cmd: discoveryEnabled
+            ? config.location_cmd
+                ? String(config.location_cmd).trim() || null
+                : null
+            : null,
+        discovery_frequency: discoveryEnabled ? numOrNull(config.discovery_frequency) : null,
+        discovery_bandwidth: discoveryEnabled ? numOrNull(config.discovery_bandwidth) : null,
+        discovery_modulation: discoveryEnabled ? numOrNull(config.discovery_modulation) : null,
+        mode: config.mode || null,
+        recursive_prs:
+            config.recursive_prs !== undefined && config.recursive_prs !== null && config.recursive_prs !== ""
+                ? parseBool(config.recursive_prs)
+                : false,
+        announces_from_internal:
+            config.announces_from_internal !== undefined &&
+            config.announces_from_internal !== null &&
+            config.announces_from_internal !== ""
+                ? parseBool(config.announces_from_internal)
+                : true,
+        announces_to_internal:
+            config.announces_to_internal !== undefined &&
+            config.announces_to_internal !== null &&
+            config.announces_to_internal !== ""
+                ? parseBool(config.announces_to_internal)
+                : false,
+        gravity:
+            config.gravity !== undefined && config.gravity !== null && config.gravity !== ""
+                ? numOrNull(config.gravity)
+                : null,
+        hop_limiter:
+            config.hop_limiter !== undefined && config.hop_limiter !== null && config.hop_limiter !== ""
+                ? numOrNull(config.hop_limiter)
+                : null,
+        bitrate: numOrNull(config.bitrate),
+        network_name: config.network_name || null,
+        passphrase: config.passphrase || null,
+        forward_ip: config.forward_ip || null,
+        forward_port: numOrNull(config.forward_port),
+        device: config.device || null,
+        prefer_ipv6:
+            config.prefer_ipv6 !== undefined && config.prefer_ipv6 !== null && config.prefer_ipv6 !== ""
+                ? parseBool(config.prefer_ipv6)
+                : null,
+        block_fast_flapping:
+            config.type === "BackboneInterface" &&
+            config.listen_port != null &&
+            String(config.listen_port).trim() !== ""
+                ? config.block_fast_flapping !== undefined &&
+                  config.block_fast_flapping !== null &&
+                  config.block_fast_flapping !== ""
+                    ? parseBool(config.block_fast_flapping)
+                    : true
+                : null,
+        fast_flapping_block_time:
+            config.type === "BackboneInterface" &&
+            config.listen_port != null &&
+            String(config.listen_port).trim() !== ""
+                ? numOrNull(config.fast_flapping_block_time)
+                : null,
+        fast_flapping_threshold:
+            config.type === "BackboneInterface" &&
+            config.listen_port != null &&
+            String(config.listen_port).trim() !== ""
+                ? numOrNull(config.fast_flapping_threshold)
+                : null,
+        fast_flapping_grace:
+            config.type === "BackboneInterface" &&
+            config.listen_port != null &&
+            String(config.listen_port).trim() !== ""
+                ? numOrNull(config.fast_flapping_grace)
+                : null,
+        client_limit:
+            config.type === "BackboneInterface" &&
+            config.listen_port != null &&
+            String(config.listen_port).trim() !== ""
+                ? numOrNull(config.client_limit)
+                : null,
+        kiss_framing:
+            config.kiss_framing !== undefined && config.kiss_framing !== null && config.kiss_framing !== ""
+                ? parseBool(config.kiss_framing)
+                : null,
+        i2p_tunneled:
+            config.i2p_tunneled !== undefined && config.i2p_tunneled !== null && config.i2p_tunneled !== ""
+                ? parseBool(config.i2p_tunneled)
+                : null,
+        connect_timeout: numOrNull(config.connect_timeout),
+        max_reconnect_tries: numOrNull(config.max_reconnect_tries),
+        fixed_mtu: numOrNull(config.fixed_mtu),
+        connectable:
+            config.type === "I2PInterface"
+                ? config.connectable !== undefined && config.connectable !== null && config.connectable !== ""
+                    ? parseBool(config.connectable)
+                    : false
+                : null,
+        group_id: config.group_id || null,
+        multicast_address_type: config.multicast_address_type || null,
+        devices: config.devices || null,
+        ignored_devices: config.ignored_devices || null,
+        discovery_scope: config.discovery_scope || null,
+        discovery_port: numOrNull(config.discovery_port),
+        data_port: numOrNull(config.data_port),
+        configured_bitrate: numOrNull(config.configured_bitrate),
+        callsign: config.callsign || null,
+        id_callsign: config.id_callsign || null,
+        id_interval: numOrNull(config.id_interval),
+        ssid: numOrNull(config.ssid),
+        airtime_limit_long: numOrNull(config.airtime_limit_long),
+        airtime_limit_short: numOrNull(config.airtime_limit_short),
+        speed: numOrNull(config.speed),
+        databits: numOrNull(config.databits),
+        parity: config.parity || null,
+        stopbits: numOrNull(config.stopbits),
+        preamble: numOrNull(config.preamble),
+        txtail: numOrNull(config.txtail),
+        persistence: numOrNull(config.persistence),
+        slottime: numOrNull(config.slottime),
+        flow_control:
+            config.flow_control !== undefined && config.flow_control !== null && config.flow_control !== ""
+                ? parseBool(config.flow_control)
+                : null,
+        bootstrap_only: bootstrapOnlyPayload,
+    };
+}
+
+function applyDiscoveredInterfacePrefill() {
+    let prefill = null;
+    try {
+        if (typeof sessionStorage !== "undefined") {
+            const raw = sessionStorage.getItem("meshchatx.discoveredInterfacePrefill");
+            if (raw) {
+                prefill = JSON.parse(raw);
+                sessionStorage.removeItem("meshchatx.discoveredInterfacePrefill");
+            }
+        }
+    } catch (e) {
+        console.log(e);
+    }
+    if (!prefill) return;
+
+    if (prefill.config_entry) {
+        rawConfigInput.value = prefill.config_entry;
+        handleRawConfigInput();
+        return;
+    }
+
+    const config = {
+        name: prefill.name || "Discovered Interface",
+        type: prefill.type || "BackboneInterface",
+        target_host: prefill.target_host || null,
+        target_port: prefill.target_port != null ? String(prefill.target_port) : null,
+        transport_identity: prefill.transport_identity || null,
+        network_name: prefill.network_name || null,
+        passphrase: prefill.passphrase || null,
+        frequency: prefill.frequency ?? null,
+        bandwidth: prefill.bandwidth ?? null,
+        spreadingfactor: prefill.spreadingfactor ?? null,
+        codingrate: prefill.codingrate ?? null,
+        latitude: prefill.latitude ?? null,
+        longitude: prefill.longitude ?? null,
+        height: prefill.height ?? null,
+    };
+    applyConfig(config);
+    ToastUtils.success(t("interfaces.discovered_prefill_applied"));
+}
+
+function applyIodineDefaults() {
+    // Pre-fill a working UDP-over-iodine stanza for the chosen role.
+    // Users can still edit every field afterwards.
+    if (!newInterfaceName.value) {
+        newInterfaceName.value = "Iodine UDP";
+    }
+    if (newInterfaceListenPort.value == null || newInterfaceListenPort.value === "") {
+        newInterfaceListenPort.value = 6969;
+    }
+    if (newInterfaceForwardPort.value == null || newInterfaceForwardPort.value === "") {
+        newInterfaceForwardPort.value = 6969;
+    }
+    if (newInterfaceIodineRole.value === "server") {
+        newInterfaceListenIp.value = "10.0.0.1";
+        newInterfaceForwardIp.value = "10.0.0.255";
+        sharedInterfaceSettings.mode = "access_point";
+    } else {
+        newInterfaceListenIp.value = "0.0.0.0";
+        newInterfaceForwardIp.value = "10.0.0.1";
+        sharedInterfaceSettings.mode = "roaming";
+    }
+    if (sharedInterfaceSettings.bitrate == null || sharedInterfaceSettings.bitrate === "") {
+        sharedInterfaceSettings.bitrate = 20000;
+    }
+}
+
+async function quickAddInterfaceFromConfig(config) {
+    if (!config || !config.type || !config.name || isSaving.value) {
+        return;
+    }
+    if (config.type === "I2PInterface" && !canAddI2PInterface.value) {
+        ToastUtils.error(
+            !transportEnabled.value ? t("interfaces.i2p_transport_required") : t("interfaces.i2p_already_exists")
+        );
+        return;
+    }
+    isSaving.value = true;
+    try {
+        const response = await window.api.post(
+            apiPath("/reticulum/interfaces/add"),
+            buildPayloadFromImportedConfig(config)
+        );
+        ToastUtils.success(response.data?.message || `Imported interface "${config.name}"`);
+        useInterfaceChangesStore().hasPendingInterfaceChanges = true;
+        useInterfaceChangesStore().modifiedInterfaceNames.add(config.name);
+        rawConfigInput.value = "";
+        detectedConfigs.value = [];
+        resolveRouter().push({ name: "interfaces" });
+    } catch (e) {
+        const message = e.response?.data?.message ?? `Failed to import "${config.name}"`;
+        ToastUtils.error(message);
+        console.log(e);
+    } finally {
+        isSaving.value = false;
+    }
+}
+
+function validateFixedMtuOrWarn() {
+    if (newInterfaceType.value !== "TCPClientInterface") {
+        return true;
+    }
+    const mtu = numOrNull(newInterfaceFixedMTU.value);
+    if (mtu == null) {
+        return true;
+    }
+    if (mtu < reticulumMinFixedMtu.value) {
+        ToastUtils.error(
+            t("interfaces.fixed_mtu_min", {
+                min: reticulumMinFixedMtu.value,
+            })
+        );
+        return false;
+    }
+    return true;
+}
+
+async function saveInterface() {
+    if (isSaving.value) return;
+    isSaving.value = true;
+    try {
+        const discoveryEnabled = discovery.discoverable === true;
+        const freqHz = Math.round(calculateFrequencyInHz());
+
+        if (!validateFixedMtuOrWarn()) {
+            return;
+        }
+
+        if (newInterfaceType.value === "I2PInterface" && !canAddI2PInterface.value) {
+            ToastUtils.error(
+                !transportEnabled.value ? t("interfaces.i2p_transport_required") : t("interfaces.i2p_already_exists")
+            );
+            return;
+        }
+
+        if (newInterfaceType.value === "I2PInterface") {
+            const peers = (I2PSettings.newInterfacePeers || []).map((p) => String(p).trim()).filter(Boolean);
+            if (!peers.length) {
+                ToastUtils.error(t("interfaces.i2p_peers_required"));
+                return;
+            }
+        }
+
+        if (
+            newInterfaceType.value === "RNodeInterface" &&
+            (newInterfaceRNodeUseBle.value || newInterfaceRNodeUseBt.value)
+        ) {
+            await requestRNodeBluetoothPermission();
+        }
+
+        if (newInterfaceType.value === "RNodeInterface" && newInterfaceRNodeUseBle.value) {
+            const raw = (newInterfaceRNodeBlePeer.value || "").trim();
+            const inner = raw.toLowerCase().startsWith("ble://") ? raw.slice(6).trim() : raw;
+            if (!inner) {
+                ToastUtils.warning(t("interfaces.rnode_ble_peer_required"));
+                return;
+            }
+        }
+
+        if (
+            newInterfaceType.value === "RNodeIPInterface" ||
+            (newInterfaceType.value === "RNodeInterface" && newInterfaceRNodeUseIP.value)
+        ) {
+            if (!buildRNodeTcpPort()) {
+                ToastUtils.error(t("interfaces.rnode_tcp_host_required"));
+                return;
+            }
+        }
+
+        if (
+            newInterfaceType.value === "TCPServerInterface" ||
+            newInterfaceType.value === "UDPInterface" ||
+            newInterfaceType.value === "IodineUDPInterface"
+        ) {
+            const lip = String(newInterfaceListenIp.value ?? "").trim();
+            if (!lip) {
+                ToastUtils.error(t("interfaces.listen_ip_required"));
+                return;
+            }
+        }
+
+        if (newInterfaceType.value === "AwareInterface") {
+            if (!awareInterfaceSupported.value) {
+                ToastUtils.error(awareTileHint.value || t("interfaces.aware_unsupported_toast"));
+                return;
+            }
+            const awarePeers = numOrNull(newInterfaceAwarePeers.value);
+            if (awarePeers != null && (awarePeers < 1 || awarePeers > 8)) {
+                ToastUtils.error(t("interfaces.aware_max_peers_invalid"));
+                return;
+            }
+        }
+
+        if (newInterfaceType.value === "HTTPInterface") {
+            if (newInterfaceHttpTunnelMode.value === "client") {
+                if (!(newInterfaceHttpServerUrl.value || "").trim()) {
+                    ToastUtils.error(t("interfaces.http_tunnel_server_url_required"));
+                    return;
+                }
+            } else if (newInterfaceHttpListenPort.value == null || newInterfaceHttpListenPort.value === "") {
+                ToastUtils.error(t("interfaces.http_tunnel_listen_port_required"));
+                return;
+            }
+        }
+
+        if (newInterfaceType.value === "__external__") {
+            const typeStr = (customExternalTypeName.value || "").trim();
+            if (!typeStr) {
+                ToastUtils.error(t("interfaces.custom_external_type_required"));
+                return;
+            }
+            let extra = {};
+            try {
+                extra = JSON.parse((customExternalOptionsJson.value || "").trim() || "{}");
+            } catch {
+                ToastUtils.error(t("interfaces.custom_external_json_invalid"));
+                return;
+            }
+            if (extra !== null && typeof extra !== "object") {
+                ToastUtils.error(t("interfaces.custom_external_json_invalid"));
+                return;
+            }
+            const payload = {
+                allow_overwriting_interface: isEditingInterface.value,
+                name: newInterfaceName.value,
+                type: typeStr,
+                extra_config: extra,
                 discoverable: discoveryEnabled ? "yes" : null,
-                discovery_name: discoveryEnabled ? config.discovery_name || config.name || null : null,
-                announce_interval: discoveryEnabled ? (this.numOrNull(config.announce_interval) ?? 360) : null,
-                reachable_on: discoveryEnabled ? config.reachable_on || config.target_host || null : null,
-                discovery_stamp_value: discoveryEnabled ? (this.numOrNull(config.discovery_stamp_value) ?? 14) : null,
-                discovery_encrypt: discoveryEnabled
-                    ? config.discovery_encrypt !== undefined
-                        ? this.parseBool(config.discovery_encrypt)
-                        : false
-                    : null,
-                publish_ifac: discoveryEnabled
-                    ? config.publish_ifac !== undefined
-                        ? this.parseBool(config.publish_ifac)
-                        : false
-                    : null,
-                latitude: discoveryEnabled ? this.numOrNull(config.latitude) : null,
-                longitude: discoveryEnabled ? this.numOrNull(config.longitude) : null,
-                height: discoveryEnabled ? this.numOrNull(config.height) : null,
-                location_cmd: discoveryEnabled
-                    ? config.location_cmd
-                        ? String(config.location_cmd).trim() || null
-                        : null
-                    : null,
-                discovery_frequency: discoveryEnabled ? this.numOrNull(config.discovery_frequency) : null,
-                discovery_bandwidth: discoveryEnabled ? this.numOrNull(config.discovery_bandwidth) : null,
-                discovery_modulation: discoveryEnabled ? this.numOrNull(config.discovery_modulation) : null,
-                mode: config.mode || null,
-                recursive_prs:
-                    config.recursive_prs !== undefined && config.recursive_prs !== null && config.recursive_prs !== ""
-                        ? this.parseBool(config.recursive_prs)
-                        : false,
-                announces_from_internal:
-                    config.announces_from_internal !== undefined &&
-                    config.announces_from_internal !== null &&
-                    config.announces_from_internal !== ""
-                        ? this.parseBool(config.announces_from_internal)
-                        : true,
-                announces_to_internal:
-                    config.announces_to_internal !== undefined &&
-                    config.announces_to_internal !== null &&
-                    config.announces_to_internal !== ""
-                        ? this.parseBool(config.announces_to_internal)
-                        : false,
-                gravity:
-                    config.gravity !== undefined && config.gravity !== null && config.gravity !== ""
-                        ? this.numOrNull(config.gravity)
-                        : null,
-                hop_limiter:
-                    config.hop_limiter !== undefined && config.hop_limiter !== null && config.hop_limiter !== ""
-                        ? this.numOrNull(config.hop_limiter)
-                        : null,
-                bitrate: this.numOrNull(config.bitrate),
-                network_name: config.network_name || null,
-                passphrase: config.passphrase || null,
-                forward_ip: config.forward_ip || null,
-                forward_port: this.numOrNull(config.forward_port),
-                device: config.device || null,
-                prefer_ipv6:
-                    config.prefer_ipv6 !== undefined && config.prefer_ipv6 !== null && config.prefer_ipv6 !== ""
-                        ? this.parseBool(config.prefer_ipv6)
-                        : null,
-                block_fast_flapping:
-                    config.type === "BackboneInterface" &&
-                    config.listen_port != null &&
-                    String(config.listen_port).trim() !== ""
-                        ? config.block_fast_flapping !== undefined &&
-                          config.block_fast_flapping !== null &&
-                          config.block_fast_flapping !== ""
-                            ? this.parseBool(config.block_fast_flapping)
-                            : true
-                        : null,
-                fast_flapping_block_time:
-                    config.type === "BackboneInterface" &&
-                    config.listen_port != null &&
-                    String(config.listen_port).trim() !== ""
-                        ? this.numOrNull(config.fast_flapping_block_time)
-                        : null,
-                fast_flapping_threshold:
-                    config.type === "BackboneInterface" &&
-                    config.listen_port != null &&
-                    String(config.listen_port).trim() !== ""
-                        ? this.numOrNull(config.fast_flapping_threshold)
-                        : null,
-                fast_flapping_grace:
-                    config.type === "BackboneInterface" &&
-                    config.listen_port != null &&
-                    String(config.listen_port).trim() !== ""
-                        ? this.numOrNull(config.fast_flapping_grace)
-                        : null,
-                client_limit:
-                    config.type === "BackboneInterface" &&
-                    config.listen_port != null &&
-                    String(config.listen_port).trim() !== ""
-                        ? this.numOrNull(config.client_limit)
-                        : null,
-                kiss_framing:
-                    config.kiss_framing !== undefined && config.kiss_framing !== null && config.kiss_framing !== ""
-                        ? this.parseBool(config.kiss_framing)
-                        : null,
-                i2p_tunneled:
-                    config.i2p_tunneled !== undefined && config.i2p_tunneled !== null && config.i2p_tunneled !== ""
-                        ? this.parseBool(config.i2p_tunneled)
-                        : null,
-                connect_timeout: this.numOrNull(config.connect_timeout),
-                max_reconnect_tries: this.numOrNull(config.max_reconnect_tries),
-                fixed_mtu: this.numOrNull(config.fixed_mtu),
-                connectable:
-                    config.type === "I2PInterface"
-                        ? config.connectable !== undefined && config.connectable !== null && config.connectable !== ""
-                            ? this.parseBool(config.connectable)
-                            : false
-                        : null,
-                group_id: config.group_id || null,
-                multicast_address_type: config.multicast_address_type || null,
-                devices: config.devices || null,
-                ignored_devices: config.ignored_devices || null,
-                discovery_scope: config.discovery_scope || null,
-                discovery_port: this.numOrNull(config.discovery_port),
-                data_port: this.numOrNull(config.data_port),
-                configured_bitrate: this.numOrNull(config.configured_bitrate),
-                callsign: config.callsign || null,
-                id_callsign: config.id_callsign || null,
-                id_interval: this.numOrNull(config.id_interval),
-                ssid: this.numOrNull(config.ssid),
-                airtime_limit_long: this.numOrNull(config.airtime_limit_long),
-                airtime_limit_short: this.numOrNull(config.airtime_limit_short),
-                speed: this.numOrNull(config.speed),
-                databits: this.numOrNull(config.databits),
-                parity: config.parity || null,
-                stopbits: this.numOrNull(config.stopbits),
-                preamble: this.numOrNull(config.preamble),
-                txtail: this.numOrNull(config.txtail),
-                persistence: this.numOrNull(config.persistence),
-                slottime: this.numOrNull(config.slottime),
-                flow_control:
-                    config.flow_control !== undefined && config.flow_control !== null && config.flow_control !== ""
-                        ? this.parseBool(config.flow_control)
-                        : null,
-                bootstrap_only: bootstrapOnlyPayload,
+                discovery_name: discoveryEnabled ? discovery.discovery_name : null,
+                announce_interval: discoveryEnabled ? (numOrNull(discovery.announce_interval) ?? 360) : null,
+                reachable_on: discoveryEnabled ? discovery.reachable_on : null,
+                discovery_stamp_value: discoveryEnabled ? (numOrNull(discovery.discovery_stamp_value) ?? 14) : null,
+                discovery_encrypt: discoveryEnabled ? discovery.discovery_encrypt === true : null,
+                publish_ifac: discoveryEnabled ? discovery.publish_ifac === true : null,
+                latitude: discoveryEnabled ? numOrNull(discovery.latitude) : null,
+                longitude: discoveryEnabled ? numOrNull(discovery.longitude) : null,
+                height: discoveryEnabled ? numOrNull(discovery.height) : null,
+                location_cmd: discoveryEnabled ? (discovery.location_cmd || "").trim() || null : null,
+                discovery_frequency: discoveryEnabled ? numOrNull(discovery.discovery_frequency) : null,
+                discovery_bandwidth: discoveryEnabled ? numOrNull(discovery.discovery_bandwidth) : null,
+                discovery_modulation: discoveryEnabled ? numOrNull(discovery.discovery_modulation) : null,
+                mode: sharedInterfaceSettings.mode || null,
+                recursive_prs: sharedInterfaceSettings.recursive_prs === true,
+                announces_from_internal: sharedInterfaceSettings.announces_from_internal !== false,
+                announces_to_internal: sharedInterfaceSettings.announces_to_internal === true,
+                gravity: numOrNull(sharedInterfaceSettings.gravity),
+                hop_limiter: numOrNull(sharedInterfaceSettings.hop_limiter),
+                bitrate: sharedInterfaceSettings.bitrate,
+                network_name: sharedInterfaceSettings.network_name,
+                passphrase: sharedInterfaceSettings.passphrase,
             };
-        },
-        applyDiscoveredInterfacePrefill() {
-            let prefill = null;
-            try {
-                if (typeof sessionStorage !== "undefined") {
-                    const raw = sessionStorage.getItem("meshchatx.discoveredInterfacePrefill");
-                    if (raw) {
-                        prefill = JSON.parse(raw);
-                        sessionStorage.removeItem("meshchatx.discoveredInterfacePrefill");
-                    }
-                }
-            } catch (e) {
-                console.log(e);
-            }
-            if (!prefill) return;
+            const response = await window.api.post(apiPath("/reticulum/interfaces/add"), payload);
+            if (response.data.message) ToastUtils.success(response.data.message);
+            useInterfaceChangesStore().hasPendingInterfaceChanges = true;
+            useInterfaceChangesStore().modifiedInterfaceNames.add(newInterfaceName.value);
+            resolveRouter().push({ name: "interfaces" });
+            return;
+        }
 
-            if (prefill.config_entry) {
-                this.rawConfigInput = prefill.config_entry;
-                this.handleRawConfigInput();
-                return;
-            }
+        const i2pPeers =
+            newInterfaceType.value === "I2PInterface"
+                ? (I2PSettings.newInterfacePeers || []).map((p) => String(p).trim()).filter(Boolean)
+                : undefined;
 
-            const config = {
-                name: prefill.name || "Discovered Interface",
-                type: prefill.type || "BackboneInterface",
-                target_host: prefill.target_host || null,
-                target_port: prefill.target_port != null ? String(prefill.target_port) : null,
-                transport_identity: prefill.transport_identity || null,
-                network_name: prefill.network_name || null,
-                passphrase: prefill.passphrase || null,
-                frequency: prefill.frequency ?? null,
-                bandwidth: prefill.bandwidth ?? null,
-                spreadingfactor: prefill.spreadingfactor ?? null,
-                codingrate: prefill.codingrate ?? null,
-                latitude: prefill.latitude ?? null,
-                longitude: prefill.longitude ?? null,
-                height: prefill.height ?? null,
-            };
-            this.applyConfig(config);
-            ToastUtils.success(this.$t("interfaces.discovered_prefill_applied"));
-        },
-        applyIodineDefaults() {
-            // Pre-fill a working UDP-over-iodine stanza for the chosen role.
-            // Users can still edit every field afterwards.
-            if (!this.newInterfaceName) {
-                this.newInterfaceName = "Iodine UDP";
-            }
-            if (this.newInterfaceListenPort == null || this.newInterfaceListenPort === "") {
-                this.newInterfaceListenPort = 6969;
-            }
-            if (this.newInterfaceForwardPort == null || this.newInterfaceForwardPort === "") {
-                this.newInterfaceForwardPort = 6969;
-            }
-            if (this.newInterfaceIodineRole === "server") {
-                this.newInterfaceListenIp = "10.0.0.1";
-                this.newInterfaceForwardIp = "10.0.0.255";
-                this.sharedInterfaceSettings.mode = "access_point";
-            } else {
-                this.newInterfaceListenIp = "0.0.0.0";
-                this.newInterfaceForwardIp = "10.0.0.1";
-                this.sharedInterfaceSettings.mode = "roaming";
-            }
-            if (this.sharedInterfaceSettings.bitrate == null || this.sharedInterfaceSettings.bitrate === "") {
-                this.sharedInterfaceSettings.bitrate = 20000;
-            }
-        },
-        async quickAddInterfaceFromConfig(config) {
-            if (!config || !config.type || !config.name || this.isSaving) {
-                return;
-            }
-            if (config.type === "I2PInterface" && !this.canAddI2PInterface) {
-                ToastUtils.error(
-                    !this.transportEnabled
-                        ? this.$t("interfaces.i2p_transport_required")
-                        : this.$t("interfaces.i2p_already_exists")
-                );
-                return;
-            }
-            this.isSaving = true;
-            try {
-                const response = await window.api.post(
-                    apiPath("/reticulum/interfaces/add"),
-                    this.buildPayloadFromImportedConfig(config)
-                );
-                ToastUtils.success(response.data?.message || `Imported interface "${config.name}"`);
-                useInterfaceChangesStore().hasPendingInterfaceChanges = true;
-                useInterfaceChangesStore().modifiedInterfaceNames.add(config.name);
-                this.rawConfigInput = "";
-                this.detectedConfigs = [];
-                this.$router.push({ name: "interfaces" });
-            } catch (e) {
-                const message = e.response?.data?.message ?? `Failed to import "${config.name}"`;
-                ToastUtils.error(message);
-                console.log(e);
-            } finally {
-                this.isSaving = false;
-            }
-        },
-        validateFixedMtuOrWarn() {
-            if (this.newInterfaceType !== "TCPClientInterface") {
-                return true;
-            }
-            const mtu = this.numOrNull(this.newInterfaceFixedMTU);
-            if (mtu == null) {
-                return true;
-            }
-            if (mtu < this.reticulumMinFixedMtu) {
-                ToastUtils.error(
-                    this.$t("interfaces.fixed_mtu_min", {
-                        min: this.reticulumMinFixedMtu,
-                    })
-                );
-                return false;
-            }
-            return true;
-        },
-        async saveInterface() {
-            if (this.isSaving) return;
-            this.isSaving = true;
-            try {
-                const discoveryEnabled = this.discovery.discoverable === true;
-                const freqHz = Math.round(this.calculateFrequencyInHz());
+        const isBackboneListener =
+            newInterfaceType.value === "BackboneInterface" && newInterfaceBackboneListenMode.value === true;
 
-                if (!this.validateFixedMtuOrWarn()) {
-                    return;
-                }
+        const payload = {
+            allow_overwriting_interface: isEditingInterface.value,
+            name: newInterfaceName.value,
+            type: newInterfaceType.value === "IodineUDPInterface" ? "UDPInterface" : newInterfaceType.value,
+            target_host: isBackboneListener ? null : newInterfaceTargetHost.value,
+            target_port: isBackboneListener ? null : newInterfaceTargetPort.value,
+            transport_identity: isBackboneListener ? null : newInterfaceTransportIdentity.value,
+            peers: newInterfaceType.value === "AwareInterface" ? numOrNull(newInterfaceAwarePeers.value) : i2pPeers,
+            listen_ip: isBackboneListener
+                ? (newInterfaceBackboneListenIp.value || "").trim() || null
+                : newInterfaceType.value === "TCPServerInterface" ||
+                    newInterfaceType.value === "UDPInterface" ||
+                    newInterfaceType.value === "IodineUDPInterface"
+                  ? String(newInterfaceListenIp.value ?? "").trim()
+                  : newInterfaceListenIp.value,
+            listen_port: isBackboneListener
+                ? newInterfaceBackboneListenPort.value || null
+                : newInterfaceType.value === "HTTPInterface" && newInterfaceHttpTunnelMode.value === "server"
+                  ? newInterfaceHttpListenPort.value
+                  : newInterfaceListenPort.value,
+            forward_ip: newInterfaceForwardIp.value,
+            forward_port: newInterfaceForwardPort.value,
+            device: isBackboneListener
+                ? (newInterfaceBackboneListenDevice.value || "").trim() || null
+                : (newInterfaceNetworkDevice.value || "").trim() || null,
+            prefer_ipv6: newInterfacePreferIPV6.value === true,
+            block_fast_flapping: isBackboneListener ? newInterfaceBlockFastFlapping.value === true : null,
+            fast_flapping_block_time: isBackboneListener ? numOrNull(newInterfaceFastFlappingBlockTime.value) : null,
+            fast_flapping_threshold: isBackboneListener ? numOrNull(newInterfaceFastFlappingThreshold.value) : null,
+            fast_flapping_grace: isBackboneListener ? numOrNull(newInterfaceFastFlappingGrace.value) : null,
+            client_limit: isBackboneListener ? numOrNull(newInterfaceClientLimit.value) : null,
+            kiss_framing: newInterfaceKISSFramingEnabled.value === true,
+            i2p_tunneled: newInterfaceI2PTunnelingEnabled.value === true,
+            connect_timeout: numOrNull(newInterfaceConnectTimeout.value),
+            max_reconnect_tries: numOrNull(newInterfaceMaxReconnectTries.value),
+            fixed_mtu: numOrNull(newInterfaceFixedMTU.value),
+            bootstrap_only:
+                newInterfaceType.value === "TCPClientInterface" ||
+                (newInterfaceType.value === "BackboneInterface" && !newInterfaceBackboneListenMode.value)
+                    ? newInterfaceBootstrapOnly.value === true
+                    : undefined,
+            connectable: newInterfaceType.value === "I2PInterface" ? newInterfaceConnectable.value === true : null,
+            port:
+                newInterfaceType.value === "RNodeIPInterface" || newInterfaceRNodeUseIP.value
+                    ? buildRNodeTcpPort()
+                    : newInterfaceRNodeUseBle.value
+                      ? effectiveRNodeBlePort()
+                      : newInterfaceRNodeUseBt.value
+                        ? effectiveRNodeBtPort()
+                        : newInterfacePort.value,
+            frequency: freqHz,
+            bandwidth: newInterfaceBandwidth.value,
+            txpower: newInterfaceTxpower.value,
+            spreadingfactor: newInterfaceSpreadingFactor.value,
+            codingrate: newInterfaceCodingRate.value,
+            flow_control: newInterfaceFlowControl.value === true,
+            callsign: newInterfaceCallsign.value,
+            id_callsign: newInterfaceIDCallsign.value,
+            id_interval: numOrNull(newInterfaceIDInterval.value),
+            airtime_limit_long: numOrNull(newInterfaceAirtimeLimitLong.value),
+            airtime_limit_short: numOrNull(newInterfaceAirtimeLimitShort.value),
+            ssid: numOrNull(newInterfaceSSID.value),
+            speed: numOrNull(newInterfaceSpeed.value),
+            databits: numOrNull(newInterfaceDatabits.value),
+            parity: newInterfaceParity.value,
+            stopbits: numOrNull(newInterfaceStopbits.value),
+            preamble: numOrNull(newInterfacePreamble.value),
+            txtail: numOrNull(newInterfaceTXTail.value),
+            persistence: numOrNull(newInterfacePersistence.value),
+            slottime: numOrNull(newInterfaceSlotTime.value),
+            group_id: newInterfaceGroupID.value,
+            multicast_address_type: newInterfaceMulticastAddressType.value,
+            devices: newInterfaceDevices.value,
+            ignored_devices: newInterfaceIgnoredDevices.value,
+            discovery_scope: newInterfaceDiscoveryScope.value,
+            discovery_port: numOrNull(newInterfaceDiscoveryPort.value),
+            data_port: numOrNull(newInterfaceDataPort.value),
+            configured_bitrate: numOrNull(newInterfaceConfiguredBitrate.value),
+            command: newInterfaceCommand.value,
+            respawn_delay: newInterfaceRespawnDelay.value,
+            server_url:
+                newInterfaceType.value === "HTTPInterface" && newInterfaceHttpTunnelMode.value === "client"
+                    ? (newInterfaceHttpServerUrl.value || "").trim() || null
+                    : null,
+            poll_interval:
+                newInterfaceType.value === "HTTPInterface" && newInterfaceHttpTunnelMode.value === "client"
+                    ? numOrNull(newInterfaceHttpPollInterval.value)
+                    : null,
+            listen_host:
+                newInterfaceType.value === "HTTPInterface" && newInterfaceHttpTunnelMode.value === "server"
+                    ? (newInterfaceHttpListenHost.value || "").trim() || "0.0.0.0"
+                    : null,
+            mtu: newInterfaceType.value === "HTTPInterface" ? numOrNull(newInterfaceHttpMtu.value) : null,
+            http_version: newInterfaceType.value === "HTTPInterface" ? numOrNull(newInterfaceHttpVersion.value) : null,
+            user_agent:
+                newInterfaceType.value === "HTTPInterface"
+                    ? (newInterfaceHttpUserAgent.value || "").trim() || null
+                    : null,
+            check_user_agent:
+                newInterfaceType.value === "HTTPInterface" && newInterfaceHttpTunnelMode.value === "server"
+                    ? newInterfaceHttpCheckUserAgent.value === true
+                    : null,
+            tls_verify: newInterfaceType.value === "HTTPInterface" ? newInterfaceHttpTlsVerify.value === true : null,
+            tls_certfile:
+                newInterfaceType.value === "HTTPInterface"
+                    ? (newInterfaceHttpTlsCertfile.value || "").trim() || null
+                    : null,
+            tls_keyfile:
+                newInterfaceType.value === "HTTPInterface"
+                    ? (newInterfaceHttpTlsKeyfile.value || "").trim() || null
+                    : null,
+            discoverable: discoveryEnabled ? "yes" : null,
+            discovery_name: discoveryEnabled ? discovery.discovery_name : null,
+            announce_interval: discoveryEnabled ? (numOrNull(discovery.announce_interval) ?? 360) : null,
+            reachable_on: discoveryEnabled ? discovery.reachable_on : null,
+            discovery_stamp_value: discoveryEnabled ? (numOrNull(discovery.discovery_stamp_value) ?? 14) : null,
+            discovery_encrypt: discoveryEnabled ? discovery.discovery_encrypt === true : null,
+            publish_ifac: discoveryEnabled ? discovery.publish_ifac === true : null,
+            latitude: discoveryEnabled ? numOrNull(discovery.latitude) : null,
+            longitude: discoveryEnabled ? numOrNull(discovery.longitude) : null,
+            height: discoveryEnabled ? numOrNull(discovery.height) : null,
+            location_cmd: discoveryEnabled ? (discovery.location_cmd || "").trim() || null : null,
+            discovery_frequency: discoveryEnabled ? numOrNull(discovery.discovery_frequency) : null,
+            discovery_bandwidth: discoveryEnabled ? numOrNull(discovery.discovery_bandwidth) : null,
+            discovery_modulation: discoveryEnabled ? numOrNull(discovery.discovery_modulation) : null,
+            mode:
+                newInterfaceType.value === "HTTPInterface"
+                    ? newInterfaceHttpTunnelMode.value || "client"
+                    : newInterfaceType.value === "AwareInterface"
+                      ? newInterfaceAwareMode.value
+                      : sharedInterfaceSettings.mode || null,
+            recursive_prs: sharedInterfaceSettings.recursive_prs === true,
+            announces_from_internal: sharedInterfaceSettings.announces_from_internal !== false,
+            announces_to_internal: sharedInterfaceSettings.announces_to_internal === true,
+            gravity: numOrNull(sharedInterfaceSettings.gravity),
+            hop_limiter: numOrNull(sharedInterfaceSettings.hop_limiter),
+            bitrate: sharedInterfaceSettings.bitrate,
+            network_name: sharedInterfaceSettings.network_name,
+            passphrase: sharedInterfaceSettings.passphrase,
+        };
 
-                if (this.newInterfaceType === "I2PInterface" && !this.canAddI2PInterface) {
-                    ToastUtils.error(
-                        !this.transportEnabled
-                            ? this.$t("interfaces.i2p_transport_required")
-                            : this.$t("interfaces.i2p_already_exists")
-                    );
-                    return;
-                }
+        const response = await window.api.post(apiPath("/reticulum/interfaces/add"), payload);
 
-                if (this.newInterfaceType === "I2PInterface") {
-                    const peers = (this.I2PSettings.newInterfacePeers || [])
-                        .map((p) => String(p).trim())
-                        .filter(Boolean);
-                    if (!peers.length) {
-                        ToastUtils.error(this.$t("interfaces.i2p_peers_required"));
-                        return;
-                    }
-                }
+        if (response.data.message) ToastUtils.success(response.data.message);
+        useInterfaceChangesStore().hasPendingInterfaceChanges = true;
+        useInterfaceChangesStore().modifiedInterfaceNames.add(newInterfaceName.value);
+        resolveRouter().push({ name: "interfaces" });
+    } catch (e) {
+        const message = e.response?.data?.message ?? "Failed to save interface connection.";
+        ToastUtils.error(message);
+        console.log(e);
+    } finally {
+        isSaving.value = false;
+    }
+}
 
-                if (
-                    this.newInterfaceType === "RNodeInterface" &&
-                    (this.newInterfaceRNodeUseBle || this.newInterfaceRNodeUseBt)
-                ) {
-                    await this.requestRNodeBluetoothPermission();
-                }
+function addI2PPeer(address = "") {
+    I2PSettings.newInterfacePeers.push(address);
+}
 
-                if (this.newInterfaceType === "RNodeInterface" && this.newInterfaceRNodeUseBle) {
-                    const raw = (this.newInterfaceRNodeBlePeer || "").trim();
-                    const inner = raw.toLowerCase().startsWith("ble://") ? raw.slice(6).trim() : raw;
-                    if (!inner) {
-                        ToastUtils.warning(this.$t("interfaces.rnode_ble_peer_required"));
-                        return;
-                    }
-                }
+function removeI2PPeer(index) {
+    I2PSettings.newInterfacePeers.splice(index, 1);
+}
 
-                if (
-                    this.newInterfaceType === "RNodeIPInterface" ||
-                    (this.newInterfaceType === "RNodeInterface" && this.newInterfaceRNodeUseIP)
-                ) {
-                    if (!this.buildRNodeTcpPort()) {
-                        ToastUtils.error(this.$t("interfaces.rnode_tcp_host_required"));
-                        return;
-                    }
-                }
+function useKISSAX25() {
+    newInterfaceType.value = newInterfaceType.value === "AX25KISSInterface" ? "KISSInterface" : "AX25KISSInterface";
+}
 
-                if (
-                    this.newInterfaceType === "TCPServerInterface" ||
-                    this.newInterfaceType === "UDPInterface" ||
-                    this.newInterfaceType === "IodineUDPInterface"
-                ) {
-                    const lip = String(this.newInterfaceListenIp ?? "").trim();
-                    if (!lip) {
-                        ToastUtils.error(this.$t("interfaces.listen_ip_required"));
-                        return;
-                    }
-                }
+function isDedicatedFormInterfaceType(t) {
+    const builtin = new Set([
+        "TCPClientInterface",
+        "BackboneInterface",
+        "I2PInterface",
+        "TCPServerInterface",
+        "UDPInterface",
+        "RNodeInterface",
+        "RNodeIPInterface",
+        "RNodeMultiInterface",
+        "SerialInterface",
+        "KISSInterface",
+        "AX25KISSInterface",
+        "PipeInterface",
+        "AutoInterface",
+        "LocalInterface",
+        "HTTPInterface",
+        "AwareInterface",
+    ]);
+    return builtin.has(t);
+}
 
-                if (this.newInterfaceType === "AwareInterface") {
-                    if (!this.awareInterfaceSupported) {
-                        ToastUtils.error(this.awareTileHint || this.$t("interfaces.aware_unsupported_toast"));
-                        return;
-                    }
-                    const awarePeers = this.numOrNull(this.newInterfaceAwarePeers);
-                    if (awarePeers != null && (awarePeers < 1 || awarePeers > 8)) {
-                        ToastUtils.error(this.$t("interfaces.aware_max_peers_invalid"));
-                        return;
-                    }
-                }
-
-                if (this.newInterfaceType === "HTTPInterface") {
-                    if (this.newInterfaceHttpTunnelMode === "client") {
-                        if (!(this.newInterfaceHttpServerUrl || "").trim()) {
-                            ToastUtils.error(this.$t("interfaces.http_tunnel_server_url_required"));
-                            return;
-                        }
-                    } else if (this.newInterfaceHttpListenPort == null || this.newInterfaceHttpListenPort === "") {
-                        ToastUtils.error(this.$t("interfaces.http_tunnel_listen_port_required"));
-                        return;
-                    }
-                }
-
-                if (this.newInterfaceType === "__external__") {
-                    const typeStr = (this.customExternalTypeName || "").trim();
-                    if (!typeStr) {
-                        ToastUtils.error(this.$t("interfaces.custom_external_type_required"));
-                        return;
-                    }
-                    let extra = {};
-                    try {
-                        extra = JSON.parse((this.customExternalOptionsJson || "").trim() || "{}");
-                    } catch {
-                        ToastUtils.error(this.$t("interfaces.custom_external_json_invalid"));
-                        return;
-                    }
-                    if (extra !== null && typeof extra !== "object") {
-                        ToastUtils.error(this.$t("interfaces.custom_external_json_invalid"));
-                        return;
-                    }
-                    const payload = {
-                        allow_overwriting_interface: this.isEditingInterface,
-                        name: this.newInterfaceName,
-                        type: typeStr,
-                        extra_config: extra,
-                        discoverable: discoveryEnabled ? "yes" : null,
-                        discovery_name: discoveryEnabled ? this.discovery.discovery_name : null,
-                        announce_interval: discoveryEnabled
-                            ? (this.numOrNull(this.discovery.announce_interval) ?? 360)
-                            : null,
-                        reachable_on: discoveryEnabled ? this.discovery.reachable_on : null,
-                        discovery_stamp_value: discoveryEnabled
-                            ? (this.numOrNull(this.discovery.discovery_stamp_value) ?? 14)
-                            : null,
-                        discovery_encrypt: discoveryEnabled ? this.discovery.discovery_encrypt === true : null,
-                        publish_ifac: discoveryEnabled ? this.discovery.publish_ifac === true : null,
-                        latitude: discoveryEnabled ? this.numOrNull(this.discovery.latitude) : null,
-                        longitude: discoveryEnabled ? this.numOrNull(this.discovery.longitude) : null,
-                        height: discoveryEnabled ? this.numOrNull(this.discovery.height) : null,
-                        location_cmd: discoveryEnabled ? (this.discovery.location_cmd || "").trim() || null : null,
-                        discovery_frequency: discoveryEnabled
-                            ? this.numOrNull(this.discovery.discovery_frequency)
-                            : null,
-                        discovery_bandwidth: discoveryEnabled
-                            ? this.numOrNull(this.discovery.discovery_bandwidth)
-                            : null,
-                        discovery_modulation: discoveryEnabled
-                            ? this.numOrNull(this.discovery.discovery_modulation)
-                            : null,
-                        mode: this.sharedInterfaceSettings.mode || null,
-                        recursive_prs: this.sharedInterfaceSettings.recursive_prs === true,
-                        announces_from_internal: this.sharedInterfaceSettings.announces_from_internal !== false,
-                        announces_to_internal: this.sharedInterfaceSettings.announces_to_internal === true,
-                        gravity: this.numOrNull(this.sharedInterfaceSettings.gravity),
-                        hop_limiter: this.numOrNull(this.sharedInterfaceSettings.hop_limiter),
-                        bitrate: this.sharedInterfaceSettings.bitrate,
-                        network_name: this.sharedInterfaceSettings.network_name,
-                        passphrase: this.sharedInterfaceSettings.passphrase,
-                    };
-                    const response = await window.api.post(apiPath("/reticulum/interfaces/add"), payload);
-                    if (response.data.message) ToastUtils.success(response.data.message);
-                    useInterfaceChangesStore().hasPendingInterfaceChanges = true;
-                    useInterfaceChangesStore().modifiedInterfaceNames.add(this.newInterfaceName);
-                    this.$router.push({ name: "interfaces" });
-                    return;
-                }
-
-                const i2pPeers =
-                    this.newInterfaceType === "I2PInterface"
-                        ? (this.I2PSettings.newInterfacePeers || []).map((p) => String(p).trim()).filter(Boolean)
-                        : undefined;
-
-                const isBackboneListener =
-                    this.newInterfaceType === "BackboneInterface" && this.newInterfaceBackboneListenMode === true;
-
-                const payload = {
-                    allow_overwriting_interface: this.isEditingInterface,
-                    name: this.newInterfaceName,
-                    type: this.newInterfaceType === "IodineUDPInterface" ? "UDPInterface" : this.newInterfaceType,
-                    target_host: isBackboneListener ? null : this.newInterfaceTargetHost,
-                    target_port: isBackboneListener ? null : this.newInterfaceTargetPort,
-                    transport_identity: isBackboneListener ? null : this.newInterfaceTransportIdentity,
-                    peers:
-                        this.newInterfaceType === "AwareInterface"
-                            ? this.numOrNull(this.newInterfaceAwarePeers)
-                            : i2pPeers,
-                    listen_ip: isBackboneListener
-                        ? (this.newInterfaceBackboneListenIp || "").trim() || null
-                        : this.newInterfaceType === "TCPServerInterface" ||
-                            this.newInterfaceType === "UDPInterface" ||
-                            this.newInterfaceType === "IodineUDPInterface"
-                          ? String(this.newInterfaceListenIp ?? "").trim()
-                          : this.newInterfaceListenIp,
-                    listen_port: isBackboneListener
-                        ? this.newInterfaceBackboneListenPort || null
-                        : this.newInterfaceType === "HTTPInterface" && this.newInterfaceHttpTunnelMode === "server"
-                          ? this.newInterfaceHttpListenPort
-                          : this.newInterfaceListenPort,
-                    forward_ip: this.newInterfaceForwardIp,
-                    forward_port: this.newInterfaceForwardPort,
-                    device: isBackboneListener
-                        ? (this.newInterfaceBackboneListenDevice || "").trim() || null
-                        : (this.newInterfaceNetworkDevice || "").trim() || null,
-                    prefer_ipv6: this.newInterfacePreferIPV6 === true,
-                    block_fast_flapping: isBackboneListener ? this.newInterfaceBlockFastFlapping === true : null,
-                    fast_flapping_block_time: isBackboneListener
-                        ? this.numOrNull(this.newInterfaceFastFlappingBlockTime)
-                        : null,
-                    fast_flapping_threshold: isBackboneListener
-                        ? this.numOrNull(this.newInterfaceFastFlappingThreshold)
-                        : null,
-                    fast_flapping_grace: isBackboneListener ? this.numOrNull(this.newInterfaceFastFlappingGrace) : null,
-                    client_limit: isBackboneListener ? this.numOrNull(this.newInterfaceClientLimit) : null,
-                    kiss_framing: this.newInterfaceKISSFramingEnabled === true,
-                    i2p_tunneled: this.newInterfaceI2PTunnelingEnabled === true,
-                    connect_timeout: this.numOrNull(this.newInterfaceConnectTimeout),
-                    max_reconnect_tries: this.numOrNull(this.newInterfaceMaxReconnectTries),
-                    fixed_mtu: this.numOrNull(this.newInterfaceFixedMTU),
-                    bootstrap_only:
-                        this.newInterfaceType === "TCPClientInterface" ||
-                        (this.newInterfaceType === "BackboneInterface" && !this.newInterfaceBackboneListenMode)
-                            ? this.newInterfaceBootstrapOnly === true
-                            : undefined,
-                    connectable:
-                        this.newInterfaceType === "I2PInterface" ? this.newInterfaceConnectable === true : null,
-                    port:
-                        this.newInterfaceType === "RNodeIPInterface" || this.newInterfaceRNodeUseIP
-                            ? this.buildRNodeTcpPort()
-                            : this.newInterfaceRNodeUseBle
-                              ? this.effectiveRNodeBlePort()
-                              : this.newInterfaceRNodeUseBt
-                                ? this.effectiveRNodeBtPort()
-                                : this.newInterfacePort,
-                    frequency: freqHz,
-                    bandwidth: this.newInterfaceBandwidth,
-                    txpower: this.newInterfaceTxpower,
-                    spreadingfactor: this.newInterfaceSpreadingFactor,
-                    codingrate: this.newInterfaceCodingRate,
-                    flow_control: this.newInterfaceFlowControl === true,
-                    callsign: this.newInterfaceCallsign,
-                    id_callsign: this.newInterfaceIDCallsign,
-                    id_interval: this.numOrNull(this.newInterfaceIDInterval),
-                    airtime_limit_long: this.numOrNull(this.newInterfaceAirtimeLimitLong),
-                    airtime_limit_short: this.numOrNull(this.newInterfaceAirtimeLimitShort),
-                    ssid: this.numOrNull(this.newInterfaceSSID),
-                    speed: this.numOrNull(this.newInterfaceSpeed),
-                    databits: this.numOrNull(this.newInterfaceDatabits),
-                    parity: this.newInterfaceParity,
-                    stopbits: this.numOrNull(this.newInterfaceStopbits),
-                    preamble: this.numOrNull(this.newInterfacePreamble),
-                    txtail: this.numOrNull(this.newInterfaceTXTail),
-                    persistence: this.numOrNull(this.newInterfacePersistence),
-                    slottime: this.numOrNull(this.newInterfaceSlotTime),
-                    group_id: this.newInterfaceGroupID,
-                    multicast_address_type: this.newInterfaceMulticastAddressType,
-                    devices: this.newInterfaceDevices,
-                    ignored_devices: this.newInterfaceIgnoredDevices,
-                    discovery_scope: this.newInterfaceDiscoveryScope,
-                    discovery_port: this.numOrNull(this.newInterfaceDiscoveryPort),
-                    data_port: this.numOrNull(this.newInterfaceDataPort),
-                    configured_bitrate: this.numOrNull(this.newInterfaceConfiguredBitrate),
-                    command: this.newInterfaceCommand,
-                    respawn_delay: this.newInterfaceRespawnDelay,
-                    server_url:
-                        this.newInterfaceType === "HTTPInterface" && this.newInterfaceHttpTunnelMode === "client"
-                            ? (this.newInterfaceHttpServerUrl || "").trim() || null
-                            : null,
-                    poll_interval:
-                        this.newInterfaceType === "HTTPInterface" && this.newInterfaceHttpTunnelMode === "client"
-                            ? this.numOrNull(this.newInterfaceHttpPollInterval)
-                            : null,
-                    listen_host:
-                        this.newInterfaceType === "HTTPInterface" && this.newInterfaceHttpTunnelMode === "server"
-                            ? (this.newInterfaceHttpListenHost || "").trim() || "0.0.0.0"
-                            : null,
-                    mtu: this.newInterfaceType === "HTTPInterface" ? this.numOrNull(this.newInterfaceHttpMtu) : null,
-                    http_version:
-                        this.newInterfaceType === "HTTPInterface" ? this.numOrNull(this.newInterfaceHttpVersion) : null,
-                    user_agent:
-                        this.newInterfaceType === "HTTPInterface"
-                            ? (this.newInterfaceHttpUserAgent || "").trim() || null
-                            : null,
-                    check_user_agent:
-                        this.newInterfaceType === "HTTPInterface" && this.newInterfaceHttpTunnelMode === "server"
-                            ? this.newInterfaceHttpCheckUserAgent === true
-                            : null,
-                    tls_verify:
-                        this.newInterfaceType === "HTTPInterface" ? this.newInterfaceHttpTlsVerify === true : null,
-                    tls_certfile:
-                        this.newInterfaceType === "HTTPInterface"
-                            ? (this.newInterfaceHttpTlsCertfile || "").trim() || null
-                            : null,
-                    tls_keyfile:
-                        this.newInterfaceType === "HTTPInterface"
-                            ? (this.newInterfaceHttpTlsKeyfile || "").trim() || null
-                            : null,
-                    discoverable: discoveryEnabled ? "yes" : null,
-                    discovery_name: discoveryEnabled ? this.discovery.discovery_name : null,
-                    announce_interval: discoveryEnabled
-                        ? (this.numOrNull(this.discovery.announce_interval) ?? 360)
-                        : null,
-                    reachable_on: discoveryEnabled ? this.discovery.reachable_on : null,
-                    discovery_stamp_value: discoveryEnabled
-                        ? (this.numOrNull(this.discovery.discovery_stamp_value) ?? 14)
-                        : null,
-                    discovery_encrypt: discoveryEnabled ? this.discovery.discovery_encrypt === true : null,
-                    publish_ifac: discoveryEnabled ? this.discovery.publish_ifac === true : null,
-                    latitude: discoveryEnabled ? this.numOrNull(this.discovery.latitude) : null,
-                    longitude: discoveryEnabled ? this.numOrNull(this.discovery.longitude) : null,
-                    height: discoveryEnabled ? this.numOrNull(this.discovery.height) : null,
-                    location_cmd: discoveryEnabled ? (this.discovery.location_cmd || "").trim() || null : null,
-                    discovery_frequency: discoveryEnabled ? this.numOrNull(this.discovery.discovery_frequency) : null,
-                    discovery_bandwidth: discoveryEnabled ? this.numOrNull(this.discovery.discovery_bandwidth) : null,
-                    discovery_modulation: discoveryEnabled ? this.numOrNull(this.discovery.discovery_modulation) : null,
-                    mode:
-                        this.newInterfaceType === "HTTPInterface"
-                            ? this.newInterfaceHttpTunnelMode || "client"
-                            : this.newInterfaceType === "AwareInterface"
-                              ? this.newInterfaceAwareMode
-                              : this.sharedInterfaceSettings.mode || null,
-                    recursive_prs: this.sharedInterfaceSettings.recursive_prs === true,
-                    announces_from_internal: this.sharedInterfaceSettings.announces_from_internal !== false,
-                    announces_to_internal: this.sharedInterfaceSettings.announces_to_internal === true,
-                    gravity: this.numOrNull(this.sharedInterfaceSettings.gravity),
-                    hop_limiter: this.numOrNull(this.sharedInterfaceSettings.hop_limiter),
-                    bitrate: this.sharedInterfaceSettings.bitrate,
-                    network_name: this.sharedInterfaceSettings.network_name,
-                    passphrase: this.sharedInterfaceSettings.passphrase,
-                };
-
-                const response = await window.api.post(apiPath("/reticulum/interfaces/add"), payload);
-
-                if (response.data.message) ToastUtils.success(response.data.message);
-                useInterfaceChangesStore().hasPendingInterfaceChanges = true;
-                useInterfaceChangesStore().modifiedInterfaceNames.add(this.newInterfaceName);
-                this.$router.push({ name: "interfaces" });
-            } catch (e) {
-                const message = e.response?.data?.message ?? "Failed to save interface connection.";
-                ToastUtils.error(message);
-                console.log(e);
-            } finally {
-                this.isSaving = false;
-            }
-        },
-        addI2PPeer(address = "") {
-            this.I2PSettings.newInterfacePeers.push(address);
-        },
-        removeI2PPeer(index) {
-            this.I2PSettings.newInterfacePeers.splice(index, 1);
-        },
-        useKISSAX25() {
-            this.newInterfaceType =
-                this.newInterfaceType === "AX25KISSInterface" ? "KISSInterface" : "AX25KISSInterface";
-        },
-        isDedicatedFormInterfaceType(t) {
-            const builtin = new Set([
-                "TCPClientInterface",
-                "BackboneInterface",
-                "I2PInterface",
-                "TCPServerInterface",
-                "UDPInterface",
-                "RNodeInterface",
-                "RNodeIPInterface",
-                "RNodeMultiInterface",
-                "SerialInterface",
-                "KISSInterface",
-                "AX25KISSInterface",
-                "PipeInterface",
-                "AutoInterface",
-                "LocalInterface",
-                "HTTPInterface",
-                "AwareInterface",
-            ]);
-            return builtin.has(t);
-        },
-    },
-};
+defineExpose({
+    I2PSettings,
+    RNodeGHzValue,
+    RNodeMHzValue,
+    RNodekHzValue,
+    addI2PPeer,
+    addSubInterface,
+    androidBridge,
+    applyConfig,
+    applyDiscoveredInterfacePrefill,
+    applyDiscoveryPatch,
+    applyIodineDefaults,
+    autoInterfaceChipActive,
+    awareInterfaceSupported,
+    awareNeedsPermission,
+    awarePermissionRequesting,
+    awareTileHint,
+    brandHost,
+    buildPayloadFromImportedConfig,
+    buildRNodeTcpPort,
+    calculateFrequencyInHz,
+    calculateRNodeParameters,
+    canAddI2PInterface,
+    communityInterfaces,
+    communityInterfacesFetchDone,
+    communityPresetAddress,
+    communityPresetsDismissed,
+    communityPresetsEnabled,
+    communityTypeFilter,
+    communityTypeFilterOptions,
+    comports,
+    comportsError,
+    comportsLoaded,
+    comportsLoading,
+    comportsRequestSeq,
+    config,
+    customExternalOptionsJson,
+    customExternalTypeName,
+    deleteInstalledInterfaceModule,
+    detectedConfigs,
+    discovery,
+    effectiveRNodeBlePort,
+    effectiveRNodeBtPort,
+    existingInterfaces,
+    filteredCommunityInterfaces,
+    formattedFrequency,
+    getConfig,
+    handleRawConfigInput,
+    hasExistingI2PInterface,
+    hostKernelInterfaces,
+    hostKernelInterfacesLoading,
+    hostKernelInterfacesUnavailable,
+    installedInterfaceModules,
+    interfaceModuleBusy,
+    interfaceModuleOverwrite,
+    interfaceModulesPath,
+    iodineCommandHint,
+    isDedicatedFormInterfaceType,
+    isEditingInterface,
+    isSaving,
+    loadCommunityInterfaces,
+    loadComports,
+    loadExistingInterfaces,
+    loadHostKernelInterfaces,
+    loadInstalledInterfaceModules,
+    loadInterfaceToEdit,
+    loadLocalLinkCapabilities,
+    loadReticulumDiscoveryConfig,
+    loadReticulumInstance,
+    locallinkCapabilities,
+    newInterfaceAirtimeLimitLong,
+    newInterfaceAirtimeLimitShort,
+    newInterfaceAwareMode,
+    newInterfaceAwarePeers,
+    newInterfaceBackboneListenDevice,
+    newInterfaceBackboneListenIp,
+    newInterfaceBackboneListenMode,
+    newInterfaceBackboneListenPort,
+    newInterfaceBandwidth,
+    newInterfaceBlockFastFlapping,
+    newInterfaceBootstrapOnly,
+    newInterfaceCallsign,
+    newInterfaceClientLimit,
+    newInterfaceCodingRate,
+    newInterfaceCommand,
+    newInterfaceConfiguredBitrate,
+    newInterfaceConnectTimeout,
+    newInterfaceConnectable,
+    newInterfaceDataPort,
+    newInterfaceDatabits,
+    newInterfaceDevices,
+    newInterfaceDiscoveryPort,
+    newInterfaceDiscoveryScope,
+    newInterfaceFastFlappingBlockTime,
+    newInterfaceFastFlappingGrace,
+    newInterfaceFastFlappingThreshold,
+    newInterfaceFixedMTU,
+    newInterfaceFlowControl,
+    newInterfaceForwardIp,
+    newInterfaceForwardPort,
+    newInterfaceFrequency,
+    newInterfaceGroupID,
+    newInterfaceHttpCheckUserAgent,
+    newInterfaceHttpListenHost,
+    newInterfaceHttpListenPort,
+    newInterfaceHttpMtu,
+    newInterfaceHttpPollInterval,
+    newInterfaceHttpServerUrl,
+    newInterfaceHttpTlsCertfile,
+    newInterfaceHttpTlsKeyfile,
+    newInterfaceHttpTlsVerify,
+    newInterfaceHttpTunnelMode,
+    newInterfaceHttpUserAgent,
+    newInterfaceHttpVersion,
+    newInterfaceI2PTunnelingEnabled,
+    newInterfaceIDCallsign,
+    newInterfaceIDInterval,
+    newInterfaceIgnoredDevices,
+    newInterfaceIodineDomain,
+    newInterfaceIodineRole,
+    newInterfaceKISSFramingEnabled,
+    newInterfaceListenIp,
+    newInterfaceListenPort,
+    newInterfaceMaxReconnectTries,
+    newInterfaceMulticastAddressType,
+    newInterfaceName,
+    newInterfaceNetworkDevice,
+    newInterfaceParity,
+    newInterfacePersistence,
+    newInterfacePort,
+    newInterfacePreamble,
+    newInterfacePreferIPV6,
+    newInterfaceRNodeBlePeer,
+    newInterfaceRNodeBtPeer,
+    newInterfaceRNodeIPHost,
+    newInterfaceRNodeUseBle,
+    newInterfaceRNodeUseBt,
+    newInterfaceRNodeUseIP,
+    newInterfaceRespawnDelay,
+    newInterfaceSSID,
+    newInterfaceSlotTime,
+    newInterfaceSpeed,
+    newInterfaceSpreadingFactor,
+    newInterfaceStopbits,
+    newInterfaceTXTail,
+    newInterfaceTargetHost,
+    newInterfaceTargetPort,
+    newInterfaceTransportIdentity,
+    newInterfaceTxpower,
+    newInterfaceType,
+    onInterfaceModuleFileSelected,
+    onRNodeBleToggled,
+    onRNodeBtToggled,
+    onSerialPortChange,
+    onWindowResize,
+    parseBool,
+    parseRnodeTcpHostFromPort,
+    pickInterfaceModuleFile,
+    quickAddInterfaceFromConfig,
+    rawConfigInput,
+    removeI2PPeer,
+    removeSubInterface,
+    requestAwarePermission,
+    requestRNodeBluetoothPermission,
+    requestUsbSerialPermission,
+    reticulumDiscovery,
+    reticulumInstance,
+    reticulumMinFixedMtu,
+    saveInterface,
+    saveReticulumDiscoveryConfig,
+    savingDiscovery,
+    serialPortMissingOptionLabel,
+    serialPortMissingValue,
+    serialPortOptionLabel,
+    serialPortsEmptyMessage,
+    setRNodeTransportBle,
+    setRNodeTransportBt,
+    setRNodeTransportIp,
+    sharedInterfaceSettings,
+    toggleAutoInterfaceCommaToken,
+    transportEnabled,
+    updateConfig,
+    updateRNodeCalculations,
+    useKISSAX25,
+    validateFixedMtuOrWarn,
+    $refs: instance?.proxy?.$refs,
+});
 </script>
 
 <style scoped>

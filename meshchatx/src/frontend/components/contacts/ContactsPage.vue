@@ -443,7 +443,7 @@
                     <button
                         type="button"
                         class="secondary-chip w-full justify-center"
-                        @click="$refs.importFileInput?.click()"
+                        @click="importFileInput?.click()"
                     >
                         <MaterialDesignIcon icon-name="file-upload" class="size-4" />
                         {{ $t("contacts.import_contacts") }}
@@ -509,7 +509,10 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
+import { useTranslateUi } from "../../js/localeLoader.js";
 import QRCode from "qrcode";
 import Utils from "../../js/Utils";
 import EmptyState from "../EmptyState.vue";
@@ -528,7 +531,6 @@ import * as announcesApi from "../../js/api/announces.js";
 import * as telephoneApi from "../../js/api/telephone.js";
 import { isCameraSupported } from "../../js/qrScannerUtils";
 import QrScannerDialog from "../QrScannerDialog.vue";
-
 import LxmfUserIcon from "../LxmfUserIcon.vue";
 import ContextMenuDivider from "../contextmenu/ContextMenuDivider.vue";
 import ContextMenuItem from "../contextmenu/ContextMenuItem.vue";
@@ -536,518 +538,554 @@ import ContextMenuPanel from "../contextmenu/ContextMenuPanel.vue";
 import { MIN_VIRTUAL_SIDEBAR_ITEMS } from "../../js/sidebarListVirtual.js";
 import SidebarVirtualList from "../SidebarVirtualList.vue";
 
-export default {
-    name: "ContactsPage",
-    components: {
-        EmptyState,
-        LoadingState,
-        MaterialDesignIcon,
-        QrScannerDialog,
-        SearchInput,
-        LxmfUserIcon,
-        SidebarVirtualList,
-        ContextMenuDivider,
-        ContextMenuItem,
-        ContextMenuPanel,
-    },
-    setup() {
-        return { MIN_VIRTUAL_SIDEBAR_ITEMS };
-    },
-    data() {
-        return {
-            contacts: [],
-            contactsSearch: "",
-            isLoading: false,
-            isLoadingMore: false,
-            searchDebounceTimeout: null,
-            contactsPageSize: 30,
-            contactsOffset: 0,
-            totalContactsCount: 0,
+defineOptions({ name: "ContactsPage" });
 
-            config: null,
-            myIdentityUri: null,
-            myQrDataUrl: null,
-            isMyIdentityDialogOpen: false,
+const setupInstance = getCurrentInstance();
+let injectedRouter = null;
+try {
+    injectedRouter = useRouter();
+} catch {
+    // unit tests may provide $router mocks instead
+}
+const t = useTranslateUi();
 
-            isAddDialogOpen: false,
-            isSubmitting: false,
-            newContactName: "",
-            newContactInput: "",
+function resolveRouter() {
+    return setupInstance?.proxy?.$router ?? injectedRouter;
+}
 
-            isScannerDialogOpen: false,
-            pendingLxmaImport: false,
-            lxmaImportTimeout: null,
+const contacts = ref([]);
+const contactsSearch = ref("");
+const isLoading = ref(false);
+const isLoadingMore = ref(false);
+const contactsPageSize = ref(30);
+const contactsOffset = ref(0);
+const totalContactsCount = ref(0);
+const config = ref(null);
+const myIdentityUri = ref(null);
+const myQrDataUrl = ref(null);
+const isMyIdentityDialogOpen = ref(false);
+const isAddDialogOpen = ref(false);
+const isSubmitting = ref(false);
+const newContactName = ref("");
+const newContactInput = ref("");
+const isScannerDialogOpen = ref(false);
+const pendingLxmaImport = ref(false);
+const contextMenu = ref({
+    visible: false,
+    x: 0,
+    y: 0,
+    contact: null,
+});
+const isImportDialogOpen = ref(false);
+const importError = ref(null);
+const importFileInput = ref(null);
+let searchDebounceTimeout = null;
+let lxmaImportTimeout = null;
 
-            contextMenu: {
-                visible: false,
-                x: 0,
-                y: 0,
-                contact: null,
-            },
+const cameraSupported = computed(() => {
+    return isCameraSupported();
+});
 
-            isImportDialogOpen: false,
-            importError: null,
-        };
-    },
-    computed: {
-        cameraSupported() {
-            return isCameraSupported();
-        },
-        hasMoreContacts() {
-            return this.contacts.length < this.totalContactsCount;
-        },
-        mergedContacts() {
-            const map = new Map();
-            for (const c of this.contacts) {
-                const key = c.name?.toLowerCase() || "";
-                if (!map.has(key)) {
-                    map.set(key, { ...c });
-                } else {
-                    const existing = map.get(key);
-                    // Merge fields so both LXMF and LXST addresses are visible
-                    existing.lxmf_address = existing.lxmf_address || c.lxmf_address;
-                    existing.lxst_address = existing.lxst_address || c.lxst_address;
-                    existing.remote_destination_hash = existing.remote_destination_hash || c.remote_destination_hash;
-                    existing.remote_telephony_hash = existing.remote_telephony_hash || c.remote_telephony_hash;
-                    existing.remote_identity_hash = existing.remote_identity_hash || c.remote_identity_hash;
-                }
-            }
-            return Array.from(map.values());
-        },
-    },
-    beforeUnmount() {
-        offWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, this.onLxmIngestUriResult);
-        GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        clearTimeout(this.lxmaImportTimeout);
-        if (this.searchDebounceTimeout) {
-            clearTimeout(this.searchDebounceTimeout);
+const hasMoreContacts = computed(() => {
+    return contacts.value.length < totalContactsCount.value;
+});
+
+const mergedContacts = computed(() => {
+    const map = new Map();
+    for (const c of contacts.value) {
+        const key = c.name?.toLowerCase() || "";
+        if (!map.has(key)) {
+            map.set(key, { ...c });
+        } else {
+            const existing = map.get(key);
+            // Merge fields so both LXMF and LXST addresses are visible
+            existing.lxmf_address = existing.lxmf_address || c.lxmf_address;
+            existing.lxst_address = existing.lxst_address || c.lxst_address;
+            existing.remote_destination_hash = existing.remote_destination_hash || c.remote_destination_hash;
+            existing.remote_telephony_hash = existing.remote_telephony_hash || c.remote_telephony_hash;
+            existing.remote_identity_hash = existing.remote_identity_hash || c.remote_identity_hash;
         }
-    },
-    async mounted() {
-        onWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, this.onLxmIngestUriResult);
-        GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        await this.getConfig();
-        await this.getContacts();
-    },
-    methods: {
-        async onIdentitySwitched() {
-            // Contacts, the share URI, and its QR all belong to the old
-            // identity. Drop them before the new identity's data lands.
-            this.contacts = [];
-            this.totalContactsCount = 0;
-            this.myQrDataUrl = null;
-            this.myIdentityUri = null;
-            this.closeContextMenu();
-            await this.getConfig();
-            await this.getContacts();
-        },
-        async getConfig() {
-            try {
-                const response = await window.api.get(apiPath("/config"));
-                this.config = response.data.config;
-                this.myIdentityUri = this.buildMyIdentityUri();
-                if (this.myIdentityUri) {
-                    this.myQrDataUrl = await QRCode.toDataURL(this.myIdentityUri, { margin: 1, scale: 6 });
-                }
-            } catch (e) {
-                console.log(e);
-            }
-        },
-        buildMyIdentityUri() {
-            if (!this.config?.lxmf_address_hash) return null;
-            if (this.config?.identity_public_key) {
-                return `lxma://${this.config.lxmf_address_hash}:${this.config.identity_public_key}`;
-            }
-            // Bare hash: lxma:// and lxmf:// are not universally parsed;
-            // every LXMF client accepts the 32-hex form.
-            return this.config.lxmf_address_hash;
-        },
-        async getContacts(append = false) {
-            if (append) {
-                this.isLoadingMore = true;
-            } else {
-                this.isLoading = true;
-                this.contactsOffset = 0;
-            }
-            try {
-                const response = await telephoneApi.listContacts({
-                    params: {
-                        search: this.contactsSearch || undefined,
-                        limit: this.contactsPageSize,
-                        offset: this.contactsOffset,
-                    },
-                });
-                const list = response.data?.contacts ?? (Array.isArray(response.data) ? response.data : []);
-                this.totalContactsCount = response.data?.total_count ?? list.length;
-                if (append) {
-                    this.contacts = [...this.contacts, ...list];
-                } else {
-                    this.contacts = list;
-                }
-                this.contactsOffset += list.length;
-            } catch (e) {
-                console.log(e);
-                ToastUtils.error(this.$t("contacts.failed_load_contacts"));
-            } finally {
-                this.isLoading = false;
-                this.isLoadingMore = false;
-            }
-        },
-        loadMoreContacts() {
-            if (this.isLoadingMore || !this.hasMoreContacts) return;
-            this.getContacts(true);
-        },
-        onContactsSearchInput() {
-            if (this.searchDebounceTimeout) clearTimeout(this.searchDebounceTimeout);
-            this.searchDebounceTimeout = setTimeout(() => {
-                this.getContacts();
-            }, 250);
-        },
-        openAddDialog() {
-            this.newContactName = "";
-            this.newContactInput = "";
-            this.pendingLxmaImport = false;
-            this.isAddDialogOpen = true;
-        },
-        openImportDialog() {
-            this.importError = null;
-            this.isImportDialogOpen = true;
-        },
-        closeImportDialog() {
-            this.isImportDialogOpen = false;
-            this.importError = null;
-        },
-        onImportFileChange(event) {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            this.importError = null;
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                try {
-                    const json = JSON.parse(e.target?.result || "{}");
-                    const contacts = json.contacts ?? (Array.isArray(json) ? json : []);
-                    if (!Array.isArray(contacts) || contacts.length === 0) {
-                        this.importError = this.$t("contacts.import_failed");
-                        return;
-                    }
-                    this.importContacts(contacts);
-                } catch {
-                    this.importError = this.$t("contacts.import_failed");
-                }
-            };
-            reader.readAsText(file);
-            event.target.value = "";
-        },
-        async importContacts(contacts) {
-            try {
-                const response = await window.api.post(apiPath("/telephone/contacts/import"), {
-                    contacts,
-                });
-                const added = response.data?.added ?? 0;
-                ToastUtils.success(this.$t("contacts.import_success", { added }));
-                this.closeImportDialog();
-                await this.getContacts();
-            } catch (e) {
-                this.importError = e?.response?.data?.message || this.$t("contacts.import_failed");
-            }
-        },
-        async exportContacts() {
-            try {
-                const response = await window.api.get(apiPath("/telephone/contacts/export"));
-                const contacts = response.data?.contacts ?? [];
-                const blob = new Blob([JSON.stringify({ contacts }, null, 2)], {
-                    type: "application/json",
-                });
-                await DownloadUtils.downloadFile("contacts_export.json", blob);
-                ToastUtils.success(this.$t("contacts.export_success"));
-            } catch (e) {
-                ToastUtils.error(e?.response?.data?.message || this.$t("contacts.export_failed"));
-            }
-        },
-        closeAddDialog() {
-            this.isAddDialogOpen = false;
-            this.pendingLxmaImport = false;
-        },
-        openMyIdentityDialog() {
-            this.isMyIdentityDialogOpen = true;
-        },
-        closeMyIdentityDialog() {
-            this.isMyIdentityDialogOpen = false;
-        },
-        parseLxmaUri(input) {
-            const normalized = input.trim();
-            const match = normalized.match(/^lxma:\/\/([0-9a-f]{32}):([0-9a-f]{64}|[0-9a-f]{128})$/i);
-            if (!match) return null;
-            return {
-                destinationHash: match[1].toLowerCase(),
-                publicKeyHex: match[2].toLowerCase(),
-                normalizedUri: `lxma://${match[1].toLowerCase()}:${match[2].toLowerCase()}`,
-            };
-        },
-        extractDestinationHash(input) {
-            const raw = input.trim().toLowerCase();
-            if (/^[0-9a-f]{32}$/.test(raw)) return raw;
-            const lxmfMatch = raw.match(/^lxmf:\/\/([0-9a-f]{32})$/);
-            if (lxmfMatch) return lxmfMatch[1];
-            const lxmMatch = raw.match(/^lxm:\/\/([0-9a-f]{32})$/);
-            if (lxmMatch) return lxmMatch[1];
-            return null;
-        },
-        async submitAddContact() {
-            if (!this.newContactInput || this.isSubmitting) return;
-            this.isSubmitting = true;
-            try {
-                const lxmaData = this.parseLxmaUri(this.newContactInput);
-                if (lxmaData) {
-                    const sent = WebSocketConnection.send(
-                        JSON.stringify({
-                            type: "lxm.ingest_uri",
-                            uri: lxmaData.normalizedUri,
-                        })
-                    );
-                    if (!sent) {
-                        this.isSubmitting = false;
-                        ToastUtils.error(this.$t("contacts.failed_add_contact"));
-                        return;
-                    }
-                    this.pendingLxmaImport = true;
-                    ToastUtils.info(this.$t("contacts.importing_lxma"));
-                    // No result arrives when the request is dropped, so bound
-                    // the wait instead of leaving the submit button spinning.
-                    clearTimeout(this.lxmaImportTimeout);
-                    this.lxmaImportTimeout = setTimeout(() => {
-                        if (this.pendingLxmaImport) {
-                            this.pendingLxmaImport = false;
-                            this.isSubmitting = false;
-                        }
-                    }, 30000);
-                    return;
-                }
+    }
+    return Array.from(map.values());
+});
 
-                const destinationHash = this.extractDestinationHash(this.newContactInput);
-                if (!destinationHash) {
-                    ToastUtils.error(this.$t("contacts.invalid_contact_input"));
-                    return;
-                }
+async function onIdentitySwitched() {
+    // Contacts, the share URI, and its QR all belong to the old
+    // identity. Drop them before the new identity's data lands.
+    contacts.value = [];
+    totalContactsCount.value = 0;
+    myQrDataUrl.value = null;
+    myIdentityUri.value = null;
+    closeContextMenu();
+    await getConfig();
+    await getContacts();
+}
 
-                const existing = await window.api.get(apiPath(`/telephone/contacts/check/${destinationHash}`));
-                if (existing.data?.id) {
-                    ToastUtils.info(this.$t("contacts.contact_already_exists"));
-                    return;
-                }
+async function getConfig() {
+    try {
+        const response = await window.api.get(apiPath("/config"));
+        config.value = response.data.config;
+        myIdentityUri.value = buildMyIdentityUri();
+        if (myIdentityUri.value) {
+            myQrDataUrl.value = await QRCode.toDataURL(myIdentityUri.value, { margin: 1, scale: 6 });
+        }
+    } catch (e) {
+        console.log(e);
+    }
+}
 
-                await window.api.post(apiPath("/telephone/contacts"), {
-                    name: this.newContactName?.trim() || `Contact ${destinationHash.slice(0, 8)}`,
-                    lxmf_address: destinationHash,
-                });
-                ToastUtils.success(this.$t("contacts.contact_added"));
-                this.closeAddDialog();
-                await this.getContacts();
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("contacts.failed_add_contact"));
-            } finally {
-                this.isSubmitting = false;
-            }
-        },
-        async onLxmIngestUriResult(json) {
-            if (!this.pendingLxmaImport) {
+function buildMyIdentityUri() {
+    if (!config.value?.lxmf_address_hash) return null;
+    if (config.value?.identity_public_key) {
+        return `lxma://${config.value.lxmf_address_hash}:${config.value.identity_public_key}`;
+    }
+    // Bare hash: lxma:// and lxmf:// are not universally parsed;
+    // every LXMF client accepts the 32-hex form.
+    return config.value.lxmf_address_hash;
+}
+
+async function getContacts(append = false) {
+    if (append) {
+        isLoadingMore.value = true;
+    } else {
+        isLoading.value = true;
+        contactsOffset.value = 0;
+    }
+    try {
+        const response = await telephoneApi.listContacts({
+            params: {
+                search: contactsSearch.value || undefined,
+                limit: contactsPageSize.value,
+                offset: contactsOffset.value,
+            },
+        });
+        const list = response.data?.contacts ?? (Array.isArray(response.data) ? response.data : []);
+        totalContactsCount.value = response.data?.total_count ?? list.length;
+        if (append) {
+            contacts.value = [...contacts.value, ...list];
+        } else {
+            contacts.value = list;
+        }
+        contactsOffset.value += list.length;
+    } catch (e) {
+        console.log(e);
+        ToastUtils.error(t("contacts.failed_load_contacts"));
+    } finally {
+        isLoading.value = false;
+        isLoadingMore.value = false;
+    }
+}
+
+function loadMoreContacts() {
+    if (isLoadingMore.value || !hasMoreContacts.value) return;
+    getContacts(true);
+}
+
+function onContactsSearchInput() {
+    if (searchDebounceTimeout) clearTimeout(searchDebounceTimeout);
+    searchDebounceTimeout = setTimeout(() => {
+        getContacts();
+    }, 250);
+}
+
+function openAddDialog() {
+    newContactName.value = "";
+    newContactInput.value = "";
+    pendingLxmaImport.value = false;
+    isAddDialogOpen.value = true;
+}
+
+function openImportDialog() {
+    importError.value = null;
+    isImportDialogOpen.value = true;
+}
+
+function closeImportDialog() {
+    isImportDialogOpen.value = false;
+    importError.value = null;
+}
+
+function onImportFileChange(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    importError.value = null;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        try {
+            const json = JSON.parse(e.target?.result || "{}");
+            const contacts = json.contacts ?? (Array.isArray(json) ? json : []);
+            if (!Array.isArray(contacts) || contacts.length === 0) {
+                importError.value = t("contacts.import_failed");
                 return;
             }
-            this.pendingLxmaImport = false;
-            this.isSubmitting = false;
-            clearTimeout(this.lxmaImportTimeout);
-            if (json.status === "success" && json.ingest_type === "lxma_contact") {
-                ToastUtils.success(json.message || this.$t("contacts.contact_added"));
-                this.closeAddDialog();
-                await this.getContacts();
-            } else if (json.status === "error") {
-                ToastUtils.error(json.message || this.$t("contacts.failed_add_contact"));
-            }
-        },
-        async removeContact(contact) {
-            this.closeContextMenu();
-            if (!contact?.id) return;
-            const duplicates = this.contacts.filter((c) => c.name === contact.name && c.id !== contact.id);
-            const confirmMsg =
-                duplicates.length > 0
-                    ? this.$t("contacts.remove_duplicates_confirm", {
-                          count: duplicates.length,
-                          name: contact.name,
-                      })
-                    : this.$t("contacts.remove_contact_confirm");
-            if (!(await DialogUtils.confirm(confirmMsg))) return;
-            try {
-                const ids = [contact.id, ...duplicates.map((c) => c.id)];
-                for (const id of ids) {
-                    await window.api.delete(apiPath(`/telephone/contacts/${id}`));
-                }
-                ToastUtils.success(this.$t("contacts.contact_removed"));
-                await this.getContacts();
-            } catch {
-                ToastUtils.error(this.$t("contacts.failed_remove_contact"));
-            }
-        },
-        async editContactName(contact) {
-            this.closeContextMenu();
-            if (!contact?.id) return;
-            const entered = await DialogUtils.prompt(this.$t("contacts.enter_contact_name"), contact.name);
-            if (entered == null) return;
-            const name = String(entered).trim();
-            if (!name || name === contact.name) return;
-            try {
-                const duplicates = this.contacts.filter((c) => c.name === contact.name && c.id !== contact.id);
-                const ids = [contact.id, ...duplicates.map((c) => c.id)];
-                for (const id of ids) {
-                    await window.api.patch(apiPath(`/telephone/contacts/${id}`), { name });
-                }
-                const allContacts = [contact, ...duplicates];
-                for (const c of allContacts) {
-                    const destHash = c.remote_destination_hash || c.lxmf_address || c.remote_identity_hash;
-                    if (destHash) {
-                        await window.api.post(apiPath(`/destination/${destHash}/custom-display-name/update`), {
-                            display_name: name,
-                        });
-                    }
-                }
-                ToastUtils.success(this.$t("contacts.contact_updated"));
-                await this.getContacts();
-            } catch {
-                ToastUtils.error(this.$t("contacts.failed_update_contact"));
-            }
-        },
-        openConversation(contact) {
-            this.closeContextMenu();
-            const hash = contact.remote_destination_hash || contact.lxmf_address || contact.remote_identity_hash;
-            if (!hash) return;
-            this.$router.push({ name: "messages", params: { destinationHash: hash } });
-        },
-        callContact(contact) {
-            this.closeContextMenu();
-            const hash =
-                contact.remote_telephony_hash || contact.remote_destination_hash || contact.remote_identity_hash;
-            if (!hash) return;
-            this.$router.push({ name: "call", query: { destination_hash: hash, tab: "phone" } });
-        },
-        openContextMenu(event, contact) {
-            if (event && event.type === "contextmenu") {
-                if (!shouldOpenCustomContextMenu(event)) {
-                    return;
-                }
-                if (typeof event.preventDefault === "function") {
-                    event.preventDefault();
-                }
-            }
-            this.contextMenu.visible = true;
-            this.contextMenu.contact = contact;
-            this.contextMenu.x = event.clientX;
-            this.contextMenu.y = event.clientY;
-        },
-        closeContextMenu() {
-            this.contextMenu.visible = false;
-            this.contextMenu.contact = null;
-        },
-        async fetchContactLxmaUri(contact) {
-            const destinationHash = (contact?.lxmf_address || contact?.remote_identity_hash || "").toLowerCase();
-            if (!/^[0-9a-f]{32}$/.test(destinationHash)) return null;
-            try {
-                const response = await announcesApi.listAnnounces({
-                    params: {
-                        destination_hash: destinationHash,
-                        limit: 1,
-                    },
-                });
-                const announce = response.data?.announces?.[0];
-                const publicKeyBase64 = announce?.identity_public_key;
-                if (!publicKeyBase64) return null;
-                const binary = atob(publicKeyBase64);
-                const publicKeyHex = Array.from(binary)
-                    .map((c) => c.charCodeAt(0).toString(16).padStart(2, "0"))
-                    .join("");
-                if (publicKeyHex.length !== 64 && publicKeyHex.length !== 128) return null;
-                return `lxma://${destinationHash}:${publicKeyHex}`;
-            } catch {
-                return null;
-            }
-        },
-        async copyContactUri(contact) {
-            this.closeContextMenu();
-            const lxmaUri = await this.fetchContactLxmaUri(contact);
-            if (lxmaUri) {
-                await this.copyToClipboard(lxmaUri, this.$t("contacts.contact_uri_copied"));
-                return;
-            }
+            importContacts(contacts);
+        } catch {
+            importError.value = t("contacts.import_failed");
+        }
+    };
+    reader.readAsText(file);
+    event.target.value = "";
+}
 
-            const destinationHash = contact?.lxmf_address || contact?.remote_identity_hash;
-            if (destinationHash) {
-                // Bare hash for maximum client compatibility. lxmf:// is not
-                // accepted by every LXMF client.
-                await this.copyToClipboard(destinationHash, this.$t("contacts.contact_uri_copied"));
-            } else {
-                ToastUtils.error(this.$t("contacts.failed_build_contact_uri"));
-            }
-        },
-        formatContactHash(hash) {
-            return Utils.formatDestinationHash(hash);
-        },
-        async copyContactHash(hash) {
-            if (!hash) {
+async function importContacts(contacts) {
+    try {
+        const response = await window.api.post(apiPath("/telephone/contacts/import"), {
+            contacts,
+        });
+        const added = response.data?.added ?? 0;
+        ToastUtils.success(t("contacts.import_success", { added }));
+        closeImportDialog();
+        await getContacts();
+    } catch (e) {
+        importError.value = e?.response?.data?.message || t("contacts.import_failed");
+    }
+}
+
+async function exportContacts() {
+    try {
+        const response = await window.api.get(apiPath("/telephone/contacts/export"));
+        const contacts = response.data?.contacts ?? [];
+        const blob = new Blob([JSON.stringify({ contacts }, null, 2)], {
+            type: "application/json",
+        });
+        await DownloadUtils.downloadFile("contacts_export.json", blob);
+        ToastUtils.success(t("contacts.export_success"));
+    } catch (e) {
+        ToastUtils.error(e?.response?.data?.message || t("contacts.export_failed"));
+    }
+}
+
+function closeAddDialog() {
+    isAddDialogOpen.value = false;
+    pendingLxmaImport.value = false;
+}
+
+function openMyIdentityDialog() {
+    isMyIdentityDialogOpen.value = true;
+}
+
+function closeMyIdentityDialog() {
+    isMyIdentityDialogOpen.value = false;
+}
+
+function parseLxmaUri(input) {
+    const normalized = input.trim();
+    const match = normalized.match(/^lxma:\/\/([0-9a-f]{32}):([0-9a-f]{64}|[0-9a-f]{128})$/i);
+    if (!match) return null;
+    return {
+        destinationHash: match[1].toLowerCase(),
+        publicKeyHex: match[2].toLowerCase(),
+        normalizedUri: `lxma://${match[1].toLowerCase()}:${match[2].toLowerCase()}`,
+    };
+}
+
+function extractDestinationHash(input) {
+    const raw = input.trim().toLowerCase();
+    if (/^[0-9a-f]{32}$/.test(raw)) return raw;
+    const lxmfMatch = raw.match(/^lxmf:\/\/([0-9a-f]{32})$/);
+    if (lxmfMatch) return lxmfMatch[1];
+    const lxmMatch = raw.match(/^lxm:\/\/([0-9a-f]{32})$/);
+    if (lxmMatch) return lxmMatch[1];
+    return null;
+}
+
+async function submitAddContact() {
+    if (!newContactInput.value || isSubmitting.value) return;
+    isSubmitting.value = true;
+    try {
+        const lxmaData = parseLxmaUri(newContactInput.value);
+        if (lxmaData) {
+            const sent = WebSocketConnection.send(
+                JSON.stringify({
+                    type: "lxm.ingest_uri",
+                    uri: lxmaData.normalizedUri,
+                })
+            );
+            if (!sent) {
+                isSubmitting.value = false;
+                ToastUtils.error(t("contacts.failed_add_contact"));
                 return;
             }
-            await this.copyToClipboard(hash, this.$t("common.copied"));
-        },
-        async shareContact(contact) {
-            this.closeContextMenu();
-            const lxmaUri = await this.fetchContactLxmaUri(contact);
-            const destinationHash = contact?.lxmf_address || contact?.remote_identity_hash;
-            // Bare hash fallback: lxmf:// is not accepted by every LXMF
-            // client, while the 32-hex form is.
-            const fallback = destinationHash || null;
-            const uri = lxmaUri || fallback;
-            if (!uri) {
-                ToastUtils.error(this.$t("contacts.failed_build_contact_uri"));
-                return;
-            }
-            await this.shareUri(uri);
-        },
-        async shareUri(uri) {
-            try {
-                if (navigator.share) {
-                    await navigator.share({
-                        title: this.$t("contacts.share"),
-                        text: uri,
-                    });
-                    return;
+            pendingLxmaImport.value = true;
+            ToastUtils.info(t("contacts.importing_lxma"));
+            // No result arrives when the request is dropped, so bound
+            // the wait instead of leaving the submit button spinning.
+            clearTimeout(lxmaImportTimeout);
+            lxmaImportTimeout = setTimeout(() => {
+                if (pendingLxmaImport.value) {
+                    pendingLxmaImport.value = false;
+                    isSubmitting.value = false;
                 }
-            } catch {
-                // ignore and fallback to clipboard
+            }, 30000);
+            return;
+        }
+
+        const destinationHash = extractDestinationHash(newContactInput.value);
+        if (!destinationHash) {
+            ToastUtils.error(t("contacts.invalid_contact_input"));
+            return;
+        }
+
+        const existing = await window.api.get(apiPath(`/telephone/contacts/check/${destinationHash}`));
+        if (existing.data?.id) {
+            ToastUtils.info(t("contacts.contact_already_exists"));
+            return;
+        }
+
+        await window.api.post(apiPath("/telephone/contacts"), {
+            name: newContactName.value?.trim() || `Contact ${destinationHash.slice(0, 8)}`,
+            lxmf_address: destinationHash,
+        });
+        ToastUtils.success(t("contacts.contact_added"));
+        closeAddDialog();
+        await getContacts();
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("contacts.failed_add_contact"));
+    } finally {
+        isSubmitting.value = false;
+    }
+}
+
+async function onLxmIngestUriResult(json) {
+    if (!pendingLxmaImport.value) {
+        return;
+    }
+    pendingLxmaImport.value = false;
+    isSubmitting.value = false;
+    clearTimeout(lxmaImportTimeout);
+    if (json.status === "success" && json.ingest_type === "lxma_contact") {
+        ToastUtils.success(json.message || t("contacts.contact_added"));
+        closeAddDialog();
+        await getContacts();
+    } else if (json.status === "error") {
+        ToastUtils.error(json.message || t("contacts.failed_add_contact"));
+    }
+}
+
+async function removeContact(contact) {
+    closeContextMenu();
+    if (!contact?.id) return;
+    const duplicates = contacts.value.filter((c) => c.name === contact.name && c.id !== contact.id);
+    const confirmMsg =
+        duplicates.length > 0
+            ? t("contacts.remove_duplicates_confirm", {
+                  count: duplicates.length,
+                  name: contact.name,
+              })
+            : t("contacts.remove_contact_confirm");
+    if (!(await DialogUtils.confirm(confirmMsg))) return;
+    try {
+        const ids = [contact.id, ...duplicates.map((c) => c.id)];
+        for (const id of ids) {
+            await window.api.delete(apiPath(`/telephone/contacts/${id}`));
+        }
+        ToastUtils.success(t("contacts.contact_removed"));
+        await getContacts();
+    } catch {
+        ToastUtils.error(t("contacts.failed_remove_contact"));
+    }
+}
+
+async function editContactName(contact) {
+    closeContextMenu();
+    if (!contact?.id) return;
+    const entered = await DialogUtils.prompt(t("contacts.enter_contact_name"), contact.name);
+    if (entered == null) return;
+    const name = String(entered).trim();
+    if (!name || name === contact.name) return;
+    try {
+        const duplicates = contacts.value.filter((c) => c.name === contact.name && c.id !== contact.id);
+        const ids = [contact.id, ...duplicates.map((c) => c.id)];
+        for (const id of ids) {
+            await window.api.patch(apiPath(`/telephone/contacts/${id}`), { name });
+        }
+        const allContacts = [contact, ...duplicates];
+        for (const c of allContacts) {
+            const destHash = c.remote_destination_hash || c.lxmf_address || c.remote_identity_hash;
+            if (destHash) {
+                await window.api.post(apiPath(`/destination/${destHash}/custom-display-name/update`), {
+                    display_name: name,
+                });
             }
-            await this.copyToClipboard(uri, this.$t("contacts.contact_uri_copied"));
-        },
-        async copyToClipboard(value, successMessage) {
-            try {
-                await navigator.clipboard.writeText(value);
-                ToastUtils.success(successMessage || this.$t("common.copied"));
-            } catch {
-                ToastUtils.error(this.$t("common.failed_to_copy"));
-            }
-        },
-        async pasteFromClipboard() {
-            try {
-                this.newContactInput = await navigator.clipboard.readText();
-            } catch {
-                ToastUtils.error(this.$t("messages.failed_read_clipboard"));
-            }
-        },
-        openScannerDialog() {
-            this.isScannerDialogOpen = true;
-        },
-        onScannerQrScanned(qr) {
-            this.newContactInput = qr;
-            this.isScannerDialogOpen = false;
-            ToastUtils.success(this.$t("contacts.qr_scanned"));
-        },
-    },
-};
+        }
+        ToastUtils.success(t("contacts.contact_updated"));
+        await getContacts();
+    } catch {
+        ToastUtils.error(t("contacts.failed_update_contact"));
+    }
+}
+
+function openConversation(contact) {
+    closeContextMenu();
+    const hash = contact.remote_destination_hash || contact.lxmf_address || contact.remote_identity_hash;
+    if (!hash) return;
+    resolveRouter()?.push?.({ name: "messages", params: { destinationHash: hash } });
+}
+
+function callContact(contact) {
+    closeContextMenu();
+    const hash = contact.remote_telephony_hash || contact.remote_destination_hash || contact.remote_identity_hash;
+    if (!hash) return;
+    resolveRouter()?.push?.({ name: "call", query: { destination_hash: hash, tab: "phone" } });
+}
+
+function openContextMenu(event, contact) {
+    if (event && event.type === "contextmenu") {
+        if (!shouldOpenCustomContextMenu(event)) {
+            return;
+        }
+        if (typeof event.preventDefault === "function") {
+            event.preventDefault();
+        }
+    }
+    contextMenu.value.visible = true;
+    contextMenu.value.contact = contact;
+    contextMenu.value.x = event.clientX;
+    contextMenu.value.y = event.clientY;
+}
+
+function closeContextMenu() {
+    contextMenu.value.visible = false;
+    contextMenu.value.contact = null;
+}
+
+async function fetchContactLxmaUri(contact) {
+    const destinationHash = (contact?.lxmf_address || contact?.remote_identity_hash || "").toLowerCase();
+    if (!/^[0-9a-f]{32}$/.test(destinationHash)) return null;
+    try {
+        const response = await announcesApi.listAnnounces({
+            params: {
+                destination_hash: destinationHash,
+                limit: 1,
+            },
+        });
+        const announce = response.data?.announces?.[0];
+        const publicKeyBase64 = announce?.identity_public_key;
+        if (!publicKeyBase64) return null;
+        const binary = atob(publicKeyBase64);
+        const publicKeyHex = Array.from(binary)
+            .map((c) => c.charCodeAt(0).toString(16).padStart(2, "0"))
+            .join("");
+        if (publicKeyHex.length !== 64 && publicKeyHex.length !== 128) return null;
+        return `lxma://${destinationHash}:${publicKeyHex}`;
+    } catch {
+        return null;
+    }
+}
+
+async function copyContactUri(contact) {
+    closeContextMenu();
+    const lxmaUri = await fetchContactLxmaUri(contact);
+    if (lxmaUri) {
+        await copyToClipboard(lxmaUri, t("contacts.contact_uri_copied"));
+        return;
+    }
+
+    const destinationHash = contact?.lxmf_address || contact?.remote_identity_hash;
+    if (destinationHash) {
+        // Bare hash for maximum client compatibility. lxmf:// is not
+        // accepted by every LXMF client.
+        await copyToClipboard(destinationHash, t("contacts.contact_uri_copied"));
+    } else {
+        ToastUtils.error(t("contacts.failed_build_contact_uri"));
+    }
+}
+
+function formatContactHash(hash) {
+    return Utils.formatDestinationHash(hash);
+}
+
+async function copyContactHash(hash) {
+    if (!hash) {
+        return;
+    }
+    await copyToClipboard(hash, t("common.copied"));
+}
+
+async function shareContact(contact) {
+    closeContextMenu();
+    const lxmaUri = await fetchContactLxmaUri(contact);
+    const destinationHash = contact?.lxmf_address || contact?.remote_identity_hash;
+    // Bare hash fallback: lxmf:// is not accepted by every LXMF
+    // client, while the 32-hex form is.
+    const fallback = destinationHash || null;
+    const uri = lxmaUri || fallback;
+    if (!uri) {
+        ToastUtils.error(t("contacts.failed_build_contact_uri"));
+        return;
+    }
+    await shareUri(uri);
+}
+
+async function shareUri(uri) {
+    try {
+        if (navigator.share) {
+            await navigator.share({
+                title: t("contacts.share"),
+                text: uri,
+            });
+            return;
+        }
+    } catch {
+        // ignore and fallback to clipboard
+    }
+    await copyToClipboard(uri, t("contacts.contact_uri_copied"));
+}
+
+async function copyToClipboard(value, successMessage) {
+    try {
+        await navigator.clipboard.writeText(value);
+        ToastUtils.success(successMessage || t("common.copied"));
+    } catch {
+        ToastUtils.error(t("common.failed_to_copy"));
+    }
+}
+
+async function pasteFromClipboard() {
+    try {
+        newContactInput.value = await navigator.clipboard.readText();
+    } catch {
+        ToastUtils.error(t("messages.failed_read_clipboard"));
+    }
+}
+
+function openScannerDialog() {
+    isScannerDialogOpen.value = true;
+}
+
+function onScannerQrScanned(qr) {
+    newContactInput.value = qr;
+    isScannerDialogOpen.value = false;
+    ToastUtils.success(t("contacts.qr_scanned"));
+}
+
+onBeforeUnmount(() => {
+    offWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, onLxmIngestUriResult);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    clearTimeout(lxmaImportTimeout);
+    if (searchDebounceTimeout) {
+        clearTimeout(searchDebounceTimeout);
+    }
+});
+
+onMounted(async () => {
+    onWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, onLxmIngestUriResult);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    await getConfig();
+    await getContacts();
+});
+
+defineExpose({
+    parseLxmaUri,
+    submitAddContact,
+    newContactInput,
+    newContactName,
+    exportContacts,
+    importContacts,
+    totalContactsCount,
+    contacts,
+    editContactName,
+});
 </script>
 
 <style scoped>

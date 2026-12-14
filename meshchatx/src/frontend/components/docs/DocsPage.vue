@@ -670,7 +670,10 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
+import { useTranslateUi } from "../../js/localeLoader.js";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SearchInput from "../SearchInput.vue";
 import DropDownMenu from "../DropDownMenu.vue";
@@ -682,492 +685,519 @@ import * as docsApi from "../../js/api/docs.js";
 import * as meshchatxDocsApi from "../../js/api/meshchatxDocs.js";
 import { bundledReticulumDocsUrl } from "../../js/reticulumDocsEntryUrl.js";
 
-export default {
-    components: {
-        MaterialDesignIcon,
-        SearchInput,
-        DropDownMenu,
-        DropDownMenuItem,
-    },
-    data() {
-        return {
-            meshchatxLogoUrl: "/assets/images/logo.png",
-            reticulumLogoUrl: "/assets/images/reticulum_logo_512.png",
-            status: {
-                status: "idle",
-                progress: 0,
-                last_error: null,
-                has_docs: false,
-                has_meshchatx_docs: false,
-                versions: [],
-                current_version: null,
-            },
-            statusInterval: null,
-            showLanguages: false,
-            showVersions: false,
-            searchQuery: "",
-            searchResults: [],
-            isSearching: false,
-            searchTimeout: null,
-            activeTab: "meshchatx",
-            meshchatxDocs: [],
-            docSections: [],
-            docLanguages: [],
-            defaultDocsLanguage: "en",
-            reticulumDocsLang: "en",
-            meshchatxDocsLang: "en",
-            docToc: [],
-            meshchatxListError: null,
-            docLoadError: null,
-            manifestWarning: null,
-            searchError: null,
-            selectedDocPath: null,
-            selectedDocContent: null,
-            selectedReticulumPath: null,
-            reticulumDocsCacheBust: 0,
-            languages: {
-                en: "English",
-                de: "Deutsch",
-                es: "Español",
-                jp: "日本語",
-                nl: "Nederlands",
-                pl: "Polski",
-                "pt-br": "Português",
-                tr: "Türkçe",
-                uk: "Українська",
-                "zh-cn": "简体中文",
-            },
-        };
-    },
-    computed: {
-        currentLang() {
-            return this.reticulumDocsLang;
-        },
-        selectedDocTitle() {
-            for (const section of this.visibleDocSections || []) {
-                for (const item of section.items || []) {
-                    if (item.path === this.selectedDocPath) {
-                        return item.title;
-                    }
-                }
+defineOptions({ name: "DocsPage" });
+
+const route = useRoute();
+const t = useTranslateUi();
+
+const meshchatxLogoUrl = ref("/assets/images/logo.png");
+const reticulumLogoUrl = ref("/assets/images/reticulum_logo_512.png");
+const status = ref({
+    status: "idle",
+    progress: 0,
+    last_error: null,
+    has_docs: false,
+    has_meshchatx_docs: false,
+    versions: [],
+    current_version: null,
+});
+const showLanguages = ref(false);
+const showVersions = ref(false);
+const searchQuery = ref("");
+const searchResults = ref([]);
+const isSearching = ref(false);
+const activeTab = ref("meshchatx");
+const meshchatxDocs = ref([]);
+const docSections = ref([]);
+const docLanguages = ref([]);
+const defaultDocsLanguage = ref("en");
+const reticulumDocsLang = ref("en");
+const meshchatxDocsLang = ref("en");
+const docToc = ref([]);
+const meshchatxListError = ref(null);
+const docLoadError = ref(null);
+const manifestWarning = ref(null);
+const searchError = ref(null);
+const selectedDocPath = ref(null);
+const selectedDocContent = ref(null);
+const selectedReticulumPath = ref(null);
+const reticulumDocsCacheBust = ref(0);
+const languages = ref({
+    en: "English",
+    de: "Deutsch",
+    es: "Español",
+    jp: "日本語",
+    nl: "Nederlands",
+    pl: "Polski",
+    "pt-br": "Português",
+    tr: "Türkçe",
+    uk: "Українська",
+    "zh-cn": "简体中文",
+});
+const docsProse = ref(null);
+const docsFrame = ref(null);
+const docContentScroller = ref(null);
+let searchTimeout = null;
+let statusInterval = null;
+
+const currentLang = computed(() => {
+    return reticulumDocsLang.value;
+});
+
+const selectedDocTitle = computed(() => {
+    for (const section of visibleDocSections.value || []) {
+        for (const item of section.items || []) {
+            if (item.path === selectedDocPath.value) {
+                return item.title;
             }
-            return null;
-        },
-        localDocsUrl() {
-            let path;
-            if (this.selectedReticulumPath) {
-                path = `/reticulum-docs/${this.selectedReticulumPath}`;
-            } else {
-                path = bundledReticulumDocsUrl(this.currentLang);
-            }
-            if (this.reticulumDocsCacheBust) {
-                const sep = path.includes("?") ? "&" : "?";
-                return `${path}${sep}v=${this.reticulumDocsCacheBust}`;
-            }
-            return path;
-        },
-        allLanguages() {
-            return Object.entries(this.languages).map(([code, name]) => ({
-                code,
-                name,
-            }));
-        },
-        otherLanguages() {
-            if (!this.status.has_docs) return [];
-            return this.allLanguages.filter((l) => l.code !== this.currentLang);
-        },
-        reticulumDocsQueryParam() {
-            return this.$route?.query?.reticulum;
-        },
-        visibleDocSections() {
-            const lang = this.meshchatxDocsLang;
-            const fallback = this.defaultDocsLanguage || "en";
-            return this.docSections
-                .map((section) => ({
-                    ...section,
-                    items: (section.items || []).filter(
-                        (item) => item.lang === lang || item.lang === fallback || lang === fallback
-                    ),
-                }))
-                .filter((section) => section.items.length > 0);
-        },
-        firstDocPath() {
-            for (const section of this.visibleDocSections) {
-                if (section.items?.length) {
-                    return section.items[0].path;
-                }
-            }
-            return this.meshchatxDocs[0]?.path || null;
-        },
-    },
-    watch: {
-        reticulumDocsQueryParam() {
-            this.applyDocumentationRouteQuery();
-        },
-    },
-    mounted() {
-        this.fetchStatus();
-        this.fetchMeshChatXDocs();
-        this.statusInterval = setInterval(this.fetchStatus, 2000);
-        this.applyDocumentationRouteQuery();
-    },
-    beforeUnmount() {
-        if (this.statusInterval) {
-            clearInterval(this.statusInterval);
         }
-        if (this.searchTimeout) {
-            clearTimeout(this.searchTimeout);
+    }
+    return null;
+});
+
+const localDocsUrl = computed(() => {
+    let path;
+    if (selectedReticulumPath.value) {
+        path = `/reticulum-docs/${selectedReticulumPath.value}`;
+    } else {
+        path = bundledReticulumDocsUrl(currentLang.value);
+    }
+    if (reticulumDocsCacheBust.value) {
+        const sep = path.includes("?") ? "&" : "?";
+        return `${path}${sep}v=${reticulumDocsCacheBust.value}`;
+    }
+    return path;
+});
+
+const allLanguages = computed(() => {
+    return Object.entries(languages.value).map(([code, name]) => ({
+        code,
+        name,
+    }));
+});
+
+const reticulumDocsQueryParam = computed(() => {
+    return route?.query?.reticulum;
+});
+
+const visibleDocSections = computed(() => {
+    const lang = meshchatxDocsLang.value;
+    const fallback = defaultDocsLanguage.value || "en";
+    return docSections.value
+        .map((section) => ({
+            ...section,
+            items: (section.items || []).filter(
+                (item) => item.lang === lang || item.lang === fallback || lang === fallback
+            ),
+        }))
+        .filter((section) => section.items.length > 0);
+});
+
+const firstDocPath = computed(() => {
+    for (const section of visibleDocSections.value) {
+        if (section.items?.length) {
+            return section.items[0].path;
         }
-    },
-    methods: {
-        async fetchStatus() {
-            try {
-                const response = await window.api.get(apiPath("/docs/status"));
-                this.status = response.data;
+    }
+    return meshchatxDocs.value[0]?.path || null;
+});
 
-                if (!this.status.has_docs && this.status.has_meshchatx_docs && this.activeTab === "reticulum") {
-                    this.activeTab = "meshchatx";
-                } else if (this.status.has_docs && !this.status.has_meshchatx_docs && this.activeTab === "meshchatx") {
-                    this.activeTab = "reticulum";
-                }
-            } catch (error) {
-                console.error("Failed to fetch docs status:", error);
-            }
-            if (this.reticulumDocsQueryParam) {
-                this.applyDocumentationRouteQuery();
-            }
-        },
-        dismissError() {
-            this.status = { ...this.status, last_error: null };
-        },
-        async fetchMeshChatXDocs() {
-            this.meshchatxListError = null;
-            this.manifestWarning = null;
-            try {
-                const response = await meshchatxDocsApi.getList({
-                    params: { lang: this.meshchatxDocsLang },
-                });
-                const data = response.data;
-                if (Array.isArray(data)) {
-                    this.meshchatxDocs = data;
-                    this.docSections = [];
-                    this.docLanguages = [{ code: "en", name: "English" }];
-                } else {
-                    this.meshchatxDocs = data.docs || [];
-                    this.docSections = data.sections || [];
-                    this.docLanguages = data.languages || [{ code: "en", name: "English" }];
-                    this.defaultDocsLanguage = data.default_language || "en";
-                    if (data.manifest_error) {
-                        this.manifestWarning = this.$t("docs.manifest_warning");
-                    }
-                }
-                if (!this.docLanguages.some((l) => l.code === this.meshchatxDocsLang)) {
-                    this.meshchatxDocsLang = this.defaultDocsLanguage || "en";
-                }
-                if (this.meshchatxDocs.length > 0 && !this.selectedDocPath) {
-                    const requested = this.$route?.query?.doc;
-                    const start =
-                        requested && this.meshchatxDocs.some((d) => d.path === requested)
-                            ? requested
-                            : this.firstDocPath;
-                    if (start) {
-                        this.selectDoc(start);
-                    }
-                }
-            } catch (error) {
-                console.error("Failed to fetch MeshChatX docs list:", error);
-                this.meshchatxDocs = [];
-                this.docSections = [];
-                this.meshchatxListError = error.response?.data?.error || this.$t("docs.load_list_failed");
-            }
-        },
-        async setMeshchatxDocsLang(langCode) {
-            if (this.meshchatxDocsLang === langCode) {
-                return;
-            }
-            this.meshchatxDocsLang = langCode;
-            this.selectedDocPath = null;
-            this.selectedDocContent = null;
-            this.docToc = [];
-            await this.fetchMeshChatXDocs();
-        },
-        async selectDoc(path) {
-            if (!path) {
-                return;
-            }
-            this.selectedDocPath = path;
-            this.docLoadError = null;
-            try {
-                const response = await meshchatxDocsApi.getContent({
-                    params: { path },
-                });
-                if (!response.data?.html && !response.data?.content) {
-                    throw new Error("Empty document response");
-                }
-                this.selectedDocContent = response.data;
-                this.docToc = this.extractDocToc(this.selectedDocContent?.html || "");
-            } catch (error) {
-                console.error("Failed to fetch doc content:", error);
-                this.docLoadError = error.response?.data?.error || this.$t("docs.load_doc_failed");
-                this.selectedDocContent = null;
-                this.docToc = [];
-            }
-        },
-        extractDocToc(htmlContent) {
-            if (!htmlContent) {
-                return [];
-            }
-            try {
-                const parser = new DOMParser();
-                const doc = parser.parseFromString(htmlContent, "text/html");
-                return Array.from(doc.querySelectorAll("h2, h3"))
-                    .map((heading) => ({
-                        id: heading.id,
-                        text: heading.textContent?.trim() || "",
-                        level: heading.tagName === "H2" ? 2 : 3,
-                    }))
-                    .filter((entry) => entry.id && entry.text);
-            } catch {
-                return [];
-            }
-        },
-        scrollToHeading(id) {
-            const prose = this.$refs.docsProse;
-            if (!prose || typeof prose.querySelector !== "function") {
-                return;
-            }
-            if (!id || !/^[a-z0-9-]+$/.test(id)) {
-                return;
-            }
-            const target = prose.querySelector(`#${id}`);
-            if (target) {
-                target.scrollIntoView({ behavior: "smooth", block: "start" });
-            }
-        },
-        onReticulumFrameLoad() {
-            const frame = this.$refs.docsFrame;
-            if (frame && frame.style) {
-                frame.style.opacity = "1";
-            }
-        },
-        async switchVersion(version) {
-            try {
-                await window.api.post(apiPath("/docs/switch"), { version });
-                this.showVersions = false;
-                this.selectedReticulumPath = null;
-                this.fetchStatus();
-                // Reload the docs frame if in reticulum tab. The sandboxed
-                // frame is cross-origin, so remount it via the cache-bust key
-                // instead of contentWindow.location.
-                if (this.activeTab === "reticulum") {
-                    this.reticulumDocsCacheBust += 1;
-                }
-            } catch (error) {
-                console.error("Failed to switch docs version:", error);
-            }
-        },
-        async deleteVersion(version) {
-            if (!(await DialogUtils.confirm(this.$t("docs.confirm_delete_version", { version })))) {
-                return;
-            }
+async function fetchStatus() {
+    try {
+        const response = await window.api.get(apiPath("/docs/status"));
+        status.value = response.data;
 
-            try {
-                await window.api.delete(apiPath(`/docs/version/${encodeURIComponent(version)}`));
-                this.fetchStatus();
-                ToastUtils.success(`Version ${version} deleted`);
-            } catch (error) {
-                console.error("Failed to delete docs version:", error);
-                ToastUtils.error("Failed to delete version: " + (error.response?.data?.error || error.message));
-            }
-        },
-        async handleZipUpload(event) {
-            const file = event.target.files[0];
-            if (!file) return;
+        if (!status.value.has_docs && status.value.has_meshchatx_docs && activeTab.value === "reticulum") {
+            activeTab.value = "meshchatx";
+        } else if (status.value.has_docs && !status.value.has_meshchatx_docs && activeTab.value === "meshchatx") {
+            activeTab.value = "reticulum";
+        }
+    } catch (error) {
+        console.error("Failed to fetch docs status:", error);
+    }
+    if (reticulumDocsQueryParam.value) {
+        applyDocumentationRouteQuery();
+    }
+}
 
-            const defaultName = `upload-${Date.now()}`;
-            const version = await DialogUtils.prompt(this.$t("docs.prompt_version_name"), defaultName);
-            // Reset input so the same file can be chosen again after cancel.
-            event.target.value = "";
-            if (version === null || !String(version).trim()) {
-                return;
-            }
+function dismissError() {
+    status.value = { ...status.value, last_error: null };
+}
 
-            const formData = new FormData();
-            formData.append("file", file);
-
-            try {
-                await docsApi.postUpload(encodeURIComponent(String(version).trim()), formData, {
-                    headers: {
-                        "Content-Type": "multipart/form-data",
-                    },
-                });
-                this.fetchStatus();
-                this.reticulumDocsCacheBust = Date.now();
-                ToastUtils.success(this.$t("docs.upload_success"));
-            } catch (error) {
-                console.error("Failed to upload docs zip:", error);
-                const message = error.response?.data?.error || error.message || "";
-                DialogUtils.alert(this.$t("docs.failed_upload_alert", { message }), "error");
+async function fetchMeshChatXDocs() {
+    meshchatxListError.value = null;
+    manifestWarning.value = null;
+    try {
+        const response = await meshchatxDocsApi.getList({
+            params: { lang: meshchatxDocsLang.value },
+        });
+        const data = response.data;
+        if (Array.isArray(data)) {
+            meshchatxDocs.value = data;
+            docSections.value = [];
+            docLanguages.value = [{ code: "en", name: "English" }];
+        } else {
+            meshchatxDocs.value = data.docs || [];
+            docSections.value = data.sections || [];
+            docLanguages.value = data.languages || [{ code: "en", name: "English" }];
+            defaultDocsLanguage.value = data.default_language || "en";
+            if (data.manifest_error) {
+                manifestWarning.value = t("docs.manifest_warning");
             }
-        },
-        async exportDocs() {
-            window.location.href = apiPath("/docs/export");
-        },
-        async exportReticulumDocs() {
-            window.location.href = apiPath("/docs/export/reticulum");
-        },
-        copyDocLink() {
-            if (!this.selectedDocPath) return;
-            const htmlPath = this.selectedDocPath.replace(/\.(md|txt)$/, ".html");
-            const url = `${window.location.origin}/meshchatx-docs/${htmlPath}`;
-
-            navigator.clipboard
-                .writeText(url)
-                .then(() => {
-                    ToastUtils.success(this.$t("docs.docs_link_copied"));
-                })
-                .catch(() => {
-                    ToastUtils.error(this.$t("docs.failed_copy_link"));
-                });
-        },
-        async setLanguage(langCode) {
-            this.showLanguages = false;
-            this.selectedReticulumPath = null;
-            this.reticulumDocsLang = langCode;
-            this.reticulumDocsCacheBust += 1;
-        },
-        debounceSearch() {
-            if (this.searchTimeout) clearTimeout(this.searchTimeout);
-            if (!this.searchQuery) {
-                this.searchResults = [];
-                return;
+        }
+        if (!docLanguages.value.some((l) => l.code === meshchatxDocsLang.value)) {
+            meshchatxDocsLang.value = defaultDocsLanguage.value || "en";
+        }
+        if (meshchatxDocs.value.length > 0 && !selectedDocPath.value) {
+            const requested = route?.query?.doc;
+            const start =
+                requested && meshchatxDocs.value.some((d) => d.path === requested) ? requested : firstDocPath.value;
+            if (start) {
+                selectDoc(start);
             }
-            this.searchTimeout = setTimeout(() => {
-                this.performSearch();
-            }, 400);
-        },
-        async performSearch() {
-            if (!this.searchQuery) return;
-            this.isSearching = true;
-            this.searchError = null;
-            try {
-                const response = await docsApi.getSearch({
-                    params: {
-                        q: this.searchQuery,
-                        lang: this.currentLang,
-                    },
-                });
-                this.searchResults = response.data?.results || [];
-            } catch (error) {
-                console.error("Search failed:", error);
-                this.searchResults = [];
-                this.searchError = error.response?.data?.error || this.$t("docs.search_failed");
-            } finally {
-                this.isSearching = false;
-            }
-        },
-        clearSearch() {
-            this.searchQuery = "";
-            this.searchResults = [];
-            this.searchError = null;
-        },
-        applyDocumentationRouteQuery() {
-            const q = this.reticulumDocsQueryParam;
-            if (q === undefined || q === null || q === "") {
-                return;
-            }
-            const raw = Array.isArray(q) ? q[0] : q;
-            if (typeof raw !== "string" || !raw.trim()) {
-                return;
-            }
-            let path = raw.trim();
-            try {
-                path = decodeURIComponent(path);
-            } catch {
-                return;
-            }
-            path = path.replace(/^\/?(?:reticulum-docs\/)?/, "");
-            if (!path) {
-                return;
-            }
-            this.activeTab = "reticulum";
-            this.selectedReticulumPath = path;
-        },
-        navigateTo(path) {
-            if (path.startsWith("/meshchatx-docs/")) {
-                this.activeTab = "meshchatx";
-                const docPath = path.replace("/meshchatx-docs/", "");
-                this.selectDoc(docPath);
-            } else {
-                this.activeTab = "reticulum";
-                const cleanPath = path.replace("/reticulum-docs/", "");
-                this.selectedReticulumPath = cleanPath;
-            }
-            this.clearSearch();
-        },
-        highlightMatch(text) {
-            // Escape HTML entities in text to prevent XSS
-            const escapedText = (text || "")
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;")
-                .replace(/'/g, "&#039;");
-            if (!this.searchQuery) return escapedText;
+        }
+    } catch (error) {
+        console.error("Failed to fetch MeshChatX docs list:", error);
+        meshchatxDocs.value = [];
+        docSections.value = [];
+        meshchatxListError.value = error.response?.data?.error || t("docs.load_list_failed");
+    }
+}
 
-            const query = this.searchQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            // eslint-disable-next-line security/detect-non-literal-regexp -- query is escaped above
-            const regex = new RegExp(`(${query})`, "gi");
-            return escapedText.replace(regex, '<span class="bg-sem-info/15 text-sem-info px-0.5 rounded-sm">$1</span>');
-        },
-        handleDocClick(event) {
-            const link = event.target.closest("a");
-            if (!link) return;
+async function setMeshchatxDocsLang(langCode) {
+    if (meshchatxDocsLang.value === langCode) {
+        return;
+    }
+    meshchatxDocsLang.value = langCode;
+    selectedDocPath.value = null;
+    selectedDocContent.value = null;
+    docToc.value = [];
+    await fetchMeshChatXDocs();
+}
 
-            const href = link.getAttribute("href");
-            if (!href) return;
+async function selectDoc(path) {
+    if (!path) {
+        return;
+    }
+    selectedDocPath.value = path;
+    docLoadError.value = null;
+    try {
+        const response = await meshchatxDocsApi.getContent({
+            params: { path },
+        });
+        if (!response.data?.html && !response.data?.content) {
+            throw new Error("Empty document response");
+        }
+        selectedDocContent.value = response.data;
+        docToc.value = extractDocToc(selectedDocContent.value?.html || "");
+    } catch (error) {
+        console.error("Failed to fetch doc content:", error);
+        docLoadError.value = error.response?.data?.error || t("docs.load_doc_failed");
+        selectedDocContent.value = null;
+        docToc.value = [];
+    }
+}
 
-            // If it's an external link, let the browser handle it (it will open in a new tab due to target="_blank" from renderer)
-            if (href.startsWith("http") || href.startsWith("mailto:") || href.startsWith("/")) {
-                return;
+function extractDocToc(htmlContent) {
+    if (!htmlContent) {
+        return [];
+    }
+    try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(htmlContent, "text/html");
+        return Array.from(doc.querySelectorAll("h2, h3"))
+            .map((heading) => ({
+                id: heading.id,
+                text: heading.textContent?.trim() || "",
+                level: heading.tagName === "H2" ? 2 : 3,
+            }))
+            .filter((entry) => entry.id && entry.text);
+    } catch {
+        return [];
+    }
+}
+
+function scrollToHeading(id) {
+    const prose = docsProse.value;
+    if (!prose || typeof prose.querySelector !== "function") {
+        return;
+    }
+    if (!id || !/^[a-z0-9-]+$/.test(id)) {
+        return;
+    }
+    const target = prose.querySelector(`#${id}`);
+    if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+}
+
+function onReticulumFrameLoad() {
+    const frame = docsFrame.value;
+    if (frame && frame.style) {
+        frame.style.opacity = "1";
+    }
+}
+
+async function switchVersion(version) {
+    try {
+        await window.api.post(apiPath("/docs/switch"), { version });
+        showVersions.value = false;
+        selectedReticulumPath.value = null;
+        fetchStatus();
+        // Reload the docs frame if in reticulum tab. The sandboxed
+        // frame is cross-origin, so remount it via the cache-bust key
+        // instead of contentWindow.location.
+        if (activeTab.value === "reticulum") {
+            reticulumDocsCacheBust.value += 1;
+        }
+    } catch (error) {
+        console.error("Failed to switch docs version:", error);
+    }
+}
+
+async function deleteVersion(version) {
+    if (!(await DialogUtils.confirm(t("docs.confirm_delete_version", { version })))) {
+        return;
+    }
+
+    try {
+        await window.api.delete(apiPath(`/docs/version/${encodeURIComponent(version)}`));
+        fetchStatus();
+        ToastUtils.success(`Version ${version} deleted`);
+    } catch (error) {
+        console.error("Failed to delete docs version:", error);
+        ToastUtils.error("Failed to delete version: " + (error.response?.data?.error || error.message));
+    }
+}
+
+async function handleZipUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const defaultName = `upload-${Date.now()}`;
+    const version = await DialogUtils.prompt(t("docs.prompt_version_name"), defaultName);
+    // Reset input so the same file can be chosen again after cancel.
+    event.target.value = "";
+    if (version === null || !String(version).trim()) {
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+        await docsApi.postUpload(encodeURIComponent(String(version).trim()), formData, {
+            headers: {
+                "Content-Type": "multipart/form-data",
+            },
+        });
+        fetchStatus();
+        reticulumDocsCacheBust.value = Date.now();
+        ToastUtils.success(t("docs.upload_success"));
+    } catch (error) {
+        console.error("Failed to upload docs zip:", error);
+        const message = error.response?.data?.error || error.message || "";
+        DialogUtils.alert(t("docs.failed_upload_alert", { message }), "error");
+    }
+}
+
+async function exportDocs() {
+    window.location.href = apiPath("/docs/export");
+}
+
+async function exportReticulumDocs() {
+    window.location.href = apiPath("/docs/export/reticulum");
+}
+
+async function setLanguage(langCode) {
+    showLanguages.value = false;
+    selectedReticulumPath.value = null;
+    reticulumDocsLang.value = langCode;
+    reticulumDocsCacheBust.value += 1;
+}
+
+function debounceSearch() {
+    if (searchTimeout) clearTimeout(searchTimeout);
+    if (!searchQuery.value) {
+        searchResults.value = [];
+        return;
+    }
+    searchTimeout = setTimeout(() => {
+        performSearch();
+    }, 400);
+}
+
+async function performSearch() {
+    if (!searchQuery.value) return;
+    isSearching.value = true;
+    searchError.value = null;
+    try {
+        const response = await docsApi.getSearch({
+            params: {
+                q: searchQuery.value,
+                lang: currentLang.value,
+            },
+        });
+        searchResults.value = response.data?.results || [];
+    } catch (error) {
+        console.error("Search failed:", error);
+        searchResults.value = [];
+        searchError.value = error.response?.data?.error || t("docs.search_failed");
+    } finally {
+        isSearching.value = false;
+    }
+}
+
+function clearSearch() {
+    searchQuery.value = "";
+    searchResults.value = [];
+    searchError.value = null;
+}
+
+function applyDocumentationRouteQuery() {
+    const q = reticulumDocsQueryParam.value;
+    if (q === undefined || q === null || q === "") {
+        return;
+    }
+    const raw = Array.isArray(q) ? q[0] : q;
+    if (typeof raw !== "string" || !raw.trim()) {
+        return;
+    }
+    let path = raw.trim();
+    try {
+        path = decodeURIComponent(path);
+    } catch {
+        return;
+    }
+    path = path.replace(/^\/?(?:reticulum-docs\/)?/, "");
+    if (!path) {
+        return;
+    }
+    activeTab.value = "reticulum";
+    selectedReticulumPath.value = path;
+}
+
+let exposedSetupState = null;
+
+function navigateTo(path) {
+    if (path.startsWith("/meshchatx-docs/")) {
+        activeTab.value = "meshchatx";
+        const docPath = path.replace("/meshchatx-docs/", "");
+        const selectFn = exposedSetupState?.selectDoc;
+        if (typeof selectFn === "function") {
+            void selectFn(docPath);
+        } else {
+            void selectDoc(docPath);
+        }
+    } else {
+        activeTab.value = "reticulum";
+        const cleanPath = path.replace("/reticulum-docs/", "");
+        selectedReticulumPath.value = cleanPath;
+    }
+    clearSearch();
+}
+
+function highlightMatch(text) {
+    // Escape HTML entities in text to prevent XSS
+    const escapedText = (text || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    if (!searchQuery.value) return escapedText;
+
+    const query = searchQuery.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // eslint-disable-next-line security/detect-non-literal-regexp -- query is escaped above
+    const regex = new RegExp(`(${query})`, "gi");
+    return escapedText.replace(regex, '<span class="bg-sem-info/15 text-sem-info px-0.5 rounded-sm">$1</span>');
+}
+
+function handleDocClick(event) {
+    const link = event.target.closest("a");
+    if (!link) return;
+
+    const href = link.getAttribute("href");
+    if (!href) return;
+
+    // If it's an external link, let the browser handle it (it will open in a new tab due to target="_blank" from renderer)
+    if (href.startsWith("http") || href.startsWith("mailto:") || href.startsWith("/")) {
+        return;
+    }
+
+    // If it's a hash link, use the smooth scroll helper
+    if (href.startsWith("#")) {
+        event.preventDefault();
+        scrollToHeading(href.substring(1));
+        return;
+    }
+
+    // If it's a relative link to another markdown file
+    if (href.endsWith(".md") || href.endsWith(".txt")) {
+        event.preventDefault();
+
+        // Resolve relative path
+        const currentPath = selectedDocPath.value || "";
+        const parts = currentPath.split("/");
+        parts.pop(); // remove current filename
+
+        const hrefParts = href.split("/");
+        for (const part of hrefParts) {
+            if (part === "..") {
+                parts.pop();
+            } else if (part !== ".") {
+                parts.push(part);
             }
+        }
 
-            // If it's a hash link, use the smooth scroll helper
-            if (href.startsWith("#")) {
-                event.preventDefault();
-                this.scrollToHeading(href.substring(1));
-                return;
-            }
+        const newPath = parts.join("/");
+        selectDoc(newPath);
 
-            // If it's a relative link to another markdown file
-            if (href.endsWith(".md") || href.endsWith(".txt")) {
-                event.preventDefault();
+        // Scroll to top
+        if (docContentScroller.value) {
+            docContentScroller.value.scrollTop = 0;
+        }
+    }
+}
 
-                // Resolve relative path
-                const currentPath = this.selectedDocPath || "";
-                const parts = currentPath.split("/");
-                parts.pop(); // remove current filename
+watch(reticulumDocsQueryParam, () => {
+    applyDocumentationRouteQuery();
+});
 
-                const hrefParts = href.split("/");
-                for (const part of hrefParts) {
-                    if (part === "..") {
-                        parts.pop();
-                    } else if (part !== ".") {
-                        parts.push(part);
-                    }
-                }
+onBeforeUnmount(() => {
+    if (statusInterval) {
+        clearInterval(statusInterval);
+    }
+    if (searchTimeout) {
+        clearTimeout(searchTimeout);
+    }
+});
 
-                const newPath = parts.join("/");
-                this.selectDoc(newPath);
+onMounted(() => {
+    exposedSetupState = getCurrentInstance()?.setupState ?? null;
+    fetchStatus();
+    fetchMeshChatXDocs();
+    statusInterval = setInterval(fetchStatus, 2000);
+    applyDocumentationRouteQuery();
+});
 
-                // Scroll to top
-                if (this.$refs.docContentScroller) {
-                    this.$refs.docContentScroller.scrollTop = 0;
-                }
-            }
-        },
-    },
-};
+defineExpose({
+    activeTab,
+    status,
+    dismissError,
+    localDocsUrl,
+    setLanguage,
+    selectedDocPath,
+    docToc,
+    meshchatxListError,
+    docLoadError,
+    manifestWarning,
+    searchQuery,
+    performSearch,
+    searchError,
+    extractDocToc,
+    onReticulumFrameLoad,
+});
 </script>
 
 <style scoped>

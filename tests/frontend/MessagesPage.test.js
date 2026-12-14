@@ -1,6 +1,6 @@
 import { mount, flushPromises } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import MessagesPage from "@/components/messages/MessagesPage.vue";
+import MessagesPage, { messagesPageStaticMethods } from "@/components/messages/MessagesPage.vue";
 import GlobalEmitter from "@/js/GlobalEmitter";
 import NotificationUtils from "@/js/NotificationUtils";
 import { stashConversationFirstPage, takeConversationPrefetch } from "@/js/conversationPrefetch.js";
@@ -470,7 +470,7 @@ describe("MessagesPage.vue", () => {
 
     it("routes to compose when ingest result is lxma contact", async () => {
         const wrapper = mountMessagesPage();
-        const composeSpy = vi.spyOn(wrapper.vm, "onComposeNewMessage").mockResolvedValue(undefined);
+        const composeSpy = vi.spyOn(messagesPageStaticMethods, "onComposeNewMessage").mockResolvedValue(undefined);
 
         await wrapper.vm.onWebsocketMessage({
             data: JSON.stringify({
@@ -704,8 +704,8 @@ describe("MessagesPage.vue", () => {
         wrapper.vm.conversations = [{ destination_hash: destHash, display_name: "Peer", is_unread: true }];
         await wrapper.vm.$nextTick();
 
-        const composeSpy = vi.spyOn(wrapper.vm, "onComposeNewMessage");
-        const dismissSpy = vi.spyOn(wrapper.vm, "dismissUnreadForOpenDestination");
+        const composeSpy = vi.spyOn(messagesPageStaticMethods, "onComposeNewMessage");
+        const dismissSpy = vi.spyOn(messagesPageStaticMethods, "dismissUnreadForOpenDestination");
 
         // simulate router.replace propagating the same hash back into the prop
         await wrapper.setProps({ destinationHash: destHash });
@@ -726,7 +726,7 @@ describe("MessagesPage.vue", () => {
             })
         );
 
-        const dismissSpy = vi.spyOn(MessagesPage.methods, "dismissUnreadForVisiblePanes");
+        const dismissSpy = vi.spyOn(messagesPageStaticMethods, "dismissUnreadForVisiblePanes");
         const wrapper = mountMessagesPage({ destinationHash: "" });
         await flushPromises();
 
@@ -808,7 +808,7 @@ describe("MessagesPage.vue", () => {
 
         const wrapper = mountMessagesPage();
         wrapper.vm.selectedPeer = { destination_hash: destHash, display_name: "Peer" };
-        const dismissSpy = vi.spyOn(wrapper.vm, "dismissUnreadForVisiblePanes");
+        const dismissSpy = vi.spyOn(messagesPageStaticMethods, "dismissUnreadForVisiblePanes");
         await wrapper.vm.getConversations();
         await flushPromises();
 
@@ -828,7 +828,7 @@ describe("MessagesPage.vue", () => {
         wrapper.vm.selectedPeer = { destination_hash: selectedHash, display_name: "Peer" };
         await wrapper.vm.$nextTick();
 
-        const composeSpy = vi.spyOn(wrapper.vm, "onComposeNewMessage").mockResolvedValue(undefined);
+        const composeSpy = vi.spyOn(messagesPageStaticMethods, "onComposeNewMessage").mockResolvedValue(undefined);
 
         await wrapper.setProps({ destinationHash: newHash });
         await wrapper.vm.$nextTick();
@@ -893,7 +893,7 @@ describe("MessagesPage.vue", () => {
         axiosMock.get.mockResolvedValue({ data: { conversations: [] } });
         GlobalEmitter.emit.mockClear();
         NotificationUtils.clearAllMessageNotifications.mockClear();
-        const getConversations = vi.spyOn(wrapper.vm, "getConversations").mockResolvedValue(undefined);
+        const getConversations = vi.spyOn(messagesPageStaticMethods, "getConversations").mockResolvedValue(undefined);
 
         await wrapper.vm.onMarkAllAsRead();
         await wrapper.vm.$nextTick();
@@ -1100,9 +1100,10 @@ describe("MessagesPage announces silent refresh", () => {
     it("refreshes announces when the document becomes visible again", async () => {
         mockAnnouncesPages([[peerA], [peerA, peerB]]);
         const previousVisibility = Object.getOwnPropertyDescriptor(document, "visibilityState");
+        let visibility = "visible";
         Object.defineProperty(document, "visibilityState", {
             configurable: true,
-            get: () => "visible",
+            get: () => visibility,
         });
 
         const wrapper = mountMessagesPage();
@@ -1111,11 +1112,24 @@ describe("MessagesPage announces silent refresh", () => {
         await flushPromises();
         expect(announceApiCalls()).toHaveLength(1);
 
+        visibility = "hidden";
+        document.dispatchEvent(new Event("visibilitychange"));
+        await flushPromises();
+        expect(announceApiCalls()).toHaveLength(1);
+
+        visibility = "visible";
         document.dispatchEvent(new Event("visibilitychange"));
         await flushPromises();
 
         expect(announceApiCalls().length).toBeGreaterThanOrEqual(2);
         expect(wrapper.vm.peers[peerB.destination_hash]).toMatchObject(peerB);
+
+        const afterResume = announceApiCalls().length;
+        for (let i = 0; i < 25; i++) {
+            document.dispatchEvent(new Event("visibilitychange"));
+        }
+        await flushPromises();
+        expect(announceApiCalls()).toHaveLength(afterResume);
 
         if (previousVisibility) {
             Object.defineProperty(document, "visibilityState", previousVisibility);

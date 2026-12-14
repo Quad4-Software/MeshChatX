@@ -269,210 +269,234 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { ref, computed, watch, onBeforeUnmount, nextTick } from "vue";
+import { useTranslateUi } from "../../../js/localeLoader.js";
 import Toggle from "../../forms/Toggle.vue";
 import MaterialDesignIcon from "../../MaterialDesignIcon.vue";
 import SearchInput from "../../SearchInput.vue";
 import { clampFloatingToViewport } from "../../../js/clampFloatingToViewport.js";
 import { HOP_SLIDER_POS_ALL, hopSliderPosToMaxHops, hopMaxHopsToSliderPos } from "./hopMaxFilterSliderMap.js";
 
-const ENGINE_VALUES = ["auto", "webgl", "vis"];
+defineOptions({ name: "NetworkVisualiserToolbar" });
 
-export default {
-    name: "NetworkVisualiserToolbar",
-    components: { Toggle, MaterialDesignIcon, SearchInput },
-    props: {
-        isShowingControls: { type: Boolean, default: true },
-        isUpdating: { type: Boolean, default: false },
-        isLoading: { type: Boolean, default: false },
-        autoReload: { type: Boolean, default: false },
-        enablePhysics: { type: Boolean, default: true },
-        hopMaxFilter: {
-            default: 4,
-            validator(v) {
-                return v === null || (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 128);
-            },
-        },
-        nodeCount: { type: Number, default: 0 },
-        edgeCount: { type: Number, default: 0 },
-        onlineInterfaceCount: { type: Number, default: 0 },
-        offlineInterfaceCount: { type: Number, default: 0 },
-        searchQuery: { type: String, default: "" },
-        preferredRenderer: {
-            type: String,
-            default: "auto",
-            validator(v) {
-                return ENGINE_VALUES.includes(v);
-            },
-        },
-        engineMode: {
-            type: String,
-            default: "checking",
-            validator(v) {
-                return ["checking", "wasm", "fallback", "webgl"].includes(v);
-            },
-        },
-        viewMode: {
-            type: String,
-            default: "flat",
-            validator(v) {
-                return v === "flat" || v === "planet";
-            },
-        },
-        fps: { type: Number, default: 0 },
-    },
-    emits: [
-        "update:isShowingControls",
-        "update:autoReload",
-        "update:enablePhysics",
-        "update:hopMaxFilter",
-        "update:searchQuery",
-        "update:preferredRenderer",
-        "update:viewMode",
-        "manual-update",
-    ],
-    data() {
-        return {
-            hopMaxInputDraft: null,
-            engineMenuOpen: false,
-            engineMenuPosition: null,
-        };
-    },
-    computed: {
-        hopSliderPosAll() {
-            return HOP_SLIDER_POS_ALL;
-        },
-        hopSliderUiPos() {
-            return hopMaxHopsToSliderPos(this.hopMaxFilter);
-        },
-        hopMaxInputShown() {
-            if (this.hopMaxInputDraft !== null) return this.hopMaxInputDraft;
-            if (this.hopMaxFilter === null) return "";
-            return String(this.hopMaxFilter);
-        },
-        hopSliderAriaText() {
-            if (this.hopMaxFilter === null) return this.$t("visualiser.all");
-            return String(this.hopMaxFilter);
-        },
-        engineOptions() {
-            return [
-                { value: "auto", label: this.$t("visualiser.renderer_option_auto") },
-                { value: "webgl", label: this.$t("visualiser.renderer_option_webgl") },
-                { value: "vis", label: this.$t("visualiser.renderer_option_vis") },
-            ];
-        },
-        engineTriggerLabel() {
-            if (this.preferredRenderer === "webgl") return this.$t("visualiser.renderer_option_webgl_short");
-            if (this.preferredRenderer === "vis") return this.$t("visualiser.renderer_option_vis_short");
-            return this.$t("visualiser.renderer_option_auto_short");
-        },
-        engineSelectTitle() {
-            if (this.engineMode === "webgl") return this.$t("visualiser.engine_webgl_hint");
-            if (this.engineMode === "wasm") return this.$t("visualiser.engine_wasm_hint");
-            if (this.engineMode === "fallback") return this.$t("visualiser.engine_fallback_hint");
-            return this.$t("visualiser.renderer_desc");
-        },
-        engineSelectClass() {
-            if (this.engineMode === "webgl") return "text-sem-info";
-            if (this.engineMode === "wasm") return "text-sem-success";
-            if (this.engineMode === "fallback") return "text-sem-warning";
-            return "text-sem-fg";
-        },
-        fpsDisplay() {
-            const n = Number(this.fps);
-            if (!Number.isFinite(n) || n <= 0) return "--";
-            return String(Math.round(n));
-        },
-        engineMenuStyle() {
-            if (!this.engineMenuPosition) return {};
-            const style = {
-                left: `${this.engineMenuPosition.left}px`,
-                top: `${this.engineMenuPosition.top}px`,
-            };
-            if (this.engineMenuPosition.maxHeight != null) {
-                style.maxHeight = `${this.engineMenuPosition.maxHeight}px`;
-                style.overflowY = "auto";
-            }
-            return style;
+const props = defineProps({
+    isShowingControls: { type: Boolean, default: true },
+    isUpdating: { type: Boolean, default: false },
+    isLoading: { type: Boolean, default: false },
+    autoReload: { type: Boolean, default: false },
+    enablePhysics: { type: Boolean, default: true },
+    hopMaxFilter: {
+        default: 4,
+        validator(v) {
+            return v === null || (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 128);
         },
     },
-    watch: {
-        isShowingControls(open) {
-            if (!open) this.closeEngineMenu();
+    nodeCount: { type: Number, default: 0 },
+    edgeCount: { type: Number, default: 0 },
+    onlineInterfaceCount: { type: Number, default: 0 },
+    offlineInterfaceCount: { type: Number, default: 0 },
+    searchQuery: { type: String, default: "" },
+    preferredRenderer: {
+        type: String,
+        default: "auto",
+        validator(v) {
+            return v === "auto" || v === "webgl" || v === "vis";
         },
     },
-    beforeUnmount() {
-        this.closeEngineMenu();
-    },
-    methods: {
-        toggleEngineMenu() {
-            if (this.engineMenuOpen) {
-                this.closeEngineMenu();
-                return;
-            }
-            this.openEngineMenu();
-        },
-        openEngineMenu() {
-            this.engineMenuOpen = true;
-            this.$nextTick(() => this.positionEngineMenu());
-        },
-        closeEngineMenu() {
-            this.engineMenuOpen = false;
-            this.engineMenuPosition = null;
-        },
-        positionEngineMenu() {
-            const trigger = this.$el?.querySelector?.("#visualiser-engine-select");
-            if (!trigger) return;
-            const rect = trigger.getBoundingClientRect();
-            this.engineMenuPosition = {
-                left: Math.max(8, rect.left),
-                top: rect.bottom + 6,
-                maxHeight: null,
-            };
-            this.$nextTick(() => {
-                const panel = this.$refs.engineMenuPanel;
-                if (!panel) return;
-                const pr = panel.getBoundingClientRect();
-                const { left, top, maxHeight } = clampFloatingToViewport(pr.left, pr.top, pr.width, pr.height);
-                this.engineMenuPosition = { left, top, maxHeight };
-            });
-        },
-        selectEngine(value) {
-            if (ENGINE_VALUES.includes(value)) {
-                this.$emit("update:preferredRenderer", value);
-            }
-            this.closeEngineMenu();
-        },
-        onHopSliderInput(e) {
-            const v = hopSliderPosToMaxHops(Number(e.target.value));
-            this.$emit("update:hopMaxFilter", v);
-        },
-        onHopMaxInputFocus() {
-            this.hopMaxInputDraft = this.hopMaxFilter === null ? "" : String(this.hopMaxFilter);
-        },
-        onHopMaxInputInput(e) {
-            const raw = e.target.value.replace(/\D/g, "");
-            this.hopMaxInputDraft = raw;
-            if (raw === "") return;
-            const n = parseInt(raw, 10);
-            if (!Number.isFinite(n)) return;
-            const clamped = Math.max(0, Math.min(128, Math.round(n)));
-            this.$emit("update:hopMaxFilter", clamped);
-            this.hopMaxInputDraft = String(clamped);
-        },
-        onHopMaxInputBlur() {
-            const d = this.hopMaxInputDraft;
-            this.hopMaxInputDraft = null;
-            if (d === null) return;
-            const trimmed = (d || "").trim();
-            if (trimmed === "") {
-                this.$emit("update:hopMaxFilter", null);
-                return;
-            }
-            const n = parseInt(trimmed, 10);
-            if (!Number.isFinite(n)) return;
-            this.$emit("update:hopMaxFilter", Math.max(0, Math.min(128, Math.round(n))));
+    engineMode: {
+        type: String,
+        default: "checking",
+        validator(v) {
+            return ["checking", "wasm", "fallback", "webgl"].includes(v);
         },
     },
-};
+    viewMode: {
+        type: String,
+        default: "flat",
+        validator(v) {
+            return v === "flat" || v === "planet";
+        },
+    },
+    fps: { type: Number, default: 0 },
+});
+
+const emit = defineEmits([
+    "update:isShowingControls",
+    "update:autoReload",
+    "update:enablePhysics",
+    "update:hopMaxFilter",
+    "update:searchQuery",
+    "update:preferredRenderer",
+    "update:viewMode",
+    "manual-update",
+]);
+
+const t = useTranslateUi();
+
+const hopMaxInputDraft = ref(null);
+const engineMenuOpen = ref(false);
+const engineMenuPosition = ref(null);
+
+const engineMenuPanel = ref(null);
+
+const hopSliderPosAll = computed(() => HOP_SLIDER_POS_ALL);
+
+const hopSliderUiPos = computed(() => hopMaxHopsToSliderPos(props.hopMaxFilter));
+
+const hopMaxInputShown = computed(() => {
+    if (hopMaxInputDraft.value !== null) return hopMaxInputDraft.value;
+    if (props.hopMaxFilter === null) return "";
+    return String(props.hopMaxFilter);
+});
+
+const hopSliderAriaText = computed(() => {
+    if (props.hopMaxFilter === null) return t("visualiser.all");
+    return String(props.hopMaxFilter);
+});
+
+const engineOptions = computed(() => [
+    { value: "auto", label: t("visualiser.renderer_option_auto") },
+    { value: "webgl", label: t("visualiser.renderer_option_webgl") },
+    { value: "vis", label: t("visualiser.renderer_option_vis") },
+]);
+
+const engineTriggerLabel = computed(() => {
+    if (props.preferredRenderer === "webgl") return t("visualiser.renderer_option_webgl_short");
+    if (props.preferredRenderer === "vis") return t("visualiser.renderer_option_vis_short");
+    return t("visualiser.renderer_option_auto_short");
+});
+
+const engineSelectTitle = computed(() => {
+    if (props.engineMode === "webgl") return t("visualiser.engine_webgl_hint");
+    if (props.engineMode === "wasm") return t("visualiser.engine_wasm_hint");
+    if (props.engineMode === "fallback") return t("visualiser.engine_fallback_hint");
+    return t("visualiser.renderer_desc");
+});
+
+const engineSelectClass = computed(() => {
+    if (props.engineMode === "webgl") return "text-sem-info";
+    if (props.engineMode === "wasm") return "text-sem-success";
+    if (props.engineMode === "fallback") return "text-sem-warning";
+    return "text-sem-fg";
+});
+
+const fpsDisplay = computed(() => {
+    const n = Number(props.fps);
+    if (!Number.isFinite(n) || n <= 0) return "--";
+    return String(Math.round(n));
+});
+
+const engineMenuStyle = computed(() => {
+    if (!engineMenuPosition.value) return {};
+    const style = {
+        left: `${engineMenuPosition.value.left}px`,
+        top: `${engineMenuPosition.value.top}px`,
+    };
+    if (engineMenuPosition.value.maxHeight != null) {
+        style.maxHeight = `${engineMenuPosition.value.maxHeight}px`;
+        style.overflowY = "auto";
+    }
+    return style;
+});
+
+watch(
+    () => props.isShowingControls,
+    (open) => {
+        if (!open) closeEngineMenu();
+    }
+);
+
+onBeforeUnmount(() => {
+    closeEngineMenu();
+});
+
+function toggleEngineMenu() {
+    if (engineMenuOpen.value) {
+        closeEngineMenu();
+        return;
+    }
+    openEngineMenu();
+}
+
+function openEngineMenu() {
+    engineMenuOpen.value = true;
+    nextTick(() => positionEngineMenu());
+}
+
+function closeEngineMenu() {
+    engineMenuOpen.value = false;
+    engineMenuPosition.value = null;
+}
+
+function positionEngineMenu() {
+    const trigger = typeof document !== "undefined" ? document.getElementById("visualiser-engine-select") : null;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    engineMenuPosition.value = {
+        left: Math.max(8, rect.left),
+        top: rect.bottom + 6,
+        maxHeight: null,
+    };
+    nextTick(() => {
+        const panel = engineMenuPanel.value;
+        if (!panel) return;
+        const pr = panel.getBoundingClientRect();
+        const { left, top, maxHeight } = clampFloatingToViewport(pr.left, pr.top, pr.width, pr.height);
+        engineMenuPosition.value = { left, top, maxHeight };
+    });
+}
+
+function selectEngine(value) {
+    if (value === "auto" || value === "webgl" || value === "vis") {
+        emit("update:preferredRenderer", value);
+    }
+    closeEngineMenu();
+}
+
+function onHopSliderInput(e) {
+    const v = hopSliderPosToMaxHops(Number(e.target.value));
+    emit("update:hopMaxFilter", v);
+}
+
+function onHopMaxInputFocus() {
+    hopMaxInputDraft.value = props.hopMaxFilter === null ? "" : String(props.hopMaxFilter);
+}
+
+function onHopMaxInputInput(e) {
+    const raw = e.target.value.replace(/\D/g, "");
+    hopMaxInputDraft.value = raw;
+    if (raw === "") return;
+    const n = parseInt(raw, 10);
+    if (!Number.isFinite(n)) return;
+    const clamped = Math.max(0, Math.min(128, Math.round(n)));
+    emit("update:hopMaxFilter", clamped);
+    hopMaxInputDraft.value = String(clamped);
+}
+
+function onHopMaxInputBlur() {
+    const d = hopMaxInputDraft.value;
+    hopMaxInputDraft.value = null;
+    if (d === null) return;
+    const trimmed = (d || "").trim();
+    if (trimmed === "") {
+        emit("update:hopMaxFilter", null);
+        return;
+    }
+    const n = parseInt(trimmed, 10);
+    if (!Number.isFinite(n)) return;
+    emit("update:hopMaxFilter", Math.max(0, Math.min(128, Math.round(n))));
+}
+
+defineExpose({
+    toggleEngineMenu,
+    openEngineMenu,
+    closeEngineMenu,
+    positionEngineMenu,
+    selectEngine,
+    onHopSliderInput,
+    onHopMaxInputFocus,
+    onHopMaxInputInput,
+    onHopMaxInputBlur,
+});
 </script>

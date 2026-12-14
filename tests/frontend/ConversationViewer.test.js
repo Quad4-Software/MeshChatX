@@ -1058,18 +1058,28 @@ describe("ConversationViewer.vue", () => {
             },
         ];
 
-        axiosMock.get.mockResolvedValue({
-            data: { lxmf_messages: chatItems.map((i) => i.lxmf_message) },
+        axiosMock.get.mockImplementation((url) => {
+            if (String(url).includes("/audio")) {
+                return Promise.resolve({ data: new ArrayBuffer(8) });
+            }
+            return Promise.resolve({
+                data: {
+                    lxmf_messages: chatItems.map((i) => ({
+                        ...i.lxmf_message,
+                        source_hash: "test-hash",
+                        destination_hash: "my-hash",
+                    })),
+                },
+            });
         });
 
         const wrapper = mountConversationViewer({
             conversations: [],
         });
 
-        // initialLoad is called on mount
         await vi.waitFor(() => expect(axiosMock.get).toHaveBeenCalled());
+        await new Promise((resolve) => setTimeout(resolve, 150));
 
-        // downloadAndDecodeAudio should be triggered by autoLoadAudioAttachments
         await vi.waitFor(() =>
             expect(axiosMock.get).toHaveBeenCalledWith(expect.stringContaining("/audio"), expect.any(Object))
         );
@@ -1757,6 +1767,7 @@ describe("ConversationViewer.vue", () => {
                     lxmf_messages: [inboundFrom("b".repeat(32), "hello")],
                 },
             });
+            await flushPromises();
             await vi.waitFor(() => expect(wrapper.vm.chatItems.length).toBe(1));
             expect(wrapper.vm.chatItems[0].lxmf_message.content).toBe("hello");
         });
@@ -3077,20 +3088,20 @@ describe("ConversationViewer.vue", () => {
             vi.useFakeTimers();
             const wrapper = mountConversationViewer();
             await flushPromises();
-            const handler = wrapper.vm.$options.watch.selectedPeerChatDisplayGroupsOldestFirstAugmented.handler;
+            const handler = wrapper.vm.onSelectedPeerChatDisplayGroupsOldestFirstAugmentedWatch;
             const inbound = (key) => ({ key, chatItem: { is_outbound: false } });
 
-            handler.call(wrapper.vm, [inbound("g1")]);
-            handler.call(wrapper.vm, [inbound("g1"), inbound("g2")]);
+            handler([inbound("g1")]);
+            handler([inbound("g1"), inbound("g2")]);
             expect(wrapper.vm.freshInboundFlowKeys.has("g2")).toBe(true);
             expect(wrapper.vm._freshInboundFlowTimers.size).toBe(1);
 
             wrapper.vm._flowMsgListState.peerKey = "stale-peer";
-            handler.call(wrapper.vm, [inbound("h1")]);
+            handler([inbound("h1")]);
             expect(wrapper.vm._freshInboundFlowTimers.size).toBe(0);
             expect(wrapper.vm.freshInboundFlowKeys.size).toBe(0);
 
-            handler.call(wrapper.vm, [inbound("h1"), inbound("h2")]);
+            handler([inbound("h1"), inbound("h2")]);
             expect(wrapper.vm._freshInboundFlowTimers.size).toBe(1);
             wrapper.unmount();
             expect(wrapper.vm._freshInboundFlowTimers.size).toBe(0);

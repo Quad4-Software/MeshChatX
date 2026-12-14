@@ -624,9 +624,11 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useTranslateUi } from "../../js/localeLoader.js";
 import { useNetworkStore } from "../../js/stores/networkStore";
-
 import ToastUtils from "../../js/ToastUtils";
 import DialogUtils from "../../js/DialogUtils";
 import DownloadUtils from "../../js/DownloadUtils";
@@ -646,498 +648,547 @@ import BotCustomCommandsEditor, {
 import BotRrcFields, { buildRrcPayload, defaultRrcDraft, draftFromBotRrc } from "./internal/BotRrcFields.vue";
 import { buildLxmfConfigPatch, defaultLxmfConfigDraft, draftFromBotLxmfConfig } from "./internal/botLxmfConfigForm.js";
 
-export default {
-    name: "BotsPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-        LxmfUserIcon,
-        LxmfIconEditor,
-        LxmfConfigFields,
-        BotCustomCommandsEditor,
-        BotRrcFields,
-    },
-    data() {
-        return {
-            bots: [],
-            templates: [],
-            loading: true,
-            refreshInterval: null,
-            relativeTimerTick: 0,
-            relativeTimerInterval: null,
-            editingBotId: null,
-            editingNameDraft: "",
-            processLogModalBot: null,
-            processLogText: "",
-            processLogTruncated: false,
-            processLogLoading: false,
-            lxmfConfigModalBot: null,
-            lxmfConfigDraft: defaultLxmfConfigDraft(),
-            lxmfConfigSaving: false,
-            iconModalBot: null,
-            iconDraft: null,
-            iconSaving: false,
-            customModalBot: null,
-            customDraft: defaultCustomDraft(),
-            customSaving: false,
-            rrcModalBot: null,
-            rrcDraft: defaultRrcDraft(),
-            rrcSaving: false,
+defineOptions({ name: "BotsPage" });
+
+const t = useTranslateUi();
+const setupInstance = getCurrentInstance();
+let injectedRouter = null;
+let injectedRoute = { meta: {} };
+try {
+    injectedRouter = useRouter();
+    injectedRoute = useRoute();
+} catch {
+    // unit tests may omit vue-router and provide $router mocks
+}
+const networkStore = useNetworkStore();
+
+function resolveRouter() {
+    return setupInstance?.proxy?.$router ?? injectedRouter;
+}
+
+function resolveRoute() {
+    return setupInstance?.proxy?.$route ?? injectedRoute ?? { meta: {} };
+}
+
+const bots = ref([]);
+const templates = ref([]);
+const loading = ref(true);
+let refreshInterval = null;
+const relativeTimerTick = ref(0);
+let relativeTimerInterval = null;
+const editingBotId = ref(null);
+const editingNameDraft = ref("");
+const processLogModalBot = ref(null);
+const processLogText = ref("");
+const processLogTruncated = ref(false);
+const processLogLoading = ref(false);
+const lxmfConfigModalBot = ref(null);
+const lxmfConfigDraft = ref(defaultLxmfConfigDraft());
+const lxmfConfigSaving = ref(false);
+const iconModalBot = ref(null);
+const iconDraft = ref(null);
+const iconSaving = ref(false);
+const customModalBot = ref(null);
+const customDraft = ref(defaultCustomDraft());
+const customSaving = ref(false);
+const rrcModalBot = ref(null);
+const rrcDraft = ref(defaultRrcDraft());
+const rrcSaving = ref(false);
+
+const processLogDisplayText = computed(() => {
+    const trimmed = (processLogText.value || "").trim();
+    if (trimmed) {
+        return processLogText.value;
+    }
+    return processLogLoading.value ? "" : t("bots.process_log_empty");
+});
+
+function onWebsocketReconnected() {
+    void getStatus();
+}
+
+function startStatusPollInterval() {
+    if (refreshInterval) {
+        clearInterval(refreshInterval);
+        refreshInterval = null;
+    }
+    const pollMs = networkStore.liveTransportReady ? 30000 : 5000;
+    refreshInterval = setInterval(getStatus, pollMs);
+}
+
+async function getStatus() {
+    try {
+        const response = await window.api.get(apiPath("/bots/status"));
+        bots.value = response.data.status.bots || [];
+        templates.value = response.data.templates;
+        loading.value = false;
+    } catch (e) {
+        console.error("[BotsPage] getStatus failed", e?.response?.data || e?.message || e);
+        loading.value = false;
+        ToastUtils.error(t("app.sync_error_generic"));
+    }
+}
+
+function openSetup(template) {
+    resolveRouter()?.push?.({
+        name: "bot-setup",
+        query: { template: template.id },
+    });
+}
+
+async function stopBot(botId) {
+    try {
+        await window.api.post(apiPath("/bots/stop"), { bot_id: botId });
+        ToastUtils.success(t("bots.bot_stopped"));
+        getStatus();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("bots.failed_to_stop"));
+    }
+}
+
+async function startExisting(bot) {
+    try {
+        const payload = {
+            bot_id: bot.id,
+            template_id: bot.template_id || bot.template,
+            name: bot.name,
         };
-    },
-    computed: {
-        processLogDisplayText() {
-            const t = (this.processLogText || "").trim();
-            if (t) {
-                return this.processLogText;
-            }
-            return this.processLogLoading ? "" : this.$t("bots.process_log_empty");
-        },
-    },
-    mounted() {
-        this.getStatus();
-        this.startStatusPollInterval();
-        GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-        this._liveTransportReadyWatch = this.$watch(
-            () => useNetworkStore().liveTransportReady,
-            () => {
-                this.startStatusPollInterval();
-            }
-        );
-        this.relativeTimerInterval = setInterval(() => {
-            this.relativeTimerTick += 1;
-        }, 1000);
-    },
-    beforeUnmount() {
-        if (this.refreshInterval) {
-            clearInterval(this.refreshInterval);
+        if (payload.template_id === "rrc" && bot.rrc) {
+            payload.rrc = bot.rrc;
         }
-        if (this.relativeTimerInterval) {
-            clearInterval(this.relativeTimerInterval);
+        await window.api.post(apiPath("/bots/start"), payload);
+        ToastUtils.success(t("bots.bot_started"));
+        getStatus();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(e.response?.data?.message || t("bots.failed_to_start"));
+    }
+}
+
+async function restartExisting(bot) {
+    try {
+        await window.api.post(apiPath("/bots/restart"), { bot_id: bot.id });
+        ToastUtils.success(t("bots.bot_started"));
+        getStatus();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(e.response?.data?.message || t("bots.failed_to_start"));
+    }
+}
+
+async function deleteBot(botId) {
+    if (!(await DialogUtils.confirm(t("common.delete_confirm")))) return;
+    try {
+        await window.api.post(apiPath("/bots/delete"), { bot_id: botId });
+        ToastUtils.success(t("bots.bot_deleted"));
+        if (editingBotId.value === botId) {
+            cancelEditName();
         }
-        GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-        if (typeof this._liveTransportReadyWatch === "function") {
-            this._liveTransportReadyWatch();
-            this._liveTransportReadyWatch = null;
+        getStatus();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("bots.failed_to_delete"));
+    }
+}
+
+async function exportIdentity(botId) {
+    try {
+        const response = await botsApi.exportBots({ bot_id: botId }, { responseType: "arraybuffer" });
+        await DownloadUtils.downloadFromApiResponse(response, `bot_${botId}_identity`);
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("bots.export_failed"));
+    }
+}
+
+function startEditName(bot) {
+    editingBotId.value = bot.id;
+    editingNameDraft.value = bot.name || "";
+}
+
+function cancelEditName() {
+    editingBotId.value = null;
+    editingNameDraft.value = "";
+}
+
+async function saveBotName(bot) {
+    if (editingBotId.value !== bot.id) {
+        return;
+    }
+    const name = (editingNameDraft.value || "").trim();
+    if (!name) {
+        ToastUtils.error(t("bots.name_required"));
+        return;
+    }
+    try {
+        await window.api.patch(apiPath("/bots/update"), {
+            bot_id: bot.id,
+            name,
+        });
+        ToastUtils.success(t("bots.bot_renamed"));
+        cancelEditName();
+        getStatus();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(e.response?.data?.message || t("bots.rename_failed"));
+    }
+}
+
+async function forceAnnounce(bot) {
+    try {
+        await window.api.post(apiPath("/bots/announce"), { bot_id: bot.id });
+        ToastUtils.success(t("bots.announce_triggered"));
+        getStatus();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(e.response?.data?.message || t("bots.announce_failed"));
+    }
+}
+
+function botLastError(bot) {
+    const trimmed = (bot?.last_error || "").trim();
+    return trimmed;
+}
+
+function closeProcessLog() {
+    processLogModalBot.value = null;
+    processLogText.value = "";
+    processLogTruncated.value = false;
+    processLogLoading.value = false;
+}
+
+async function openProcessLog(bot) {
+    processLogModalBot.value = bot;
+    processLogText.value = "";
+    processLogTruncated.value = false;
+    processLogLoading.value = true;
+    try {
+        const response = await botsApi.getSubprocessLog({
+            params: { bot_id: bot.id },
+        });
+        processLogText.value =
+            response.data.log === null || response.data.log === undefined ? "" : String(response.data.log);
+        processLogTruncated.value = Boolean(response.data.truncated);
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(e.response?.data?.message || t("bots.process_log_failed"));
+        closeProcessLog();
+    } finally {
+        processLogLoading.value = false;
+    }
+}
+
+function copyProcessLog() {
+    const trimmed = (processLogText.value || "").trim();
+    if (!trimmed) {
+        return;
+    }
+    navigator.clipboard.writeText(processLogText.value);
+    ToastUtils.success(t("bots.process_log_copied"));
+}
+
+function displayIconFor(bot) {
+    if (bot.icon && bot.icon.icon_name) {
+        return bot.icon;
+    }
+    if (bot.icon_cleared) {
+        return null;
+    }
+    const templateId = bot.template_id || bot.template;
+    const template = (templates.value || []).find((item) => item.id === templateId);
+    const spec = template && template.default_icon;
+    return spec && spec.icon_name ? spec : null;
+}
+
+function lxmfAddressFor(bot) {
+    const raw = bot.lxmf_address || bot.full_address;
+    if (!raw || typeof raw !== "string") {
+        return "";
+    }
+    const h = raw.trim().toLowerCase();
+    return h.length === 32 && /^[0-9a-f]+$/.test(h) ? h : "";
+}
+
+function openChatWithBot(bot) {
+    const h = lxmfAddressFor(bot);
+    if (!h) {
+        return;
+    }
+    const activeRoute = resolveRoute();
+    const routeName = activeRoute.meta?.isPopout ? "messages-popout" : "messages";
+    resolveRouter()?.push?.({ name: routeName, params: { destinationHash: h } });
+}
+
+function copyLxmfAddress(bot) {
+    const h = lxmfAddressFor(bot);
+    if (!h) {
+        return;
+    }
+    navigator.clipboard.writeText(h);
+    ToastUtils.success(t("translator.copied_to_clipboard"));
+}
+
+function formatRelativeSince(iso) {
+    if (!iso) {
+        return "";
+    }
+    let timestamp;
+    try {
+        timestamp = new Date(iso).getTime();
+    } catch {
+        return String(iso);
+    }
+    if (Number.isNaN(timestamp)) {
+        return String(iso);
+    }
+    const now = Date.now() + 0 * relativeTimerTick.value;
+    let sec = Math.floor((now - timestamp) / 1000);
+    if (sec < 0) {
+        sec = 0;
+    }
+    if (sec < 60) {
+        return `${sec}s`;
+    }
+    const min = Math.floor(sec / 60);
+    if (min < 60) {
+        return min === 1 ? `${min}m` : `${min}m`;
+    }
+    const h = Math.floor(min / 60);
+    if (h < 24) {
+        return h === 1 ? `${h}h` : `${h}h`;
+    }
+    const d = Math.floor(h / 24);
+    if (d < 30) {
+        return d === 1 ? "1 day" : `${d} days`;
+    }
+    const mo = Math.floor(d / 30);
+    if (d < 365) {
+        return mo === 1 ? "1 month" : `${mo} months`;
+    }
+    const y = Math.floor(d / 365);
+    return y === 1 ? "1 year" : `${y} years`;
+}
+
+function openLxmfConfig(bot) {
+    lxmfConfigModalBot.value = bot;
+    lxmfConfigDraft.value = draftFromBotLxmfConfig(bot.lxmf_config);
+}
+
+function closeLxmfConfig() {
+    lxmfConfigModalBot.value = null;
+    lxmfConfigDraft.value = defaultLxmfConfigDraft();
+    lxmfConfigSaving.value = false;
+}
+
+function formatEffectiveLxmfConfig(effective) {
+    if (!effective || typeof effective !== "object") {
+        return "";
+    }
+    return JSON.stringify(effective, null, 2);
+}
+
+async function saveLxmfConfig() {
+    if (!lxmfConfigModalBot.value || lxmfConfigSaving.value) {
+        return;
+    }
+    if (lxmfConfigDraft.value.propagation_mode === "manual") {
+        const node = (lxmfConfigDraft.value.propagation_node || "").trim().toLowerCase();
+        if (!/^[0-9a-f]{32}$/.test(node)) {
+            ToastUtils.error(t("bots.lxmf_config_manual_node_required"));
+            return;
         }
-    },
-    methods: {
-        onWebsocketReconnected() {
-            void this.getStatus();
-        },
-        startStatusPollInterval() {
-            if (this.refreshInterval) {
-                clearInterval(this.refreshInterval);
-                this.refreshInterval = null;
-            }
-            const pollMs = useNetworkStore().liveTransportReady ? 30000 : 5000;
-            this.refreshInterval = setInterval(this.getStatus, pollMs);
-        },
-        async getStatus() {
-            try {
-                const response = await window.api.get(apiPath("/bots/status"));
-                this.bots = response.data.status.bots || [];
-                this.templates = response.data.templates;
-                this.loading = false;
-            } catch (e) {
-                console.error("[BotsPage] getStatus failed", e?.response?.data || e?.message || e);
-                this.loading = false;
-                ToastUtils.error(this.$t("app.sync_error_generic"));
-            }
-        },
-        openSetup(template) {
-            this.$router.push({
-                name: "bot-setup",
-                query: { template: template.id },
-            });
-        },
-        async stopBot(botId) {
-            try {
-                await window.api.post(apiPath("/bots/stop"), { bot_id: botId });
-                ToastUtils.success(this.$t("bots.bot_stopped"));
-                this.getStatus();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("bots.failed_to_stop"));
-            }
-        },
-        async startExisting(bot) {
-            try {
-                const payload = {
-                    bot_id: bot.id,
-                    template_id: bot.template_id || bot.template,
-                    name: bot.name,
-                };
-                if (payload.template_id === "rrc" && bot.rrc) {
-                    payload.rrc = bot.rrc;
-                }
-                await window.api.post(apiPath("/bots/start"), payload);
-                ToastUtils.success(this.$t("bots.bot_started"));
-                this.getStatus();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(e.response?.data?.message || this.$t("bots.failed_to_start"));
-            }
-        },
-        async restartExisting(bot) {
-            try {
-                await window.api.post(apiPath("/bots/restart"), { bot_id: bot.id });
-                ToastUtils.success(this.$t("bots.bot_started"));
-                this.getStatus();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(e.response?.data?.message || this.$t("bots.failed_to_start"));
-            }
-        },
-        async deleteBot(botId) {
-            if (!(await DialogUtils.confirm(this.$t("common.delete_confirm")))) return;
-            try {
-                await window.api.post(apiPath("/bots/delete"), { bot_id: botId });
-                ToastUtils.success(this.$t("bots.bot_deleted"));
-                if (this.editingBotId === botId) {
-                    this.cancelEditName();
-                }
-                this.getStatus();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("bots.failed_to_delete"));
-            }
-        },
-        async exportIdentity(botId) {
-            try {
-                const response = await botsApi.exportBots({ bot_id: botId }, { responseType: "arraybuffer" });
-                await DownloadUtils.downloadFromApiResponse(response, `bot_${botId}_identity`);
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("bots.export_failed"));
-            }
-        },
-        startEditName(bot) {
-            this.editingBotId = bot.id;
-            this.editingNameDraft = bot.name || "";
-        },
-        cancelEditName() {
-            this.editingBotId = null;
-            this.editingNameDraft = "";
-        },
-        async saveBotName(bot) {
-            if (this.editingBotId !== bot.id) {
-                return;
-            }
-            const name = (this.editingNameDraft || "").trim();
-            if (!name) {
-                ToastUtils.error(this.$t("bots.name_required"));
-                return;
-            }
-            try {
-                await window.api.patch(apiPath("/bots/update"), {
-                    bot_id: bot.id,
-                    name,
-                });
-                ToastUtils.success(this.$t("bots.bot_renamed"));
-                this.cancelEditName();
-                this.getStatus();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(e.response?.data?.message || this.$t("bots.rename_failed"));
-            }
-        },
-        async forceAnnounce(bot) {
-            try {
-                await window.api.post(apiPath("/bots/announce"), { bot_id: bot.id });
-                ToastUtils.success(this.$t("bots.announce_triggered"));
-                this.getStatus();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(e.response?.data?.message || this.$t("bots.announce_failed"));
-            }
-        },
-        botLastError(bot) {
-            const t = (bot?.last_error || "").trim();
-            return t;
-        },
-        closeProcessLog() {
-            this.processLogModalBot = null;
-            this.processLogText = "";
-            this.processLogTruncated = false;
-            this.processLogLoading = false;
-        },
-        async openProcessLog(bot) {
-            this.processLogModalBot = bot;
-            this.processLogText = "";
-            this.processLogTruncated = false;
-            this.processLogLoading = true;
-            try {
-                const response = await botsApi.getSubprocessLog({
-                    params: { bot_id: bot.id },
-                });
-                this.processLogText =
-                    response.data.log === null || response.data.log === undefined ? "" : String(response.data.log);
-                this.processLogTruncated = Boolean(response.data.truncated);
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(e.response?.data?.message || this.$t("bots.process_log_failed"));
-                this.closeProcessLog();
-            } finally {
-                this.processLogLoading = false;
-            }
-        },
-        copyProcessLog() {
-            const t = (this.processLogText || "").trim();
-            if (!t) {
-                return;
-            }
-            navigator.clipboard.writeText(this.processLogText);
-            ToastUtils.success(this.$t("bots.process_log_copied"));
-        },
-        displayIconFor(bot) {
-            if (bot.icon && bot.icon.icon_name) {
-                return bot.icon;
-            }
-            if (bot.icon_cleared) {
-                return null;
-            }
-            const templateId = bot.template_id || bot.template;
-            const template = (this.templates || []).find((t) => t.id === templateId);
-            const spec = template && template.default_icon;
-            return spec && spec.icon_name ? spec : null;
-        },
-        lxmfAddressFor(bot) {
-            const raw = bot.lxmf_address || bot.full_address;
-            if (!raw || typeof raw !== "string") {
-                return "";
-            }
-            const h = raw.trim().toLowerCase();
-            return h.length === 32 && /^[0-9a-f]+$/.test(h) ? h : "";
-        },
-        openChatWithBot(bot) {
-            const h = this.lxmfAddressFor(bot);
-            if (!h) {
-                return;
-            }
-            const routeName = this.$route?.meta?.isPopout ? "messages-popout" : "messages";
-            this.$router.push({ name: routeName, params: { destinationHash: h } });
-        },
-        copyLxmfAddress(bot) {
-            const h = this.lxmfAddressFor(bot);
-            if (!h) {
-                return;
-            }
-            navigator.clipboard.writeText(h);
-            ToastUtils.success(this.$t("translator.copied_to_clipboard"));
-        },
-        formatRelativeSince(iso) {
-            if (!iso) {
-                return "";
-            }
-            let t;
-            try {
-                t = new Date(iso).getTime();
-            } catch {
-                return String(iso);
-            }
-            if (Number.isNaN(t)) {
-                return String(iso);
-            }
-            const now = Date.now() + 0 * this.relativeTimerTick;
-            let sec = Math.floor((now - t) / 1000);
-            if (sec < 0) {
-                sec = 0;
-            }
-            if (sec < 60) {
-                return `${sec}s`;
-            }
-            const min = Math.floor(sec / 60);
-            if (min < 60) {
-                return min === 1 ? `${min}m` : `${min}m`;
-            }
-            const h = Math.floor(min / 60);
-            if (h < 24) {
-                return h === 1 ? `${h}h` : `${h}h`;
-            }
-            const d = Math.floor(h / 24);
-            if (d < 30) {
-                return d === 1 ? "1 day" : `${d} days`;
-            }
-            const mo = Math.floor(d / 30);
-            if (d < 365) {
-                return mo === 1 ? "1 month" : `${mo} months`;
-            }
-            const y = Math.floor(d / 365);
-            return y === 1 ? "1 year" : `${y} years`;
-        },
-        openLxmfConfig(bot) {
-            this.lxmfConfigModalBot = bot;
-            this.lxmfConfigDraft = draftFromBotLxmfConfig(bot.lxmf_config);
-        },
-        closeLxmfConfig() {
-            this.lxmfConfigModalBot = null;
-            this.lxmfConfigDraft = defaultLxmfConfigDraft();
-            this.lxmfConfigSaving = false;
-        },
-        formatEffectiveLxmfConfig(effective) {
-            if (!effective || typeof effective !== "object") {
-                return "";
-            }
-            return JSON.stringify(effective, null, 2);
-        },
-        async saveLxmfConfig() {
-            if (!this.lxmfConfigModalBot || this.lxmfConfigSaving) {
-                return;
-            }
-            if (this.lxmfConfigDraft.propagation_mode === "manual") {
-                const node = (this.lxmfConfigDraft.propagation_node || "").trim().toLowerCase();
-                if (!/^[0-9a-f]{32}$/.test(node)) {
-                    ToastUtils.error(this.$t("bots.lxmf_config_manual_node_required"));
-                    return;
-                }
-            }
-            this.lxmfConfigSaving = true;
-            try {
-                const patch = buildLxmfConfigPatch(this.lxmfConfigDraft, { clearEmpty: true });
-                await window.api.patch(apiPath("/bots/lxmf-config"), {
-                    bot_id: this.lxmfConfigModalBot.id,
-                    lxmf_config: patch,
-                });
-                ToastUtils.success(this.$t("bots.lxmf_config_saved"));
-                if (this.lxmfConfigModalBot.running) {
-                    ToastUtils.info(this.$t("bots.lxmf_config_restart_hint"));
-                }
-                this.closeLxmfConfig();
-                this.getStatus();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(e.response?.data?.message || this.$t("bots.lxmf_config_failed"));
-            } finally {
-                this.lxmfConfigSaving = false;
-            }
-        },
-        openIconEditor(bot) {
-            this.iconModalBot = bot;
-            this.iconDraft = bot.icon && bot.icon.icon_name ? { ...bot.icon } : null;
-        },
-        closeIconEditor() {
-            this.iconModalBot = null;
-            this.iconDraft = null;
-            this.iconSaving = false;
-        },
-        async saveIcon() {
-            if (!this.iconModalBot || this.iconSaving) {
-                return;
-            }
-            this.iconSaving = true;
-            try {
-                await window.api.patch(apiPath("/bots/update"), {
-                    bot_id: this.iconModalBot.id,
-                    icon: this.iconDraft,
-                });
-                ToastUtils.success(this.$t("bots.icon_saved"));
-                if (this.iconModalBot.running) {
-                    ToastUtils.info(this.$t("bots.restart_hint_generic"));
-                }
-                this.closeIconEditor();
-                this.getStatus();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(e.response?.data?.message || this.$t("bots.icon_save_failed"));
-            } finally {
-                this.iconSaving = false;
-            }
-        },
-        openCustomEditor(bot) {
-            this.customModalBot = bot;
-            this.customDraft = draftFromBotCustom(bot.custom);
-        },
-        closeCustomEditor() {
-            this.customModalBot = null;
-            this.customDraft = defaultCustomDraft();
-            this.customSaving = false;
-        },
-        async saveCustom() {
-            if (!this.customModalBot || this.customSaving) {
-                return;
-            }
-            const payload = buildCustomPayload(this.customDraft);
-            if (payload.commands.length === 0) {
-                ToastUtils.error(this.$t("bots.custom_requires_command"));
-                return;
-            }
-            this.customSaving = true;
-            try {
-                await window.api.patch(apiPath("/bots/update"), {
-                    bot_id: this.customModalBot.id,
-                    custom: payload,
-                });
-                ToastUtils.success(this.$t("bots.custom_saved"));
-                if (this.customModalBot.running) {
-                    ToastUtils.info(this.$t("bots.restart_hint_generic"));
-                }
-                this.closeCustomEditor();
-                this.getStatus();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(e.response?.data?.message || this.$t("bots.custom_save_failed"));
-            } finally {
-                this.customSaving = false;
-            }
-        },
-        openRrcEditor(bot) {
-            this.rrcModalBot = bot;
-            this.rrcDraft = draftFromBotRrc(bot.rrc);
-        },
-        closeRrcEditor() {
-            this.rrcModalBot = null;
-            this.rrcDraft = defaultRrcDraft();
-            this.rrcSaving = false;
-        },
-        async saveRrc() {
-            if (!this.rrcModalBot || this.rrcSaving) {
-                return;
-            }
-            const payload = buildRrcPayload(this.rrcDraft);
-            if (!/^[0-9a-f]{32}$/.test(payload.hub)) {
-                ToastUtils.error(this.$t("bots.rrc_hub_required"));
-                return;
-            }
-            this.rrcSaving = true;
-            try {
-                await window.api.patch(apiPath("/bots/update"), {
-                    bot_id: this.rrcModalBot.id,
-                    rrc: payload,
-                });
-                ToastUtils.success(this.$t("bots.rrc_saved"));
-                if (this.rrcModalBot.running) {
-                    ToastUtils.info(this.$t("bots.restart_hint_generic"));
-                }
-                this.closeRrcEditor();
-                this.getStatus();
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(e.response?.data?.message || this.$t("bots.rrc_save_failed"));
-            } finally {
-                this.rrcSaving = false;
-            }
-        },
-        formatUptime(seconds) {
-            let s = Math.max(0, Number(seconds) || 0);
-            const d = Math.floor(s / 86400);
-            s -= d * 86400;
-            const h = Math.floor(s / 3600);
-            s -= h * 3600;
-            const m = Math.floor(s / 60);
-            s -= m * 60;
-            if (d) {
-                return `${d}d ${h}h`;
-            }
-            if (h) {
-                return `${h}h ${m}m`;
-            }
-            if (m) {
-                return `${m}m ${Math.floor(s)}s`;
-            }
-            return `${Math.floor(s)}s`;
-        },
-    },
-};
+    }
+    lxmfConfigSaving.value = true;
+    try {
+        const patch = buildLxmfConfigPatch(lxmfConfigDraft.value, { clearEmpty: true });
+        await window.api.patch(apiPath("/bots/lxmf-config"), {
+            bot_id: lxmfConfigModalBot.value.id,
+            lxmf_config: patch,
+        });
+        ToastUtils.success(t("bots.lxmf_config_saved"));
+        if (lxmfConfigModalBot.value.running) {
+            ToastUtils.info(t("bots.lxmf_config_restart_hint"));
+        }
+        closeLxmfConfig();
+        getStatus();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(e.response?.data?.message || t("bots.lxmf_config_failed"));
+    } finally {
+        lxmfConfigSaving.value = false;
+    }
+}
+
+function openIconEditor(bot) {
+    iconModalBot.value = bot;
+    iconDraft.value = bot.icon && bot.icon.icon_name ? { ...bot.icon } : null;
+}
+
+function closeIconEditor() {
+    iconModalBot.value = null;
+    iconDraft.value = null;
+    iconSaving.value = false;
+}
+
+async function saveIcon() {
+    if (!iconModalBot.value || iconSaving.value) {
+        return;
+    }
+    iconSaving.value = true;
+    try {
+        await window.api.patch(apiPath("/bots/update"), {
+            bot_id: iconModalBot.value.id,
+            icon: iconDraft.value,
+        });
+        ToastUtils.success(t("bots.icon_saved"));
+        if (iconModalBot.value.running) {
+            ToastUtils.info(t("bots.restart_hint_generic"));
+        }
+        closeIconEditor();
+        getStatus();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(e.response?.data?.message || t("bots.icon_save_failed"));
+    } finally {
+        iconSaving.value = false;
+    }
+}
+
+function openCustomEditor(bot) {
+    customModalBot.value = bot;
+    customDraft.value = draftFromBotCustom(bot.custom);
+}
+
+function closeCustomEditor() {
+    customModalBot.value = null;
+    customDraft.value = defaultCustomDraft();
+    customSaving.value = false;
+}
+
+async function saveCustom() {
+    if (!customModalBot.value || customSaving.value) {
+        return;
+    }
+    const payload = buildCustomPayload(customDraft.value);
+    if (payload.commands.length === 0) {
+        ToastUtils.error(t("bots.custom_requires_command"));
+        return;
+    }
+    customSaving.value = true;
+    try {
+        await window.api.patch(apiPath("/bots/update"), {
+            bot_id: customModalBot.value.id,
+            custom: payload,
+        });
+        ToastUtils.success(t("bots.custom_saved"));
+        if (customModalBot.value.running) {
+            ToastUtils.info(t("bots.restart_hint_generic"));
+        }
+        closeCustomEditor();
+        getStatus();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(e.response?.data?.message || t("bots.custom_save_failed"));
+    } finally {
+        customSaving.value = false;
+    }
+}
+
+function openRrcEditor(bot) {
+    rrcModalBot.value = bot;
+    rrcDraft.value = draftFromBotRrc(bot.rrc);
+}
+
+function closeRrcEditor() {
+    rrcModalBot.value = null;
+    rrcDraft.value = defaultRrcDraft();
+    rrcSaving.value = false;
+}
+
+async function saveRrc() {
+    if (!rrcModalBot.value || rrcSaving.value) {
+        return;
+    }
+    const payload = buildRrcPayload(rrcDraft.value);
+    if (!/^[0-9a-f]{32}$/.test(payload.hub)) {
+        ToastUtils.error(t("bots.rrc_hub_required"));
+        return;
+    }
+    rrcSaving.value = true;
+    try {
+        await window.api.patch(apiPath("/bots/update"), {
+            bot_id: rrcModalBot.value.id,
+            rrc: payload,
+        });
+        ToastUtils.success(t("bots.rrc_saved"));
+        if (rrcModalBot.value.running) {
+            ToastUtils.info(t("bots.restart_hint_generic"));
+        }
+        closeRrcEditor();
+        getStatus();
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(e.response?.data?.message || t("bots.rrc_save_failed"));
+    } finally {
+        rrcSaving.value = false;
+    }
+}
+
+function formatUptime(seconds) {
+    let s = Math.max(0, Number(seconds) || 0);
+    const d = Math.floor(s / 86400);
+    s -= d * 86400;
+    const h = Math.floor(s / 3600);
+    s -= h * 3600;
+    const m = Math.floor(s / 60);
+    s -= m * 60;
+    if (d) {
+        return `${d}d ${h}h`;
+    }
+    if (h) {
+        return `${h}h ${m}m`;
+    }
+    if (m) {
+        return `${m}m ${Math.floor(s)}s`;
+    }
+    return `${Math.floor(s)}s`;
+}
+
+watch(
+    () => networkStore.liveTransportReady,
+    () => {
+        startStatusPollInterval();
+    }
+);
+
+onMounted(() => {
+    getStatus();
+    startStatusPollInterval();
+    GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    relativeTimerInterval = setInterval(() => {
+        relativeTimerTick.value += 1;
+    }, 1000);
+});
+
+onBeforeUnmount(() => {
+    if (refreshInterval) {
+        clearInterval(refreshInterval);
+    }
+    if (relativeTimerInterval) {
+        clearInterval(relativeTimerInterval);
+    }
+    GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+});
+
+defineExpose({
+    loading,
+    bots,
+    exportIdentity,
+    openLxmfConfig,
+    lxmfConfigModalBot,
+    lxmfConfigDraft,
+    saveLxmfConfig,
+});
 </script>
 
 <style scoped>

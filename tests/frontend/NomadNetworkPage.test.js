@@ -238,7 +238,7 @@ describe("NomadNetworkPage.vue", () => {
         window.history.replaceState({ position: 2, current: "/tools" }, "");
         const next = vi.fn();
 
-        wrapper.vm.$options.beforeRouteLeave.call(wrapper.vm, {}, {}, next);
+        wrapper.vm.beforeRouteLeave({}, {}, next);
 
         expect(next).toHaveBeenCalledTimes(1);
         expect(next).toHaveBeenCalledWith();
@@ -252,7 +252,7 @@ describe("NomadNetworkPage.vue", () => {
         window.history.replaceState({ position: 3, current: "/tools" }, "");
         const next = vi.fn();
 
-        wrapper.vm.$options.beforeRouteLeave.call(wrapper.vm, {}, {}, next);
+        wrapper.vm.beforeRouteLeave({}, {}, next);
 
         expect(next).toHaveBeenCalledWith(false);
         expect(wrapper.vm.$router.replace).not.toHaveBeenCalled();
@@ -269,7 +269,7 @@ describe("NomadNetworkPage.vue", () => {
         window.history.replaceState({ position: 4, current: "/popout/nomadnetwork/bbbb" }, "");
         const next = vi.fn();
 
-        wrapper.vm.$options.beforeRouteLeave.call(wrapper.vm, {}, {}, next);
+        wrapper.vm.beforeRouteLeave({}, {}, next);
 
         expect(next).toHaveBeenCalledTimes(1);
         expect(next).not.toHaveBeenCalledWith(false);
@@ -1634,7 +1634,7 @@ describe("NomadNetworkPage.vue", () => {
             const wrapper = mountNomadNetworkPage({ destinationHash: hash });
             wrapper.vm.selectedNode = { destination_hash: hash, display_name: "Node" };
             wrapper.vm.favourites = [];
-            wrapper.vm.reloadNodePage = vi.fn();
+            const reloadSpy = vi.spyOn(wrapper.vm, "reloadNodePage").mockImplementation(() => {});
             const favouritesAfter = [
                 {
                     destination_hash: hash,
@@ -1664,8 +1664,9 @@ describe("NomadNetworkPage.vue", () => {
                 display_name: "Node",
                 aspect: "nomadnetwork.node",
             });
-            expect(wrapper.vm.reloadNodePage).toHaveBeenCalledTimes(1);
+            expect(reloadSpy).toHaveBeenCalledTimes(1);
             expect(wrapper.vm.selectedNodeIdentifiesOnConnect).toBe(true);
+            reloadSpy.mockRestore();
             wrapper.unmount();
         });
     });
@@ -1930,7 +1931,7 @@ describe("NomadNetworkPage.vue", () => {
             wrapper.vm.selectedNode = { destination_hash: hash };
             wrapper.vm.config = { nomad_image_loading_policy: "manual" };
             wrapper.vm.crashTabImages = [{ url: ":/file/img.webp", alt: "test" }];
-            wrapper.vm.setCrashTabImage = vi.fn();
+            const setCrashTabImageSpy = vi.spyOn(wrapper.vm, "setCrashTabImage").mockImplementation(() => {});
             wrapper.vm.loadNomadImage(wrapper.vm.crashTabImages[0], 0);
             const requestId = wrapper.vm.nomadImageDownloadCallbacks[0].requestId;
             wrapper.vm.onWsErrorEvent({
@@ -1940,9 +1941,10 @@ describe("NomadNetworkPage.vue", () => {
                 request_id: requestId,
             });
             expect(wrapper.vm.nomadImageDownloadCallbacks[0]).toBeUndefined();
-            const lastCall = wrapper.vm.setCrashTabImage.mock.calls.at(-1);
+            const lastCall = setCrashTabImageSpy.mock.calls.at(-1);
             expect(lastCall[1]).toBe("error");
             expect(lastCall[2].reason).toBe("Rate limit exceeded");
+            setCrashTabImageSpy.mockRestore();
         });
 
         it("fails a pending image download when the ws send is refused", async () => {
@@ -1952,12 +1954,13 @@ describe("NomadNetworkPage.vue", () => {
             wrapper.vm.selectedNode = { destination_hash: hash };
             wrapper.vm.config = { nomad_image_loading_policy: "manual" };
             wrapper.vm.crashTabImages = [{ url: ":/file/img.webp", alt: "test" }];
-            wrapper.vm.setCrashTabImage = vi.fn();
+            const setCrashTabImageSpy = vi.spyOn(wrapper.vm, "setCrashTabImage").mockImplementation(() => {});
             WebSocketConnection.send.mockReturnValueOnce(false);
             wrapper.vm.loadNomadImage(wrapper.vm.crashTabImages[0], 0);
             expect(wrapper.vm.nomadImageDownloadCallbacks[0]).toBeUndefined();
-            const lastCall = wrapper.vm.setCrashTabImage.mock.calls.at(-1);
+            const lastCall = setCrashTabImageSpy.mock.calls.at(-1);
             expect(lastCall[1]).toBe("error");
+            setCrashTabImageSpy.mockRestore();
         });
 
         it("does not cache images in private browsing", () => {

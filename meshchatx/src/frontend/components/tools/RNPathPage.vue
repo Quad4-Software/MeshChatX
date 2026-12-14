@@ -30,18 +30,18 @@
             <div class="-mx-3 sm:mx-0 overflow-x-auto border-b border-sem-border">
                 <div class="flex min-w-0 px-3 sm:px-0">
                     <button
-                        v-for="t in ['table', 'rates', 'actions']"
-                        :key="t"
+                        v-for="tabName in ['table', 'rates', 'actions']"
+                        :key="tabName"
                         type="button"
                         class="shrink-0 px-4 sm:px-6 py-3 text-sm font-semibold transition-colors border-b-2 -mb-px"
                         :class="[
-                            tab === t
+                            tab === tabName
                                 ? 'text-sem-info border-sem-info dark:text-sem-info dark:border-sem-info'
                                 : 'text-sem-fg-muted border-transparent hover:text-sem-fg text-sem-fg-muted dark:hover:text-sem-fg',
                         ]"
-                        @click="tab = t"
+                        @click="tab = tabName"
                     >
-                        {{ t.charAt(0).toUpperCase() + t.slice(1) }}
+                        {{ tabName.charAt(0).toUpperCase() + tabName.slice(1) }}
                     </button>
                 </div>
             </div>
@@ -355,7 +355,9 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
 import DialogUtils from "../../js/DialogUtils";
@@ -365,262 +367,297 @@ import ManagementIdentityPicker from "./ManagementIdentityPicker.vue";
 import { apiPath } from "../../js/constants";
 import * as rnpathApi from "../../js/api/rnpath.js";
 
-export default {
-    name: "RNPathPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-        ManagementIdentityPicker,
-    },
-    data() {
+defineOptions({ name: "RNPathPage" });
+
+const { t } = useI18n({ useScope: "global" });
+
+const tab = ref("table");
+const isLoading = ref(false);
+const pathTable = ref([]);
+const rateTable = ref([]);
+const requestHash = ref("");
+const dropViaHash = ref("");
+const searchQuery = ref("");
+const filterInterface = ref("");
+const filterHops = ref(null);
+const currentPage = ref(1);
+const itemsPerPage = ref(50);
+const totalItems = ref(0);
+const responsiveItems = ref(0);
+const unresponsiveItems = ref(0);
+const interfaces = ref([]);
+const remoteHash = ref("");
+const identityPath = ref("");
+const remoteTimeout = ref(15);
+const activeRemoteHash = ref("");
+
+const totalPages = computed(() => Math.ceil(totalItems.value / itemsPerPage.value));
+
+function remoteQueryParams() {
+    const remote = (remoteHash.value || "").trim();
+    if (!remote) {
+        return {};
+    }
+    const params = { remote };
+    if (identityPath.value) {
+        params.identity_path = identityPath.value;
+    }
+    if (remoteTimeout.value) {
+        params.timeout = remoteTimeout.value;
+    }
+    return params;
+}
+
+function clearRemote() {
+    remoteHash.value = "";
+    activeRemoteHash.value = "";
+    refreshAll();
+}
+
+async function refreshAll() {
+    isLoading.value = true;
+    try {
+        const remoteParams = remoteQueryParams();
+        if (remoteParams.remote && !remoteParams.identity_path) {
+            activeRemoteHash.value = remoteParams.remote;
+            pathTable.value = [];
+            totalItems.value = 0;
+            responsiveItems.value = 0;
+            unresponsiveItems.value = 0;
+            isLoading.value = false;
+            return;
+        }
+        const [pathRes, rateRes, ifaceRes, discRes] = await Promise.all([
+            fetchPathTable(),
+            rnpathApi.listRates({ params: remoteParams }),
+            window.api.get(apiPath("/reticulum/interfaces")),
+            window.api.get(apiPath("/reticulum/discovered-interfaces")).catch(() => ({ data: {} })),
+        ]);
+        pathTable.value = pathRes.table;
+        totalItems.value = pathRes.total;
+        responsiveItems.value = pathRes.responsive;
+        unresponsiveItems.value = pathRes.unresponsive;
+        activeRemoteHash.value = pathRes.remote || rateRes.data?.remote || "";
+        rateTable.value = rateRes.data.rates;
+        const nameSet = new Set(Object.keys(ifaceRes.data?.interfaces || {}));
+        for (const row of discRes.data?.active || []) {
+            if (row?.name) {
+                nameSet.add(String(row.name));
+            }
+        }
+        for (const d of discRes.data?.interfaces || []) {
+            if (d && typeof d === "object" && d.name) {
+                nameSet.add(String(d.name));
+            }
+        }
+        interfaces.value = Array.from(nameSet).sort();
+    } catch (e) {
+        console.error(e);
+        const detail = e?.response?.data?.message || e?.message || "";
+        ToastUtils.error(detail ? `${t("tools.rnpath.failed_fetch")}: ${detail}` : t("tools.rnpath.failed_fetch"));
+    } finally {
+        isLoading.value = false;
+    }
+}
+
+async function refreshTable() {
+    isLoading.value = true;
+    try {
+        const res = await fetchPathTable();
+        pathTable.value = res.table;
+        totalItems.value = res.total;
+        responsiveItems.value = res.responsive;
+        unresponsiveItems.value = res.unresponsive;
+        activeRemoteHash.value = res.remote || "";
+    } catch (e) {
+        console.error(e);
+        const detail = e?.response?.data?.message || e?.message || "";
+        ToastUtils.error(detail ? `${t("tools.rnpath.failed_fetch")}: ${detail}` : t("tools.rnpath.failed_fetch"));
+    } finally {
+        isLoading.value = false;
+    }
+}
+
+async function fetchPathTable() {
+    const remoteParams = remoteQueryParams();
+    if (remoteParams.remote && !remoteParams.identity_path) {
         return {
-            tab: "table",
-            isLoading: false,
-            pathTable: [],
-            rateTable: [],
-            requestHash: "",
-            dropViaHash: "",
-            // Pagination & Filtering
-            searchQuery: "",
-            filterInterface: "",
-            filterHops: null,
-            currentPage: 1,
-            itemsPerPage: 50,
-            totalItems: 0,
-            responsiveItems: 0,
-            unresponsiveItems: 0,
-            interfaces: [],
-            remoteHash: "",
-            identityPath: "",
-            remoteTimeout: 15,
-            activeRemoteHash: "",
+            table: [],
+            total: 0,
+            responsive: 0,
+            unresponsive: 0,
+            remote: remoteParams.remote,
         };
-    },
-    computed: {
-        totalPages() {
-            return Math.ceil(this.totalItems / this.itemsPerPage);
-        },
-    },
-    watch: {
-        searchQuery() {
-            this.currentPage = 1;
-            this.refreshTable();
-        },
-        filterInterface() {
-            this.currentPage = 1;
-            this.refreshTable();
-        },
-        filterHops() {
-            this.currentPage = 1;
-            this.refreshTable();
-        },
-        currentPage() {
-            this.refreshTable();
-        },
-        itemsPerPage() {
-            this.currentPage = 1;
-            this.refreshTable();
-        },
-    },
-    mounted() {
-        this.refreshAll();
-    },
-    methods: {
-        remoteQueryParams() {
-            const remote = (this.remoteHash || "").trim();
-            if (!remote) {
-                return {};
-            }
-            const params = { remote };
-            if (this.identityPath) {
-                params.identity_path = this.identityPath;
-            }
-            if (this.remoteTimeout) {
-                params.timeout = this.remoteTimeout;
-            }
-            return params;
-        },
-        clearRemote() {
-            this.remoteHash = "";
-            this.activeRemoteHash = "";
-            this.refreshAll();
-        },
-        async refreshAll() {
-            this.isLoading = true;
-            try {
-                const remoteParams = this.remoteQueryParams();
-                if (remoteParams.remote && !remoteParams.identity_path) {
-                    this.activeRemoteHash = remoteParams.remote;
-                    this.pathTable = [];
-                    this.totalItems = 0;
-                    this.responsiveItems = 0;
-                    this.unresponsiveItems = 0;
-                    this.isLoading = false;
-                    return;
-                }
-                const [pathRes, rateRes, ifaceRes, discRes] = await Promise.all([
-                    this.fetchPathTable(),
-                    rnpathApi.listRates({ params: remoteParams }),
-                    window.api.get(apiPath("/reticulum/interfaces")),
-                    window.api.get(apiPath("/reticulum/discovered-interfaces")).catch(() => ({ data: {} })),
-                ]);
-                this.pathTable = pathRes.table;
-                this.totalItems = pathRes.total;
-                this.responsiveItems = pathRes.responsive;
-                this.unresponsiveItems = pathRes.unresponsive;
-                this.activeRemoteHash = pathRes.remote || rateRes.data?.remote || "";
-                this.rateTable = rateRes.data.rates;
-                const nameSet = new Set(Object.keys(ifaceRes.data?.interfaces || {}));
-                for (const row of discRes.data?.active || []) {
-                    if (row?.name) {
-                        nameSet.add(String(row.name));
-                    }
-                }
-                for (const d of discRes.data?.interfaces || []) {
-                    if (d && typeof d === "object" && d.name) {
-                        nameSet.add(String(d.name));
-                    }
-                }
-                this.interfaces = Array.from(nameSet).sort();
-            } catch (e) {
-                console.error(e);
-                const detail = e?.response?.data?.message || e?.message || "";
-                ToastUtils.error(
-                    detail ? `${this.$t("tools.rnpath.failed_fetch")}: ${detail}` : this.$t("tools.rnpath.failed_fetch")
-                );
-            } finally {
-                this.isLoading = false;
-            }
-        },
-        async refreshTable() {
-            this.isLoading = true;
-            try {
-                const res = await this.fetchPathTable();
-                this.pathTable = res.table;
-                this.totalItems = res.total;
-                this.responsiveItems = res.responsive;
-                this.unresponsiveItems = res.unresponsive;
-                this.activeRemoteHash = res.remote || "";
-            } catch (e) {
-                console.error(e);
-                const detail = e?.response?.data?.message || e?.message || "";
-                ToastUtils.error(
-                    detail ? `${this.$t("tools.rnpath.failed_fetch")}: ${detail}` : this.$t("tools.rnpath.failed_fetch")
-                );
-            } finally {
-                this.isLoading = false;
-            }
-        },
-        async fetchPathTable() {
-            const remoteParams = this.remoteQueryParams();
-            if (remoteParams.remote && !remoteParams.identity_path) {
-                // Remote queries require a management identity. skip the
-                // request instead of returning a guaranteed 400 per poll.
-                return {
-                    table: [],
-                    total: 0,
-                    responsive: 0,
-                    unresponsive: 0,
-                    remote: remoteParams.remote,
-                };
-            }
-            let hops = undefined;
-            if (this.filterHops !== null && this.filterHops !== "") {
-                const parsed = Number(this.filterHops);
-                if (!Number.isFinite(parsed)) {
-                    throw new Error(this.$t("tools.rnpath.invalid_hops"));
-                }
-                hops = parsed;
-            }
-            const params = {
-                page: this.currentPage,
-                limit: this.itemsPerPage,
-                search: (this.searchQuery || "").slice(0, 200) || undefined,
-                interface: this.filterInterface || undefined,
-                hops,
-                ...remoteParams,
-            };
-            const res = await rnpathApi.getTable({ params });
-            return res.data;
-        },
-        getStateColor(state) {
-            if (state === 2) return "bg-sem-success/15 text-sem-success dark:bg-sem-success/15 dark:text-sem-success";
-            if (state === 1) return "bg-sem-danger/15 text-sem-danger dark:bg-sem-danger/15 dark:text-sem-danger";
-            return "bg-sem-surface-muted text-sem-fg bg-sem-surface dark:text-sem-fg-muted";
-        },
-        getStateText(state) {
-            if (state === 2) return "RESPONSIVE";
-            if (state === 1) return "UNRESPONSIVE";
-            return "UNKNOWN";
-        },
-        async dropPath(hash) {
-            if (!(await DialogUtils.confirm(this.$t("tools.rnpath.drop_confirm", { hash })))) {
-                return;
-            }
-            try {
-                const res = await window.api.post(apiPath("/rnpath/drop"), { destination_hash: hash });
-                if (res.data.success) {
-                    ToastUtils.success(this.$t("tools.rnpath.path_dropped"));
-                    this.refreshAll();
-                } else {
-                    ToastUtils.error(this.$t("tools.rnpath.failed_drop"));
-                }
-            } catch {
-                ToastUtils.error(this.$t("tools.rnpath.error_drop"));
-            }
-        },
-        async requestPath() {
-            try {
-                await window.api.post(apiPath("/rnpath/request"), { destination_hash: this.requestHash });
-                ToastUtils.success(this.$t("tools.rnpath.path_requested", { hash: this.requestHash.substring(0, 8) }));
-                this.requestHash = "";
-            } catch {
-                ToastUtils.error(this.$t("tools.rnpath.failed_request"));
-            }
-        },
-        async dropAllVia() {
-            if (!(await DialogUtils.confirm(this.$t("tools.rnpath.drop_via_confirm", { hash: this.dropViaHash })))) {
-                return;
-            }
-            try {
-                const res = await window.api.post(apiPath("/rnpath/drop-via"), {
-                    transport_instance_hash: this.dropViaHash,
-                });
-                if (res.data.success) {
-                    ToastUtils.success(this.$t("tools.rnpath.paths_dropped"));
-                    this.dropViaHash = "";
-                    this.refreshAll();
-                }
-            } catch {
-                ToastUtils.error(this.$t("tools.rnpath.failed_drop_paths"));
-            }
-        },
-        async dropAnnounceQueues() {
-            if (!(await DialogUtils.confirm(this.$t("tools.rnpath.purge_confirm")))) {
-                return;
-            }
-            try {
-                await window.api.post(apiPath("/rnpath/drop-queues"));
-                ToastUtils.success(this.$t("tools.rnpath.queues_purged"));
-            } catch {
-                ToastUtils.error(this.$t("tools.rnpath.failed_purge"));
-            }
-        },
-        calculateRate(rate) {
-            if (rate.timestamps.length === 0) return 0;
-            const startTs = rate.timestamps[0];
-            const span = Math.max(Date.now() / 1000 - startTs, 3600.0);
-            const spanHours = span / 3600.0;
-            return (rate.timestamps.length / spanHours).toFixed(2);
-        },
-        formatDate(ts) {
-            return new Date(ts * 1000).toLocaleString();
-        },
-        formatTimeAgo(ts) {
-            return Utils.formatSecondsAgo(Math.floor(Date.now() / 1000 - ts));
-        },
-    },
-};
+    }
+    let hops = undefined;
+    if (filterHops.value !== null && filterHops.value !== "") {
+        const parsed = Number(filterHops.value);
+        if (!Number.isFinite(parsed)) {
+            throw new Error(t("tools.rnpath.invalid_hops"));
+        }
+        hops = parsed;
+    }
+    const params = {
+        page: currentPage.value,
+        limit: itemsPerPage.value,
+        search: (searchQuery.value || "").slice(0, 200) || undefined,
+        interface: filterInterface.value || undefined,
+        hops,
+        ...remoteParams,
+    };
+    const res = await rnpathApi.getTable({ params });
+    return res.data;
+}
+
+function getStateColor(state) {
+    if (state === 2) return "bg-sem-success/15 text-sem-success dark:bg-sem-success/15 dark:text-sem-success";
+    if (state === 1) return "bg-sem-danger/15 text-sem-danger dark:bg-sem-danger/15 dark:text-sem-danger";
+    return "bg-sem-surface-muted text-sem-fg bg-sem-surface dark:text-sem-fg-muted";
+}
+
+function getStateText(state) {
+    if (state === 2) return "RESPONSIVE";
+    if (state === 1) return "UNRESPONSIVE";
+    return "UNKNOWN";
+}
+
+async function dropPath(hash) {
+    if (!(await DialogUtils.confirm(t("tools.rnpath.drop_confirm", { hash })))) {
+        return;
+    }
+    try {
+        const res = await window.api.post(apiPath("/rnpath/drop"), { destination_hash: hash });
+        if (res.data.success) {
+            ToastUtils.success(t("tools.rnpath.path_dropped"));
+            refreshAll();
+        } else {
+            ToastUtils.error(t("tools.rnpath.failed_drop"));
+        }
+    } catch {
+        ToastUtils.error(t("tools.rnpath.error_drop"));
+    }
+}
+
+async function requestPath() {
+    try {
+        await window.api.post(apiPath("/rnpath/request"), { destination_hash: requestHash.value });
+        ToastUtils.success(t("tools.rnpath.path_requested", { hash: requestHash.value.substring(0, 8) }));
+        requestHash.value = "";
+    } catch {
+        ToastUtils.error(t("tools.rnpath.failed_request"));
+    }
+}
+
+async function dropAllVia() {
+    if (!(await DialogUtils.confirm(t("tools.rnpath.drop_via_confirm", { hash: dropViaHash.value })))) {
+        return;
+    }
+    try {
+        const res = await window.api.post(apiPath("/rnpath/drop-via"), {
+            transport_instance_hash: dropViaHash.value,
+        });
+        if (res.data.success) {
+            ToastUtils.success(t("tools.rnpath.paths_dropped"));
+            dropViaHash.value = "";
+            refreshAll();
+        }
+    } catch {
+        ToastUtils.error(t("tools.rnpath.failed_drop_paths"));
+    }
+}
+
+async function dropAnnounceQueues() {
+    if (!(await DialogUtils.confirm(t("tools.rnpath.purge_confirm")))) {
+        return;
+    }
+    try {
+        await window.api.post(apiPath("/rnpath/drop-queues"));
+        ToastUtils.success(t("tools.rnpath.queues_purged"));
+    } catch {
+        ToastUtils.error(t("tools.rnpath.failed_purge"));
+    }
+}
+
+function calculateRate(rate) {
+    if (rate.timestamps.length === 0) return 0;
+    const startTs = rate.timestamps[0];
+    const span = Math.max(Date.now() / 1000 - startTs, 3600.0);
+    const spanHours = span / 3600.0;
+    return (rate.timestamps.length / spanHours).toFixed(2);
+}
+
+function formatDate(ts) {
+    return new Date(ts * 1000).toLocaleString();
+}
+
+function formatTimeAgo(ts) {
+    return Utils.formatSecondsAgo(Math.floor(Date.now() / 1000 - ts));
+}
+
+watch(searchQuery, () => {
+    currentPage.value = 1;
+    refreshTable();
+});
+
+watch(filterInterface, () => {
+    currentPage.value = 1;
+    refreshTable();
+});
+
+watch(filterHops, () => {
+    currentPage.value = 1;
+    refreshTable();
+});
+
+watch(currentPage, () => {
+    refreshTable();
+});
+
+watch(itemsPerPage, () => {
+    currentPage.value = 1;
+    refreshTable();
+});
+
+onMounted(() => {
+    refreshAll();
+});
+
+defineExpose({
+    tab,
+    isLoading,
+    pathTable,
+    rateTable,
+    requestHash,
+    dropViaHash,
+    searchQuery,
+    filterInterface,
+    filterHops,
+    currentPage,
+    itemsPerPage,
+    totalItems,
+    responsiveItems,
+    unresponsiveItems,
+    interfaces,
+    remoteHash,
+    identityPath,
+    remoteTimeout,
+    activeRemoteHash,
+    totalPages,
+    remoteQueryParams,
+    clearRemote,
+    refreshAll,
+    refreshTable,
+    fetchPathTable,
+    getStateColor,
+    getStateText,
+    dropPath,
+    requestPath,
+    dropAllVia,
+    dropAnnounceQueues,
+    calculateRate,
+    formatDate,
+    formatTimeAgo,
+});
 </script>
 
 <style scoped>

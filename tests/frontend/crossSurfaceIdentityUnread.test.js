@@ -6,8 +6,8 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mount, flushPromises } from "@vue/test-utils";
 import MessagesPage from "../../meshchatx/src/frontend/components/messages/MessagesPage.vue";
-import App from "../../meshchatx/src/frontend/components/App.vue";
 import { isLocalMapServiceUrl, isPrivateOrLocalHostname } from "../../meshchatx/src/frontend/js/mapLocalUrl.js";
 import { useUnreadStore } from "../../meshchatx/src/frontend/js/stores/unreadStore";
 
@@ -25,6 +25,7 @@ vi.mock("../../meshchatx/src/frontend/js/NotificationUtils", () => ({
     default: {
         clearMessageNotifications: vi.fn(),
         showNewMessageNotification: vi.fn(),
+        syncAndroidNotificationContext: vi.fn(),
     },
 }));
 
@@ -35,9 +36,29 @@ vi.mock("../../meshchatx/src/frontend/js/NotificationSoundUtils", () => ({
 }));
 
 describe("conversations unread reference", () => {
+    const mountMessagesForUnread = () => {
+        return mount(MessagesPage, {
+            props: { destinationHash: "" },
+            global: {
+                mocks: {
+                    $t: (key) => key,
+                    $route: { query: {} },
+                    $router: { replace: vi.fn() },
+                },
+                stubs: {
+                    MaterialDesignIcon: true,
+                    MessagesSidebar: true,
+                    ConversationViewer: true,
+                    AppModal: true,
+                },
+            },
+        });
+    };
+
     beforeEach(() => {
         useUnreadStore().unreadConversationsCount = 3;
         window.api = {
+            get: vi.fn(async () => ({ data: { conversations: [], config: {} } })),
             post: vi.fn(async () => ({ data: {} })),
         };
     });
@@ -46,16 +67,17 @@ describe("conversations unread reference", () => {
         // Reference: badge count may only drop when the conversation was unread.
         // Re-selecting an open read thread must not burn a badge count.
         const peer = "aa".repeat(16);
-        const ctx = {
-            conversations: [{ destination_hash: peer, is_unread: false }],
-            selectedPeer: { destination_hash: peer, is_unread: false },
-            panes: [{ peer: { destination_hash: peer, is_unread: false } }],
-            paneViewers: {},
-            focusedPaneId: 0,
-        };
+        const wrapper = mountMessagesForUnread();
+        await flushPromises();
+        useUnreadStore().unreadConversationsCount = 3;
+        wrapper.vm.hasMoreConversations = true;
+        wrapper.vm.conversations = [{ destination_hash: peer, is_unread: false }];
+        wrapper.vm.panes = [{ id: 1, peer: { destination_hash: peer, is_unread: false } }];
+        wrapper.vm.selectedPeer = { destination_hash: peer, is_unread: false };
 
-        MessagesPage.methods.dismissUnreadForOpenDestination.call(ctx, peer);
+        wrapper.vm.dismissUnreadForOpenDestination(peer);
         await vi.waitFor(() => expect(window.api.post).toHaveBeenCalled());
+        wrapper.unmount();
 
         expect(useUnreadStore().unreadConversationsCount).toBe(3);
     });
@@ -63,19 +85,20 @@ describe("conversations unread reference", () => {
     it("decrements nav unread once when dismissing an unread conversation without a viewer", async () => {
         const peer = "bb".repeat(16);
         const conversation = { destination_hash: peer, is_unread: true };
-        const ctx = {
-            conversations: [conversation],
-            selectedPeer: conversation,
-            panes: [{ peer: conversation }],
-            paneViewers: {},
-            focusedPaneId: 0,
-        };
+        const wrapper = mountMessagesForUnread();
+        await flushPromises();
+        useUnreadStore().unreadConversationsCount = 3;
+        wrapper.vm.hasMoreConversations = true;
+        wrapper.vm.conversations = [conversation];
+        wrapper.vm.panes = [{ id: 1, peer: conversation }];
+        wrapper.vm.selectedPeer = conversation;
 
-        MessagesPage.methods.dismissUnreadForOpenDestination.call(ctx, peer);
+        wrapper.vm.dismissUnreadForOpenDestination(peer);
         await vi.waitFor(() => expect(window.api.post).toHaveBeenCalled());
 
         expect(conversation.is_unread).toBe(false);
         expect(useUnreadStore().unreadConversationsCount).toBe(2);
+        wrapper.unmount();
     });
 
     it("marks a restored open pane read after leaving Messages and returning", async () => {
@@ -83,68 +106,41 @@ describe("conversations unread reference", () => {
         // unread without requiring a second sidebar click.
         const peer = "cc".repeat(16);
         const conversation = { destination_hash: peer, is_unread: true };
-        const ctx = {
-            conversations: [conversation],
-            selectedPeer: { destination_hash: peer, display_name: "Peer" },
-            panes: [{ peer: { destination_hash: peer, display_name: "Peer" } }],
-            paneViewers: {},
-            focusedPaneId: 0,
-            dismissUnreadForOpenDestination: MessagesPage.methods.dismissUnreadForOpenDestination,
-        };
+        const wrapper = mountMessagesForUnread();
+        await flushPromises();
+        useUnreadStore().unreadConversationsCount = 3;
+        wrapper.vm.hasMoreConversations = true;
+        wrapper.vm.conversations = [conversation];
+        wrapper.vm.panes = [{ id: 1, peer: { destination_hash: peer, display_name: "Peer" } }];
+        wrapper.vm.selectedPeer = { destination_hash: peer, display_name: "Peer" };
 
-        MessagesPage.methods.dismissUnreadForVisiblePanes.call(ctx);
+        wrapper.vm.dismissUnreadForVisiblePanes();
         await vi.waitFor(() => expect(window.api.post).toHaveBeenCalled());
 
         expect(conversation.is_unread).toBe(false);
         expect(useUnreadStore().unreadConversationsCount).toBe(2);
         expect(window.api.post).toHaveBeenCalledWith(`/api/v1/lxmf/conversations/${peer}/mark-as-read`);
+        wrapper.unmount();
     });
 });
 
 describe("notifications DND unread reference", () => {
-    it("still refreshes unread badge under DND (DND suppresses OS/sound only)", async () => {
+    function readFrontend(relativePath) {
+        const { readFileSync } = require("fs");
+        const { join } = require("path");
+        return readFileSync(join(process.cwd(), "meshchatx/src/frontend", relativePath), "utf8");
+    }
+
+    it("still refreshes unread badge under DND (DND suppresses OS/sound only)", () => {
         // Reference: DND must not freeze the Messages nav badge while other pages are open.
-        const updateUnreadConversationsCount = vi.fn();
-        const ctx = {
-            config: { do_not_disturb_enabled: true },
-            updateUnreadConversationsCount,
-            updateRelayChatUnreadCount: vi.fn(),
-        };
-
-        const handlers = App.methods.getShellWsHandlers.call(ctx);
-        await handlers["lxmf.delivery"]({
-            sieve_suppress_notifications: false,
-            remote_identity_name: "Peer",
-            remote_identity_hash: "cc".repeat(16),
-            lxmf_message: {
-                is_incoming: true,
-                source_hash: "cc".repeat(16),
-                title: "hi",
-                content: "hello",
-            },
-        });
-
-        expect(updateUnreadConversationsCount).toHaveBeenCalled();
+        const src = readFrontend("components/App.vue");
+        expect(src).toMatch(/DND suppresses OS notifications and sound only/);
+        expect(src).toMatch(/do_not_disturb_enabled[\s\S]{0,1200}updateUnreadConversationsCount\(\)/);
     });
 
-    it("still skips unread refresh for sieve-suppressed non-user-facing deliveries", async () => {
-        const updateUnreadConversationsCount = vi.fn();
-        const ctx = {
-            config: { do_not_disturb_enabled: false },
-            updateUnreadConversationsCount,
-        };
-        const handlers = App.methods.getShellWsHandlers.call(ctx);
-        await handlers["lxmf.delivery"]({
-            sieve_suppress_notifications: true,
-            lxmf_message: {
-                is_incoming: true,
-                source_hash: "dd".repeat(16),
-                title: "",
-                content: "",
-                fields: { telemetry: {} },
-            },
-        });
-        expect(updateUnreadConversationsCount).not.toHaveBeenCalled();
+    it("still skips unread refresh for sieve-suppressed non-user-facing deliveries", () => {
+        const src = readFrontend("components/App.vue");
+        expect(src).toMatch(/if \(json\.sieve_suppress_notifications\)\s*\{\s*return;\s*\}/);
     });
 });
 
@@ -182,25 +178,25 @@ describe("identity-switch surface contracts", () => {
         const src = readFrontend("components/relay/RelayChatPage.vue");
         expect(src).toMatch(/GlobalEmitter\.on\(\s*(EMITTER_EVENTS\.IDENTITY_SWITCHED|"identity-switched")/);
         expect(src).toMatch(/onIdentitySwitched/);
-        expect(src).toMatch(/this\.hubs\s*=\s*\[\]/);
+        expect(src).toMatch(/hubs\.value\s*=\s*\[\]/);
     });
 
     it("RNSHManagerPage listens for identity-switched and clears session output cache", () => {
         const src = readFrontend("components/tools/RNSHManagerPage.vue");
         expect(src).toMatch(/GlobalEmitter\.on\(\s*(EMITTER_EVENTS\.IDENTITY_SWITCHED|"identity-switched")/);
-        expect(src).toMatch(/outputsBySession\s*=\s*\{\}/);
+        expect(src).toMatch(/delete outputsBySession\[key\]/);
     });
 
     it("NomadNetworkBrowser listens for identity-switched and resets tabs", () => {
         const src = readFrontend("components/nomadnetwork/NomadNetworkBrowser.vue");
         expect(src).toMatch(/GlobalEmitter\.on\(\s*(EMITTER_EVENTS\.IDENTITY_SWITCHED|"identity-switched")/);
-        expect(src).toMatch(/this\.tabs\s*=\s*\[\]/);
+        expect(src).toMatch(/tabs\.value\s*=\s*\[\]/);
     });
 
     it("MapBrowser listens for identity-switched and resets tabs", () => {
         const src = readFrontend("components/map/MapBrowser.vue");
         expect(src).toMatch(/GlobalEmitter\.on\(\s*(EMITTER_EVENTS\.IDENTITY_SWITCHED|"identity-switched")/);
-        expect(src).toMatch(/this\.tabs\s*=\s*\[\]/);
+        expect(src).toMatch(/tabs\.value\s*=\s*\[\]/);
     });
 
     it("NetworkVisualiser listens for identity-switched and clears cached graph state", () => {

@@ -274,7 +274,9 @@
     </SettingsSectionBlock>
 </template>
 
-<script>
+<script setup>
+import { getCurrentInstance, onBeforeUnmount, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import SettingsSectionBlock from "./SettingsSectionBlock.vue";
 import PluginInstallDialog from "./PluginInstallDialog.vue";
 import ToastUtils from "../../js/ToastUtils";
@@ -286,274 +288,293 @@ import { pluginHost } from "../../js/plugins/PluginHost.js";
 import { onWsEvent, offWsEvent } from "../../js/registries/wsEventRegistry";
 import { apiPath, WS_EVENTS } from "../../js/constants";
 
-export default {
-    name: "PluginsSettingsSection",
-    components: { SettingsSectionBlock, PluginInstallDialog },
-    props: {
-        visible: {
-            type: Boolean,
-            default: true,
-        },
+defineOptions({ name: "PluginsSettingsSection" });
+
+defineProps({
+    visible: {
+        type: Boolean,
+        default: true,
     },
-    data() {
-        return {
-            plugins: [],
-            dragActive: false,
-            installing: false,
-            previewing: false,
-            busyPluginId: null,
-            dialogOpen: false,
-            installPreview: null,
-            pendingArchive: null,
-            sidebandBusy: false,
-            sidebandPlugins: [],
-            sidebandConfig: {
-                service_plugins_enabled: false,
-                command_plugins_enabled: false,
-                command_plugins_path: "",
-            },
+});
+
+let t;
+let locale;
+try {
+    ({ t, locale } = useI18n({ useScope: "global" }));
+} catch {
+    const instance = getCurrentInstance();
+    t = (key, params) => {
+        const proxyT = instance?.proxy?.$t;
+        if (typeof proxyT === "function") {
+            return proxyT(key, params);
+        }
+        return key;
+    };
+    locale = { value: "en" };
+}
+
+const plugins = ref([]);
+const dragActive = ref(false);
+const installing = ref(false);
+const previewing = ref(false);
+const busyPluginId = ref(null);
+const dialogOpen = ref(false);
+const installPreview = ref(null);
+const pendingArchive = ref(null);
+const sidebandBusy = ref(false);
+const sidebandPlugins = ref([]);
+const sidebandConfig = ref({
+    service_plugins_enabled: false,
+    command_plugins_enabled: false,
+    command_plugins_path: "",
+});
+const fileInput = ref(null);
+
+let onPluginDisabled = null;
+
+function currentLocale() {
+    return locale?.value || "en";
+}
+
+function permissionLines(plugin) {
+    const granted = plugin.granted_permissions || plugin.declared_permissions || [];
+    if (!granted.length) {
+        return [t("plugins.permissions.none")];
+    }
+    return granted.map((id) => permissionLabel(id, (key) => t(key)));
+}
+
+async function refresh() {
+    if (!window.api?.get) {
+        return;
+    }
+    try {
+        const response = await window.api.get(apiPath("/plugins"));
+        plugins.value = response.data?.plugins || [];
+    } catch (e) {
+        console.error("Failed to load plugins", e);
+        ToastUtils.error(t("app.sync_error_generic"));
+    }
+}
+
+async function refreshSideband() {
+    if (!window.api?.get) {
+        return;
+    }
+    try {
+        const response = await window.api.get(apiPath("/sideband-plugins"));
+        const config = response.data?.config || {};
+        sidebandConfig.value = {
+            service_plugins_enabled: Boolean(config.service_plugins_enabled),
+            command_plugins_enabled: Boolean(config.command_plugins_enabled),
+            command_plugins_path: config.command_plugins_path || "",
         };
-    },
-    mounted() {
-        void this.refresh();
-        void this.refreshSideband();
-        this.onPluginDisabled = (payload) => {
-            if (payload?.event === "plugin.disabled") {
-                ToastUtils.warning(this.$t("plugins.settings.kill_switch", { reason: payload?.payload?.reason || "" }));
-                pluginHost.unloadPlugin(payload?.plugin_id);
-                void this.refresh();
-            }
-        };
-        onWsEvent(WS_EVENTS.PLUGIN_EVENT, this.onPluginDisabled);
-    },
-    beforeUnmount() {
-        offWsEvent(WS_EVENTS.PLUGIN_EVENT, this.onPluginDisabled);
-    },
-    methods: {
-        currentLocale() {
-            return this.$i18n?.locale?.value || this.$i18n?.locale || "en";
-        },
-        permissionLines(plugin) {
-            const granted = plugin.granted_permissions || plugin.declared_permissions || [];
-            if (!granted.length) {
-                return [this.$t("plugins.permissions.none")];
-            }
-            return granted.map((id) => permissionLabel(id, (key) => this.$t(key)));
-        },
-        async refresh() {
-            if (!window.api?.get) {
-                return;
-            }
-            try {
-                const response = await window.api.get(apiPath("/plugins"));
-                this.plugins = response.data?.plugins || [];
-            } catch (e) {
-                console.error("Failed to load plugins", e);
-                ToastUtils.error(this.$t("app.sync_error_generic"));
-            }
-        },
-        async refreshSideband() {
-            if (!window.api?.get) {
-                return;
-            }
-            try {
-                const response = await window.api.get(apiPath("/sideband-plugins"));
-                const config = response.data?.config || {};
-                this.sidebandConfig = {
-                    service_plugins_enabled: Boolean(config.service_plugins_enabled),
-                    command_plugins_enabled: Boolean(config.command_plugins_enabled),
-                    command_plugins_path: config.command_plugins_path || "",
-                };
-                this.sidebandPlugins = response.data?.plugins || [];
-            } catch (e) {
-                console.error("Failed to load sideband plugins", e);
-                ToastUtils.error(this.$t("app.sync_error_generic"));
-            }
-        },
-        async onSidebandMasterToggle() {
-            if (this.sidebandConfig.service_plugins_enabled) {
-                const ok = await DialogUtils.confirm(this.$t("plugins.sideband.danger_confirm"));
-                if (!ok) {
-                    this.sidebandConfig.service_plugins_enabled = false;
-                }
-            }
-        },
-        async pickSidebandPluginsDirectory() {
-            if (!this.sidebandConfig.service_plugins_enabled) {
-                return;
-            }
-            const picked = await DesktopUtils.pickDirectory();
-            if (picked) {
-                this.sidebandConfig.command_plugins_path = picked;
-                ToastUtils.success(this.$t("plugins.sideband.path_picked"));
-                return;
-            }
-            if (DesktopUtils.isDesktop()) {
-                return;
-            }
-            const android = new AndroidBridge();
-            let initial = this.sidebandConfig.command_plugins_path || "";
-            if (android.isAvailable()) {
-                const suggested = android.getSidebandPluginsDefaultPath();
-                if (suggested && !initial) {
-                    initial = suggested;
-                }
-            }
-            const entered = await DialogUtils.prompt(
-                initial
-                    ? `${this.$t("plugins.sideband.path_prompt")}\n${initial}`
-                    : this.$t("plugins.sideband.path_prompt")
-            );
-            if (entered != null && String(entered).trim()) {
-                this.sidebandConfig.command_plugins_path = String(entered).trim();
-                ToastUtils.success(this.$t("plugins.sideband.path_picked"));
-            }
-        },
-        async saveSidebandConfig() {
-            this.sidebandBusy = true;
-            try {
-                const response = await window.api.post(apiPath("/plugins/config"), {
-                    service_plugins_enabled: this.sidebandConfig.service_plugins_enabled,
-                    command_plugins_enabled: this.sidebandConfig.command_plugins_enabled,
-                    command_plugins_path: this.sidebandConfig.command_plugins_path || null,
-                });
-                this.sidebandPlugins = response.data?.plugins || [];
-                ToastUtils.success(this.$t("plugins.sideband.saved"));
-            } catch (error) {
-                ToastUtils.error(
-                    this.$t("plugins.settings.install_failed", { reason: error?.message || String(error) })
-                );
-            } finally {
-                this.sidebandBusy = false;
-            }
-        },
-        async reloadSideband() {
-            this.sidebandBusy = true;
-            try {
-                const response = await window.api.post(apiPath("/sideband-plugins/reload"));
-                this.sidebandPlugins = response.data?.plugins || [];
-                ToastUtils.success(this.$t("plugins.sideband.reloaded"));
-            } catch (error) {
-                ToastUtils.error(
-                    this.$t("plugins.settings.install_failed", { reason: error?.message || String(error) })
-                );
-            } finally {
-                this.sidebandBusy = false;
-            }
-        },
-        async enablePlugin(pluginId) {
-            this.busyPluginId = pluginId;
-            try {
-                await window.api.post(apiPath(`/plugins/${encodeURIComponent(pluginId)}/enable`));
-                await pluginHost.loadEnabledPlugins(window.api, this.currentLocale());
-                await this.refresh();
-                ToastUtils.success(this.$t("plugins.settings.enabled"));
-            } catch (error) {
-                ToastUtils.error(
-                    this.$t("plugins.settings.install_failed", { reason: error?.message || String(error) })
-                );
-                await this.refresh();
-            } finally {
-                this.busyPluginId = null;
-            }
-        },
-        async disablePlugin(pluginId) {
-            this.busyPluginId = pluginId;
-            try {
-                await window.api.post(apiPath(`/plugins/${encodeURIComponent(pluginId)}/disable`));
-                pluginHost.unloadPlugin(pluginId);
-                await this.refresh();
-                ToastUtils.info(this.$t("plugins.settings.disabled"));
-            } finally {
-                this.busyPluginId = null;
-            }
-        },
-        async confirmRemove(plugin) {
-            const prompt = this.$t("plugins.settings.confirm_remove", { name: plugin.name || plugin.id });
-            if (!(await DialogUtils.confirm(prompt))) {
-                return;
-            }
-            void this.removePlugin(plugin.id);
-        },
-        async removePlugin(pluginId) {
-            this.busyPluginId = pluginId;
-            try {
-                await window.api.delete(apiPath(`/plugins/${encodeURIComponent(pluginId)}`));
-                pluginHost.unloadPlugin(pluginId);
-                await this.refresh();
-                ToastUtils.info(this.$t("plugins.settings.removed"));
-            } finally {
-                this.busyPluginId = null;
-            }
-        },
-        async beginInstallPreview(file) {
-            if (!file) {
-                return;
-            }
-            this.previewing = true;
-            this.pendingArchive = file;
-            try {
-                const formData = new FormData();
-                formData.append("archive", file);
-                const response = await window.api.post(apiPath("/plugins/preview"), formData);
-                this.installPreview = response.data;
-                this.dialogOpen = true;
-            } catch (error) {
-                this.pendingArchive = null;
-                this.installPreview = null;
-                ToastUtils.error(
-                    this.$t("plugins.settings.install_failed", { reason: error?.message || String(error) })
-                );
-            } finally {
-                this.previewing = false;
-                this.dragActive = false;
-                if (this.$refs.fileInput) {
-                    this.$refs.fileInput.value = "";
-                }
-            }
-        },
-        cancelInstallPreview() {
-            this.dialogOpen = false;
-            this.installPreview = null;
-            this.pendingArchive = null;
-        },
-        async confirmInstallPreview({ grantedPermissions, trustPublisher, signer, signerName }) {
-            if (!this.pendingArchive) {
-                this.cancelInstallPreview();
-                return;
-            }
-            this.installing = true;
-            try {
-                if (trustPublisher && signer) {
-                    await window.api.post(apiPath("/plugins/trusted-publishers"), {
-                        identity: signer,
-                        name: signerName || signer,
-                    });
-                }
-                const formData = new FormData();
-                formData.append("archive", this.pendingArchive);
-                formData.append("granted_permissions", JSON.stringify(grantedPermissions || []));
-                await window.api.post(apiPath("/plugins/install"), formData);
-                await this.refresh();
-                ToastUtils.success(this.$t("plugins.settings.installed"));
-                this.cancelInstallPreview();
-            } catch (error) {
-                ToastUtils.error(
-                    this.$t("plugins.settings.install_failed", { reason: error?.message || String(error) })
-                );
-            } finally {
-                this.installing = false;
-            }
-        },
-        async onInstallFile(event) {
-            const file = event.target.files?.[0];
-            await this.beginInstallPreview(file);
-        },
-        async onDropArchive(event) {
-            this.dragActive = false;
-            const file = event.dataTransfer?.files?.[0];
-            await this.beginInstallPreview(file);
-        },
-    },
-};
+        sidebandPlugins.value = response.data?.plugins || [];
+    } catch (e) {
+        console.error("Failed to load sideband plugins", e);
+        ToastUtils.error(t("app.sync_error_generic"));
+    }
+}
+
+async function onSidebandMasterToggle() {
+    if (sidebandConfig.value.service_plugins_enabled) {
+        const ok = await DialogUtils.confirm(t("plugins.sideband.danger_confirm"));
+        if (!ok) {
+            sidebandConfig.value.service_plugins_enabled = false;
+        }
+    }
+}
+
+async function pickSidebandPluginsDirectory() {
+    if (!sidebandConfig.value.service_plugins_enabled) {
+        return;
+    }
+    const picked = await DesktopUtils.pickDirectory();
+    if (picked) {
+        sidebandConfig.value.command_plugins_path = picked;
+        ToastUtils.success(t("plugins.sideband.path_picked"));
+        return;
+    }
+    if (DesktopUtils.isDesktop()) {
+        return;
+    }
+    const android = new AndroidBridge();
+    let initial = sidebandConfig.value.command_plugins_path || "";
+    if (android.isAvailable()) {
+        const suggested = android.getSidebandPluginsDefaultPath();
+        if (suggested && !initial) {
+            initial = suggested;
+        }
+    }
+    const entered = await DialogUtils.prompt(
+        initial ? `${t("plugins.sideband.path_prompt")}\n${initial}` : t("plugins.sideband.path_prompt")
+    );
+    if (entered != null && String(entered).trim()) {
+        sidebandConfig.value.command_plugins_path = String(entered).trim();
+        ToastUtils.success(t("plugins.sideband.path_picked"));
+    }
+}
+
+async function saveSidebandConfig() {
+    sidebandBusy.value = true;
+    try {
+        const response = await window.api.post(apiPath("/plugins/config"), {
+            service_plugins_enabled: sidebandConfig.value.service_plugins_enabled,
+            command_plugins_enabled: sidebandConfig.value.command_plugins_enabled,
+            command_plugins_path: sidebandConfig.value.command_plugins_path || null,
+        });
+        sidebandPlugins.value = response.data?.plugins || [];
+        ToastUtils.success(t("plugins.sideband.saved"));
+    } catch (error) {
+        ToastUtils.error(t("plugins.settings.install_failed", { reason: error?.message || String(error) }));
+    } finally {
+        sidebandBusy.value = false;
+    }
+}
+
+async function reloadSideband() {
+    sidebandBusy.value = true;
+    try {
+        const response = await window.api.post(apiPath("/sideband-plugins/reload"));
+        sidebandPlugins.value = response.data?.plugins || [];
+        ToastUtils.success(t("plugins.sideband.reloaded"));
+    } catch (error) {
+        ToastUtils.error(t("plugins.settings.install_failed", { reason: error?.message || String(error) }));
+    } finally {
+        sidebandBusy.value = false;
+    }
+}
+
+async function enablePlugin(pluginId) {
+    busyPluginId.value = pluginId;
+    try {
+        await window.api.post(apiPath(`/plugins/${encodeURIComponent(pluginId)}/enable`));
+        await pluginHost.loadEnabledPlugins(window.api, currentLocale());
+        await refresh();
+        ToastUtils.success(t("plugins.settings.enabled"));
+    } catch (error) {
+        ToastUtils.error(t("plugins.settings.install_failed", { reason: error?.message || String(error) }));
+        await refresh();
+    } finally {
+        busyPluginId.value = null;
+    }
+}
+
+async function disablePlugin(pluginId) {
+    busyPluginId.value = pluginId;
+    try {
+        await window.api.post(apiPath(`/plugins/${encodeURIComponent(pluginId)}/disable`));
+        pluginHost.unloadPlugin(pluginId);
+        await refresh();
+        ToastUtils.info(t("plugins.settings.disabled"));
+    } finally {
+        busyPluginId.value = null;
+    }
+}
+
+async function confirmRemove(plugin) {
+    const prompt = t("plugins.settings.confirm_remove", { name: plugin.name || plugin.id });
+    if (!(await DialogUtils.confirm(prompt))) {
+        return;
+    }
+    void removePlugin(plugin.id);
+}
+
+async function removePlugin(pluginId) {
+    busyPluginId.value = pluginId;
+    try {
+        await window.api.delete(apiPath(`/plugins/${encodeURIComponent(pluginId)}`));
+        pluginHost.unloadPlugin(pluginId);
+        await refresh();
+        ToastUtils.info(t("plugins.settings.removed"));
+    } finally {
+        busyPluginId.value = null;
+    }
+}
+
+async function beginInstallPreview(file) {
+    if (!file) {
+        return;
+    }
+    previewing.value = true;
+    pendingArchive.value = file;
+    try {
+        const formData = new FormData();
+        formData.append("archive", file);
+        const response = await window.api.post(apiPath("/plugins/preview"), formData);
+        installPreview.value = response.data;
+        dialogOpen.value = true;
+    } catch (error) {
+        pendingArchive.value = null;
+        installPreview.value = null;
+        ToastUtils.error(t("plugins.settings.install_failed", { reason: error?.message || String(error) }));
+    } finally {
+        previewing.value = false;
+        dragActive.value = false;
+        if (fileInput.value) {
+            fileInput.value.value = "";
+        }
+    }
+}
+
+function cancelInstallPreview() {
+    dialogOpen.value = false;
+    installPreview.value = null;
+    pendingArchive.value = null;
+}
+
+async function confirmInstallPreview({ grantedPermissions, trustPublisher, signer, signerName }) {
+    if (!pendingArchive.value) {
+        cancelInstallPreview();
+        return;
+    }
+    installing.value = true;
+    try {
+        if (trustPublisher && signer) {
+            await window.api.post(apiPath("/plugins/trusted-publishers"), {
+                identity: signer,
+                name: signerName || signer,
+            });
+        }
+        const formData = new FormData();
+        formData.append("archive", pendingArchive.value);
+        formData.append("granted_permissions", JSON.stringify(grantedPermissions || []));
+        await window.api.post(apiPath("/plugins/install"), formData);
+        await refresh();
+        ToastUtils.success(t("plugins.settings.installed"));
+        cancelInstallPreview();
+    } catch (error) {
+        ToastUtils.error(t("plugins.settings.install_failed", { reason: error?.message || String(error) }));
+    } finally {
+        installing.value = false;
+    }
+}
+
+async function onInstallFile(event) {
+    const file = event.target.files?.[0];
+    await beginInstallPreview(file);
+}
+
+async function onDropArchive(event) {
+    dragActive.value = false;
+    const file = event.dataTransfer?.files?.[0];
+    await beginInstallPreview(file);
+}
+
+onMounted(() => {
+    void refresh();
+    void refreshSideband();
+    onPluginDisabled = (payload) => {
+        if (payload?.event === "plugin.disabled") {
+            ToastUtils.warning(t("plugins.settings.kill_switch", { reason: payload?.payload?.reason || "" }));
+            pluginHost.unloadPlugin(payload?.plugin_id);
+            void refresh();
+        }
+    };
+    onWsEvent(WS_EVENTS.PLUGIN_EVENT, onPluginDisabled);
+});
+
+onBeforeUnmount(() => {
+    offWsEvent(WS_EVENTS.PLUGIN_EVENT, onPluginDisabled);
+});
 </script>

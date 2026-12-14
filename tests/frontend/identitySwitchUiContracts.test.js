@@ -144,21 +144,26 @@ describe("identity switch and settings UI contracts", () => {
             value: { reload: reloadSpy },
         });
 
-        const ctx = {
-            restoreInProgress: false,
-            isDesktop: false,
-            $t: (k) => k,
-            scheduleRestoreRelaunch: AboutPage.methods.scheduleRestoreRelaunch,
-        };
-        ctx.scheduleRestoreRelaunch = AboutPage.methods.scheduleRestoreRelaunch.bind(ctx);
-
         window.api = {
             post: vi.fn().mockResolvedValue({ data: { status: "success" } }),
+            get: vi.fn().mockResolvedValue({ data: {} }),
         };
+        vi.spyOn(DialogUtils, "confirm").mockResolvedValue(true);
 
-        const first = AboutPage.methods.restoreFromSnapshot.call(ctx, "/storage/snapshots/a.zip");
-        expect(ctx.restoreInProgress).toBe(true);
-        const second = AboutPage.methods.restoreFromSnapshot.call(ctx, "/storage/snapshots/b.zip");
+        const wrapper = mount(AboutPage, {
+            global: {
+                mocks: {
+                    $t: (k) => k,
+                },
+                stubs: {
+                    MaterialDesignIcon: true,
+                },
+            },
+        });
+
+        const first = wrapper.vm.restoreFromSnapshot("/storage/snapshots/a.zip");
+        expect(wrapper.vm.restoreInProgress).toBe(true);
+        const second = wrapper.vm.restoreFromSnapshot("/storage/snapshots/b.zip");
         await Promise.all([first, second]);
 
         expect(window.api.post).toHaveBeenCalledTimes(1);
@@ -168,7 +173,8 @@ describe("identity switch and settings UI contracts", () => {
         await vi.advanceTimersByTimeAsync(2000);
         expect(reloadSpy).toHaveBeenCalled();
         expect(DesktopUtils.relaunch).not.toHaveBeenCalled();
-        expect(ctx.restoreInProgress).toBe(false);
+        expect(wrapper.vm.restoreInProgress).toBe(false);
+        wrapper.unmount();
 
         Object.defineProperty(window, "location", {
             configurable: true,

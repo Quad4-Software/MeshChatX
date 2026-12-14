@@ -369,7 +369,7 @@
                     <div v-if="detailTab === 'files'" class="space-y-3">
                         <div class="flex gap-2">
                             <input ref="fileInput" type="file" class="hidden" @change="uploadFile" />
-                            <button class="primary-chip py-1! px-3! text-xs!" @click="$refs.fileInput.click()">
+                            <button class="primary-chip py-1! px-3! text-xs!" @click="fileInput?.click()">
                                 <MaterialDesignIcon icon-name="upload" class="w-3.5 h-3.5" />
                                 {{ $t("tools.mesh_server.upload_file") }}
                             </button>
@@ -465,7 +465,10 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
+import { useI18n } from "vue-i18n";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import DialogUtils from "../../js/DialogUtils";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
@@ -491,339 +494,389 @@ function resolveAnnounceIntervalSeconds(seconds, defaultSeconds = DEFAULT_ANNOUN
     return n;
 }
 
-export default {
-    name: "PageNodesPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-        Toggle,
+defineOptions({ name: "PageNodesPage" });
+
+const { t } = useI18n({ useScope: "global" });
+const router = useRouter();
+
+const fileInput = ref(null);
+const nodes = ref([]);
+const loading = ref(true);
+const selectedNode = ref(null);
+const detailTab = ref("pages");
+const showCreateDialog = ref(false);
+const showRenameDialog = ref(false);
+const createNodeName = ref("");
+const renameNodeName = ref("");
+const newPageName = ref("");
+const editingPage = ref(null);
+const editingPageContent = ref("");
+const editingPageExecutable = ref(false);
+const announceSettingsForm = ref({
+    announce_enabled: true,
+    announce_interval_seconds: DEFAULT_ANNOUNCE_INTERVAL_SECONDS,
+    executable_pages_enabled: false,
+});
+
+const announceIntervalMinutes = computed({
+    get() {
+        const seconds = resolveAnnounceIntervalSeconds(
+            announceSettingsForm.value.announce_interval_seconds,
+            DEFAULT_ANNOUNCE_INTERVAL_SECONDS
+        );
+        if (seconds === 0) {
+            return 0;
+        }
+        return Math.round(seconds / 60);
     },
-    data() {
-        return {
-            nodes: [],
-            loading: true,
-            selectedNode: null,
-            detailTab: "pages",
-            showCreateDialog: false,
-            showRenameDialog: false,
-            createNodeName: "",
-            renameNodeName: "",
-            newPageName: "",
-            editingPage: null,
-            editingPageContent: "",
-            editingPageExecutable: false,
-            announceSettingsForm: {
-                announce_enabled: true,
-                announce_interval_seconds: DEFAULT_ANNOUNCE_INTERVAL_SECONDS,
-                executable_pages_enabled: false,
-            },
-        };
+    set(minutes) {
+        const n = Number(minutes);
+        if (Number.isFinite(n) && n === 0) {
+            announceSettingsForm.value.announce_interval_seconds = 0;
+            return;
+        }
+        const clamped = Math.max(
+            ANNOUNCE_INTERVAL_MIN_MINUTES,
+            Math.min(ANNOUNCE_INTERVAL_MAX_MINUTES, Number.isFinite(n) ? n : ANNOUNCE_INTERVAL_MIN_MINUTES)
+        );
+        announceSettingsForm.value.announce_interval_seconds = clamped * 60;
     },
-    computed: {
-        announceIntervalMinutes: {
-            get() {
-                const seconds = resolveAnnounceIntervalSeconds(
-                    this.announceSettingsForm.announce_interval_seconds,
-                    DEFAULT_ANNOUNCE_INTERVAL_SECONDS
-                );
-                if (seconds === 0) {
-                    return 0;
-                }
-                return Math.round(seconds / 60);
-            },
-            set(minutes) {
-                const n = Number(minutes);
-                if (Number.isFinite(n) && n === 0) {
-                    this.announceSettingsForm.announce_interval_seconds = 0;
-                    return;
-                }
-                const clamped = Math.max(
-                    ANNOUNCE_INTERVAL_MIN_MINUTES,
-                    Math.min(ANNOUNCE_INTERVAL_MAX_MINUTES, Number.isFinite(n) ? n : ANNOUNCE_INTERVAL_MIN_MINUTES)
-                );
-                this.announceSettingsForm.announce_interval_seconds = clamped * 60;
-            },
-        },
-    },
-    async mounted() {
-        GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-        await this.loadNodes();
-    },
-    beforeUnmount() {
-        GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-    },
-    methods: {
-        onWebsocketReconnected() {
-            void this.loadNodes();
-        },
-        async loadNodes() {
-            this.loading = true;
+});
+
+function onWebsocketReconnected() {
+    void loadNodes();
+}
+
+async function loadNodes() {
+    loading.value = true;
+    try {
+        const response = await window.api.get(apiPath("/page-nodes"));
+        nodes.value = response.data;
+        if (selectedNode.value) {
+            const updated = nodes.value.find((n) => n.node_id === selectedNode.value.node_id);
+            if (updated) {
+                selectedNode.value = updated;
+            } else {
+                selectedNode.value = null;
+            }
+        }
+    } catch {
+        ToastUtils.error(t("tools.mesh_server.failed_load"));
+    } finally {
+        loading.value = false;
+    }
+}
+
+function selectNode(node) {
+    selectedNode.value = node;
+    detailTab.value = "pages";
+    editingPage.value = null;
+    announceSettingsForm.value = {
+        announce_enabled: node.announce_enabled !== false,
+        announce_interval_seconds: resolveAnnounceIntervalSeconds(node.announce_interval_seconds),
+        executable_pages_enabled: node.executable_pages_enabled === true,
+    };
+}
+
+async function createNode() {
+    if (!createNodeName.value.trim()) return;
+    try {
+        await window.api.post(apiPath("/page-nodes"), { name: createNodeName.value.trim() });
+        createNodeName.value = "";
+        showCreateDialog.value = false;
+        ToastUtils.success(t("tools.mesh_server.created"));
+        await loadNodes();
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("tools.mesh_server.failed_create"));
+    }
+}
+
+async function deleteNode(nodeId) {
+    if (!(await DialogUtils.confirm(t("tools.mesh_server.delete_confirm")))) return;
+    try {
+        await window.api.delete(apiPath(`/page-nodes/${nodeId}`));
+        if (selectedNode.value && selectedNode.value.node_id === nodeId) {
+            selectedNode.value = null;
+        }
+        ToastUtils.success(t("tools.mesh_server.deleted"));
+        await loadNodes();
+    } catch {
+        ToastUtils.error(t("tools.mesh_server.failed_delete"));
+    }
+}
+
+async function startNode(nodeId) {
+    try {
+        const response = await window.api.post(apiPath(`/page-nodes/${nodeId}/start`));
+        ToastUtils.success(
+            t("tools.mesh_server.started", {
+                hash: response.data.destination_hash,
+            })
+        );
+        await loadNodes();
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("tools.mesh_server.failed_start"));
+    }
+}
+
+async function stopNode(nodeId) {
+    try {
+        await window.api.post(apiPath(`/page-nodes/${nodeId}/stop`));
+        ToastUtils.success(t("tools.mesh_server.stopped"));
+        await loadNodes();
+    } catch {
+        ToastUtils.error(t("tools.mesh_server.failed_stop"));
+    }
+}
+
+async function announceNode(nodeId) {
+    try {
+        await window.api.post(apiPath(`/page-nodes/${nodeId}/announce`));
+        ToastUtils.success(t("tools.mesh_server.announced"));
+        await loadNodes();
+    } catch {
+        ToastUtils.error(t("tools.mesh_server.failed_announce"));
+    }
+}
+
+async function saveAnnounceSettings() {
+    if (!selectedNode.value) return;
+    try {
+        const response = await window.api.patch(
+            apiPath(`/page-nodes/${selectedNode.value.node_id}/announce-settings`),
+            {
+                announce_enabled: announceSettingsForm.value.announce_enabled,
+                announce_interval_seconds: announceSettingsForm.value.announce_interval_seconds,
+                executable_pages_enabled: announceSettingsForm.value.executable_pages_enabled,
+            }
+        );
+        selectedNode.value = response.data;
+        ToastUtils.success(t("tools.mesh_server.announce_settings_saved"));
+        await loadNodes();
+    } catch {
+        ToastUtils.error(t("tools.mesh_server.announce_settings_failed"));
+    }
+}
+
+function formatLastAnnounced(lastAnnouncedAt) {
+    if (!lastAnnouncedAt) {
+        return t("tools.mesh_server.never_announced");
+    }
+    return t("tools.mesh_server.last_announced_ago", {
+        time: Utils.formatSecondsAgoForI18n(lastAnnouncedAt),
+    });
+}
+
+async function renameNode() {
+    if (!renameNodeName.value.trim() || !selectedNode.value) return;
+    try {
+        await window.api.put(apiPath(`/page-nodes/${selectedNode.value.node_id}/rename`), {
+            name: renameNodeName.value.trim(),
+        });
+        renameNodeName.value = "";
+        showRenameDialog.value = false;
+        ToastUtils.success(t("tools.mesh_server.renamed"));
+        await loadNodes();
+    } catch {
+        ToastUtils.error(t("tools.mesh_server.failed_rename"));
+    }
+}
+
+async function addPage() {
+    if (!newPageName.value.trim() || !selectedNode.value) return;
+    try {
+        await window.api.post(apiPath(`/page-nodes/${selectedNode.value.node_id}/pages`), {
+            name: newPageName.value.trim(),
+            content: "",
+        });
+        newPageName.value = "";
+        ToastUtils.success(t("tools.mesh_server.page_created"));
+        await loadNodes();
+    } catch {
+        ToastUtils.error(t("tools.mesh_server.failed_page_create"));
+    }
+}
+
+async function editPage(pageName) {
+    try {
+        const response = await window.api.get(
+            apiPath(`/page-nodes/${selectedNode.value.node_id}/pages/${encodeURIComponent(pageName)}`)
+        );
+        let body = response.data;
+        if (typeof body === "string") {
             try {
-                const response = await window.api.get(apiPath("/page-nodes"));
-                this.nodes = response.data;
-                if (this.selectedNode) {
-                    const updated = this.nodes.find((n) => n.node_id === this.selectedNode.node_id);
-                    if (updated) {
-                        this.selectedNode = updated;
-                    } else {
-                        this.selectedNode = null;
-                    }
-                }
+                body = JSON.parse(body);
             } catch {
-                ToastUtils.error(this.$t("tools.mesh_server.failed_load"));
-            } finally {
-                this.loading = false;
+                body = {};
             }
-        },
-        selectNode(node) {
-            this.selectedNode = node;
-            this.detailTab = "pages";
-            this.editingPage = null;
-            this.announceSettingsForm = {
-                announce_enabled: node.announce_enabled !== false,
-                announce_interval_seconds: resolveAnnounceIntervalSeconds(node.announce_interval_seconds),
-                executable_pages_enabled: node.executable_pages_enabled === true,
-            };
-        },
-        async createNode() {
-            if (!this.createNodeName.trim()) return;
-            try {
-                await window.api.post(apiPath("/page-nodes"), { name: this.createNodeName.trim() });
-                this.createNodeName = "";
-                this.showCreateDialog = false;
-                ToastUtils.success(this.$t("tools.mesh_server.created"));
-                await this.loadNodes();
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("tools.mesh_server.failed_create"));
-            }
-        },
-        async deleteNode(nodeId) {
-            if (!(await DialogUtils.confirm(this.$t("tools.mesh_server.delete_confirm")))) return;
-            try {
-                await window.api.delete(apiPath(`/page-nodes/${nodeId}`));
-                if (this.selectedNode && this.selectedNode.node_id === nodeId) {
-                    this.selectedNode = null;
-                }
-                ToastUtils.success(this.$t("tools.mesh_server.deleted"));
-                await this.loadNodes();
-            } catch {
-                ToastUtils.error(this.$t("tools.mesh_server.failed_delete"));
-            }
-        },
-        async startNode(nodeId) {
-            try {
-                const response = await window.api.post(apiPath(`/page-nodes/${nodeId}/start`));
-                ToastUtils.success(
-                    this.$t("tools.mesh_server.started", {
-                        hash: response.data.destination_hash,
-                    })
-                );
-                await this.loadNodes();
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("tools.mesh_server.failed_start"));
-            }
-        },
-        async stopNode(nodeId) {
-            try {
-                await window.api.post(apiPath(`/page-nodes/${nodeId}/stop`));
-                ToastUtils.success(this.$t("tools.mesh_server.stopped"));
-                await this.loadNodes();
-            } catch {
-                ToastUtils.error(this.$t("tools.mesh_server.failed_stop"));
-            }
-        },
-        async announceNode(nodeId) {
-            try {
-                await window.api.post(apiPath(`/page-nodes/${nodeId}/announce`));
-                ToastUtils.success(this.$t("tools.mesh_server.announced"));
-                await this.loadNodes();
-            } catch {
-                ToastUtils.error(this.$t("tools.mesh_server.failed_announce"));
-            }
-        },
-        async saveAnnounceSettings() {
-            if (!this.selectedNode) return;
-            try {
-                const response = await window.api.patch(
-                    apiPath(`/page-nodes/${this.selectedNode.node_id}/announce-settings`),
-                    {
-                        announce_enabled: this.announceSettingsForm.announce_enabled,
-                        announce_interval_seconds: this.announceSettingsForm.announce_interval_seconds,
-                        executable_pages_enabled: this.announceSettingsForm.executable_pages_enabled,
-                    }
-                );
-                this.selectedNode = response.data;
-                ToastUtils.success(this.$t("tools.mesh_server.announce_settings_saved"));
-                await this.loadNodes();
-            } catch {
-                ToastUtils.error(this.$t("tools.mesh_server.announce_settings_failed"));
-            }
-        },
-        formatLastAnnounced(lastAnnouncedAt) {
-            if (!lastAnnouncedAt) {
-                return this.$t("tools.mesh_server.never_announced");
-            }
-            return this.$t("tools.mesh_server.last_announced_ago", {
-                time: Utils.formatSecondsAgoForI18n(lastAnnouncedAt),
-            });
-        },
-        async renameNode() {
-            if (!this.renameNodeName.trim() || !this.selectedNode) return;
-            try {
-                await window.api.put(apiPath(`/page-nodes/${this.selectedNode.node_id}/rename`), {
-                    name: this.renameNodeName.trim(),
-                });
-                this.renameNodeName = "";
-                this.showRenameDialog = false;
-                ToastUtils.success(this.$t("tools.mesh_server.renamed"));
-                await this.loadNodes();
-            } catch {
-                ToastUtils.error(this.$t("tools.mesh_server.failed_rename"));
-            }
-        },
-        async addPage() {
-            if (!this.newPageName.trim() || !this.selectedNode) return;
-            try {
-                await window.api.post(apiPath(`/page-nodes/${this.selectedNode.node_id}/pages`), {
-                    name: this.newPageName.trim(),
-                    content: "",
-                });
-                this.newPageName = "";
-                ToastUtils.success(this.$t("tools.mesh_server.page_created"));
-                await this.loadNodes();
-            } catch {
-                ToastUtils.error(this.$t("tools.mesh_server.failed_page_create"));
-            }
-        },
-        async editPage(pageName) {
-            try {
-                const response = await window.api.get(
-                    apiPath(`/page-nodes/${this.selectedNode.node_id}/pages/${encodeURIComponent(pageName)}`)
-                );
-                let body = response.data;
-                if (typeof body === "string") {
-                    try {
-                        body = JSON.parse(body);
-                    } catch {
-                        body = {};
-                    }
-                }
-                this.editingPage = pageName;
-                this.editingPageContent = body?.content ?? "";
-                this.editingPageExecutable = body?.executable === true;
-            } catch {
-                ToastUtils.error(this.$t("tools.mesh_server.failed_page_load"));
-            }
-        },
-        async savePage() {
-            if (!this.editingPage || !this.selectedNode) return;
-            try {
-                await window.api.post(apiPath(`/page-nodes/${this.selectedNode.node_id}/pages`), {
-                    name: this.editingPage,
-                    content: this.editingPageContent,
-                    executable: this.editingPageExecutable,
-                });
-                this.editingPage = null;
-                this.editingPageContent = "";
-                this.editingPageExecutable = false;
-                ToastUtils.success(this.$t("tools.mesh_server.page_saved"));
-                await this.loadNodes();
-            } catch {
-                ToastUtils.error(this.$t("tools.mesh_server.failed_page_save"));
-            }
-        },
-        async deletePage(pageName) {
-            if (
-                !(await DialogUtils.confirm(
-                    this.$t("tools.mesh_server.delete_page_confirm", {
-                        name: pageName,
-                    })
-                ))
-            ) {
-                return;
-            }
-            try {
-                await window.api.delete(
-                    apiPath(`/page-nodes/${this.selectedNode.node_id}/pages/${encodeURIComponent(pageName)}`)
-                );
-                if (this.editingPage === pageName) {
-                    this.editingPage = null;
-                }
-                ToastUtils.success(this.$t("tools.mesh_server.page_deleted"));
-                await this.loadNodes();
-            } catch {
-                ToastUtils.error(this.$t("tools.mesh_server.failed_page_delete"));
-            }
-        },
-        async uploadFile(event) {
-            const file = event.target.files[0];
-            if (!file || !this.selectedNode) return;
-            const formData = new FormData();
-            formData.append("file", file);
-            try {
-                await pageNodesApi.createFiles(this.selectedNode.node_id, formData, {
-                    headers: { "Content-Type": "multipart/form-data" },
-                });
-                ToastUtils.success(this.$t("tools.mesh_server.file_uploaded"));
-                await this.loadNodes();
-            } catch {
-                ToastUtils.error(this.$t("tools.mesh_server.failed_file_upload"));
-            }
-            event.target.value = "";
-        },
-        async deleteFile(fileName) {
-            if (
-                !(await DialogUtils.confirm(
-                    this.$t("tools.mesh_server.delete_file_confirm", {
-                        name: fileName,
-                    })
-                ))
-            ) {
-                return;
-            }
-            try {
-                await window.api.delete(
-                    apiPath(`/page-nodes/${this.selectedNode.node_id}/files/${encodeURIComponent(fileName)}`)
-                );
-                ToastUtils.success(this.$t("tools.mesh_server.file_deleted"));
-                await this.loadNodes();
-            } catch {
-                ToastUtils.error(this.$t("tools.mesh_server.failed_file_delete"));
-            }
-        },
-        viewNode(node) {
-            if (node.destination_hash) {
-                this.$router.push({
-                    name: "nomadnetwork",
-                    params: { destinationHash: node.destination_hash },
-                });
-            }
-        },
-        formatFileSize(bytes) {
-            if (bytes < 1024) return bytes + " B";
-            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-            return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-        },
-        formatMeshUptime(seconds) {
-            if (seconds == null || seconds < 0) return "-";
-            let s = Math.floor(seconds);
-            if (s < 60) return `${s}s`;
-            if (s < 3600) return `${Math.floor(s / 60)}m`;
-            if (s < 86400) return `${Math.floor(s / 3600)}h`;
-            if (s < 30 * 86400) return `${Math.floor(s / 86400)}d`;
-            const yearSec = 365 * 86400;
-            const monthSec = 30 * 86400;
-            const years = Math.floor(s / yearSec);
-            s -= years * yearSec;
-            const months = Math.floor(s / monthSec);
-            s -= months * monthSec;
-            const days = Math.floor(s / 86400);
-            const parts = [];
-            if (years) parts.push(`${years} year${years === 1 ? "" : "s"}`);
-            if (months) parts.push(`${months} month${months === 1 ? "" : "s"}`);
-            if (days) parts.push(`${days} day${days === 1 ? "" : "s"}`);
-            return parts.length ? parts.join(" ") : "0d";
-        },
-    },
-};
+        }
+        editingPage.value = pageName;
+        editingPageContent.value = body?.content ?? "";
+        editingPageExecutable.value = body?.executable === true;
+    } catch {
+        ToastUtils.error(t("tools.mesh_server.failed_page_load"));
+    }
+}
+
+async function savePage() {
+    if (!editingPage.value || !selectedNode.value) return;
+    try {
+        await window.api.post(apiPath(`/page-nodes/${selectedNode.value.node_id}/pages`), {
+            name: editingPage.value,
+            content: editingPageContent.value,
+            executable: editingPageExecutable.value,
+        });
+        editingPage.value = null;
+        editingPageContent.value = "";
+        editingPageExecutable.value = false;
+        ToastUtils.success(t("tools.mesh_server.page_saved"));
+        await loadNodes();
+    } catch {
+        ToastUtils.error(t("tools.mesh_server.failed_page_save"));
+    }
+}
+
+async function deletePage(pageName) {
+    if (
+        !(await DialogUtils.confirm(
+            t("tools.mesh_server.delete_page_confirm", {
+                name: pageName,
+            })
+        ))
+    ) {
+        return;
+    }
+    try {
+        await window.api.delete(
+            apiPath(`/page-nodes/${selectedNode.value.node_id}/pages/${encodeURIComponent(pageName)}`)
+        );
+        if (editingPage.value === pageName) {
+            editingPage.value = null;
+        }
+        ToastUtils.success(t("tools.mesh_server.page_deleted"));
+        await loadNodes();
+    } catch {
+        ToastUtils.error(t("tools.mesh_server.failed_page_delete"));
+    }
+}
+
+async function uploadFile(event) {
+    const file = event.target.files[0];
+    if (!file || !selectedNode.value) return;
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+        await pageNodesApi.createFiles(selectedNode.value.node_id, formData, {
+            headers: { "Content-Type": "multipart/form-data" },
+        });
+        ToastUtils.success(t("tools.mesh_server.file_uploaded"));
+        await loadNodes();
+    } catch {
+        ToastUtils.error(t("tools.mesh_server.failed_file_upload"));
+    }
+    event.target.value = "";
+}
+
+async function deleteFile(fileName) {
+    if (
+        !(await DialogUtils.confirm(
+            t("tools.mesh_server.delete_file_confirm", {
+                name: fileName,
+            })
+        ))
+    ) {
+        return;
+    }
+    try {
+        await window.api.delete(
+            apiPath(`/page-nodes/${selectedNode.value.node_id}/files/${encodeURIComponent(fileName)}`)
+        );
+        ToastUtils.success(t("tools.mesh_server.file_deleted"));
+        await loadNodes();
+    } catch {
+        ToastUtils.error(t("tools.mesh_server.failed_file_delete"));
+    }
+}
+
+function viewNode(node) {
+    if (node.destination_hash) {
+        router.push({
+            name: "nomadnetwork",
+            params: { destinationHash: node.destination_hash },
+        });
+    }
+}
+
+function formatFileSize(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+function formatMeshUptime(seconds) {
+    if (seconds == null || seconds < 0) return "-";
+    let s = Math.floor(seconds);
+    if (s < 60) return `${s}s`;
+    if (s < 3600) return `${Math.floor(s / 60)}m`;
+    if (s < 86400) return `${Math.floor(s / 3600)}h`;
+    if (s < 30 * 86400) return `${Math.floor(s / 86400)}d`;
+    const yearSec = 365 * 86400;
+    const monthSec = 30 * 86400;
+    const years = Math.floor(s / yearSec);
+    s -= years * yearSec;
+    const months = Math.floor(s / monthSec);
+    s -= months * monthSec;
+    const days = Math.floor(s / 86400);
+    const parts = [];
+    if (years) parts.push(`${years} year${years === 1 ? "" : "s"}`);
+    if (months) parts.push(`${months} month${months === 1 ? "" : "s"}`);
+    if (days) parts.push(`${days} day${days === 1 ? "" : "s"}`);
+    return parts.length ? parts.join(" ") : "0d";
+}
+
+onMounted(async () => {
+    GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    await loadNodes();
+});
+
+onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+});
+
+defineExpose({
+    nodes,
+    loading,
+    selectedNode,
+    detailTab,
+    showCreateDialog,
+    showRenameDialog,
+    createNodeName,
+    renameNodeName,
+    newPageName,
+    editingPage,
+    editingPageContent,
+    editingPageExecutable,
+    announceSettingsForm,
+    announceIntervalMinutes,
+    onWebsocketReconnected,
+    loadNodes,
+    selectNode,
+    createNode,
+    deleteNode,
+    startNode,
+    stopNode,
+    announceNode,
+    saveAnnounceSettings,
+    formatLastAnnounced,
+    renameNode,
+    addPage,
+    editPage,
+    savePage,
+    deletePage,
+    uploadFile,
+    deleteFile,
+    viewNode,
+    formatFileSize,
+    formatMeshUptime,
+});
 </script>

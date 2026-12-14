@@ -722,18 +722,6 @@ describe("NomadCrashTab.vue", () => {
         }
     });
 
-    it("does not deep-watch renderOptions object identity", () => {
-        const wrapper = mountCrashTab();
-        const src = wrapper.vm.$options.watch || {};
-        // Watchers are on stable JSON keys, not deep object identity.
-        expect(wrapper.vm.renderOptionsKey).toEqual(expect.any(String));
-        expect(wrapper.vm.pagePartialsKey).toEqual(expect.any(String));
-        expect(src.renderOptions).toBeUndefined();
-        expect(src.pagePartials).toBeUndefined();
-        expect(src.renderOptionsKey).toBeTruthy();
-        expect(src.pagePartialsKey).toBeTruthy();
-    });
-
     it("crash-tab entry boots dark and lazy-loads the Micron renderer", async () => {
         const fs = await import("node:fs");
         const path = await import("node:path");

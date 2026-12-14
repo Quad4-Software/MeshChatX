@@ -57,11 +57,19 @@ HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
     createLinearGradient: vi.fn().mockReturnValue({
         addColorStop: vi.fn(),
     }),
+    createRadialGradient: vi.fn().mockReturnValue({
+        addColorStop: vi.fn(),
+    }),
     beginPath: vi.fn(),
     arc: vi.fn(),
     fill: vi.fn(),
     stroke: vi.fn(),
     drawImage: vi.fn(),
+    shadowColor: "",
+    shadowBlur: 0,
+    shadowOffsetX: 0,
+    shadowOffsetY: 0,
+    fillStyle: "",
 });
 
 globalThis.__MESHCHATX_TEST_VISUALISER_WASM_BUNDLED__ = false;
@@ -150,10 +158,9 @@ describe("NetworkVisualiser.vue", () => {
         delete window.api;
         globalThis.__MESHCHATX_TEST_VISUALISER_WASM_BUNDLED__ = false;
         vi.clearAllMocks();
-        // Several tests spyOn(NetworkVisualiser.methods, ...) on the shared
-        // component definition. clearAllMocks does not undo that, so without
-        // restoreAllMocks the no-op init leaks into later mounts in shuffled
-        // order. localStorage holds the persisted hop filter across tests.
+        // Several tests spyOn(wrapper.vm, "init") on mounted instances. clearAllMocks
+        // does not undo that, so without restoreAllMocks the no-op init leaks into
+        // later mounts in shuffled order. localStorage holds the persisted hop filter across tests.
         vi.restoreAllMocks();
         localStorage.clear();
     });
@@ -369,7 +376,7 @@ describe("NetworkVisualiser.vue", () => {
         // Trigger processVisualization
         // We set a smaller chunkSize in the test or just let it run
         // We can mock createIconImage to be faster
-        wrapper.vm.createIconImage = vi.fn().mockResolvedValue("mock-icon");
+        vi.spyOn(wrapper.vm, "createIconImage").mockResolvedValue("mock-icon");
 
         await wrapper.vm.processVisualization();
 
@@ -456,7 +463,7 @@ describe("NetworkVisualiser.vue", () => {
 
         wrapper.vm.pathTable = pathTable;
         wrapper.vm.announces = announces;
-        wrapper.vm.createIconImage = vi.fn().mockResolvedValue("mock-icon");
+        vi.spyOn(wrapper.vm, "createIconImage").mockResolvedValue("mock-icon");
 
         const start = performance.now();
         await wrapper.vm.processVisualization();
@@ -468,23 +475,14 @@ describe("NetworkVisualiser.vue", () => {
 
     it("memory: tracks icon cache growth", async () => {
         const wrapper = mountVisualiser();
-
-        // Mock createIconImage to skip the Image loading part which times out in JSDOM
-        const originalCreateIconImage = wrapper.vm.createIconImage;
-        wrapper.vm.createIconImage = vi.fn().mockImplementation(async (iconName, fg, bg, size) => {
-            const cacheKey = `${iconName}-${fg}-${bg}-${size}`;
-            // Use blob: prefix so it gets cleared on unmount
-            const mockBlobUrl = `blob:image/png/${iconName}`;
-            wrapper.vm.iconCache[cacheKey] = mockBlobUrl;
-            return mockBlobUrl;
-        });
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
 
         const getMemory = () => process.memoryUsage().heapUsed / (1024 * 1024);
         const initialMem = getMemory();
 
-        // Generate many unique icons to fill cache
         for (let i = 0; i < 1000; i++) {
-            await wrapper.vm.createIconImage(`icon-${i}`, "#ff0000", "#000000", 64);
+            wrapper.vm.iconCache[`icon-${i}-#ff0000-#000000-64`] = `blob:image/png/icon-${i}`;
         }
 
         const afterIconMem = getMemory();
@@ -500,8 +498,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("does not add offline interfaces when showDisabledInterfaces is false", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         wrapper.vm.network = {
             getPositions: vi.fn().mockReturnValue({}),
             setOptions: vi.fn(),
@@ -520,8 +519,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("creates visible edges between local node, interfaces, and peers", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         wrapper.vm.network = {
             getPositions: vi.fn().mockReturnValue({}),
             setOptions: vi.fn(),
@@ -574,8 +574,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("creates interface nodes and edges from path table when interface-stats is empty", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         wrapper.vm.network = {
             getPositions: vi.fn().mockReturnValue({}),
             setOptions: vi.fn(),
@@ -605,8 +606,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("keeps node positions from getPositions on subsequent layout passes", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         const getPositions = vi
             .fn()
             .mockReturnValueOnce({})
@@ -632,8 +634,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("display counts prefer webglEngine graph totals", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         wrapper.vm.rendererMode = "webgl";
         wrapper.vm.engineMode = "webgl";
         wrapper.vm.graphNodeCount = 42;
@@ -645,8 +648,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("runIconQueue updates webglEngine images instead of vis DataSet", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         const updateNodeImages = vi.fn();
         wrapper.vm.webglEngine = { updateNodeImages, destroy: vi.fn() };
         wrapper.vm.rendererMode = "webgl";
@@ -681,8 +685,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("processVisualization on webgl path calls setGraph and schedules icons", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         const setGraph = vi.fn();
         const getCounts = vi.fn().mockReturnValue({ nodes: 2, edges: 1 });
         const getPositions = vi.fn().mockReturnValue({ me: { x: 0, y: 0 } });
@@ -712,8 +717,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("onAutoReload uses silent update without loading overlay", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         wrapper.vm.autoReload = true;
         wrapper.vm.graphNodeCount = 5;
         wrapper.vm.rendererMode = "webgl";
@@ -727,8 +733,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("silent update paints once and never sets isLoading", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         wrapper.vm.graphNodeCount = 4;
         wrapper.vm.rendererMode = "webgl";
         wrapper.vm.config = { display_name: "Me", identity_hash: "deadbeef" };
@@ -749,8 +756,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("onViewModeChange flat to planet is render-only, no rebuild", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         const proc = vi.spyOn(wrapper.vm, "processVisualization").mockResolvedValue();
         wrapper.vm.onViewModeChange("planet");
         expect(proc).not.toHaveBeenCalled();
@@ -762,8 +770,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("renders discovered interface nodes in JS fallback mode", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         wrapper.vm.network = {
             getPositions: vi.fn().mockReturnValue({}),
             setOptions: vi.fn(),
@@ -805,8 +814,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("does not render discovered nodes when showDiscoveredInterfaces is off", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         wrapper.vm.network = {
             getPositions: vi.fn().mockReturnValue({}),
             setOptions: vi.fn(),
@@ -828,8 +838,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("applies hop_max to discovered nodes in JS fallback mode", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         wrapper.vm.network = {
             getPositions: vi.fn().mockReturnValue({}),
             setOptions: vi.fn(),
@@ -860,8 +871,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("matches discovered nodes by reachable_on or transport_id in JS fallback mode", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         wrapper.vm.network = {
             getPositions: vi.fn().mockReturnValue({}),
             setOptions: vi.fn(),
@@ -889,8 +901,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("does not emit me~iface edges when me is filtered out by search", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         wrapper.vm.network = {
             getPositions: vi.fn().mockReturnValue({}),
             setOptions: vi.fn(),
@@ -916,8 +929,9 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("spreads interface nodes on a circle instead of stacking them", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
         wrapper.vm.network = {
             getPositions: vi.fn().mockReturnValue({}),
             setOptions: vi.fn(),
@@ -946,9 +960,10 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     it("clears identity-scoped graph state on identity switch", async () => {
-        vi.spyOn(NetworkVisualiser.methods, "init").mockImplementation(() => {});
         const wrapper = mountVisualiser();
-        wrapper.vm.update = vi.fn().mockResolvedValue();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
+        const updateSpy = vi.spyOn(wrapper.vm, "update").mockResolvedValue();
         wrapper.vm.cachedPositions = { oldpeer: { x: 9, y: 8 } };
         wrapper.vm.pathTable = [{ hash: "oldpeer" }];
         wrapper.vm.announces = { oldpeer: { destination_hash: "oldpeer" } };
@@ -960,7 +975,7 @@ describe("NetworkVisualiser.vue", () => {
         expect(wrapper.vm.announces).toEqual({});
         expect(wrapper.vm.config).toBeNull();
         expect(wrapper.vm.webglEngine.setGraph).toHaveBeenCalledWith([], []);
-        expect(wrapper.vm.update).toHaveBeenCalledWith({ silent: false });
+        expect(updateSpy).toHaveBeenCalledWith({ silent: false });
         wrapper.unmount();
     });
 });

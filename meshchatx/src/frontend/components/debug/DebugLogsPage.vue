@@ -255,235 +255,238 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useTranslateUi } from "../../js/localeLoader.js";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SearchInput from "../SearchInput.vue";
 import ToastUtils from "../../js/ToastUtils";
 import * as debugApi from "../../js/api/debug.js";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
 
-export default {
-    name: "DebugLogsPage",
-    components: {
-        MaterialDesignIcon,
-        SearchInput,
-        ToolsPageHeader,
-    },
-    data() {
-        return {
-            activeTab: "logs",
-            logs: [],
-            total: 0,
-            limit: 100,
-            offset: 0,
-            search: "",
-            level: "",
-            is_anomaly: false,
-            loading: false,
-            updateInterval: null,
-            searchTimeout: null,
-            accessAttempts: [],
-            accessTotal: 0,
-            accessOffset: 0,
-            accessSearch: "",
-            accessOutcome: "",
-            accessLoading: false,
-            accessSearchTimeout: null,
+defineOptions({ name: "DebugLogsPage" });
+
+const t = useTranslateUi();
+
+const activeTab = ref("logs");
+const logs = ref([]);
+const total = ref(0);
+const limit = ref(100);
+const offset = ref(0);
+const search = ref("");
+const level = ref("");
+const is_anomaly = ref(false);
+const loading = ref(false);
+let updateInterval = null;
+let searchTimeout = null;
+const accessAttempts = ref([]);
+const accessTotal = ref(0);
+const accessOffset = ref(0);
+const accessSearch = ref("");
+const accessOutcome = ref("");
+const accessLoading = ref(false);
+let accessSearchTimeout = null;
+
+const listOffset = computed(() => (activeTab.value === "logs" ? offset.value : accessOffset.value));
+
+const listTotal = computed(() => (activeTab.value === "logs" ? total.value : accessTotal.value));
+
+function switchTab(tab) {
+    activeTab.value = tab;
+    if (tab === "access" && accessAttempts.value.length === 0 && !accessLoading.value) {
+        refreshAccessAttempts();
+    }
+}
+
+function refreshActive() {
+    if (activeTab.value === "logs") refreshLogs();
+    else refreshAccessAttempts();
+}
+
+async function refreshLogs(silent = false) {
+    if (!silent) loading.value = true;
+    try {
+        const params = {
+            limit: limit.value,
+            offset: offset.value,
+            search: search.value || undefined,
+            level: level.value || undefined,
+            is_anomaly: is_anomaly.value ? true : undefined,
         };
-    },
-    computed: {
-        listOffset() {
-            return this.activeTab === "logs" ? this.offset : this.accessOffset;
-        },
-        listTotal() {
-            return this.activeTab === "logs" ? this.total : this.accessTotal;
-        },
-    },
-    mounted() {
-        this.refreshLogs();
-        this.updateInterval = setInterval(() => {
-            if (this.activeTab !== "logs") return;
-            if (this.offset === 0 && !this.search && !this.is_anomaly && !this.level) {
-                this.refreshLogs(true);
-            }
-        }, 5000);
-    },
-    beforeUnmount() {
-        if (this.updateInterval) {
-            clearInterval(this.updateInterval);
+        const response = await debugApi.listLogs({ params });
+        logs.value = response.data.logs;
+        total.value = response.data.total;
+    } catch (e) {
+        console.log("Failed to fetch logs", e);
+        if (!silent) ToastUtils.error(t("debug.failed_fetch_logs"));
+    } finally {
+        if (!silent) loading.value = false;
+    }
+}
+
+async function refreshAccessAttempts(silent = false) {
+    if (!silent) accessLoading.value = true;
+    try {
+        const params = {
+            limit: limit.value,
+            offset: accessOffset.value,
+            search: accessSearch.value || undefined,
+            outcome: accessOutcome.value || undefined,
+        };
+        const response = await debugApi.listAccessAttempts({ params });
+        accessAttempts.value = response.data.attempts;
+        accessTotal.value = response.data.total;
+    } catch (e) {
+        console.log("Failed to fetch access attempts", e);
+        if (!silent) ToastUtils.error(t("debug.failed_fetch_access"));
+    } finally {
+        if (!silent) accessLoading.value = false;
+    }
+}
+
+function debouncedSearch() {
+    if (searchTimeout) clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => {
+        offset.value = 0;
+        refreshLogs();
+    }, 500);
+}
+
+function debouncedAccessSearch() {
+    if (accessSearchTimeout) clearTimeout(accessSearchTimeout);
+    accessSearchTimeout = setTimeout(() => {
+        accessOffset.value = 0;
+        refreshAccessAttempts();
+    }, 500);
+}
+
+function prevPage() {
+    if (activeTab.value === "logs") {
+        if (offset.value >= limit.value) {
+            offset.value -= limit.value;
+            refreshLogs();
         }
-        if (this.searchTimeout) {
-            clearTimeout(this.searchTimeout);
+    } else if (accessOffset.value >= limit.value) {
+        accessOffset.value -= limit.value;
+        refreshAccessAttempts();
+    }
+}
+
+function nextPage() {
+    if (activeTab.value === "logs") {
+        if (offset.value + limit.value < total.value) {
+            offset.value += limit.value;
+            refreshLogs();
         }
-        if (this.accessSearchTimeout) {
-            clearTimeout(this.accessSearchTimeout);
+    } else if (accessOffset.value + limit.value < accessTotal.value) {
+        accessOffset.value += limit.value;
+        refreshAccessAttempts();
+    }
+}
+
+function formatTime(timestamp) {
+    try {
+        const ts = typeof timestamp === "number" ? timestamp * 1000 : timestamp;
+        const date = new Date(ts);
+        return date.toLocaleString();
+    } catch {
+        return timestamp;
+    }
+}
+
+function levelClass(levelName) {
+    const l = levelName.toUpperCase();
+    if (l === "ERROR" || l === "CRITICAL") return "text-sem-danger";
+    if (l === "WARNING") return "text-sem-warning";
+    if (l === "INFO") return "text-sem-info";
+    if (l === "DEBUG") return "text-sem-fg-muted";
+    return "text-sem-fg-muted/70";
+}
+
+async function copyActive() {
+    if (activeTab.value === "logs") {
+        const logText = logs.value
+            .map(
+                (l) =>
+                    `${formatTime(l.timestamp)} [${l.level}] [${l.module}] ${l.message}${l.is_anomaly ? " [ANOMALY:" + l.anomaly_type + "]" : ""}`
+            )
+            .join("\n");
+        try {
+            await navigator.clipboard.writeText(logText);
+            ToastUtils.success(t("debug.logs_copied"));
+        } catch {
+            ToastUtils.error(t("debug.failed_copy_logs"));
         }
-    },
-    methods: {
-        switchTab(tab) {
-            this.activeTab = tab;
-            if (tab === "access" && this.accessAttempts.length === 0 && !this.accessLoading) {
-                this.refreshAccessAttempts();
-            }
-        },
-        refreshActive() {
-            if (this.activeTab === "logs") this.refreshLogs();
-            else this.refreshAccessAttempts();
-        },
-        async refreshLogs(silent = false) {
-            if (!silent) this.loading = true;
-            try {
-                const params = {
-                    limit: this.limit,
-                    offset: this.offset,
-                    search: this.search || undefined,
-                    level: this.level || undefined,
-                    is_anomaly: this.is_anomaly ? true : undefined,
-                };
-                const response = await debugApi.listLogs({ params });
-                this.logs = response.data.logs;
-                this.total = response.data.total;
-            } catch (e) {
-                console.log("Failed to fetch logs", e);
-                if (!silent) ToastUtils.error(this.$t("debug.failed_fetch_logs"));
-            } finally {
-                if (!silent) this.loading = false;
-            }
-        },
-        async refreshAccessAttempts(silent = false) {
-            if (!silent) this.accessLoading = true;
-            try {
-                const params = {
-                    limit: this.limit,
-                    offset: this.accessOffset,
-                    search: this.accessSearch || undefined,
-                    outcome: this.accessOutcome || undefined,
-                };
-                const response = await debugApi.listAccessAttempts({ params });
-                this.accessAttempts = response.data.attempts;
-                this.accessTotal = response.data.total;
-            } catch (e) {
-                console.log("Failed to fetch access attempts", e);
-                if (!silent) ToastUtils.error(this.$t("debug.failed_fetch_access"));
-            } finally {
-                if (!silent) this.accessLoading = false;
-            }
-        },
-        debouncedSearch() {
-            if (this.searchTimeout) clearTimeout(this.searchTimeout);
-            this.searchTimeout = setTimeout(() => {
-                this.offset = 0;
-                this.refreshLogs();
-            }, 500);
-        },
-        debouncedAccessSearch() {
-            if (this.accessSearchTimeout) clearTimeout(this.accessSearchTimeout);
-            this.accessSearchTimeout = setTimeout(() => {
-                this.accessOffset = 0;
-                this.refreshAccessAttempts();
-            }, 500);
-        },
-        prevPage() {
-            if (this.activeTab === "logs") {
-                if (this.offset >= this.limit) {
-                    this.offset -= this.limit;
-                    this.refreshLogs();
-                }
-            } else if (this.accessOffset >= this.limit) {
-                this.accessOffset -= this.limit;
-                this.refreshAccessAttempts();
-            }
-        },
-        nextPage() {
-            if (this.activeTab === "logs") {
-                if (this.offset + this.limit < this.total) {
-                    this.offset += this.limit;
-                    this.refreshLogs();
-                }
-            } else if (this.accessOffset + this.limit < this.accessTotal) {
-                this.accessOffset += this.limit;
-                this.refreshAccessAttempts();
-            }
-        },
-        formatTime(timestamp) {
-            try {
-                const ts = typeof timestamp === "number" ? timestamp * 1000 : timestamp;
-                const date = new Date(ts);
-                return date.toLocaleString();
-            } catch {
-                return timestamp;
-            }
-        },
-        levelClass(level) {
-            const l = level.toUpperCase();
-            if (l === "ERROR" || l === "CRITICAL") return "text-sem-danger";
-            if (l === "WARNING") return "text-sem-warning";
-            if (l === "INFO") return "text-sem-info";
-            if (l === "DEBUG") return "text-sem-fg-muted";
-            return "text-sem-fg-muted/70";
-        },
-        async copyActive() {
-            if (this.activeTab === "logs") {
-                const logText = this.logs
-                    .map(
-                        (l) =>
-                            `${this.formatTime(l.timestamp)} [${l.level}] [${l.module}] ${l.message}${l.is_anomaly ? " [ANOMALY:" + l.anomaly_type + "]" : ""}`
-                    )
-                    .join("\n");
-                try {
-                    await navigator.clipboard.writeText(logText);
-                    ToastUtils.success(this.$t("debug.logs_copied"));
-                } catch {
-                    ToastUtils.error(this.$t("debug.failed_copy_logs"));
-                }
-            } else {
-                const lines = this.accessAttempts.map((r) =>
-                    [
-                        this.formatTime(r.created_at),
-                        r.outcome,
-                        r.method,
-                        r.path,
-                        r.client_ip,
-                        r.user_agent || "",
-                        r.detail || "",
-                    ].join(" | ")
-                );
-                try {
-                    await navigator.clipboard.writeText(lines.join("\n"));
-                    ToastUtils.success(this.$t("debug.access_copied"));
-                } catch {
-                    ToastUtils.error(this.$t("debug.failed_copy_access"));
-                }
-            }
-        },
-        async copyLogLine(log) {
-            const line = `${this.formatTime(log.timestamp)} [${log.level}] [${log.module}] ${log.message}${log.is_anomaly ? " [ANOMALY:" + (log.anomaly_type || "unknown") + "]" : ""}`;
-            try {
-                await navigator.clipboard.writeText(line);
-                ToastUtils.success(this.$t("debug.logs_copied"));
-            } catch {
-                ToastUtils.error(this.$t("debug.failed_copy_logs"));
-            }
-        },
-        async copyAccessLine(row) {
-            const line = [
-                this.formatTime(row.created_at),
-                row.outcome,
-                row.method,
-                row.path,
-                row.client_ip,
-                row.user_agent || "",
-                row.detail || "",
-            ].join(" | ");
-            try {
-                await navigator.clipboard.writeText(line);
-                ToastUtils.success(this.$t("debug.access_copied"));
-            } catch {
-                ToastUtils.error(this.$t("debug.failed_copy_access"));
-            }
-        },
-    },
-};
+    } else {
+        const lines = accessAttempts.value.map((r) =>
+            [
+                formatTime(r.created_at),
+                r.outcome,
+                r.method,
+                r.path,
+                r.client_ip,
+                r.user_agent || "",
+                r.detail || "",
+            ].join(" | ")
+        );
+        try {
+            await navigator.clipboard.writeText(lines.join("\n"));
+            ToastUtils.success(t("debug.access_copied"));
+        } catch {
+            ToastUtils.error(t("debug.failed_copy_access"));
+        }
+    }
+}
+
+async function copyLogLine(log) {
+    const line = `${formatTime(log.timestamp)} [${log.level}] [${log.module}] ${log.message}${log.is_anomaly ? " [ANOMALY:" + (log.anomaly_type || "unknown") + "]" : ""}`;
+    try {
+        await navigator.clipboard.writeText(line);
+        ToastUtils.success(t("debug.logs_copied"));
+    } catch {
+        ToastUtils.error(t("debug.failed_copy_logs"));
+    }
+}
+
+async function copyAccessLine(row) {
+    const line = [
+        formatTime(row.created_at),
+        row.outcome,
+        row.method,
+        row.path,
+        row.client_ip,
+        row.user_agent || "",
+        row.detail || "",
+    ].join(" | ");
+    try {
+        await navigator.clipboard.writeText(line);
+        ToastUtils.success(t("debug.access_copied"));
+    } catch {
+        ToastUtils.error(t("debug.failed_copy_access"));
+    }
+}
+
+onMounted(() => {
+    refreshLogs();
+    updateInterval = setInterval(() => {
+        if (activeTab.value !== "logs") return;
+        if (offset.value === 0 && !search.value && !is_anomaly.value && !level.value) {
+            refreshLogs(true);
+        }
+    }, 5000);
+});
+
+onBeforeUnmount(() => {
+    if (updateInterval) {
+        clearInterval(updateInterval);
+    }
+    if (searchTimeout) {
+        clearTimeout(searchTimeout);
+    }
+    if (accessSearchTimeout) {
+        clearTimeout(accessSearchTimeout);
+    }
+});
 </script>
 
 <style scoped>

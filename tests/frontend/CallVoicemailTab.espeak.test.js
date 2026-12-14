@@ -32,7 +32,7 @@ describe("CallVoicemailTab eSpeak fallback", () => {
     });
 
     it("keeps audio upload and recording enabled without eSpeak", () => {
-        const uploadButton = src.match(/<button[^>]*@click="\$refs\.greetingUpload\.click\(\)"[^>]*>/);
+        const uploadButton = src.match(/<button[^>]*@click="greetingUpload\?\.click\(\)"[^>]*>/);
         expect(uploadButton).toBeTruthy();
         expect(uploadButton[0]).not.toContain("has_espeak");
     });

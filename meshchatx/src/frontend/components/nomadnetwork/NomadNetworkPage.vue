@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: 0BSD AND MIT -->
 
 <template>
-    <div class="flex flex-1 min-w-0 h-full overflow-hidden">
+    <div ref="nomadPageRoot" class="flex flex-1 min-w-0 h-full overflow-hidden">
         <!-- nomadnetwork sidebar -->
         <NomadNetworkSidebar
             v-if="!isPopoutMode"
@@ -994,8 +994,7 @@
     </div>
 </template>
 
-<script>
-import { mapStores } from "pinia";
+<script setup>
 import { useNetworkStore } from "../../js/stores/networkStore";
 import { useConfigStore } from "../../js/stores/configStore";
 import { useIdentityStore } from "../../js/stores/identityStore";
@@ -1046,6 +1045,7 @@ import DropDownMenu from "../DropDownMenu.vue";
 import DropDownMenuItem from "../DropDownMenuItem.vue";
 import GlobalEmitter from "../../js/GlobalEmitter";
 import { shouldPollKeepAliveEmbedded } from "../../js/keepAlivePoll.js";
+import { documentIsHidden, nomadFavouritesPollMs, noteVisibilityEdge, takeVisibleResume } from "../../js/idlePower.js";
 import { patchServerConfig } from "../../js/settings/settingsConfigService";
 import {
     preloadNomadMicronWasm,
@@ -1075,4000 +1075,4380 @@ const NODE_PAGE_HISTORY_MAX = 100;
 // Bound on buffered download chunks per transfer. The backend caps pages
 // at 4 MiB of text (up to 16 MiB as UTF-8) and files at 10 MiB.
 const NOMAD_DOWNLOAD_BUFFER_MAX_BYTES = 16 * 1024 * 1024;
+import { useTranslateUi } from "../../js/localeLoader.js";
+import {
+    computed,
+    getCurrentInstance,
+    inject,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    reactive,
+    ref,
+    toRefs,
+    watch,
+} from "vue";
+import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 
-export default {
+defineOptions({
     name: "NomadNetworkPage",
-    components: {
-        NomadNetworkSidebar,
-        NomadBrowserContextMenu,
-        NomadDownloadsMenu,
-        NomadCrashTab,
-        ClickPopover,
-        MaterialDesignIcon,
-        IconButton,
-        DropDownMenu,
-        DropDownMenuItem,
+});
+
+const props = defineProps({
+    destinationHash: { type: String, default: "" },
+    embedded: { type: Boolean, default: false },
+    tabsEnabled: { type: Boolean, default: false },
+    isActive: { type: Boolean, default: true },
+    isPrivate: { type: Boolean, default: false },
+    initialPath: { type: String, default: null },
+});
+const emit = defineEmits(["navigate", "open-node", "close-tab"]);
+const injectedNomadBrowserTabActions = inject("nomadBrowserTabActions", null);
+const t = useTranslateUi();
+const uiI18nRef = {
+    get locale() {
+        return getCurrentInstance()?.proxy?.$i18n?.locale ?? "en";
     },
-    inject: {
-        nomadBrowserTabActions: {
-            default: null,
-        },
+};
+const configStore = useConfigStore();
+
+let exposedSetupState = null;
+let _liveTransportReadyWatch = null;
+let _nomadVis = { hidden: false };
+let _nomadResume = { last: null };
+let _nomadFavouritesVisibilityHandler = null;
+
+const instance = getCurrentInstance();
+const emptyRoute = { name: "", params: {}, query: {}, meta: {}, fullPath: "" };
+let injectedRouter;
+let injectedRoute;
+try {
+    injectedRouter = useRouter();
+} catch {
+    injectedRouter = null;
+}
+try {
+    injectedRoute = useRoute();
+} catch {
+    injectedRoute = null;
+}
+
+function currentRoute() {
+    if (instance?.proxy?.$route != null) {
+        return instance.proxy.$route;
+    }
+    return injectedRoute ?? emptyRoute;
+}
+
+function currentRouter() {
+    const r = instance?.proxy?.$router ?? injectedRouter;
+    if (r) {
+        return r;
+    }
+    return {
+        replace: () => Promise.resolve(),
+        push: () => Promise.resolve(),
+    };
+}
+
+const state = reactive({
+    reloadInterval: null,
+    nodeDetailAbortController: null,
+    nomadNetworkSidebarCollapsed: loadFeatureSidebarCollapsed("nomadnetwork") ?? false,
+    selectedNode: null,
+    selectedNodePath: null,
+    favourites: [],
+    isLoadingNodePage: false,
+    isShowingNodePageSource: false,
+    nomadDisplayMode: getNomadDisplayMode(),
+    nodePageRequestSequence: 0,
+    nodePagePath: null,
+    nodePagePathUrlInput: null,
+    emptyNomadUrlInput: "",
+    nodePageContent: null,
+    nodePageProgress: 0,
+    nodePageLoadPhase: null,
+    pageLoadStartedAt: null,
+    lastPageLoadDurationMs: null,
+    lastPageContentBytes: null,
+    nodePagePathHistory: [],
+    historyPosition: null,
+    nodePageCache: {},
+    currentPageDownloadId: null,
+    pendingNomadPageCancelWithoutId: false,
+    pageRenderAborted: false,
+    // Correlates download requests with the request_id the backend
+    // echoes on every download event.
+    nomadRequestSeq: 0,
+    // Archive loads use client-supplied negative ids so they can
+    // never collide with backend-minted transfer ids.
+    archiveDownloadSeq: 0,
+    pageDownloadIds: [],
+    currentFileDownloadId: null,
+    nomadnetPageDownloadCallbacks: {},
+    nomadnetFileDownloadCallbacks: {},
+    nomadPageDownloadChunkBuffers: {},
+    nomadFileDownloadChunkBuffers: {},
+    pageArchives: [],
+    isArchiveDropdownOpen: false,
+    archiveDropdownStyle: {},
+    navTouchStartX: 0,
+    navTouchStartY: 0,
+    navTouchStartScrollTop: 0,
+    navSwipeEdgeActive: false,
+    navSwipeBackDistance: 0,
+    navPullDistance: 0,
+    isLoadingArchives: false,
+    hasArchivesForCurrentPage: false,
+    isShowingArchivedVersion: false,
+    archivedAt: null,
+    isSelectedNodeBlocked: false,
+    pagePartials: {},
+    loadedPartialIds: {},
+    partialIdsByKey: {},
+    partialRefreshByKey: {},
+    partialRefreshTimers: {},
+    processPartialsRaf: null,
+    crashTabPartials: [],
+    crashTabImages: [],
+    nomadImageCache: new Map(),
+    nomadImageDownloadCallbacks: {},
+    nomadImagePerNodePolicies: {},
+    isCrashTabRendering: false,
+    multilineCleanup: null,
+    multilineHintVisible: false,
+    pathfinderInProgress: false,
+    pendingLoadLatestArchive: false,
+    nomadMicronWasmReady: false,
+    micronWasmReleaseLabel: null,
+    wasmBundled: isMicronWasmBundled(),
+    pageShellBackground: null,
+    standaloneContextMenu: {
+        show: false,
+        justOpened: false,
+        x: 0,
+        y: 0,
     },
-    beforeRouteLeave(_to, _from, next) {
-        if (this.embedded) {
-            next();
+    nomadBrowserTabActions: null,
+});
+const {
+    reloadInterval,
+    nodeDetailAbortController,
+    nomadNetworkSidebarCollapsed,
+    selectedNode,
+    selectedNodePath,
+    favourites,
+    isLoadingNodePage,
+    isShowingNodePageSource,
+    nomadDisplayMode,
+    nodePageRequestSequence,
+    nodePagePath,
+    nodePagePathUrlInput,
+    emptyNomadUrlInput,
+    nodePageContent,
+    nodePageProgress,
+    nodePageLoadPhase,
+    pageLoadStartedAt,
+    lastPageLoadDurationMs,
+    lastPageContentBytes,
+    nodePagePathHistory,
+    historyPosition,
+    nodePageCache,
+    currentPageDownloadId,
+    pendingNomadPageCancelWithoutId,
+    pageRenderAborted,
+    nomadRequestSeq,
+    archiveDownloadSeq,
+    pageDownloadIds,
+    currentFileDownloadId,
+    nomadnetPageDownloadCallbacks,
+    nomadnetFileDownloadCallbacks,
+    nomadPageDownloadChunkBuffers,
+    nomadFileDownloadChunkBuffers,
+    pageArchives,
+    isArchiveDropdownOpen,
+    archiveDropdownStyle,
+    navTouchStartX,
+    navTouchStartY,
+    navTouchStartScrollTop,
+    navSwipeEdgeActive,
+    navSwipeBackDistance,
+    navPullDistance,
+    isLoadingArchives,
+    hasArchivesForCurrentPage,
+    isShowingArchivedVersion,
+    archivedAt,
+    isSelectedNodeBlocked,
+    pagePartials,
+    loadedPartialIds,
+    partialIdsByKey,
+    partialRefreshByKey,
+    partialRefreshTimers,
+    processPartialsRaf,
+    crashTabPartials,
+    crashTabImages,
+    nomadImageCache,
+    nomadImageDownloadCallbacks,
+    nomadImagePerNodePolicies,
+    isCrashTabRendering,
+    multilineCleanup,
+    multilineHintVisible,
+    pathfinderInProgress,
+    pendingLoadLatestArchive,
+    nomadMicronWasmReady,
+    micronWasmReleaseLabel,
+    wasmBundled,
+    pageShellBackground,
+    standaloneContextMenu,
+    nomadBrowserTabActions,
+} = toRefs(state);
+
+function resolveNomadBrowserTabActions() {
+    return nomadBrowserTabActions.value ?? injectedNomadBrowserTabActions;
+}
+
+let _startedWithDestination;
+const nomadPageRoot = ref(null);
+const nodeViewerRoot = ref(null);
+const archiveAnchorDesktop = ref(null);
+const archiveAnchorMobile = ref(null);
+const crashTab = ref(null);
+
+const {
+    nodes,
+    totalNodesCount,
+    hasMoreNodes,
+    isLoadingMoreNodes,
+    isSearchingNodes,
+    nodesSearchTerm,
+    nodesListAbortController,
+    updateNodeFromAnnounce,
+    getNomadnetworkNodeAnnounces,
+    loadMoreNodes,
+    onNodesSearchChanged,
+} = useNomadNodesList();
+
+// Tabs that opened on a node close it entirely. Tabs that started on
+// the node list keep that list when the viewer closes.
+_startedWithDestination = Boolean((props.destinationHash || "").trim());
+
+function formatDestinationHash(destinationHash) {
+    return Utils.formatDestinationHash(destinationHash);
+}
+
+async function copySelectedNodeAddress() {
+    const hash = (selectedNode.value?.destination_hash || "").trim();
+    if (!hash) {
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(hash);
+        ToastUtils.success(t("common.copied"));
+    } catch {
+        ToastUtils.error(t("common.failed_to_copy"));
+    }
+}
+
+function onWebsocketReconnected() {
+    getFavourites();
+    getNomadnetworkNodeAnnounces();
+    resendInFlightNomadDownloads();
+}
+
+function resendInFlightNomadDownloads() {
+    for (const map of [nomadnetPageDownloadCallbacks.value, nomadnetFileDownloadCallbacks.value]) {
+        for (const key of Object.keys(map || {})) {
+            const entry = map[key];
+            if (!entry || !entry.sent || typeof entry.payload !== "string") {
+                continue;
+            }
+            const oldDownloadId = entry.downloadId;
+            entry.downloadId = null;
+            if (oldDownloadId != null) {
+                // clearing ids first keeps the "cancelled" event for
+                // the old download from purging the resent entry or
+                // flashing the cancelled UI state
+                if (entry.primary && currentPageDownloadId.value === oldDownloadId) {
+                    currentPageDownloadId.value = null;
+                }
+                if (currentFileDownloadId.value === oldDownloadId) {
+                    currentFileDownloadId.value = null;
+                }
+                for (const imageContext of Object.values(nomadImageDownloadCallbacks.value || {})) {
+                    if (imageContext && imageContext.downloadId === oldDownloadId) {
+                        imageContext.downloadId = null;
+                    }
+                }
+                WebSocketConnection.send(
+                    JSON.stringify({
+                        type: "nomadnet.download.cancel",
+                        download_id: oldDownloadId,
+                    })
+                );
+            }
+            if (WebSocketConnection.send(entry.payload)) {
+                continue;
+            }
+            // socket died between the reconnect event and this
+            // resend: settle the entry the same way a failed
+            // initial send does, so the download does not spin
+            delete map[key];
+            const reason = typeof t === "function" ? t("nomadnet.websocket_not_connected") : "websocket_not_connected";
+            if (entry.onFailureCallback) {
+                entry.onFailureCallback(reason);
+            } else if (entry.primary && isLoadingNodePage.value) {
+                isLoadingNodePage.value = false;
+                nodePageLoadPhase.value = null;
+                currentPageDownloadId.value = null;
+                nodePageContent.value = `Failed loading page: ${reason}`;
+                ToastUtils.error(typeof t === "function" ? t("nomadnet.failed_to_load_page") : "failed_to_load_page");
+            }
+        }
+    }
+}
+
+function startFavouritesPollInterval() {
+    if (reloadInterval.value) {
+        clearInterval(reloadInterval.value);
+        reloadInterval.value = null;
+    }
+    if (documentIsHidden()) {
+        return;
+    }
+    const pollMs = nomadFavouritesPollMs(useNetworkStore().liveTransportReady === true);
+    reloadInterval.value = setInterval(() => {
+        if (documentIsHidden()) {
+            clearInterval(reloadInterval.value);
+            reloadInterval.value = null;
             return;
         }
-        if (!shouldConsumeNomadBack(this.historyPosition, this.hasNomadBackTarget())) {
-            next();
-            return;
+        if (shouldPollFavourites()) {
+            getFavourites();
         }
-        afterHistoryRewind(() => this.consumeNomadBack());
-        next(false);
-    },
-    props: {
-        destinationHash: {
-            type: String,
-            required: false,
-            default: "",
-        },
-        embedded: {
-            type: Boolean,
-            default: false,
-        },
-        tabsEnabled: {
-            type: Boolean,
-            default: false,
-        },
-        isActive: {
-            type: Boolean,
-            default: true,
-        },
-        isPrivate: {
-            type: Boolean,
-            default: false,
-        },
-        initialPath: {
-            type: String,
-            required: false,
-            default: null,
-        },
-    },
-    emits: ["navigate", "open-node", "close-tab"],
-    setup() {
-        return { ...useNomadNodesList() };
-    },
-    data() {
-        return {
-            reloadInterval: null,
-            nodeDetailAbortController: null,
+    }, pollMs);
+}
 
-            nomadNetworkSidebarCollapsed: loadFeatureSidebarCollapsed("nomadnetwork") ?? false,
-            selectedNode: null,
-            selectedNodePath: null,
+function shouldPollFavourites() {
+    return shouldPollKeepAliveEmbedded(props.embedded, props.isActive);
+}
 
-            favourites: [],
+function onIdentitySwitched() {
+    favourites.value = [];
+    nodePageCache.value = {};
+    nodes.value = {};
+    selectedNode.value = null;
+    nodePageContent.value = null;
+    nomadImagePerNodePolicies.value = {};
+    clearNomadImageState();
+    clearPartials?.();
+    getFavourites();
+    getNomadnetworkNodeAnnounces();
+}
 
-            isLoadingNodePage: false,
-            isShowingNodePageSource: false,
-            nomadDisplayMode: getNomadDisplayMode(),
-            nodePageRequestSequence: 0,
-            nodePagePath: null,
-            nodePagePathUrlInput: null,
-            emptyNomadUrlInput: "",
-            nodePageContent: null,
-            nodePageProgress: 0,
-            nodePageLoadPhase: null,
-            pageLoadStartedAt: null,
-            lastPageLoadDurationMs: null,
-            lastPageContentBytes: null,
-            nodePagePathHistory: [],
-            historyPosition: null,
-            nodePageCache: {},
-            currentPageDownloadId: null,
-            pendingNomadPageCancelWithoutId: false,
-            pageRenderAborted: false,
-            // Correlates download requests with the request_id the backend
-            // echoes on every download event.
-            nomadRequestSeq: 0,
-            // Archive loads use client-supplied negative ids so they can
-            // never collide with backend-minted transfer ids.
-            archiveDownloadSeq: 0,
+async function refreshMicronWasmReleaseLabel() {
+    if (!isMicronWasmBundled()) {
+        micronWasmReleaseLabel.value = null;
+        return;
+    }
+    micronWasmReleaseLabel.value = await getEffectiveMicronWasmReleaseLabel();
+}
 
-            pageDownloadIds: [],
-            currentFileDownloadId: null,
+function ownsNomadPageDownloadEvent(nomadnetPageDownload, downloadId) {
+    const responsePagePath = `${nomadnetPageDownload.destination_hash}:${nomadnetPageDownload.page_path}`;
+    const callbackKey = getNomadnetPageDownloadCallbackKey(
+        nomadnetPageDownload.destination_hash,
+        nomadnetPageDownload.page_path
+    );
+    if (nomadnetPageDownloadCallbacks.value[callbackKey]) {
+        return true;
+    }
+    if (currentPageDownloadId.value !== null && currentPageDownloadId.value === downloadId) {
+        return true;
+    }
+    if (!nodePagePath.value || nodePagePath.value !== responsePagePath) {
+        return false;
+    }
+    if (isLoadingNodePage.value) {
+        return true;
+    }
+    return !props.embedded || props.isActive;
+}
 
-            nomadnetPageDownloadCallbacks: {},
-            nomadnetFileDownloadCallbacks: {},
-            nomadPageDownloadChunkBuffers: {},
-            nomadFileDownloadChunkBuffers: {},
+function ownsNomadFileDownloadEvent(nomadnetFileDownload, downloadId) {
+    const callbackKey = getNomadnetFileDownloadCallbackKey(
+        nomadnetFileDownload.destination_hash,
+        nomadnetFileDownload.file_path
+    );
+    if (nomadnetFileDownloadCallbacks.value[callbackKey]) {
+        return true;
+    }
+    if (currentFileDownloadId.value !== null && currentFileDownloadId.value === downloadId) {
+        return true;
+    }
+    const imageId = nomadnetFileDownload.data?.image_id;
+    if (imageId != null && nomadImageDownloadCallbacks.value[imageId]) {
+        return true;
+    }
+    return !props.embedded || props.isActive;
+}
 
-            pageArchives: [],
-            isArchiveDropdownOpen: false,
-            archiveDropdownStyle: {},
-            navTouchStartX: 0,
-            navTouchStartY: 0,
-            navTouchStartScrollTop: 0,
-            navSwipeEdgeActive: false,
-            navSwipeBackDistance: 0,
-            navPullDistance: 0,
-            NAV_SWIPE_BACK_TRIGGER_PX,
-            NAV_PULL_TRIGGER_PX,
-            isLoadingArchives: false,
-            hasArchivesForCurrentPage: false,
-            isShowingArchivedVersion: false,
-            archivedAt: null,
-            isSelectedNodeBlocked: false,
+function isFailedPageContent(content) {
+    if (content == null) {
+        return false;
+    }
+    if (content === "request_failed") {
+        return true;
+    }
+    if (typeof content !== "string") {
+        return false;
+    }
+    return content.startsWith("Failed loading page:");
+}
 
-            pagePartials: {},
-            loadedPartialIds: {},
-            partialIdsByKey: {},
-            partialRefreshByKey: {},
-            partialRefreshTimers: {},
-            processPartialsRaf: null,
-            crashTabPartials: [],
-            crashTabImages: [],
-            nomadImageCache: new Map(),
-            nomadImageDownloadCallbacks: {},
-            nomadImagePerNodePolicies: {},
-            isCrashTabRendering: false,
-            multilineCleanup: null,
-            multilineHintVisible: false,
+function isCancelledPageContent(content) {
+    if (content == null || typeof content !== "string") {
+        return false;
+    }
+    if (content === "page_download_cancelled") {
+        return true;
+    }
+    try {
+        return content === t("nomadnet.page_download_cancelled");
+    } catch {
+        return false;
+    }
+}
 
-            pathfinderInProgress: false,
-            pendingLoadLatestArchive: false,
+function applyPageDownloadCancelledUi() {
+    pageRenderAborted.value = false;
+    isCrashTabRendering.value = false;
+    isLoadingNodePage.value = false;
+    nodePageLoadPhase.value = null;
+    nodePageProgress.value = 0;
+    nodePageContent.value = "page_download_cancelled";
+}
 
-            nomadMicronWasmReady: false,
-            micronWasmReleaseLabel: null,
-            wasmBundled: isMicronWasmBundled(),
-            pageShellBackground: null,
-            standaloneContextMenu: {
-                show: false,
-                justOpened: false,
-                x: 0,
-                y: 0,
+async function applyNomadMicronDefaultEngine(engine) {
+    if (!isMicronWasmBundled()) {
+        return;
+    }
+    if (!useConfigStore().config?.nomad_micron_wasm_enabled) {
+        return;
+    }
+    const next = engine === "wasm" ? "wasm" : "js";
+    if ((useConfigStore().config?.nomad_micron_default_engine || "js") === next) {
+        return;
+    }
+    try {
+        const cfg = await patchServerConfig(
+            {
+                nomad_micron_default_engine: next,
             },
-        };
-    },
-    computed: {
-        ...mapStores(useConfigStore),
-        defaultNodePagePath() {
-            const p = useConfigStore().config?.nomad_default_page_path;
-            return typeof p === "string" && p.startsWith("/page/") ? p : "/page/index.mu";
-        },
-        standaloneContextHasActivePage() {
-            return Boolean(this.selectedNode && this.nodePagePath);
-        },
-        selectedNodeIdentifiesOnConnect() {
-            const hash = this.selectedNode?.destination_hash;
-            if (!hash) {
-                return false;
-            }
-            return this.identifiesOnConnect(hash);
-        },
-        standaloneContextCanDownloadPage() {
-            return Boolean(
-                this.nodePageContent &&
-                this.nodePagePath &&
-                !this.isFailedPageContent(this.nodePageContent) &&
-                !this.isCancelledPageContent(this.nodePageContent) &&
-                !this.pageRenderAborted
-            );
-        },
-        activePageFileDownloads() {
-            void nomadDownloads.now;
-            const ids = this.pageDownloadIds;
-            return nomadDownloads.items.filter(
-                (item) => ids.includes(item.id) && (item.status === "downloading" || item.status === "queued")
-            );
-        },
-        showCancelledPageState() {
-            if (this.isLoadingNodePage || this.isCrashTabRendering) {
-                return false;
-            }
-            return this.pageRenderAborted || this.isCancelledPageContent(this.nodePageContent);
-        },
-        showEmptyPageState() {
-            if (this.isLoadingNodePage || this.isCrashTabRendering || this.showCancelledPageState) {
-                return false;
-            }
-            if (this.isFailedPageContent(this.nodePageContent)) {
-                return false;
-            }
-            return this.nodePageContent == null || this.nodePageContent === "";
-        },
-        showPageBusyBanner() {
-            return this.isLoadingNodePage || this.isCrashTabRendering;
-        },
-        pageBusyBannerLine() {
-            if (this.isLoadingNodePage) {
-                return this.nomadnetPageLoadingLine;
-            }
-            return this.$t("nomadnet.load_phase_default");
-        },
-        showCrashTabHost() {
-            if (!this.selectedNode || !this.nodePagePath) {
-                return false;
-            }
-            if (this.showCancelledPageState) {
-                return false;
-            }
-            if (this.isFailedPageContent(this.nodePageContent)) {
-                return false;
-            }
-            if (this.showEmptyPageState) {
-                return false;
-            }
-            // Keep the iframe mounted during download/render so it stays warm and dark.
-            return true;
-        },
-        crashTabPageContent() {
-            if (this.isLoadingNodePage) {
-                return "";
-            }
-            if (this.isCancelledPageContent(this.nodePageContent) || this.isFailedPageContent(this.nodePageContent)) {
-                return "";
-            }
-            return this.nodePageContent || "";
-        },
-        canRetryCrashTabRender() {
-            return Boolean(
-                this.pageRenderAborted &&
-                this.nodePageContent &&
-                !this.isCancelledPageContent(this.nodePageContent) &&
-                !this.isFailedPageContent(this.nodePageContent)
-            );
-        },
-        selectedNodeImageLoadingPolicy: {
-            get() {
-                const hash = this.selectedNode?.destination_hash;
-                if (!hash) {
-                    return "inherit";
-                }
-                const override = this.nomadImagePerNodePolicies[hash];
-                return this.sanitizeImagePolicy(override) || "inherit";
-            },
-            set(value) {
-                const hash = this.selectedNode?.destination_hash;
-                if (!hash) {
-                    return;
-                }
-                const safe = this.sanitizeImagePolicy(value) || "inherit";
-                const next = { ...this.nomadImagePerNodePolicies };
-                if (safe === "inherit") {
-                    delete next[hash];
-                } else {
-                    next[hash] = safe;
-                }
-                this.nomadImagePerNodePolicies = next;
-            },
-        },
-        imagePolicyOptions() {
-            return [
-                { value: "inherit", label: this.$t("nomadnet.image_loading_policy_inherit") },
-                { value: "never", label: this.$t("nomadnet.image_loading_policy_never_short") },
-                { value: "manual", label: this.$t("nomadnet.image_loading_policy_manual_short") },
-                { value: "auto", label: this.$t("nomadnet.image_loading_policy_auto_short") },
-                { value: "always", label: this.$t("nomadnet.image_loading_policy_always_short") },
-            ];
-        },
-        selectedNodeImagePolicyLabel() {
-            const active = this.imagePolicyOptions.find((o) => o.value === this.selectedNodeImageLoadingPolicy);
-            return active ? active.label : "";
-        },
-        selectedNodeImagesAutoLoad() {
-            const hash = this.selectedNode?.destination_hash;
-            if (!hash) {
-                return false;
-            }
-            return ["auto", "always"].includes(this.getNomadImagePolicy(hash));
-        },
-        nomadMicronWasmFeatureEffective() {
-            return isMicronWasmBundled() && (useConfigStore().config || {}).nomad_micron_wasm_enabled === true;
-        },
-        micronParserGoRepoUrl() {
-            return "https://github.com/Quad4-Software/micron-parser-go";
-        },
-        nomadMicronWasmActive() {
-            const engineWasm = (useConfigStore().config?.nomad_micron_default_engine || "js") === "wasm";
-            return (
-                this.nomadMicronWasmFeatureEffective &&
-                this.nomadMicronWasmReady === true &&
-                typeof globalThis.micronConvert === "function" &&
-                engineWasm
-            );
-        },
-        nomadRenderOptions() {
-            const c = useConfigStore().config || {};
-            const engineWasm = (c.nomad_micron_default_engine || "js") === "wasm";
-            return {
-                renderMarkdown: c.nomad_render_markdown_enabled !== false,
-                renderHtml: c.nomad_render_html_enabled !== false,
-                renderPlaintext: c.nomad_render_plaintext_enabled !== false,
-                nomadDestinationHash: this.selectedNode?.destination_hash || null,
-                nomad_micron_wasm_use:
-                    this.nomadMicronWasmFeatureEffective && this.nomadMicronWasmReady === true && engineWasm,
-                locale: typeof this.$i18n?.locale === "string" ? this.$i18n.locale : "en",
-            };
-        },
-        /**
-         * Active page renderer label for the toolbar chip (.mu uses Micron JS vs WASM).
-         */
-        nomadBrowserRendererChip() {
-            if (!this.selectedNode || !this.nodePagePath) {
-                return null;
-            }
-            if (this.isShowingNodePageSource) {
-                return null;
-            }
-            const [p] = this.nodePagePath.split("`");
-            const pathLower = (p || "").toLowerCase();
-            const micronGoRelease = this.micronWasmReleaseLabel || "\u2014";
-            const plainChip = (labelKey, detailKey, detailParams) => {
-                const detail = detailKey ? this.$t(detailKey, detailParams ?? {}) : "";
-                return {
-                    label: this.$t(labelKey),
-                    popoverVariant: null,
-                    tooltipBody: detail,
-                };
-            };
-            if (pathLower.endsWith(".mu")) {
-                if (this.nomadMicronWasmActive) {
-                    return {
-                        label: this.$t("nomadnet.renderer_chip_micron_wasm"),
-                        popoverVariant: "wasm_active",
-                        micronGoRelease,
-                    };
-                }
-                const wasmPreferred =
-                    this.nomadMicronWasmFeatureEffective &&
-                    (useConfigStore().config?.nomad_micron_default_engine || "js") === "wasm";
-                if (wasmPreferred && !this.nomadMicronWasmReady) {
-                    return {
-                        label: this.$t("nomadnet.renderer_chip_micron_js"),
-                        popoverVariant: "wasm_pending",
-                        micronGoRelease,
-                    };
-                }
-                return plainChip("nomadnet.renderer_chip_micron_js", "nomadnet.renderer_hint_micron_js");
-            }
-            if (pathLower.endsWith(".md")) {
-                return plainChip("nomadnet.renderer_chip_markdown", "nomadnet.renderer_hint_markdown");
-            }
-            if (pathLower.endsWith(".html")) {
-                return plainChip("nomadnet.renderer_chip_html", "nomadnet.renderer_hint_html");
-            }
-            if (pathLower.endsWith(".txt")) {
-                return plainChip("nomadnet.renderer_chip_plaintext", "nomadnet.renderer_hint_plaintext");
-            }
-            return null;
-        },
-        /**
-         * True when the loaded Nomad URL points at a .mu page. Strips Nomad ` suffix
-         * (e.g. /page/foo.mu`g=reticulum|...) so engine switching matches the renderer chip.
-         */
-        nodePagePathIsMicronMu() {
-            if (!this.nodePagePath) {
-                return false;
-            }
-            const [p] = this.nodePagePath.split("`");
-            return (p || "").toLowerCase().endsWith(".mu");
-        },
-        showMicronRendererInMobileMenu() {
-            if (!this.wasmBundled || !this.selectedNode || !this.nodePagePath || this.isShowingNodePageSource) {
-                return false;
-            }
-            return this.nodePagePathIsMicronMu;
-        },
-        blockedDestinations() {
-            return useIdentityStore().blockedDestinations;
-        },
-        popoutRouteType() {
-            if (this.$route?.meta?.popoutType) {
-                return this.$route.meta.popoutType;
-            }
-            return this.$route?.query?.popout ?? this.getHashPopoutValue();
-        },
-        isPopoutMode() {
-            return this.popoutRouteType === "nomad";
-        },
-        navbarPageStats() {
-            if (this.lastPageLoadDurationMs == null || this.lastPageContentBytes == null || !this.selectedNodePath) {
-                return null;
-            }
-            return {
-                duration: this.formatShortDuration(this.lastPageLoadDurationMs),
-                sizeLabel: Utils.formatBytes(this.lastPageContentBytes),
-            };
-        },
-        nomadnetPageLoadingLine() {
-            const phase = this.nodePageLoadPhase;
-            if (!phase) {
-                return this.$t("nomadnet.load_phase_default");
-            }
-            const key = `nomadnet.load_phase_${phase}`;
-            const translated = this.$t(key);
-            const base =
-                typeof translated === "string" && translated !== key
-                    ? translated
-                    : this.$t("nomadnet.load_phase_default");
-            if (this.nodePageProgress > 0 && (phase === "transferring" || phase === "requesting_page")) {
-                return `${base} (${this.nodePageProgress}%)`;
-            }
-            return base;
-        },
-        crashTabContentKey() {
-            // Change detector only. Do not Micron-parse on the shell thread.
-            if (!this.nodePagePath || this.nodePageContent == null) {
-                return "";
-            }
-            return `${this.isShowingNodePageSource ? "src" : "page"}:${this.nodePagePath}:${this.nodePageContent.length}`;
-        },
-        nomadCrashTabContentClass() {
-            if (this.isShowingNodePageSource) {
-                return "source bg-black";
-            }
-            if (!this.nodePagePath) {
-                return "";
-            }
-            const [p] = this.nodePagePath.split("`");
-            const pl = (p || "").toLowerCase();
-            const classes = [];
-            if (pl.endsWith(".mu") || pl.endsWith(".md") || pl.endsWith(".html")) {
-                classes.push("nomad-page-rich");
-            }
-            if (pl.endsWith(".html")) {
-                classes.push("nomad-page-html-host");
-            } else if (pl.endsWith(".md")) {
-                classes.push("nomad-markdown-host");
-            } else if (pl.endsWith(".mu")) {
-                classes.push("bg-black");
-            } else {
-                classes.push("plaintext-page");
-            }
-            if (this.nomadRenderedShellFullBleed) {
-                classes.push("pad");
-                if (this.nomadShellDark) {
-                    classes.push("nomad-shell-dark");
-                }
-            }
-            return classes.join(" ");
-        },
-        nomadCrashTabColor() {
-            if (this.isShowingNodePageSource) {
-                return "#dddddd";
-            }
-            if (this.nomadRenderedShellFullBleed) {
-                return this.nomadShellDark ? "#f3f4f6" : "#111827";
-            }
-            if (!this.nodePagePath) {
-                return "#dddddd";
-            }
-            const [p] = this.nodePagePath.split("`");
-            const pl = (p || "").toLowerCase();
-            if (pl.endsWith(".mu")) {
-                // Match micron-parser DEFAULT_FG_DARK.
-                return "#dddddd";
-            }
-            return "#f3f4f6";
-        },
-        nomadCrashTabBackground() {
-            // Do not feed pageShellBackground (from shell-background postMessage) back
-            // into the iframe. That re-triggered full renders and stuck Loading page.
-            if (this.isShowingNodePageSource) {
-                return "#000000";
-            }
-            if (!this.nodePagePath) {
-                return "#000000";
-            }
-            const [p] = this.nodePagePath.split("`");
-            const pl = (p || "").toLowerCase();
-            if (pl.endsWith(".mu")) {
-                const fromHeader = this.micronHeaderBackgroundCss;
-                if (fromHeader) {
-                    return fromHeader;
-                }
-                return "#000000";
-            }
-            if (pl.endsWith(".txt") || !pl.includes(".")) {
-                return "#000000";
-            }
-            return "transparent";
-        },
-        micronHeaderBackgroundCss() {
-            if (!this.nodePageContent || typeof this.nodePageContent !== "string") {
-                return null;
-            }
-            if (!this.nodePagePath) {
-                return null;
-            }
-            const [p] = this.nodePagePath.split("`");
-            if (!(p || "").toLowerCase().endsWith(".mu")) {
-                return null;
-            }
-            try {
-                const { bg } = MicronParser.prototype.parseHeaderTags.call(null, this.nodePageContent);
-                if (!bg || bg === "default") {
-                    return null;
-                }
-                return MicronParser.prototype.colorToCss.call(null, bg);
-            } catch (e) {
-                console.warn("nomadnet: parse micron #!bg= failed", e);
-            }
-            return null;
-        },
-        hasPageLoadFailed() {
-            if (this.isLoadingNodePage) {
-                return false;
-            }
-            if (!this.selectedNode) {
-                return false;
-            }
-            return this.isFailedPageContent(this.nodePageContent);
-        },
-        nodeContainerOverflowClass() {
-            // The rendered page lives in the crash-tab frame and scrolls
-            // inside itself. If the shell container stays scrollable here,
-            // padding and subpixel layout can make it a hair taller than its
-            // slot and surface a second slider next to the frame's (and the
-            // fixed frame tracks the oversized host rect). Keep scrolling
-            // only for the state banners, which are real flow content.
-            const stateShown =
-                this.showPageBusyBanner ||
-                this.showCancelledPageState ||
-                this.isFailedPageContent(this.nodePageContent) ||
-                this.showEmptyPageState;
-            if (this.showCrashTabHost && !stateShown) {
-                return "overflow-y-hidden";
-            }
-            return "overflow-y-auto";
-        },
-        nodeContainerShellStyle() {
-            if (this.nomadRenderedShellFullBleed && this.pageShellBackground) {
-                return { background: this.pageShellBackground };
-            }
-            const muBg = this.micronHeaderBackgroundCss;
-            if (muBg) {
-                return { background: muBg };
-            }
-            return null;
-        },
-        nomadShellDark() {
-            if (!this.nomadRenderedShellFullBleed) {
-                return true;
-            }
-            const bg = this.pageShellBackground;
-            if (!bg || typeof bg !== "string") {
-                return false;
-            }
-            const lower = bg.toLowerCase().replace(/\s/g, "");
-            if (lower === "#000" || lower === "#000000" || lower === "black" || lower === "rgb(0,0,0)") {
-                return true;
-            }
-            const rgbMatch = lower.match(/^rgba?\((\d+),(\d+),(\d+)/);
-            if (rgbMatch) {
-                const r = Number(rgbMatch[1]);
-                const g = Number(rgbMatch[2]);
-                const b = Number(rgbMatch[3]);
-                const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-                return luminance < 0.45;
-            }
-            return false;
-        },
-        nomadRenderedShellFullBleed() {
-            if (!this.nodePagePath || this.isShowingNodePageSource) {
-                return false;
-            }
-            if (this.isLoadingNodePage) {
-                return false;
-            }
-            if (this.isFailedPageContent(this.nodePageContent) || this.isCancelledPageContent(this.nodePageContent)) {
-                return false;
-            }
-            if (this.pageRenderAborted) {
-                return false;
-            }
-            const [p] = this.nodePagePath.split("`");
-            if ((p || "").toLowerCase().endsWith(".mu")) {
-                return false;
-            }
-            return true;
-        },
-        nomadPageContentClasses() {
-            if (!this.nodePagePath || this.isShowingNodePageSource) {
-                return ["h-full", "wrap-break-word", "whitespace-pre-wrap", "text-sem-fg"];
-            }
-            const [p] = this.nodePagePath.split("`");
-            const pl = (p || "").toLowerCase();
-            const isRich = pl.endsWith(".mu") || pl.endsWith(".md") || pl.endsWith(".html");
-            const isHtml = pl.endsWith(".html");
-            const isMd = pl.endsWith(".md");
-            const classes = ["h-full", "wrap-break-word"];
-            if (this.nomadRenderedShellFullBleed && !isHtml) {
-                classes.push("px-3", "py-3");
-            }
-            if (isRich) {
-                classes.push("nomad-page-rich");
-            } else {
-                classes.push("whitespace-pre-wrap");
-            }
-            if (isHtml) {
-                classes.push("nomad-page-html-host");
-            } else if (pl.endsWith(".mu")) {
-                classes.push("text-sem-fg");
-            } else {
-                classes.push("text-sem-fg", "text-sem-fg");
-            }
-            if (isMd) {
-                classes.push("nomad-markdown-host");
-            }
-            return classes;
-        },
-    },
-    watch: {
-        nomadNetworkSidebarCollapsed(collapsed) {
-            saveFeatureSidebarCollapsed("nomadnetwork", collapsed);
-        },
-        crashTabContentKey() {
-            this.loadedPartialIds = {};
-            this.crashTabPartials = [];
-        },
-        nomadRenderedShellFullBleed() {
-            this.syncPageShellBackground();
-        },
-        selectedNode: {
-            handler() {
-                this.checkIfSelectedNodeBlocked();
-            },
-            deep: true,
-        },
-        blockedDestinations: {
-            handler() {
-                this.checkIfSelectedNodeBlocked();
-            },
-            deep: true,
-        },
-    },
-    beforeUnmount() {
-        if (this.processPartialsRaf != null) {
-            cancelAnimationFrame(this.processPartialsRaf);
-            this.processPartialsRaf = null;
-        }
-        clearInterval(this.reloadInterval);
-        if (typeof this._liveTransportReadyWatch === "function") {
-            this._liveTransportReadyWatch();
-            this._liveTransportReadyWatch = null;
-        }
-        GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-        window.removeEventListener(NOMAD_DISPLAY_MODE_EVENT, this.onNomadDisplayModeChanged);
-        this.nodesListAbortController?.abort();
-        this.nodeDetailAbortController?.abort();
-        this.clearPartials();
-        this.clearNomadImageState();
-        if (this.isLoadingNodePage || this.currentPageDownloadId !== null) {
-            this.cancelPageDownload();
-        }
-        this.nomadPageDownloadChunkBuffers = {};
-        this.nomadFileDownloadChunkBuffers = {};
-        for (const entry of Object.values(this.nomadnetPageDownloadCallbacks || {})) {
-            entry?.cancelPendingSend?.();
-        }
-        this.nomadnetPageDownloadCallbacks = {};
-        this.releasePageOwnedFileTransfers();
-        this.nomadImageDownloadCallbacks = {};
-        this.teardownMultilineExpansion();
-
-        offWsEvent(WS_EVENTS.ANNOUNCE, this.onNomadAnnounceEvent);
-        offWsEvent(WS_EVENTS.NOMADNET_PAGE_DOWNLOAD, this.onNomadPageDownloadEvent);
-        offWsEvent(WS_EVENTS.NOMADNET_FILE_DOWNLOAD, this.onNomadFileDownloadEvent);
-        offWsEvent(WS_EVENTS.NOMADNET_DOWNLOAD_CANCELLED, this.onNomadDownloadCancelledEvent);
-        offWsEvent(WS_EVENTS.NOMADNET_PAGE_ARCHIVES, this.onNomadPageArchivesEvent);
-        offWsEvent(WS_EVENTS.NOMADNET_PAGE_ARCHIVE_ADDED, this.onNomadPageArchiveAddedEvent);
-        offWsEvent(WS_EVENTS.ERROR, this.onWsErrorEvent);
-        GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        GlobalEmitter.off(MICRON_WASM_OVERRIDE_CHANGED_EVENT, this.refreshMicronWasmReleaseLabel);
-    },
-    created() {
-        // Tabs that opened on a node close it entirely. Tabs that started on
-        // the node list keep that list when the viewer closes.
-        this._startedWithDestination = Boolean((this.destinationHash || "").trim());
-    },
-    mounted() {
-        this.rememberHistoryPosition();
-        // listen for websocket messages
-        onWsEvent(WS_EVENTS.ANNOUNCE, this.onNomadAnnounceEvent);
-        onWsEvent(WS_EVENTS.NOMADNET_PAGE_DOWNLOAD, this.onNomadPageDownloadEvent);
-        onWsEvent(WS_EVENTS.NOMADNET_FILE_DOWNLOAD, this.onNomadFileDownloadEvent);
-        onWsEvent(WS_EVENTS.NOMADNET_DOWNLOAD_CANCELLED, this.onNomadDownloadCancelledEvent);
-        onWsEvent(WS_EVENTS.NOMADNET_PAGE_ARCHIVES, this.onNomadPageArchivesEvent);
-        onWsEvent(WS_EVENTS.NOMADNET_PAGE_ARCHIVE_ADDED, this.onNomadPageArchiveAddedEvent);
-        onWsEvent(WS_EVENTS.ERROR, this.onWsErrorEvent);
-        GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        GlobalEmitter.on(MICRON_WASM_OVERRIDE_CHANGED_EVENT, this.refreshMicronWasmReleaseLabel);
-        window.addEventListener(NOMAD_DISPLAY_MODE_EVENT, this.onNomadDisplayModeChanged);
-        this.refreshMicronWasmReleaseLabel();
-
-        this.$watch(
-            () => useConfigStore().config?.nomad_micron_wasm_enabled,
-            async (enabled) => {
-                if (!isMicronWasmBundled()) {
-                    this.nomadMicronWasmReady = false;
-                    return;
-                }
-                if (!enabled) {
-                    this.nomadMicronWasmReady = false;
-                    return;
-                }
-                invalidateNomadMicronWasmPreload();
-                this.nomadMicronWasmReady = await preloadNomadMicronWasm();
-            }
+            window.api
         );
-
-        this.$watch(
-            () => useConfigStore().config?.nomad_micron_default_engine,
-            () => {
-                if (this.nodePageContent && this.nodePagePathIsMicronMu) {
-                    const content = this.nodePageContent;
-                    this.nodePageContent = null;
-                    this.$nextTick(() => {
-                        this.nodePageContent = content;
-                        this.beginCrashTabRenderWait();
-                    });
-                }
-            }
-        );
-
-        if (isMicronWasmBundled() && useConfigStore().config?.nomad_micron_wasm_enabled === true) {
-            preloadNomadMicronWasm().then((ok) => {
-                this.nomadMicronWasmReady = ok === true;
+        useConfigStore().mergeConfig(cfg);
+        if (nodePageContent.value && nodePagePathIsMicronMu.value) {
+            const content = nodePageContent.value;
+            nodePageContent.value = null;
+            nextTick(() => {
+                nodePageContent.value = content;
+                beginCrashTabRenderWait();
             });
         }
+    } catch (e) {
+        console.error("Failed to update Micron default engine", e);
+        ToastUtils.error(t("nomadnet.renderer_setting_failed"));
+    }
+}
 
-        // load nomadnetwork node if a destination hash was provided on page load
-        const bootstrapHash = (this.destinationHash || "").trim();
-        if (bootstrapHash) {
-            const bootstrapPath = this.embedded ? this.initialPath : this.$route.query.path;
-            const bootstrapArchiveId = this.embedded ? null : this.$route.query.archive_id;
-            (async () => {
-                await this.getNomadnetworkNodeAnnounce(bootstrapHash);
+function scheduleProcessPartials() {
+    if (processPartialsRaf.value != null) {
+        cancelAnimationFrame(processPartialsRaf.value);
+    }
+    processPartialsRaf.value = requestAnimationFrame(() => {
+        processPartialsRaf.value = null;
+        processPartials();
+    });
+}
 
-                this.selectedNode = this.resolveNodeForHash(bootstrapHash);
-
-                this.getNodePath(bootstrapHash);
-
-                if (bootstrapArchiveId) {
-                    await this.loadArchivedPage(bootstrapArchiveId);
-                } else if (bootstrapPath) {
-                    await this.onNodePageUrlClick(`${bootstrapHash}:${bootstrapPath}`);
-                } else {
-                    await this.onNodePageUrlClick(`${bootstrapHash}:${this.defaultNodePagePath}`);
-                }
-            })();
+function teardownMultilineExpansion() {
+    if (typeof multilineCleanup.value === "function") {
+        try {
+            multilineCleanup.value();
+        } catch (e) {
+            console.warn("nomadnet: multiline cleanup failed", e);
         }
+    }
+    multilineCleanup.value = null;
+    multilineHintVisible.value = false;
+}
 
-        this.getFavourites();
-        this.getNomadnetworkNodeAnnounces();
+function refreshMultilineExpansion() {
+    teardownMultilineExpansion();
+    if (isShowingNodePageSource.value) return;
+    if (nomadMicronWasmActive.value) return;
+    const path = nodePagePath.value || "";
+    const [pagePathWithoutData] = path.split("`");
+    if (!pagePathWithoutData.toLowerCase().endsWith(".mu")) return;
+    const container = nomadPageRoot.value?.querySelector?.(".nodeContainer");
+    if (!container) return;
+    const onArmed = (e) => {
+        e.detail?.element?.classList?.add("Mu-armed");
+        multilineHintVisible.value = true;
+    };
+    const onDisarmed = (e) => {
+        e.detail?.element?.classList?.remove("Mu-armed");
+        multilineHintVisible.value = false;
+    };
+    const onExpanded = (e) => {
+        e.detail?.element?.classList?.add("Mu-multiline");
+        multilineHintVisible.value = false;
+    };
+    container.addEventListener("micron-multiline-armed", onArmed);
+    container.addEventListener("micron-multiline-disarmed", onDisarmed);
+    container.addEventListener("micron-field-multiline-enabled", onExpanded);
+    const detach = MicronParser.enableDoubleEnterMultiline(container, {
+        windowMs: 500,
+        rows: 4,
+    });
+    multilineCleanup.value = () => {
+        container.removeEventListener("micron-multiline-armed", onArmed);
+        container.removeEventListener("micron-multiline-disarmed", onDisarmed);
+        container.removeEventListener("micron-field-multiline-enabled", onExpanded);
+        if (typeof detach === "function") detach();
+    };
+}
 
-        // update info every few seconds (slower when live transport is ready)
-        this.startFavouritesPollInterval();
-        this._liveTransportReadyWatch = this.$watch(
-            () => useNetworkStore().liveTransportReady,
-            () => {
-                this.startFavouritesPollInterval();
-            }
-        );
+function openNomadnetPopout() {
+    if (props.isPrivate || !selectedNode.value) {
+        return;
+    }
+    const destinationHash = selectedNode.value.destination_hash || "";
+    const encodedHash = encodeURIComponent(destinationHash);
+    const url = `${window.location.origin}${window.location.pathname}#/popout/nomadnetwork/${encodedHash}`;
+    window.open(url, "_blank", "width=1100,height=800,noopener");
+}
 
-        GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-        this.$nextTick(() => this.scheduleProcessPartials());
-    },
-    methods: {
-        formatDestinationHash(destinationHash) {
-            return Utils.formatDestinationHash(destinationHash);
+async function openNomadPageTranslation() {
+    // The rendered page lives in the sandboxed crash-tab frame, so
+    // ask it for text over postMessage. The .nodeContainer fallback
+    // covers non-frame content such as the plain shell states.
+    let text = "";
+    try {
+        const crashTab = crashTab.value;
+        if (crashTab && typeof crashTab.getPageText === "function") {
+            text = (await crashTab.getPageText()) || "";
+        }
+    } catch {
+        text = "";
+    }
+    if (!text.trim()) {
+        const container = nomadPageRoot.value?.querySelector?.(".nodeContainer");
+        text = container ? container.innerText?.trim() : "";
+    }
+    if (!text.trim()) {
+        ToastUtils.info(t("nomadnet.no_page_text_to_translate"));
+        return;
+    }
+    text = text.trim();
+    const maxLen = 2000;
+    const snippet = text.length > maxLen ? `${text.slice(0, maxLen)}...` : text;
+    const encoded = encodeURIComponent(snippet);
+    const url = `${window.location.origin}${window.location.pathname}#/translator?text=${encoded}`;
+    window.open(url, "_blank", "noopener");
+}
+
+function checkIfSelectedNodeBlocked() {
+    if (!selectedNode.value) {
+        isSelectedNodeBlocked.value = false;
+        return;
+    }
+    const identityHash = selectedNode.value.identity_hash || selectedNode.value.destination_hash;
+    isSelectedNodeBlocked.value = useIdentityStore().blockedDestinations.some(
+        (b) => b.destination_hash === identityHash
+    );
+}
+
+function getLinkNavOptions(event) {
+    const modifierClick = event.ctrlKey || event.metaKey;
+    const middleClick = event.button === 1;
+    return {
+        forceNewTab: modifierClick || middleClick,
+        activate: !modifierClick && !middleClick,
+    };
+}
+
+function shouldOpenInNewTab(destinationHash, navOptions = {}) {
+    if (!props.embedded || !props.tabsEnabled) {
+        return false;
+    }
+    if (navOptions.forceNewTab) {
+        return true;
+    }
+    if (!destinationHash || !props.destinationHash) {
+        return false;
+    }
+    return destinationHash !== props.destinationHash;
+}
+
+function emitOpenNode(destinationHash, pagePath, title = null, navOptions = {}) {
+    emit("open-node", {
+        destinationHash,
+        pagePath,
+        title,
+        activate: navOptions.activate !== false,
+        forceNewTab: navOptions.forceNewTab === true,
+    });
+}
+
+function onElementClick(event) {
+    handleRichHtmlLinkClick(event, {
+        onNomadUrl: (url) => {
+            (exposedSetupState?.onNodePageUrlClick ?? onNodePageUrlClick)(
+                url,
+                null,
+                true,
+                false,
+                getLinkNavOptions(event)
+            );
         },
-        async copySelectedNodeAddress() {
-            const hash = (this.selectedNode?.destination_hash || "").trim();
-            if (!hash) {
+        onLxmfAddress: (address) => {
+            const routeName = isPopoutMode.value ? "messages-popout" : "messages";
+            currentRouter().push({
+                name: routeName,
+                params: {
+                    destinationHash: address,
+                },
+            });
+        },
+        onOpenNode: (destination, fields) => {
+            (exposedSetupState?.onNodePageUrlClick ?? onNodePageUrlClick)(
+                destination,
+                fields,
+                true,
+                false,
+                getLinkNavOptions(event)
+            );
+        },
+    });
+}
+
+function onNomadAnnounceEvent(json) {
+    if (json?.announce?.aspect === "nomadnetwork.node") {
+        (exposedSetupState?.updateNodeFromAnnounce ?? updateNodeFromAnnounce)(json.announce);
+    }
+}
+
+async function onWebsocketMessage(message) {
+    const raw = typeof message === "string" ? message : message?.data;
+    const json = typeof raw === "string" ? JSON.parse(raw) : message;
+    await _handleNomadWsPayload(json);
+}
+
+async function onNomadPageDownloadEvent(json) {
+    await _handleNomadWsPayload({
+        ...json,
+        type: "nomadnet.page.download",
+    });
+}
+
+async function onNomadFileDownloadEvent(json) {
+    await _handleNomadWsPayload({
+        ...json,
+        type: "nomadnet.file.download",
+    });
+}
+
+function onNomadDownloadCancelledEvent(json) {
+    return _handleNomadWsPayload({
+        ...json,
+        type: "nomadnet.download.cancelled",
+    });
+}
+
+function onNomadPageArchivesEvent(json) {
+    return _handleNomadWsPayload({
+        ...json,
+        type: "nomadnet.page.archives",
+    });
+}
+
+function onNomadPageArchiveAddedEvent(json) {
+    return _handleNomadWsPayload({
+        ...json,
+        type: "nomadnet.page.archive.added",
+    });
+}
+
+async function _handleNomadWsPayload(json) {
+    switch (json.type) {
+        case "announce": {
+            const aspect = json?.announce?.aspect;
+            if (aspect === "nomadnetwork.node") {
+                (exposedSetupState?.updateNodeFromAnnounce ?? updateNodeFromAnnounce)(json.announce);
+            }
+            break;
+        }
+        case "nomadnet.page.download": {
+            let nomadnetPageDownload = json.nomadnet_page_download;
+            const downloadId = json.download_id;
+            if (!ownsNomadPageDownloadEvent(nomadnetPageDownload, downloadId)) {
+                break;
+            }
+            if (nomadnetPageDownload.status === "chunk") {
+                appendDownloadChunk(nomadPageDownloadChunkBuffers.value, downloadId, nomadnetPageDownload);
+                break;
+            }
+            if (nomadnetPageDownload.status === "success" && nomadnetPageDownload.chunked) {
+                nomadnetPageDownload = {
+                    ...nomadnetPageDownload,
+                    page_content: consumeDownloadChunksAsText(nomadPageDownloadChunkBuffers.value, downloadId),
+                };
+            }
+            const responsePagePath = `${nomadnetPageDownload.destination_hash}:${nomadnetPageDownload.page_path}`;
+            if (nomadnetPageDownload.status === "success" && nomadnetPageDownload.is_archived_version) {
+                if (downloadId !== currentPageDownloadId.value) {
+                    // Reply to a superseded or foreign archive load.
+                    return;
+                }
+                nodePagePath.value = responsePagePath;
+                nodePagePathUrlInput.value = responsePagePath;
+                isShowingArchivedVersion.value = true;
+                archivedAt.value = nomadnetPageDownload.archived_at;
+                nodePageContent.value = nomadnetPageDownload.page_content;
+                nodePageProgress.value = 100;
+                isLoadingNodePage.value = false;
+                beginCrashTabRenderWait();
+                nodePageLoadPhase.value = null;
+                currentPageDownloadId.value = null;
+                {
+                    const pc = nomadnetPageDownload.page_content || "";
+                    lastPageLoadDurationMs.value =
+                        pageLoadStartedAt.value != null ? Date.now() - pageLoadStartedAt.value : 0;
+                    lastPageContentBytes.value = new TextEncoder().encode(pc).length;
+                }
+                fetchArchives();
                 return;
             }
-            try {
-                await navigator.clipboard.writeText(hash);
-                ToastUtils.success(this.$t("common.copied"));
-            } catch {
-                ToastUtils.error(this.$t("common.failed_to_copy"));
+            if (
+                nomadnetPageDownload.status === "failure" &&
+                isLoadingNodePage.value &&
+                currentPageDownloadId.value === downloadId &&
+                !nomadnetPageDownloadCallbacks.value[
+                    getNomadnetPageDownloadCallbackKey(
+                        nomadnetPageDownload.destination_hash,
+                        nomadnetPageDownload.page_path
+                    )
+                ]?.onFailureCallback
+            ) {
+                delete nomadPageDownloadChunkBuffers.value[downloadId];
+                isLoadingNodePage.value = false;
+                nodePageLoadPhase.value = null;
+                currentPageDownloadId.value = null;
+                nodePageProgress.value = 0;
+                ToastUtils.error(t("nomadnet.failed_to_load_page"));
+                nodePageContent.value = `Failed loading page: ${nomadnetPageDownload.failure_reason || "archive not found"}`;
+                return;
             }
-        },
-        onWebsocketReconnected() {
-            this.getFavourites();
-            this.getNomadnetworkNodeAnnounces();
-            this.resendInFlightNomadDownloads();
-        },
-        // Downloads sent on the previous socket report their results to the
-        // dead client and never arrive here, so the page/file/image would
-        // spin forever. Cancel the orphaned backend transfer and re-issue
-        // the request on the new socket.
-        resendInFlightNomadDownloads() {
-            for (const map of [this.nomadnetPageDownloadCallbacks, this.nomadnetFileDownloadCallbacks]) {
-                for (const key of Object.keys(map || {})) {
-                    const entry = map[key];
-                    if (!entry || !entry.sent || typeof entry.payload !== "string") {
-                        continue;
-                    }
-                    const oldDownloadId = entry.downloadId;
-                    entry.downloadId = null;
-                    if (oldDownloadId != null) {
-                        // clearing ids first keeps the "cancelled" event for
-                        // the old download from purging the resent entry or
-                        // flashing the cancelled UI state
-                        if (entry.primary && this.currentPageDownloadId === oldDownloadId) {
-                            this.currentPageDownloadId = null;
-                        }
-                        if (this.currentFileDownloadId === oldDownloadId) {
-                            this.currentFileDownloadId = null;
-                        }
-                        for (const imageContext of Object.values(this.nomadImageDownloadCallbacks || {})) {
-                            if (imageContext && imageContext.downloadId === oldDownloadId) {
-                                imageContext.downloadId = null;
-                            }
-                        }
+
+            // ignore response if it's for a different page than currently requested/viewed
+            // but allow responses for partial pages (they have registered callbacks)
+            if (nodePagePath.value && responsePagePath !== nodePagePath.value) {
+                const callbackKey = getNomadnetPageDownloadCallbackKey(
+                    nomadnetPageDownload.destination_hash,
+                    nomadnetPageDownload.page_path
+                );
+                if (!nomadnetPageDownloadCallbacks.value[callbackKey]) {
+                    return;
+                }
+            }
+            if (nomadnetPageDownload.status === "started") {
+                const startedCallbackKey = getNomadnetPageDownloadCallbackKey(
+                    nomadnetPageDownload.destination_hash,
+                    nomadnetPageDownload.page_path
+                );
+                const startedCallback = nomadnetPageDownloadCallbacks.value[startedCallbackKey];
+                const eventRequestId = json.request_id ?? nomadnetPageDownload.request_id;
+                if (!startedCallback) {
+                    // The entry was removed before this transfer was
+                    // tagged (cancelPageDownload with no download id).
+                    // Cancel the orphaned backend transfer, but only
+                    // for the page this instance is showing: started
+                    // events are broadcast to every tab.
+                    if (
+                        pendingNomadPageCancelWithoutId.value &&
+                        nodePagePath.value &&
+                        responsePagePath === nodePagePath.value
+                    ) {
+                        pendingNomadPageCancelWithoutId.value = false;
                         WebSocketConnection.send(
                             JSON.stringify({
                                 type: "nomadnet.download.cancel",
-                                download_id: oldDownloadId,
+                                download_id: downloadId,
                             })
                         );
                     }
-                    if (WebSocketConnection.send(entry.payload)) {
-                        continue;
-                    }
-                    // socket died between the reconnect event and this
-                    // resend: settle the entry the same way a failed
-                    // initial send does, so the download does not spin
-                    delete map[key];
-                    const reason =
-                        typeof this.$t === "function"
-                            ? this.$t("nomadnet.websocket_not_connected")
-                            : "websocket_not_connected";
-                    if (entry.onFailureCallback) {
-                        entry.onFailureCallback(reason);
-                    } else if (entry.primary && this.isLoadingNodePage) {
-                        this.isLoadingNodePage = false;
-                        this.nodePageLoadPhase = null;
-                        this.currentPageDownloadId = null;
-                        this.nodePageContent = `Failed loading page: ${reason}`;
-                        ToastUtils.error(
-                            typeof this.$t === "function"
-                                ? this.$t("nomadnet.failed_to_load_page")
-                                : "failed_to_load_page"
-                        );
-                    }
-                }
-            }
-        },
-        startFavouritesPollInterval() {
-            if (this.reloadInterval) {
-                clearInterval(this.reloadInterval);
-                this.reloadInterval = null;
-            }
-            const pollMs = useNetworkStore().liveTransportReady ? 30000 : 5000;
-            this.reloadInterval = setInterval(() => {
-                if (this.shouldPollFavourites()) {
-                    this.getFavourites();
-                }
-            }, pollMs);
-        },
-        shouldPollFavourites() {
-            return shouldPollKeepAliveEmbedded(this.embedded, this.isActive);
-        },
-        onIdentitySwitched() {
-            this.favourites = [];
-            this.nodePageCache = {};
-            this.nodes = {};
-            this.selectedNode = null;
-            this.nodePageContent = null;
-            this.nomadImagePerNodePolicies = {};
-            this.clearNomadImageState();
-            this.clearPartials?.();
-            this.getFavourites();
-            this.getNomadnetworkNodeAnnounces();
-        },
-        async refreshMicronWasmReleaseLabel() {
-            if (!isMicronWasmBundled()) {
-                this.micronWasmReleaseLabel = null;
-                return;
-            }
-            this.micronWasmReleaseLabel = await getEffectiveMicronWasmReleaseLabel();
-        },
-        getEmbeddedTabStateHash() {
-            return (this.selectedNode?.destination_hash || "").trim();
-        },
-        async restoreEmbeddedTabState(destinationHash, pagePath = null) {
-            const hash = (destinationHash || "").trim();
-            if (!this.embedded || !hash) {
-                return;
-            }
-            try {
-                await this.getNomadnetworkNodeAnnounce(hash);
-                this.selectedNode = this.resolveNodeForHash(hash);
-                const path = typeof pagePath === "string" && pagePath.length > 0 ? pagePath : this.defaultNodePagePath;
-                await this.loadNodePage(hash, path, null, false, true);
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("nomadnet.tab_restore_failed"));
-            }
-        },
-        ownsNomadPageDownloadEvent(nomadnetPageDownload, downloadId) {
-            const responsePagePath = `${nomadnetPageDownload.destination_hash}:${nomadnetPageDownload.page_path}`;
-            const callbackKey = this.getNomadnetPageDownloadCallbackKey(
-                nomadnetPageDownload.destination_hash,
-                nomadnetPageDownload.page_path
-            );
-            if (this.nomadnetPageDownloadCallbacks[callbackKey]) {
-                return true;
-            }
-            if (this.currentPageDownloadId !== null && this.currentPageDownloadId === downloadId) {
-                return true;
-            }
-            if (!this.nodePagePath || this.nodePagePath !== responsePagePath) {
-                return false;
-            }
-            if (this.isLoadingNodePage) {
-                return true;
-            }
-            return !this.embedded || this.isActive;
-        },
-        ownsNomadFileDownloadEvent(nomadnetFileDownload, downloadId) {
-            const callbackKey = this.getNomadnetFileDownloadCallbackKey(
-                nomadnetFileDownload.destination_hash,
-                nomadnetFileDownload.file_path
-            );
-            if (this.nomadnetFileDownloadCallbacks[callbackKey]) {
-                return true;
-            }
-            if (this.currentFileDownloadId !== null && this.currentFileDownloadId === downloadId) {
-                return true;
-            }
-            const imageId = nomadnetFileDownload.data?.image_id;
-            if (imageId != null && this.nomadImageDownloadCallbacks[imageId]) {
-                return true;
-            }
-            return !this.embedded || this.isActive;
-        },
-        /**
-         * Returns true if the given page content represents a failed load.
-         * Matches the explicit "request_failed" sentinel and the user-facing
-         * "Failed loading page: ..." string set when a download callback fires
-         * with a failure reason (e.g. "Could not establish link to destination.").
-         */
-        isFailedPageContent(content) {
-            if (content == null) {
-                return false;
-            }
-            if (content === "request_failed") {
-                return true;
-            }
-            if (typeof content !== "string") {
-                return false;
-            }
-            return content.startsWith("Failed loading page:");
-        },
-        /**
-         * Cancelled downloads use a stable sentinel so the crash-tab renderer
-         * never mounts an empty white iframe for status text.
-         */
-        isCancelledPageContent(content) {
-            if (content == null || typeof content !== "string") {
-                return false;
-            }
-            if (content === "page_download_cancelled") {
-                return true;
-            }
-            try {
-                return content === this.$t("nomadnet.page_download_cancelled");
-            } catch {
-                return false;
-            }
-        },
-        applyPageDownloadCancelledUi() {
-            this.pageRenderAborted = false;
-            this.isCrashTabRendering = false;
-            this.isLoadingNodePage = false;
-            this.nodePageLoadPhase = null;
-            this.nodePageProgress = 0;
-            this.nodePageContent = "page_download_cancelled";
-        },
-        async applyNomadMicronDefaultEngine(engine) {
-            if (!isMicronWasmBundled()) {
-                return;
-            }
-            if (!useConfigStore().config?.nomad_micron_wasm_enabled) {
-                return;
-            }
-            const next = engine === "wasm" ? "wasm" : "js";
-            if ((useConfigStore().config?.nomad_micron_default_engine || "js") === next) {
-                return;
-            }
-            try {
-                const cfg = await patchServerConfig({ nomad_micron_default_engine: next }, window.api);
-                useConfigStore().mergeConfig(cfg);
-                if (this.nodePageContent && this.nodePagePathIsMicronMu) {
-                    const content = this.nodePageContent;
-                    this.nodePageContent = null;
-                    this.$nextTick(() => {
-                        this.nodePageContent = content;
-                        this.beginCrashTabRenderWait();
-                    });
-                }
-            } catch (e) {
-                console.error("Failed to update Micron default engine", e);
-                ToastUtils.error(this.$t("nomadnet.renderer_setting_failed"));
-            }
-        },
-        scheduleProcessPartials() {
-            if (this.processPartialsRaf != null) {
-                cancelAnimationFrame(this.processPartialsRaf);
-            }
-            this.processPartialsRaf = requestAnimationFrame(() => {
-                this.processPartialsRaf = null;
-                this.processPartials();
-            });
-        },
-        teardownMultilineExpansion() {
-            if (typeof this.multilineCleanup === "function") {
-                try {
-                    this.multilineCleanup();
-                } catch (e) {
-                    console.warn("nomadnet: multiline cleanup failed", e);
-                }
-            }
-            this.multilineCleanup = null;
-            this.multilineHintVisible = false;
-        },
-        refreshMultilineExpansion() {
-            this.teardownMultilineExpansion();
-            if (this.isShowingNodePageSource) return;
-            if (this.nomadMicronWasmActive) return;
-            const path = this.nodePagePath || "";
-            const [pagePathWithoutData] = path.split("`");
-            if (!pagePathWithoutData.toLowerCase().endsWith(".mu")) return;
-            const container = this.$el?.querySelector?.(".nodeContainer");
-            if (!container) return;
-            const onArmed = (e) => {
-                e.detail?.element?.classList?.add("Mu-armed");
-                this.multilineHintVisible = true;
-            };
-            const onDisarmed = (e) => {
-                e.detail?.element?.classList?.remove("Mu-armed");
-                this.multilineHintVisible = false;
-            };
-            const onExpanded = (e) => {
-                e.detail?.element?.classList?.add("Mu-multiline");
-                this.multilineHintVisible = false;
-            };
-            container.addEventListener("micron-multiline-armed", onArmed);
-            container.addEventListener("micron-multiline-disarmed", onDisarmed);
-            container.addEventListener("micron-field-multiline-enabled", onExpanded);
-            const detach = MicronParser.enableDoubleEnterMultiline(container, {
-                windowMs: 500,
-                rows: 4,
-            });
-            this.multilineCleanup = () => {
-                container.removeEventListener("micron-multiline-armed", onArmed);
-                container.removeEventListener("micron-multiline-disarmed", onDisarmed);
-                container.removeEventListener("micron-field-multiline-enabled", onExpanded);
-                if (typeof detach === "function") detach();
-            };
-        },
-        openNomadnetPopout() {
-            if (this.isPrivate || !this.selectedNode) {
-                return;
-            }
-            const destinationHash = this.selectedNode.destination_hash || "";
-            const encodedHash = encodeURIComponent(destinationHash);
-            const url = `${window.location.origin}${window.location.pathname}#/popout/nomadnetwork/${encodedHash}`;
-            window.open(url, "_blank", "width=1100,height=800,noopener");
-        },
-        async openNomadPageTranslation() {
-            // The rendered page lives in the sandboxed crash-tab frame, so
-            // ask it for text over postMessage. The .nodeContainer fallback
-            // covers non-frame content such as the plain shell states.
-            let text = "";
-            try {
-                const crashTab = this.$refs.crashTab;
-                if (crashTab && typeof crashTab.getPageText === "function") {
-                    text = (await crashTab.getPageText()) || "";
-                }
-            } catch {
-                text = "";
-            }
-            if (!text.trim()) {
-                const container = this.$el?.querySelector?.(".nodeContainer");
-                text = container ? container.innerText?.trim() : "";
-            }
-            if (!text.trim()) {
-                ToastUtils.info(this.$t("nomadnet.no_page_text_to_translate"));
-                return;
-            }
-            text = text.trim();
-            const maxLen = 2000;
-            const snippet = text.length > maxLen ? `${text.slice(0, maxLen)}...` : text;
-            const encoded = encodeURIComponent(snippet);
-            const url = `${window.location.origin}${window.location.pathname}#/translator?text=${encoded}`;
-            window.open(url, "_blank", "noopener");
-        },
-        checkIfSelectedNodeBlocked() {
-            if (!this.selectedNode) {
-                this.isSelectedNodeBlocked = false;
-                return;
-            }
-            const identityHash = this.selectedNode.identity_hash || this.selectedNode.destination_hash;
-            this.isSelectedNodeBlocked = useIdentityStore().blockedDestinations.some(
-                (b) => b.destination_hash === identityHash
-            );
-        },
-        getLinkNavOptions(event) {
-            const modifierClick = event.ctrlKey || event.metaKey;
-            const middleClick = event.button === 1;
-            return {
-                forceNewTab: modifierClick || middleClick,
-                activate: !modifierClick && !middleClick,
-            };
-        },
-        shouldOpenInNewTab(destinationHash, navOptions = {}) {
-            if (!this.embedded || !this.tabsEnabled) {
-                return false;
-            }
-            if (navOptions.forceNewTab) {
-                return true;
-            }
-            if (!destinationHash || !this.destinationHash) {
-                return false;
-            }
-            return destinationHash !== this.destinationHash;
-        },
-        emitOpenNode(destinationHash, pagePath, title = null, navOptions = {}) {
-            this.$emit("open-node", {
-                destinationHash,
-                pagePath,
-                title,
-                activate: navOptions.activate !== false,
-                forceNewTab: navOptions.forceNewTab === true,
-            });
-        },
-        onElementClick(event) {
-            handleRichHtmlLinkClick(event, {
-                onNomadUrl: (url) => {
-                    this.onNodePageUrlClick(url, null, true, false, this.getLinkNavOptions(event));
-                },
-                onLxmfAddress: (address) => {
-                    const routeName = this.isPopoutMode ? "messages-popout" : "messages";
-                    this.$router.push({
-                        name: routeName,
-                        params: { destinationHash: address },
-                    });
-                },
-                onOpenNode: (destination, fields) => {
-                    this.onNodePageUrlClick(destination, fields, true, false, this.getLinkNavOptions(event));
-                },
-            });
-        },
-        onNomadAnnounceEvent(json) {
-            if (json?.announce?.aspect === "nomadnetwork.node") {
-                this.updateNodeFromAnnounce(json.announce);
-            }
-        },
-        async onWebsocketMessage(message) {
-            const raw = typeof message === "string" ? message : message?.data;
-            const json = typeof raw === "string" ? JSON.parse(raw) : message;
-            await this._handleNomadWsPayload(json);
-        },
-        async onNomadPageDownloadEvent(json) {
-            await this._handleNomadWsPayload({ ...json, type: "nomadnet.page.download" });
-        },
-        async onNomadFileDownloadEvent(json) {
-            await this._handleNomadWsPayload({ ...json, type: "nomadnet.file.download" });
-        },
-        onNomadDownloadCancelledEvent(json) {
-            return this._handleNomadWsPayload({ ...json, type: "nomadnet.download.cancelled" });
-        },
-        onNomadPageArchivesEvent(json) {
-            return this._handleNomadWsPayload({ ...json, type: "nomadnet.page.archives" });
-        },
-        onNomadPageArchiveAddedEvent(json) {
-            return this._handleNomadWsPayload({ ...json, type: "nomadnet.page.archive.added" });
-        },
-        async _handleNomadWsPayload(json) {
-            switch (json.type) {
-                case "announce": {
-                    const aspect = json?.announce?.aspect;
-                    if (aspect === "nomadnetwork.node") {
-                        this.updateNodeFromAnnounce(json.announce);
-                    }
                     break;
                 }
-                case "nomadnet.page.download": {
-                    let nomadnetPageDownload = json.nomadnet_page_download;
-                    const downloadId = json.download_id;
-
-                    if (!this.ownsNomadPageDownloadEvent(nomadnetPageDownload, downloadId)) {
-                        break;
-                    }
-
-                    if (nomadnetPageDownload.status === "chunk") {
-                        this.appendDownloadChunk(this.nomadPageDownloadChunkBuffers, downloadId, nomadnetPageDownload);
-                        break;
-                    }
-
-                    if (nomadnetPageDownload.status === "success" && nomadnetPageDownload.chunked) {
-                        nomadnetPageDownload = {
-                            ...nomadnetPageDownload,
-                            page_content: this.consumeDownloadChunksAsText(
-                                this.nomadPageDownloadChunkBuffers,
-                                downloadId
-                            ),
-                        };
-                    }
-
-                    const responsePagePath = `${nomadnetPageDownload.destination_hash}:${nomadnetPageDownload.page_path}`;
-
-                    if (nomadnetPageDownload.status === "success" && nomadnetPageDownload.is_archived_version) {
-                        if (downloadId !== this.currentPageDownloadId) {
-                            // Reply to a superseded or foreign archive load.
-                            return;
-                        }
-                        this.nodePagePath = responsePagePath;
-                        this.nodePagePathUrlInput = responsePagePath;
-                        this.isShowingArchivedVersion = true;
-                        this.archivedAt = nomadnetPageDownload.archived_at;
-                        this.nodePageContent = nomadnetPageDownload.page_content;
-                        this.nodePageProgress = 100;
-                        this.isLoadingNodePage = false;
-                        this.beginCrashTabRenderWait();
-                        this.nodePageLoadPhase = null;
-                        this.currentPageDownloadId = null;
-                        {
-                            const pc = nomadnetPageDownload.page_content || "";
-                            this.lastPageLoadDurationMs =
-                                this.pageLoadStartedAt != null ? Date.now() - this.pageLoadStartedAt : 0;
-                            this.lastPageContentBytes = new TextEncoder().encode(pc).length;
-                        }
-                        this.fetchArchives();
-                        return;
-                    }
-
-                    if (
-                        nomadnetPageDownload.status === "failure" &&
-                        this.isLoadingNodePage &&
-                        this.currentPageDownloadId === downloadId &&
-                        !this.nomadnetPageDownloadCallbacks[
-                            this.getNomadnetPageDownloadCallbackKey(
-                                nomadnetPageDownload.destination_hash,
-                                nomadnetPageDownload.page_path
-                            )
-                        ]?.onFailureCallback
-                    ) {
-                        delete this.nomadPageDownloadChunkBuffers[downloadId];
-                        this.isLoadingNodePage = false;
-                        this.nodePageLoadPhase = null;
-                        this.currentPageDownloadId = null;
-                        this.nodePageProgress = 0;
-                        ToastUtils.error(this.$t("nomadnet.failed_to_load_page"));
-                        this.nodePageContent = `Failed loading page: ${
-                            nomadnetPageDownload.failure_reason || "archive not found"
-                        }`;
-                        return;
-                    }
-
-                    // ignore response if it's for a different page than currently requested/viewed
-                    // but allow responses for partial pages (they have registered callbacks)
-                    if (this.nodePagePath && responsePagePath !== this.nodePagePath) {
-                        const callbackKey = this.getNomadnetPageDownloadCallbackKey(
-                            nomadnetPageDownload.destination_hash,
-                            nomadnetPageDownload.page_path
-                        );
-                        if (!this.nomadnetPageDownloadCallbacks[callbackKey]) {
-                            return;
-                        }
-                    }
-
-                    if (nomadnetPageDownload.status === "started") {
-                        const startedCallbackKey = this.getNomadnetPageDownloadCallbackKey(
-                            nomadnetPageDownload.destination_hash,
-                            nomadnetPageDownload.page_path
-                        );
-                        const startedCallback = this.nomadnetPageDownloadCallbacks[startedCallbackKey];
-                        const eventRequestId = json.request_id ?? nomadnetPageDownload.request_id;
-                        if (!startedCallback) {
-                            // The entry was removed before this transfer was
-                            // tagged (cancelPageDownload with no download id).
-                            // Cancel the orphaned backend transfer, but only
-                            // for the page this instance is showing: started
-                            // events are broadcast to every tab.
-                            if (
-                                this.pendingNomadPageCancelWithoutId &&
-                                this.nodePagePath &&
-                                responsePagePath === this.nodePagePath
-                            ) {
-                                this.pendingNomadPageCancelWithoutId = false;
-                                WebSocketConnection.send(
-                                    JSON.stringify({
-                                        type: "nomadnet.download.cancel",
-                                        download_id: downloadId,
-                                    })
-                                );
-                            }
-                            break;
-                        }
-                        if (startedCallback.cancelled) {
-                            // Tombstone left for a sent-but-untagged request
-                            // that was cancelled or replaced. This started is
-                            // the orphaned transfer, so cancel it.
-                            this.pendingNomadPageCancelWithoutId = false;
-                            delete this.nomadnetPageDownloadCallbacks[startedCallbackKey];
-                            WebSocketConnection.send(
-                                JSON.stringify({
-                                    type: "nomadnet.download.cancel",
-                                    download_id: downloadId,
-                                })
-                            );
-                            return;
-                        }
-                        if (
-                            startedCallback.requestId != null &&
-                            eventRequestId != null &&
-                            String(startedCallback.requestId) !== String(eventRequestId)
-                        ) {
-                            // Started belongs to a request this key replaced.
-                            // Its backend transfer is orphaned. Cancel it
-                            // instead of tagging the new entry.
-                            WebSocketConnection.send(
-                                JSON.stringify({
-                                    type: "nomadnet.download.cancel",
-                                    download_id: downloadId,
-                                })
-                            );
-                            return;
-                        }
-                        if (this.pendingNomadPageCancelWithoutId && startedCallback.primary) {
-                            this.pendingNomadPageCancelWithoutId = false;
-                            // Drop the entry rather than tagging it: a later
-                            // started event for a replacement backend download
-                            // must not resurrect a page the user cancelled.
-                            startedCallback.cancelPendingSend?.();
-                            delete this.nomadnetPageDownloadCallbacks[startedCallbackKey];
-                            WebSocketConnection.send(
-                                JSON.stringify({
-                                    type: "nomadnet.download.cancel",
-                                    download_id: downloadId,
-                                })
-                            );
-                            return;
-                        }
-                        if (startedCallback.downloadId != null && startedCallback.downloadId !== downloadId) {
-                            // Backend restarted this transfer after the entry
-                            // was already tagged: stale attempt, cancel it.
-                            WebSocketConnection.send(
-                                JSON.stringify({
-                                    type: "nomadnet.download.cancel",
-                                    download_id: downloadId,
-                                })
-                            );
-                            return;
-                        }
-                        // Tag the entry so a later cancelled event can purge it.
-                        startedCallback.downloadId = downloadId;
-                        // Partials must not steal currentPageDownloadId from the main page load.
-                        if (startedCallback.primary) {
-                            this.currentPageDownloadId = downloadId;
-                        }
-                        return;
-                    }
-
-                    if (nomadnetPageDownload.status === "phase") {
-                        if (this.currentPageDownloadId !== downloadId) {
-                            return;
-                        }
-                        if (this.nodePagePath && responsePagePath !== this.nodePagePath) {
-                            return;
-                        }
-                        this.nodePageLoadPhase = nomadnetPageDownload.load_phase || null;
-                        return;
-                    }
-
-                    // find download callbacks
-                    const getNomadnetPageDownloadCallbackKey = this.getNomadnetPageDownloadCallbackKey(
-                        nomadnetPageDownload.destination_hash,
-                        nomadnetPageDownload.page_path
-                    );
-                    const nomadnetPageDownloadCallback =
-                        this.nomadnetPageDownloadCallbacks[getNomadnetPageDownloadCallbackKey];
-
-                    // if no callback found for other statuses, return
-                    if (!nomadnetPageDownloadCallback) {
-                        return;
-                    }
-
-                    if (nomadnetPageDownloadCallback.cancelled && downloadId !== this.currentPageDownloadId) {
-                        // Tombstone for a sent-but-untagged request that was
-                        // cancelled. Terminal events retire it. Progress means
-                        // the transfer still runs and needs a cancel.
-                        this.pendingNomadPageCancelWithoutId = false;
-                        delete this.nomadnetPageDownloadCallbacks[getNomadnetPageDownloadCallbackKey];
-                        if (nomadnetPageDownload.status === "progress") {
-                            WebSocketConnection.send(
-                                JSON.stringify({
-                                    type: "nomadnet.download.cancel",
-                                    download_id: downloadId,
-                                })
-                            );
-                        }
-                        return;
-                    }
-
-                    // Drop events from a transfer this key replaced. Page
-                    // events echo the request_id we sent, and a tagged entry
-                    // must see its own download id.
-                    const pageEventRequestId = json.request_id ?? nomadnetPageDownload.request_id;
-                    if (
-                        (nomadnetPageDownloadCallback.requestId != null &&
-                            pageEventRequestId != null &&
-                            String(nomadnetPageDownloadCallback.requestId) !== String(pageEventRequestId)) ||
-                        (nomadnetPageDownloadCallback.downloadId != null &&
-                            nomadnetPageDownloadCallback.downloadId !== downloadId)
-                    ) {
-                        return;
-                    }
-
-                    // handle success
-                    if (nomadnetPageDownload.status === "success") {
-                        if (nomadnetPageDownloadCallback.onSuccessCallback) {
-                            nomadnetPageDownloadCallback.onSuccessCallback(nomadnetPageDownload.page_content);
-                        }
-                        delete this.nomadnetPageDownloadCallbacks[getNomadnetPageDownloadCallbackKey];
-                        if (this.currentPageDownloadId === downloadId) {
-                            this.currentPageDownloadId = null;
-                        }
-                        return;
-                    }
-
-                    // handle failure
-                    if (nomadnetPageDownload.status === "failure" && nomadnetPageDownloadCallback.onFailureCallback) {
-                        this.hasArchivesForCurrentPage = this.isPrivate ? false : nomadnetPageDownload.has_archives;
-                        nomadnetPageDownloadCallback.onFailureCallback(nomadnetPageDownload.failure_reason);
-                        delete this.nomadnetPageDownloadCallbacks[getNomadnetPageDownloadCallbackKey];
-                        delete this.nomadPageDownloadChunkBuffers[downloadId];
-                        if (this.currentPageDownloadId === downloadId) {
-                            this.currentPageDownloadId = null;
-                        }
-                        return;
-                    }
-
-                    // handle progress
-                    if (nomadnetPageDownload.status === "progress" && nomadnetPageDownloadCallback.onProgressCallback) {
-                        nomadnetPageDownloadCallback.onProgressCallback(nomadnetPageDownload.progress);
-                        return;
-                    }
-
-                    break;
-                }
-                case "nomadnet.file.download": {
-                    let nomadnetFileDownload = json.nomadnet_file_download;
-                    const downloadId = json.download_id;
-
-                    if (nomadDownloadsOwnsEvent(json)) {
-                        break;
-                    }
-
-                    if (!this.ownsNomadFileDownloadEvent(nomadnetFileDownload, downloadId)) {
-                        break;
-                    }
-
-                    if (nomadnetFileDownload.status === "chunk") {
-                        this.appendDownloadChunk(this.nomadFileDownloadChunkBuffers, downloadId, nomadnetFileDownload);
-                        break;
-                    }
-
-                    if (nomadnetFileDownload.status === "success" && nomadnetFileDownload.chunked) {
-                        nomadnetFileDownload = {
-                            ...nomadnetFileDownload,
-                            file_bytes: this.consumeDownloadChunksAsBase64(
-                                this.nomadFileDownloadChunkBuffers,
-                                downloadId
-                            ),
-                        };
-                    }
-
-                    const imageId = nomadnetFileDownload.data?.image_id;
-                    if (imageId != null && this.nomadImageDownloadCallbacks[imageId]) {
-                        const imageCallback = this.nomadImageDownloadCallbacks[imageId];
-                        if (!this.ownsNomadImageDownloadEvent(nomadnetFileDownload, imageId)) {
-                            return;
-                        }
-                        if (nomadnetFileDownload.status === "started") {
-                            imageCallback.downloadId = downloadId;
-                            return;
-                        }
-                        if (nomadnetFileDownload.status === "success" && imageCallback.onSuccessCallback) {
-                            imageCallback.onSuccessCallback(
-                                nomadnetFileDownload.file_name,
-                                nomadnetFileDownload.file_bytes
-                            );
-                            delete this.nomadImageDownloadCallbacks[imageId];
-                            return;
-                        }
-                        if (nomadnetFileDownload.status === "failure" && imageCallback.onFailureCallback) {
-                            imageCallback.onFailureCallback(nomadnetFileDownload.failure_reason);
-                            delete this.nomadImageDownloadCallbacks[imageId];
-                            delete this.nomadFileDownloadChunkBuffers[downloadId];
-                            return;
-                        }
-                        if (nomadnetFileDownload.status === "progress" && imageCallback.onProgressCallback) {
-                            imageCallback.onProgressCallback(nomadnetFileDownload.progress);
-                            return;
-                        }
-                    }
-
-                    if (nomadnetFileDownload.status === "started") {
-                        const fileCallbackKey = this.getNomadnetFileDownloadCallbackKey(
-                            nomadnetFileDownload.destination_hash,
-                            nomadnetFileDownload.file_path
-                        );
-                        const fileEntry = this.nomadnetFileDownloadCallbacks[fileCallbackKey];
-                        if (!fileEntry) {
-                            break;
-                        }
-                        const fileEventRequestId =
-                            json.request_id ?? nomadnetFileDownload.request_id ?? nomadnetFileDownload.data?.request_id;
-                        if (
-                            (fileEntry.requestId != null &&
-                                fileEventRequestId != null &&
-                                String(fileEntry.requestId) !== String(fileEventRequestId)) ||
-                            (fileEntry.downloadId != null && fileEntry.downloadId !== downloadId)
-                        ) {
-                            // Started belongs to a transfer this key replaced
-                            // or to an older backend attempt. Cancel it so it
-                            // cannot clobber the live download id.
-                            WebSocketConnection.send(
-                                JSON.stringify({
-                                    type: "nomadnet.download.cancel",
-                                    download_id: downloadId,
-                                })
-                            );
-                            return;
-                        }
-                        fileEntry.downloadId = downloadId;
-                        this.currentFileDownloadId = downloadId;
-                        AndroidDownloadBridge.sessionStart(downloadId);
-                        AndroidDownloadBridge.notifyProgress(
-                            downloadId,
-                            this.nomadDownloadFileName(nomadnetFileDownload),
-                            0
-                        );
-                        return;
-                    }
-
-                    // find download callbacks
-                    const getNomadnetFileDownloadCallbackKey = this.getNomadnetFileDownloadCallbackKey(
-                        nomadnetFileDownload.destination_hash,
-                        nomadnetFileDownload.file_path
-                    );
-                    const nomadnetFileDownloadCallback =
-                        this.nomadnetFileDownloadCallbacks[getNomadnetFileDownloadCallbackKey];
-                    if (!nomadnetFileDownloadCallback) {
-                        console.log(
-                            "did not find nomadnet file download callback for key: " +
-                                getNomadnetFileDownloadCallbackKey
-                        );
-                        return;
-                    }
-
-                    // Drop events from a transfer this key replaced. File
-                    // events echo the request_id we sent, and a tagged entry
-                    // must see its own download id.
-                    const fileResultRequestId =
-                        json.request_id ?? nomadnetFileDownload.request_id ?? nomadnetFileDownload.data?.request_id;
-                    if (
-                        (nomadnetFileDownloadCallback.requestId != null &&
-                            fileResultRequestId != null &&
-                            String(nomadnetFileDownloadCallback.requestId) !== String(fileResultRequestId)) ||
-                        (nomadnetFileDownloadCallback.downloadId != null &&
-                            nomadnetFileDownloadCallback.downloadId !== downloadId)
-                    ) {
-                        return;
-                    }
-
-                    // handle success
-                    if (nomadnetFileDownload.status === "success" && nomadnetFileDownloadCallback.onSuccessCallback) {
-                        nomadnetFileDownloadCallback.onSuccessCallback(
-                            nomadnetFileDownload.file_name,
-                            nomadnetFileDownload.file_bytes,
-                            downloadId
-                        );
-                        AndroidDownloadBridge.sessionEnd(downloadId);
-                        delete this.nomadnetFileDownloadCallbacks[getNomadnetFileDownloadCallbackKey];
-                        if (this.currentFileDownloadId === downloadId) {
-                            this.currentFileDownloadId = null;
-                        }
-                        return;
-                    }
-
-                    // handle failure
-                    if (nomadnetFileDownload.status === "failure" && nomadnetFileDownloadCallback.onFailureCallback) {
-                        AndroidDownloadBridge.notifyFailed(
-                            downloadId,
-                            this.nomadDownloadFileName(nomadnetFileDownload)
-                        );
-                        AndroidDownloadBridge.sessionEnd(downloadId);
-                        nomadnetFileDownloadCallback.onFailureCallback(nomadnetFileDownload.failure_reason);
-                        delete this.nomadnetFileDownloadCallbacks[getNomadnetFileDownloadCallbackKey];
-                        delete this.nomadFileDownloadChunkBuffers[downloadId];
-                        if (this.currentFileDownloadId === downloadId) {
-                            this.currentFileDownloadId = null;
-                        }
-                        return;
-                    }
-
-                    // handle progress
-                    if (nomadnetFileDownload.status === "progress" && nomadnetFileDownloadCallback.onProgressCallback) {
-                        nomadnetFileDownloadCallback.onProgressCallback(nomadnetFileDownload.progress);
-                        AndroidDownloadBridge.notifyProgress(
-                            downloadId,
-                            this.nomadDownloadFileName(nomadnetFileDownload),
-                            nomadnetFileDownload.progress * 100
-                        );
-                        return;
-                    }
-
-                    break;
-                }
-                case "nomadnet.download.cancelled": {
-                    // handle download cancellation
-                    const downloadId = json.download_id;
-                    delete this.nomadPageDownloadChunkBuffers[downloadId];
-                    delete this.nomadFileDownloadChunkBuffers[downloadId];
-                    if (nomadDownloadsOwnsEvent(json)) {
-                        break;
-                    }
-                    this.purgeDownloadCallbacksForId(downloadId);
-                    AndroidDownloadBridge.cancelNotification(downloadId);
-                    AndroidDownloadBridge.sessionEnd(downloadId);
-
-                    // clear page download if it matches
-                    if (this.currentPageDownloadId === downloadId) {
-                        this.currentPageDownloadId = null;
-                        this.pendingNomadPageCancelWithoutId = false;
-                        this.applyPageDownloadCancelledUi();
-                    } else if (this.isCancelledPageContent(this.nodePageContent)) {
-                        this.pendingNomadPageCancelWithoutId = false;
-                    }
-
-                    // clear file download if it matches
-                    if (this.currentFileDownloadId === downloadId) {
-                        this.currentFileDownloadId = null;
-                    }
-
-                    break;
-                }
-                case "nomadnet.page.archives": {
-                    const currentRelativePath = this.nodePagePath?.includes(":")
-                        ? this.nodePagePath.split(":").slice(1).join(":")
-                        : this.nodePagePath;
-
-                    if (
-                        this.selectedNode &&
-                        json.destination_hash === this.selectedNode.destination_hash &&
-                        (json.page_path === this.nodePagePath || json.page_path === currentRelativePath)
-                    ) {
-                        this.pageArchives = json.archives;
-                        this.isLoadingArchives = false;
-
-                        if (this.pendingLoadLatestArchive) {
-                            this.pendingLoadLatestArchive = false;
-                            if (this.pageArchives.length > 0) {
-                                this.loadArchivedPage(this.pageArchives[0].id);
-                            } else {
-                                ToastUtils.info(this.$t("nomadnet.no_archives_for_this_page"));
-                            }
-                        }
-                    }
-                    break;
-                }
-                case "nomadnet.page.archive.added": {
-                    const currentRelativePath = this.nodePagePath?.includes(":")
-                        ? this.nodePagePath.split(":").slice(1).join(":")
-                        : this.nodePagePath;
-
-                    if (
-                        this.selectedNode &&
-                        json.destination_hash === this.selectedNode.destination_hash &&
-                        (json.page_path === this.nodePagePath || json.page_path === currentRelativePath)
-                    ) {
-                        ToastUtils.success(this.$t("nomadnet.page_archived_successfully"));
-                        this.fetchArchives();
-                    }
-                    break;
-                }
-            }
-        },
-        onDestinationPathClick: function (path) {
-            ToastUtils.info(
-                `${path.hops} ${path.hops === 1 ? this.$t("app.hop") : this.$t("app.hops_plural")} away via ${path.next_hop_interface}`
-            );
-        },
-        async getFavourites() {
-            try {
-                const response = await favouritesApi.listFavourites({
-                    params: {
-                        aspect: "nomadnetwork.node",
-                    },
-                });
-                this.favourites = response.data.favourites;
-            } catch (e) {
-                // do nothing if failed to load favourites
-                console.log(e);
-            }
-        },
-        isUnknownNodeName(name) {
-            return isUnknownNodeDisplayName(name, this.$t("nomadnet.unknown_node"));
-        },
-        resolveNodeForHash(destinationHash) {
-            const hash = (destinationHash || "").trim();
-            if (!hash) {
-                return null;
-            }
-            const cached = this.nodes[hash];
-            const favourite = this.favourites.find((f) => f.destination_hash === hash);
-            const favouriteName = favourite?.custom_display_name || favourite?.display_name || "";
-            if (cached) {
-                const cachedName = cached.custom_display_name || cached.display_name || "";
-                if (this.isUnknownNodeName(cachedName) && favouriteName && !this.isUnknownNodeName(favouriteName)) {
-                    return {
-                        ...cached,
-                        display_name: favouriteName,
-                        custom_display_name: favourite?.custom_display_name || favouriteName,
-                    };
-                }
-                return cached;
-            }
-            if (favouriteName && !this.isUnknownNodeName(favouriteName)) {
-                return {
-                    ...favourite,
-                    display_name: favouriteName,
-                    aspect: favourite.aspect || "nomadnetwork.node",
-                };
-            }
-            const selectedHash = this.selectedNode?.destination_hash;
-            if (selectedHash && Object.is(selectedHash, hash)) {
-                const existingName = this.selectedNode.custom_display_name || this.selectedNode.display_name;
-                if (existingName && !this.isUnknownNodeName(existingName)) {
-                    return this.selectedNode;
-                }
-            }
-            return {
-                destination_hash: hash,
-                display_name: this.$t("nomadnet.unknown_node"),
-                aspect: "nomadnetwork.node",
-            };
-        },
-        isFavourite(destinationHash) {
-            return (
-                this.favourites.find((favourite) => {
-                    return favourite.destination_hash === destinationHash;
-                }) != null
-            );
-        },
-        identifiesOnConnect(destinationHash) {
-            const favourite = this.favourites.find((f) => f.destination_hash === destinationHash);
-            return Boolean(favourite?.identify_on_connect);
-        },
-        async addFavourite(node) {
-            if (this.isPrivate) {
-                return false;
-            }
-            try {
-                const existing = this.favourites.find(
-                    (favourite) => favourite.destination_hash === node.destination_hash
-                );
-                const displayName = resolveFavouriteUpsertDisplayName(node, existing, this.$t("nomadnet.unknown_node"));
-                await window.api.post(apiPath("/favourites/add"), {
-                    destination_hash: node.destination_hash,
-                    display_name: displayName,
-                    aspect: "nomadnetwork.node",
-                });
-                await this.getFavourites();
-                return true;
-            } catch (e) {
-                console.log(e);
-                return false;
-            }
-        },
-        async removeFavourite(node) {
-            if (this.isPrivate) {
-                return false;
-            }
-            try {
-                await window.api.delete(apiPath(`/favourites/${node.destination_hash}`));
-                await this.getFavourites();
-                return true;
-            } catch (e) {
-                console.log(e);
-                return false;
-            }
-        },
-        async onBulkRemoveFavourites(hashes) {
-            if (!Array.isArray(hashes) || hashes.length === 0) {
-                return;
-            }
-            let removed = 0;
-            for (const h of hashes) {
-                try {
-                    await window.api.delete(apiPath(`/favourites/${h}`));
-                    removed += 1;
-                } catch (e) {
-                    console.log(e);
-                }
-            }
-            await this.getFavourites();
-            if (removed > 0) {
-                ToastUtils.success(this.$t("nomadnet.bulk_remove_favourites_done", { count: removed }));
-            }
-        },
-        async onBulkAddFavouritesFromAnnounces(nodes) {
-            if (!Array.isArray(nodes) || nodes.length === 0) {
-                return;
-            }
-            let added = 0;
-            for (const node of nodes) {
-                if (this.isFavourite(node.destination_hash)) {
-                    continue;
-                }
-                try {
-                    const displayName = resolveFavouriteUpsertDisplayName(node, null, this.$t("nomadnet.unknown_node"));
-                    await window.api.post(apiPath("/favourites/add"), {
-                        destination_hash: node.destination_hash,
-                        display_name: displayName,
-                        aspect: "nomadnetwork.node",
-                    });
-                    added += 1;
-                } catch (e) {
-                    console.log(e);
-                }
-            }
-            await this.getFavourites();
-            if (added > 0) {
-                ToastUtils.success(this.$t("nomadnet.bulk_add_favourites_done", { count: added }));
-            }
-        },
-        async getNomadnetworkNodeAnnounce(destinationHash) {
-            try {
-                if (this.nodeDetailAbortController) {
-                    this.nodeDetailAbortController.abort();
-                }
-                this.nodeDetailAbortController = new AbortController();
-                const response = await announcesApi.listAnnounces({
-                    params: {
-                        destination_hash: destinationHash,
-                        limit: 1,
-                    },
-                    signal: this.nodeDetailAbortController.signal,
-                });
-
-                const nodeAnnounces = response.data.announces;
-                for (const nodeAnnounce of nodeAnnounces) {
-                    this.updateNodeFromAnnounce(nodeAnnounce);
-                }
-            } catch (e) {
-                if (window.api.isCancel?.(e)) return;
-                console.log(e);
-            }
-        },
-        async loadNodePage(
-            destinationHash,
-            pagePath,
-            fieldData = null,
-            addToHistory = true,
-            loadFromCache = true,
-            navOptions = {}
-        ) {
-            // The backend echoes destination_hash lowercase in every download
-            // event; normalize once here so route params and tab state cannot
-            // desync the callback keys.
-            destinationHash = (destinationHash || "").toLowerCase();
-            if (this.shouldOpenInNewTab(destinationHash, navOptions)) {
-                this.emitOpenNode(
-                    destinationHash,
-                    pagePath,
-                    this.selectedNode?.custom_display_name || this.selectedNode?.display_name || null,
-                    navOptions
-                );
-                return;
-            }
-
-            // update current route (skipped while embedded, as the browser shell owns routing)
-            if (this.embedded) {
-                this.$emit("navigate", {
-                    destinationHash: destinationHash,
-                    pagePath: pagePath,
-                    title: this.selectedNode?.custom_display_name || this.selectedNode?.display_name || null,
-                });
-            } else if (!this.isPrivate) {
-                const routeName = this.isPopoutMode ? "nomadnetwork-popout" : "nomadnetwork";
-                const routeOptions = {
-                    name: routeName,
-                    params: {
-                        destinationHash: destinationHash,
-                    },
-                };
-                if (!this.isPopoutMode && this.$route?.query) {
-                    routeOptions.query = { ...this.$route.query };
-                }
-                this.$router.replace(routeOptions);
-            } else if (this.$route?.params?.destinationHash || this.$route?.query?.path) {
-                // Private non-embedded: strip any leaked hash/path from the URL bar.
-                const routeName = this.isPopoutMode ? "nomadnetwork-popout" : "nomadnetwork";
-                const routeOptions = { name: routeName, params: {} };
-                if (!this.isPopoutMode && this.$route?.query) {
-                    routeOptions.query = { ...this.$route.query };
-                    delete routeOptions.query.path;
-                    delete routeOptions.query.archive_id;
-                    delete routeOptions.query.newTab;
-                }
-                this.$router.replace(routeOptions);
-            }
-
-            // get new sequence for this page load
-            const seq = ++this.nodePageRequestSequence;
-
-            this.pendingNomadPageCancelWithoutId = false;
-            this.pageRenderAborted = false;
-            this.isCrashTabRendering = false;
-
-            // get previous page path
-            const previousNodePagePath = this.nodePagePath;
-
-            // update ui
-            this.isLoadingNodePage = true;
-            this.isShowingArchivedVersion = false;
-            this.archivedAt = null;
-            this.nodePagePath = `${destinationHash}:${pagePath}`;
-            recordNomadVisit(
-                destinationHash,
-                pagePath,
-                this.selectedNode?.custom_display_name || this.selectedNode?.display_name || null,
-                this.isPrivate
-            );
-            this.nodePageContent = null;
-            this.pageArchives = [];
-            this.nodePageProgress = 0;
-            this.nodePageLoadPhase = null;
-            this.pageLoadStartedAt = Date.now();
-            this.lastPageLoadDurationMs = null;
-            this.lastPageContentBytes = null;
-            this.clearPartials();
-            // In-flight image downloads belong to the previous page. Cancel
-            // them so their events cannot write into this page's image slots.
-            this.cancelStaleImageDownloads();
-            this.crashTabImages = [];
-
-            // update url bar
-            this.nodePagePathUrlInput = this.nodePagePath;
-
-            // update node path
-            this.getNodePath(destinationHash);
-
-            // add to previous page to history if we are not loading that previous page
-            if (addToHistory && previousNodePagePath != null && previousNodePagePath !== this.nodePagePath) {
-                this.nodePagePathHistory.push(previousNodePagePath);
-                // Cap history so long sessions do not grow it without bound.
-                if (this.nodePagePathHistory.length > NODE_PAGE_HISTORY_MAX) {
-                    this.nodePagePathHistory.splice(0, this.nodePagePathHistory.length - NODE_PAGE_HISTORY_MAX);
-                }
-            }
-
-            // check if we can load this page from the cache (never in private browse)
-            if (loadFromCache && !this.isPrivate) {
-                // load from cache
-                const nodePagePathCacheKey = `${destinationHash}:${pagePath}`;
-                const cachedNodePageContent = this.nodePageCache[nodePagePathCacheKey];
-                if (cachedNodePageContent != null) {
-                    // refresh recency for the LRU bound
-                    delete this.nodePageCache[nodePagePathCacheKey];
-                    this.nodePageCache[nodePagePathCacheKey] = cachedNodePageContent;
-                }
-
-                // if page is cache, we can just return it now
-                if (cachedNodePageContent != null) {
-                    this.nodePageContent = cachedNodePageContent;
-                    this.isLoadingNodePage = false;
-                    this.beginCrashTabRenderWait();
-                    this.nodePageLoadPhase = null;
-                    this.lastPageLoadDurationMs = 0;
-                    this.lastPageContentBytes = new TextEncoder().encode(cachedNodePageContent).length;
-                    this.fetchArchives();
-                    return;
-                }
-            }
-
-            this.downloadNomadNetPage(
-                destinationHash,
-                pagePath,
-                fieldData,
-                (pageContent) => {
-                    // do nothing if callback is for a previous request
-                    if (seq !== this.nodePageRequestSequence) {
-                        return;
-                    }
-
-                    // update page content
-                    this.nodePageContent = pageContent;
-
-                    // update cache (never for private browse)
-                    if (!this.isPrivate) {
-                        const nodePagePathCacheKey = `${destinationHash}:${pagePath}`;
-                        this.nodePageCache[nodePagePathCacheKey] = this.nodePageContent;
-                        const cacheKeys = Object.keys(this.nodePageCache);
-                        for (let i = 0; i <= cacheKeys.length - NODE_PAGE_CACHE_MAX; i++) {
-                            delete this.nodePageCache[cacheKeys[i]];
-                        }
-                    }
-
-                    // update status
-                    this.isLoadingNodePage = false;
-                    this.beginCrashTabRenderWait();
-                    this.nodePageLoadPhase = null;
-                    if (this.pageLoadStartedAt != null) {
-                        this.lastPageLoadDurationMs = Date.now() - this.pageLoadStartedAt;
-                    }
-                    this.lastPageContentBytes = new TextEncoder().encode(pageContent).length;
-
-                    // update node path
-                    this.getNodePath(destinationHash);
-
-                    // check if this page has archives
-                    this.fetchArchives();
-                },
-                (failureReason) => {
-                    // do nothing if callback is for a previous request
-                    if (seq !== this.nodePageRequestSequence) {
-                        return;
-                    }
-
-                    // update page content
-                    this.nodePageContent = `Failed loading page: ${failureReason}`;
-                    this.isLoadingNodePage = false;
-                    this.nodePageLoadPhase = null;
-                    this.lastPageLoadDurationMs = null;
-                    this.lastPageContentBytes = null;
-
-                    // update node path
-                    this.getNodePath(destinationHash);
-                },
-                (progress) => {
-                    // do nothing if callback is for a previous request
-                    if (seq !== this.nodePageRequestSequence) {
-                        return;
-                    }
-
-                    // update page content
-                    this.nodePageProgress = Math.round(progress * 100);
-                },
-                { primary: true }
-            );
-        },
-        clearPartials() {
-            Object.values(this.partialRefreshTimers).forEach((t) => clearTimeout(t));
-            this.partialRefreshTimers = {};
-            this.pagePartials = {};
-            this.loadedPartialIds = {};
-            this.partialIdsByKey = {};
-            this.partialRefreshByKey = {};
-            this.cancelPendingNomadPageSends();
-        },
-        cancelPendingNomadPageSends() {
-            const callbacks = this.nomadnetPageDownloadCallbacks || {};
-            for (const key of Object.keys(callbacks)) {
-                const entry = callbacks[key];
-                if (entry && typeof entry.cancelPendingSend === "function") {
-                    entry.cancelPendingSend();
-                }
-            }
-        },
-        processPartials() {
-            if (!this.selectedNode || !this.nodePagePath || !this.nodePageContent || this.isShowingNodePageSource)
-                return;
-            const [pagePathWithoutData] = this.nodePagePath.split("`");
-            if (!pagePathWithoutData.endsWith(".mu")) return;
-            if (!this.nodePageContent.includes("`{")) {
-                return;
-            }
-
-            const placeholders = this.crashTabPartials || [];
-            if (placeholders.length === 0) return;
-
-            // Hostile pages can emit many partials / 1s refresh loops. Cap fan-out
-            // and floor refresh so browsing cannot coerce unbounded mesh traffic.
-            const MAX_PARTIAL_PLACEHOLDERS = 32;
-            const MAX_PARTIAL_FETCHES_PER_PASS = 8;
-            const MIN_PARTIAL_REFRESH_SEC = 5;
-
-            const idsByKey = {};
-            const refreshByKey = {};
-            const needLoad = new Set();
-
-            const fieldsByKey = {};
-            let seenPlaceholders = 0;
-            placeholders.forEach((el) => {
-                if (seenPlaceholders >= MAX_PARTIAL_PLACEHOLDERS) {
-                    return;
-                }
-                seenPlaceholders += 1;
-                const id = el.id;
-                const dest = el.dest;
-                const path = el.path;
-                const refreshAttr = el.refresh;
-                let refresh = refreshAttr ? parseInt(refreshAttr, 10) : null;
-                if (Number.isFinite(refresh) && refresh > 0) {
-                    refresh = Math.max(refresh, MIN_PARTIAL_REFRESH_SEC);
-                } else {
-                    refresh = null;
-                }
-                const fieldsStr = el.fields;
-                const key = dest + ":" + path;
-                if (!idsByKey[key]) idsByKey[key] = [];
-                idsByKey[key].push({ id, refresh });
-                if (refresh != null && refresh > 0) {
-                    refreshByKey[key] = Math.min(refreshByKey[key] ?? Infinity, refresh);
-                }
-                if (fieldsStr && !fieldsByKey[key]) {
-                    const fieldData = {};
-                    for (const part of fieldsStr.split("|")) {
-                        const eq = part.indexOf("=");
-                        if (eq > 0) {
-                            let name = part.slice(0, eq);
-                            if (name.startsWith("field_")) name = name.slice(6);
-                            fieldData[name] = part.slice(eq + 1);
-                        }
-                    }
-                    fieldsByKey[key] = fieldData;
-                }
-                if (!this.loadedPartialIds[id]) needLoad.add(key);
-            });
-
-            this.partialIdsByKey = idsByKey;
-            this.partialRefreshByKey = refreshByKey;
-
-            const micronOpts = {
-                useWasm: this.nomadMicronWasmActive,
-                isPartial: true,
-            };
-
-            const muParser = new MicronParser();
-            const updatePartialDom = (html, ids) => {
-                const crashTab = this.$refs.crashTab;
-                if (!crashTab || typeof crashTab.setPartialHtml !== "function") {
-                    return;
-                }
-                for (const { id } of ids) {
-                    if (id) {
-                        crashTab.setPartialHtml(id, html);
-                    }
-                }
-            };
-            let fetchBudget = MAX_PARTIAL_FETCHES_PER_PASS;
-            needLoad.forEach((key) => {
-                if (fetchBudget <= 0) {
-                    return;
-                }
-                fetchBudget -= 1;
-                const colon = key.indexOf(":");
-                const dest = key.slice(0, colon);
-                const path = colon >= 0 ? key.slice(colon + 1) : "";
-                const fields = fieldsByKey[key] || [];
-                this.downloadNomadNetPage(
-                    dest,
-                    path,
-                    fields,
-                    (pageContent) => {
-                        let html = muParser.convertMicronToHtml(pageContent, {}, micronOpts);
-                        html = isolateNomadLinksInHtml(html, dest);
-                        const ids = this.partialIdsByKey[key];
-                        if (ids) {
-                            updatePartialDom(html, ids);
-                            for (const { id } of ids) {
-                                if (id) {
-                                    this.loadedPartialIds[id] = true;
-                                }
-                            }
-                            this.$nextTick(() => this.scheduleProcessPartials());
-                        }
-                        const refreshSec = this.partialRefreshByKey[key];
-                        if (refreshSec != null && refreshSec > 0) {
-                            const scheduleRefresh = () => {
-                                this.partialRefreshTimers[key] = setTimeout(() => {
-                                    this.downloadNomadNetPage(dest, path, fields, (content) => {
-                                        const idList = this.partialIdsByKey[key];
-                                        // Navigating away clears partialIdsByKey. Without
-                                        // this gate the timer chain re-arms forever for a
-                                        // page the user already left.
-                                        if (!idList) {
-                                            delete this.partialRefreshTimers[key];
-                                            return;
-                                        }
-                                        let h = muParser.convertMicronToHtml(content, {}, micronOpts);
-                                        h = isolateNomadLinksInHtml(h, dest);
-                                        updatePartialDom(h, idList);
-                                        for (const { id } of idList) {
-                                            if (id) {
-                                                this.loadedPartialIds[id] = true;
-                                            }
-                                        }
-                                        this.$nextTick(() => this.scheduleProcessPartials());
-                                        scheduleRefresh();
-                                    });
-                                }, refreshSec * 1000);
-                            };
-                            scheduleRefresh();
-                        }
-                    },
-                    () => {}
-                );
-            });
-        },
-        syncPageShellBackground() {
-            if (!this.nomadRenderedShellFullBleed) {
-                this.pageShellBackground = null;
-                return;
-            }
-            // Crash-tab content lives in an opaque iframe. Background comes from
-            // the shell-background postMessage, not DOM probing in the parent.
-            if (this.$refs.crashTab) {
-                return;
-            }
-            const container = this.$el?.querySelector?.(".nodeContainer");
-            if (!container) {
-                this.pageShellBackground = null;
-                return;
-            }
-            const root = container.querySelector(".nomad-html-root");
-            this.pageShellBackground = root ? resolveNomadPageShellBackground(root) : null;
-        },
-        onCrashTabShellBackground(background) {
-            if (!this.nomadRenderedShellFullBleed) {
-                return;
-            }
-            this.pageShellBackground = background || null;
-        },
-        onCrashTabPartials(partials) {
-            this.crashTabPartials = Array.isArray(partials) ? partials : [];
-            this.scheduleProcessPartials();
-            this.$nextTick(() => {
-                this.refreshMultilineExpansion();
-                this.syncPageShellBackground();
-            });
-        },
-        onCrashTabImages(images) {
-            this.crashTabImages = Array.isArray(images) ? images : [];
-            this.cancelStaleImageDownloads();
-            this.scheduleImageLoads();
-        },
-        onCrashTabImagesAdded(images) {
-            // Images injected by set-partial arrive with absolute indexes
-            // past the render-done list; merge by index so earlier entries
-            // (and any removed ones) keep their positions.
-            if (!Array.isArray(images)) {
-                return;
-            }
-            for (const image of images) {
-                if (image && Number.isInteger(image.index)) {
-                    this.crashTabImages[image.index] = image;
-                }
-            }
-            this.scheduleImageLoads();
-        },
-        onCrashTabImageAction(payload) {
-            if (!payload) {
-                return;
-            }
-            if (payload.action === "view") {
-                const dataUrl = String(payload.dataUrl || "");
-                if (/^data:image\/(webp|png|jpeg|jpg|gif|bmp|svg\+xml);base64,/i.test(dataUrl)) {
-                    window.open(dataUrl, "_blank", "noopener,noreferrer");
-                }
-                return;
-            }
-            if (payload.action !== "load") {
-                return;
-            }
-            const image = this.crashTabImages[payload.index];
-            if (!image) {
-                return;
-            }
-            this.loadNomadImage(image, payload.index);
-        },
-        getNomadImagePolicy(destinationHash) {
-            const perNode = destinationHash ? this.nomadImagePerNodePolicies[destinationHash] : null;
-            const safePerNode = this.sanitizeImagePolicy(perNode);
-            if (safePerNode) {
-                return safePerNode;
-            }
-            const global = useConfigStore().config?.nomad_image_loading_policy;
-            const safeGlobal = this.sanitizeImagePolicy(global);
-            return safeGlobal || "manual";
-        },
-        sanitizeImagePolicy(value) {
-            const policy = String(value || "")
-                .trim()
-                .toLowerCase();
-            if (["never", "manual", "auto", "always"].includes(policy)) {
-                return policy;
-            }
-            return null;
-        },
-        // Per-node image policies are kept in memory only. Persisting them to
-        // localStorage would leak browsing choices across private sessions and
-        // identities, so the map is reset on identity switch and on unmount.
-        cancelStaleImageDownloads() {
-            for (const key of Object.keys(this.nomadImageDownloadCallbacks)) {
-                const context = this.nomadImageDownloadCallbacks[key];
-                if (context) {
-                    abandonNomadDownload(context.requestId, context.downloadId);
-                    if (this.currentFileDownloadId != null && this.currentFileDownloadId === context.downloadId) {
-                        this.currentFileDownloadId = null;
-                    }
-                    // The image download also registered a file-callback
-                    // entry. A late started event for it would hijack
-                    // currentFileDownloadId from a real download.
-                    this.dropNomadImageFileCallback(context);
-                }
-                delete this.nomadImageDownloadCallbacks[key];
-            }
-        },
-        resolveNomadImageDestination(imageUrl, imagePath) {
-            const raw = (imagePath || imageUrl || "").trim();
-            const parsed = this.parseNomadnetworkUrl(raw);
-            const destinationHash = (
-                parsed?.destination_hash ||
-                this.selectedNode?.destination_hash ||
-                ""
-            ).toLowerCase();
-            let filePath = (parsed?.path || "").trim();
-            const backtickIndex = filePath.indexOf("`");
-            if (backtickIndex >= 0) {
-                filePath = filePath.substring(0, backtickIndex);
-            }
-            if (!/^[a-f0-9]{32}$/.test(destinationHash)) {
-                return { destinationHash: "", filePath: "" };
-            }
-            const cleanFilePath = filePath.startsWith("/") ? filePath.slice(1) : filePath;
-            if (!cleanFilePath.startsWith("media/") && !cleanFilePath.startsWith("file/")) {
-                return { destinationHash: "", filePath: "" };
-            }
-            if (cleanFilePath.startsWith("media/")) {
-                if (!/\.(webp|png|jpe?g|bmp|gif|tiff)$/i.test(cleanFilePath)) {
-                    return { destinationHash: "", filePath: "" };
-                }
-            } else if (cleanFilePath.startsWith("file/")) {
-                if (!/\.(webp|png|jpe?g|bmp|gif|tiff)$/i.test(cleanFilePath)) {
-                    return { destinationHash: "", filePath: "" };
-                }
-            }
-            // Reject obvious traversal or dangerous characters.
-            if (
-                cleanFilePath.includes("..") ||
-                [...cleanFilePath].some((ch) => ch.charCodeAt(0) < 32 || '<>"|?*'.includes(ch))
-            ) {
-                return { destinationHash: "", filePath: "" };
-            }
-            return { destinationHash, filePath };
-        },
-        getNomadImageCacheKey(destinationHash, filePath) {
-            return `${destinationHash || ""}:${filePath || ""}`;
-        },
-        setNomadImageCacheEntry(cacheKey, value) {
-            if (this.isPrivate || !cacheKey) {
-                return;
-            }
-            // Simple LRU: if over 64 entries, delete the oldest.
-            const maxEntries = 64;
-            if (this.nomadImageCache.size >= maxEntries && !this.nomadImageCache.has(cacheKey)) {
-                const firstKey = this.nomadImageCache.keys().next().value;
-                this.nomadImageCache.delete(firstKey);
-            }
-            this.nomadImageCache.set(cacheKey, value);
-        },
-        clearNomadImageState() {
-            this.cancelStaleImageDownloads();
-            this.nomadImageCache.clear();
-            this.crashTabImages = [];
-        },
-        detectNomadImageMimeFromBase64(fileBytes) {
-            if (typeof fileBytes !== "string" || fileBytes.length === 0) {
-                return "image/webp";
-            }
-            const needed = 24;
-            const chars = Math.ceil((needed / 3) * 4);
-            let prefix = fileBytes.slice(0, chars);
-            while (prefix.length % 4 !== 0) {
-                prefix += "=";
-            }
-            try {
-                const raw = atob(prefix);
-                const bytes = new Uint8Array(raw.length);
-                for (let i = 0; i < raw.length; i++) {
-                    bytes[i] = raw.charCodeAt(i);
-                }
-                if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) {
-                    return "image/gif";
-                }
-                if (
-                    bytes.length >= 4 &&
-                    bytes[0] === 0x89 &&
-                    bytes[1] === 0x50 &&
-                    bytes[2] === 0x4e &&
-                    bytes[3] === 0x47
-                ) {
-                    return "image/png";
-                }
-                if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8) {
-                    return "image/jpeg";
-                }
-                if (bytes.length >= 4 && bytes[0] === 0x42 && bytes[1] === 0x4d) {
-                    return "image/bmp";
-                }
-                if (
-                    bytes.length >= 12 &&
-                    bytes[0] === 0x52 &&
-                    bytes[1] === 0x49 &&
-                    bytes[2] === 0x46 &&
-                    bytes[3] === 0x46 &&
-                    bytes[8] === 0x57 &&
-                    bytes[9] === 0x45 &&
-                    bytes[10] === 0x42 &&
-                    bytes[11] === 0x50
-                ) {
-                    return "image/webp";
-                }
-                if (
-                    bytes.length >= 4 &&
-                    ((bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||
-                        (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a))
-                ) {
-                    return "image/tiff";
-                }
-            } catch {
-                return "image/webp";
-            }
-            return "image/webp";
-        },
-        getNomadImageDataUrl(fileBytes) {
-            if (!fileBytes) {
-                return null;
-            }
-            const mime = this.detectNomadImageMimeFromBase64(fileBytes);
-            return `data:${mime};base64,${fileBytes}`;
-        },
-        scheduleImageLoads() {
-            for (let i = 0; i < this.crashTabImages.length; i++) {
-                const image = this.crashTabImages[i];
-                if (!image) {
-                    continue;
-                }
-                const { destinationHash } = this.resolveNomadImageDestination(image.url, image.path);
-                const policy = this.getNomadImagePolicy(destinationHash);
-                if (policy === "auto" || policy === "always") {
-                    this.loadNomadImage(image, i);
-                } else if (policy === "never") {
-                    this.setCrashTabImage(i, "error", { reason: this.$t("nomadnet.image_policy_never") });
-                }
-            }
-        },
-        setCrashTabImage(index, state, payload = {}) {
-            if (this.$refs.crashTab && typeof this.$refs.crashTab.setImage === "function") {
-                this.$refs.crashTab.setImage(index, state, payload);
-            }
-        },
-        loadNomadImage(image, index) {
-            if (!image || (!image.url && !image.path)) {
-                return;
-            }
-            const { destinationHash, filePath } = this.resolveNomadImageDestination(image.url, image.path);
-            if (!destinationHash || !filePath) {
-                this.setCrashTabImage(index, "error", { reason: this.$t("nomadnet.image_invalid_url") });
-                return;
-            }
-            const cacheKey = this.getNomadImageCacheKey(destinationHash, filePath);
-            const cached = this.nomadImageCache.get(cacheKey);
-            if (cached) {
-                this.setCrashTabImage(index, "loaded", { dataUrl: cached.dataUrl, actualSize: cached.size });
-                return;
-            }
-            const existing = this.nomadImageDownloadCallbacks[index];
-            if (existing) {
-                return;
-            }
-            this.setCrashTabImage(index, "loading");
-            const requestId = this.generateNomadImageRequestId();
-            const data = {
-                image_id: index,
-                request_id: requestId,
-                page_path: this.nodePagePath || "",
-                // Upstream /media handlers reject requests without a key field;
-                // null is accepted, a micron k= value fills it when present.
-                key: image.key || null,
-            };
-            if (image.profile) {
-                data.image_profile = image.profile;
-            }
-            const context = {
-                destinationHash,
-                filePath,
-                requestId,
-                downloadId: null,
-                onSuccessCallback: (fileName, fileBytes) =>
-                    this.onNomadImageDownloadSuccess(index, fileName, fileBytes),
-                onFailureCallback: (reason) => this.onNomadImageDownloadFailure(index, reason),
-                onProgressCallback: (progress) => this.onNomadImageDownloadProgress(index, progress),
-            };
-            this.nomadImageDownloadCallbacks[index] = context;
-            this.downloadNomadNetFile(
-                destinationHash,
-                filePath,
-                data,
-                context.onSuccessCallback,
-                context.onFailureCallback,
-                context.onProgressCallback
-            );
-        },
-        generateNomadImageRequestId() {
-            return `${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
-        },
-        // A rejected request (rate limit, dropped frame) still emits a WS error
-        // with the echoed request_id. Without this, pending downloads would sit
-        // on the loading state forever since no status event ever arrives.
-        onWsErrorEvent(json) {
-            const requestId = json?.request_id;
-            if (requestId == null) {
-                return;
-            }
-            const reason = json.message || this.$t("nomadnet.image_load_failed");
-            for (const key of Object.keys(this.nomadImageDownloadCallbacks)) {
-                const context = this.nomadImageDownloadCallbacks[key];
-                if (context && String(context.requestId) === String(requestId)) {
-                    this.onNomadImageDownloadFailure(Number(key), reason);
-                }
-            }
-            for (const map of [this.nomadnetFileDownloadCallbacks, this.nomadnetPageDownloadCallbacks]) {
-                for (const key of Object.keys(map || {})) {
-                    const entry = map[key];
-                    if (entry && entry.requestId != null && String(entry.requestId) === String(requestId)) {
-                        entry.cancelPendingSend?.();
-                        entry.onFailureCallback?.(reason);
-                        delete map[key];
-                    }
-                }
-            }
-        },
-        ownsNomadImageDownloadEvent(eventData, index) {
-            const context = this.nomadImageDownloadCallbacks[index];
-            if (!context) {
-                return false;
-            }
-            const eventRequestId = eventData.request_id ?? eventData.data?.request_id;
-            if (eventRequestId != null && String(eventRequestId) !== String(context.requestId)) {
-                return false;
-            }
-            if (
-                eventData.download_id != null &&
-                context.downloadId != null &&
-                Number(eventData.download_id) !== Number(context.downloadId)
-            ) {
-                return false;
-            }
-            if (eventData.destination_hash && eventData.destination_hash !== context.destinationHash) {
-                return false;
-            }
-            if (eventData.file_path && eventData.file_path !== context.filePath) {
-                return false;
-            }
-            return true;
-        },
-        onNomadImageDownloadSuccess(imageId, fileName, fileBytes) {
-            const entry = this.nomadImageDownloadCallbacks[imageId];
-            if (!entry) {
-                return;
-            }
-            delete this.nomadImageDownloadCallbacks[imageId];
-            this.dropNomadImageFileCallback(entry);
-            const image = this.crashTabImages[imageId];
-            if (!image) {
-                return;
-            }
-            const { destinationHash, filePath } = entry;
-            const cacheKey = this.getNomadImageCacheKey(destinationHash, filePath);
-            const dataUrl = this.getNomadImageDataUrl(fileBytes);
-            const actualSize = Utils.formatBytes(fileBytes ? Math.ceil(fileBytes.length * 0.75) : 0);
-            if (!this.isPrivate) {
-                this.setNomadImageCacheEntry(cacheKey, { dataUrl, size: actualSize });
-            }
-            this.setCrashTabImage(imageId, "loaded", { dataUrl, actualSize });
-        },
-        onNomadImageDownloadFailure(imageId, reason) {
-            const entry = this.nomadImageDownloadCallbacks[imageId];
-            if (entry) {
-                delete this.nomadImageDownloadCallbacks[imageId];
-                this.dropNomadImageFileCallback(entry);
-            }
-            this.setCrashTabImage(imageId, "error", { reason: reason || this.$t("nomadnet.image_load_failed") });
-        },
-        onNomadImageDownloadProgress(imageId, progress) {
-            this.setCrashTabImage(imageId, "loading", { progress });
-        },
-        onCrashTabHung() {
-            // If the user has already navigated away, the crash tab should not
-            // fire a warning that appears on a different page. Only warn when
-            // this page is still active.
-            if (!this.isActive) {
-                this.isCrashTabRendering = false;
-                return;
-            }
-            this.isCrashTabRendering = false;
-            ToastUtils.warning(this.$t("nomadnet.crash_tab_hung_toast"), 5000, "nomad-crash-tab-hung");
-        },
-        onCrashTabNavigate(payload) {
-            if (!payload || !payload.kind) {
-                return;
-            }
-            const navOptions = {
-                forceNewTab: payload.ctrlKey || payload.metaKey || payload.button === 1,
-                activate: !(payload.ctrlKey || payload.metaKey || payload.button === 1),
-            };
-            if (payload.kind === "nomad") {
-                this.onNodePageUrlClick(payload.url, null, true, false, navOptions);
-                return;
-            }
-            if (payload.kind === "lxmf") {
-                const address = payload.url;
-                if (!address || !/^[a-fA-F0-9]{32}$/.test(address)) {
-                    return;
-                }
-                const routeName = this.isPopoutMode ? "messages-popout" : "messages";
-                this.$router.push({
-                    name: routeName,
-                    params: { destinationHash: address },
-                });
-                return;
-            }
-            if (payload.kind === "http") {
-                const httpHref = LinkUtils.httpUrlHrefOrNull(String(payload.url || "").trim());
-                if (httpHref) {
-                    window.open(httpHref, "_blank", "noopener,noreferrer");
-                }
-                return;
-            }
-            if (payload.kind === "openNode") {
-                const destination = payload.url;
-                if (!destination) {
-                    return;
-                }
-                const fields = payload.fields;
-                const fieldSpec = payload.fieldSpec;
-                if (fields && typeof fields === "object") {
-                    this.onNodePageUrlClick(destination, fields, true, false, navOptions);
-                } else {
-                    this.onNodePageUrlClick(destination, fieldSpec, true, false, navOptions);
-                }
-            }
-        },
-        renderPageContent(path, content) {
-            // Used for partials and tests. Full page paint runs in NomadCrashTab.
-            if (!this.isShowingNodePageSource) {
-                const [pagePathWithoutData] = path.split("`");
-                return renderNomadPageByPath(
-                    pagePathWithoutData,
-                    content,
-                    this.pagePartials,
-                    MicronParser,
-                    this.nomadRenderOptions
-                );
-            }
-
-            return String(content ?? "")
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;")
-                .replace(/'/g, "&#039;");
-        },
-        cancelCrashTabRender() {
-            const crashTab = this.$refs.crashTab;
-            if (crashTab && typeof crashTab.abortRender === "function") {
-                crashTab.abortRender();
-            }
-            this.isCrashTabRendering = false;
-        },
-        cancelPageBusy() {
-            if (this.isLoadingNodePage) {
-                this.cancelPageDownload();
-                return;
-            }
-            if (this.isCrashTabRendering) {
-                this.cancelCrashTabRender();
-            }
-        },
-        onCrashTabRenderStarted() {
-            this.isCrashTabRendering = true;
-        },
-        onCrashTabRenderDone() {
-            this.isCrashTabRendering = false;
-            ToastUtils.dismiss("nomad-crash-tab-hung");
-        },
-        beginCrashTabRenderWait() {
-            if (
-                this.nodePageContent &&
-                !this.isFailedPageContent(this.nodePageContent) &&
-                !this.isCancelledPageContent(this.nodePageContent)
-            ) {
-                this.isCrashTabRendering = true;
-            }
-        },
-        onCrashTabAborted() {
-            this.isCrashTabRendering = false;
-            this.pageRenderAborted = true;
-            ToastUtils.dismiss("nomad-crash-tab-hung");
-            ToastUtils.info(this.$t("nomadnet.crash_tab_render_cancelled"));
-        },
-        retryCrashTabRender() {
-            this.pageRenderAborted = false;
-            this.isCrashTabRendering = true;
-            ToastUtils.dismiss("nomad-crash-tab-hung");
-        },
-        onNomadDisplayModeChanged(event) {
-            this.nomadDisplayMode = (event && event.detail) || getNomadDisplayMode();
-        },
-        toggleNomadDisplayMode() {
-            this.nomadDisplayMode = setNomadDisplayMode(this.nomadDisplayMode === "fit" ? "scroll" : "fit");
-        },
-        toggleNodePageSource() {
-            this.isShowingNodePageSource = !this.isShowingNodePageSource;
-        },
-        showPageSource() {
-            if (!this.nodePagePath) {
-                ToastUtils.warning(this.$t("nomadnet.view_source_unavailable"));
-                return false;
-            }
-            this.isShowingNodePageSource = true;
-            return true;
-        },
-        async toggleFavouriteFromContext() {
-            if (this.isPrivate) {
-                ToastUtils.info(this.$t("nomadnet.private_browsing_hint"));
-                return false;
-            }
-            if (!this.selectedNode?.destination_hash) {
-                ToastUtils.warning(this.$t("nomadnet.context_menu_page_unavailable"));
-                return false;
-            }
-            const wasFavourite = this.isFavourite(this.selectedNode.destination_hash);
-            const ok = wasFavourite
-                ? await this.removeFavourite(this.selectedNode)
-                : await this.addFavourite(this.selectedNode);
-            if (!ok) {
-                ToastUtils.error(this.$t("nomadnet.context_menu_favourite_failed"));
-                return false;
-            }
-            ToastUtils.success(
-                wasFavourite ? this.$t("nomadnet.favourite_removed") : this.$t("nomadnet.favourite_added")
-            );
-            return true;
-        },
-        async downloadPageToDisk() {
-            if (
-                !this.nodePageContent ||
-                !this.nodePagePath ||
-                this.isFailedPageContent(this.nodePageContent) ||
-                this.isCancelledPageContent(this.nodePageContent)
-            ) {
-                ToastUtils.warning(this.$t("nomadnet.download_page_unavailable"));
-                return false;
-            }
-            const parsed = this.parseNomadnetworkUrl(this.nodePagePath);
-            // parsed.path may carry backtick field data (`key=val`); the
-            // download filename must come from the path portion only.
-            const pathPart = String(parsed?.path || this.nodePagePath || "").split("`")[0];
-            const segments = pathPart.split("/").filter(Boolean);
-            const filename = segments.length > 0 ? segments[segments.length - 1] : "nomad-page.txt";
-            try {
-                const blob = new Blob([this.nodePageContent], { type: "text/plain;charset=utf-8" });
-                await DownloadUtils.downloadFile(filename, blob);
-                ToastUtils.success(this.$t("nomadnet.download_page_started"));
-                return true;
-            } catch (error) {
-                console.error("nomad page download failed", error);
-                ToastUtils.error(this.$t("nomadnet.download_page_failed"));
-                return false;
-            }
-        },
-        onPageContextMenu(event) {
-            openAppContextMenuUnlessTextSelection(
-                event,
-                (ev) => {
-                    if (this.embedded && this.nomadBrowserTabActions) {
-                        this.nomadBrowserTabActions.openContextMenu(ev);
-                        return;
-                    }
-                    this.openStandaloneContextMenu(ev);
-                },
-                { touchPrefersNative: true }
-            );
-        },
-        onCrashTabContextMenu(coords) {
-            const ev = { clientX: coords.clientX, clientY: coords.clientY };
-            if (this.embedded && this.nomadBrowserTabActions) {
-                this.nomadBrowserTabActions.openContextMenu(ev);
-                return;
-            }
-            this.openStandaloneContextMenu(ev);
-        },
-        openStandaloneContextMenu(event) {
-            this.standaloneContextMenu = {
-                show: true,
-                justOpened: true,
-                x: event.clientX,
-                y: event.clientY,
-            };
-            setTimeout(() => {
-                this.standaloneContextMenu.justOpened = false;
-            }, 50);
-        },
-        closeStandaloneContextMenu() {
-            this.standaloneContextMenu.show = false;
-        },
-        async runStandaloneContextAction(actionFn) {
-            try {
-                await actionFn();
-            } catch (error) {
-                console.error("nomad page context menu action failed", error);
-                ToastUtils.error(this.$t("nomadnet.context_menu_action_failed"));
-            } finally {
-                this.closeStandaloneContextMenu();
-            }
-        },
-        onStandaloneContextViewSource() {
-            this.runStandaloneContextAction(() => this.showPageSource());
-        },
-        onStandaloneContextReload() {
-            this.runStandaloneContextAction(() => this.reloadNodePage());
-        },
-        onStandaloneContextFavorite() {
-            this.runStandaloneContextAction(() => this.toggleFavouriteFromContext());
-        },
-        onStandaloneContextDownloadPage() {
-            this.runStandaloneContextAction(() => this.downloadPageToDisk());
-        },
-        async reloadNodePage() {
-            // reload current node page without adding to history and without using cache
-            this.onNodePageUrlClick(this.nodePagePath, null, false, false);
-        },
-        async runPathFinderQuickRequest() {
-            const hash = this.selectedNode?.destination_hash;
-            if (!hash || this.pathfinderInProgress) return;
-            this.pathfinderInProgress = true;
-            try {
-                await runDestinationPathFinder(window.api, hash, "quick");
-                ToastUtils.success(this.$t("nomadnet.path_finder_request_sent"));
-                await this.reloadNodePage();
-            } catch (e) {
-                console.error("path finder quick request failed", e);
-                ToastUtils.error(this.$t("nomadnet.path_finder_failed"));
-            } finally {
-                this.pathfinderInProgress = false;
-            }
-        },
-        async runPathFinderForceFind() {
-            const hash = this.selectedNode?.destination_hash;
-            if (!hash || this.pathfinderInProgress) return;
-            this.pathfinderInProgress = true;
-            try {
-                const { path } = await runDestinationPathFinder(window.api, hash, "force", {
-                    forceTimeout: 15,
-                });
-                if (path) {
-                    ToastUtils.success(this.$t("nomadnet.path_finder_found"));
-                    await this.reloadNodePage();
-                } else {
-                    ToastUtils.error(this.$t("nomadnet.path_finder_not_found"));
-                }
-            } catch (e) {
-                console.error("path finder force find failed", e);
-                ToastUtils.error(this.$t("nomadnet.path_finder_failed"));
-            } finally {
-                this.pathfinderInProgress = false;
-            }
-        },
-        async runPathFinderDropAndRequest() {
-            const hash = this.selectedNode?.destination_hash;
-            if (!hash || this.pathfinderInProgress) return;
-            this.pathfinderInProgress = true;
-            try {
-                await runDestinationPathFinder(window.api, hash, "drop_then_request", {
-                    onDropPathError: (e) => console.warn("drop-path failed (continuing)", e),
-                });
-                ToastUtils.success(this.$t("nomadnet.path_finder_dropped_and_requested"));
-                await this.reloadNodePage();
-            } catch (e) {
-                console.error("path finder drop+request failed", e);
-                ToastUtils.error(this.$t("nomadnet.path_finder_failed"));
-            } finally {
-                this.pathfinderInProgress = false;
-            }
-        },
-        loadLatestArchiveSnapshot() {
-            if (this.isPrivate) {
-                return;
-            }
-            if (this.pageArchives && this.pageArchives.length > 0) {
-                this.loadArchivedPage(this.pageArchives[0].id);
-                return;
-            }
-            this.pendingLoadLatestArchive = true;
-            this.fetchArchives();
-            ToastUtils.info(this.$t("nomadnet.path_finder_archive_loading"));
-        },
-        async loadPreviousNodePage() {
-            // get the previous path from history, or do nothing
-            const previousNodePagePath = this.nodePagePathHistory.pop();
-            if (!previousNodePagePath) {
-                return;
-            }
-
-            // load the page
-            this.onNodePageUrlClick(previousNodePagePath, null, null, true);
-        },
-        rememberHistoryPosition() {
-            this.historyPosition = captureHistoryPosition(this.historyPosition);
-        },
-        hasNomadBackTarget() {
-            if (this.nodePagePathHistory.length > 0) {
-                return true;
-            }
-            if (this.selectedNode) {
-                return true;
-            }
-            return Boolean((this.destinationHash || "").trim());
-        },
-        consumeNomadBack() {
-            if (this.nodePagePathHistory.length > 0) {
-                this.loadPreviousNodePage();
-                return;
-            }
-            this.returnToNomadAnnounces();
-        },
-        returnToNomadAnnounces() {
-            // The close button drops a tab that was opened on a node. System
-            // back should land on the announce list instead.
-            const startedOnNode = this._startedWithDestination;
-            this._startedWithDestination = false;
-            this.onCloseNodeViewer();
-            this._startedWithDestination = startedOnNode;
-        },
-        parseNomadnetworkUrl: function (url) {
-            if (typeof url !== "string" || url === "") {
-                return null;
-            }
-            // parse relative urls
-            if (url.startsWith(":")) {
-                // remove leading ":"
-                var path = url.substring(1);
-
-                // if page path is empty we should load default page path
-                if (path === "") {
-                    path = this.defaultNodePagePath;
-                }
-
-                const queryIndex = path.indexOf("?");
-                return {
-                    destination_hash: null, // node hash was not in provided url
-                    path: queryIndex >= 0 ? path.substring(0, queryIndex) : path,
-                    query: queryIndex >= 0 ? path.substring(queryIndex + 1) : null,
-                };
-            }
-
-            // parse absolute urls such as 00000000000000000000000000000000:/page/index.mu
-            if (url.includes(":")) {
-                // parse destination hash and url
-                const [destinationHash, ...relativeUrl] = url.split(":");
-
-                // ensure destination is expected length and hex encoded
-                if (/^[a-fA-F0-9]{32}$/.test(destinationHash)) {
-                    const joined = relativeUrl.join(":");
-                    const queryIndex = joined.indexOf("?");
-                    return {
-                        // The backend echoes hashes lowercase; uppercase input
-                        // would miss every download callback key.
-                        destination_hash: destinationHash.toLowerCase(),
-                        path: queryIndex >= 0 ? joined.substring(0, queryIndex) : joined,
-                        query: queryIndex >= 0 ? joined.substring(queryIndex + 1) : null,
-                    };
-                }
-            }
-
-            // parse relative page/file urls (e.g. /file/artifact`g=reticulum|r=lxmf)
-            if (url.startsWith("/page/") || url.startsWith("/file/")) {
-                const queryIndex = url.indexOf("?");
-                return {
-                    destination_hash: null,
-                    path: queryIndex >= 0 ? url.substring(0, queryIndex) : url,
-                    query: queryIndex >= 0 ? url.substring(queryIndex + 1) : null,
-                };
-            }
-
-            // parse node id only
-            if (/^[a-fA-F0-9]{32}$/.test(url)) {
-                return {
-                    destination_hash: url.toLowerCase(),
-                    path: this.defaultNodePagePath,
-                    query: null,
-                };
-            }
-
-            // unsupported url
-            return null;
-        },
-        async onNodePageUrlClick(url, options = null, addToHistory = true, useCache = false, navOptions = {}) {
-            let fieldData = [];
-
-            if (options && typeof options === "object" && !Array.isArray(options)) {
-                useCache = false;
-                fieldData = options;
-            } else if (options === "*") {
-                useCache = false; // we want to send another request with the field data
-                // Scope to this tab only. Inactive tabs stay mounted with v-show.
-                const inputs = this.$el.querySelectorAll(".nodeContainer input, .nodeContainer textarea");
-
-                const inputValues = {};
-
-                for (const input of inputs) {
-                    if (input.type === "radio" || input.type === "checkbox") {
-                        // Only add if the input is checked
-                        if (input.checked) {
-                            inputValues[input.name] = input.value;
-                        }
-                    } else {
-                        // For other input types, just get the value
-                        inputValues[input.name || input.id || input.type] = input.value;
-                    }
-                }
-
-                fieldData = inputValues;
-            } else if (options !== null && options !== "") {
-                useCache = false;
-                // split options into an array of names
-                const validNames = options.split("|");
-
-                // Select inputs within this tab's container only
-                const inputs = this.$el.querySelectorAll(".nodeContainer input, .nodeContainer textarea");
-
-                const inputValues = {};
-
-                // Filter inputs by name and handle their values
-                for (const input of inputs) {
-                    if (validNames.includes(input.name)) {
-                        if (input.type === "radio" || input.type === "checkbox") {
-                            // Only add if the input is checked
-                            if (input.checked) {
-                                inputValues[input.name] = input.value;
-                            }
-                        } else {
-                            // For other input types, just get the value
-                            inputValues[input.name] = input.value;
-                        }
-                    }
-                }
-
-                fieldData = inputValues;
-            }
-
-            const httpHref = typeof url === "string" ? LinkUtils.httpUrlHrefOrNull(url.trim()) : null;
-            if (httpHref) {
-                window.open(httpHref, "_blank", "noopener,noreferrer");
-                return;
-            }
-
-            // lxmf urls should open the conversation (not a Nomad node tab)
-            const urlTrimmed = typeof url === "string" ? url.trim() : "";
-            const normalizedLxmf = Utils.normalizeMeshchatHashHex(urlTrimmed);
-            const lxmfLower = urlTrimmed.toLowerCase();
-            if (normalizedLxmf.length === 32 && (lxmfLower.startsWith("lxmf@") || lxmfLower.startsWith("lxmf://"))) {
-                const destinationHash = normalizedLxmf;
-                const routeName = this.isPopoutMode ? "messages-popout" : "messages";
-                await this.$router.push({
-                    name: routeName,
-                    params: {
-                        destinationHash: destinationHash,
-                    },
-                });
-                return;
-            }
-
-            // attempt to parse url
-            const parsedUrl = this.parseNomadnetworkUrl(url);
-            if (parsedUrl != null) {
-                // reset archive states
-                this.isShowingArchivedVersion = false;
-                this.archivedAt = null;
-                this.hasArchivesForCurrentPage = false;
-                this.pageArchives = [];
-                this.isArchiveDropdownOpen = false;
-
-                // use parsed destination hash, or fallback to selected node destination hash
-                const destinationHash = parsedUrl.destination_hash || this.selectedNode?.destination_hash || null;
-                if (!destinationHash) {
-                    ToastUtils.warning(this.$t("nomadnet.select_node_to_browse"));
-                    return;
-                }
-
-                // download file into the shared downloads manager so it
-                // survives this tab closing
-                if (parsedUrl.path.startsWith("/file/") || parsedUrl.path.startsWith("/media/")) {
-                    let filePath = parsedUrl.path;
-                    let fileData = parsedUrl.query;
-                    const pathBacktickIndex = filePath.indexOf("`");
-                    if (pathBacktickIndex >= 0) {
-                        fileData = filePath.substring(pathBacktickIndex + 1);
-                        filePath = filePath.substring(0, pathBacktickIndex);
-                    }
-
-                    const started = startNomadDownload({
-                        destinationHash,
-                        filePath,
-                        data: fileData,
-                        isPrivate: Boolean(this.isPrivate),
-                    });
-                    if (started?.id && !this.pageDownloadIds.includes(started.id)) {
-                        this.pageDownloadIds.push(started.id);
-                    }
-                    if (started?.alreadyRunning) {
-                        ToastUtils.info(this.$t("nomadnet.download_already_running"));
-                    }
-
-                    this.emptyNomadUrlInput = "";
-                    return;
-                }
-
-                // update selected node, so relative urls work correctly when returned by the new node
-                this.selectedNode = this.resolveNodeForHash(destinationHash);
-
-                // navigate to node page
-                this.emptyNomadUrlInput = "";
-                this.loadNodePage(destinationHash, parsedUrl.path, fieldData, addToHistory, useCache, navOptions);
-                return;
-            }
-
-            // unsupported url
-            ToastUtils.warning(this.$t("nomadnet.unsupported_url") + url);
-        },
-        nomadDownloadFileName(nomadnetFileDownload) {
-            const fromName = nomadnetFileDownload?.file_name;
-            if (typeof fromName === "string" && fromName) {
-                return fromName;
-            }
-            const path = nomadnetFileDownload?.file_path;
-            if (typeof path === "string" && path) {
-                return path.split("/").pop() || path;
-            }
-            return "download";
-        },
-        downloadFileFromBase64: async function (fileName, fileBytesBase64, downloadId) {
-            DownloadUtils.downloadFromBase64(fileName, fileBytesBase64, { downloadId });
-        },
-        formatBytesPerSecond: function (bytesPerSecond) {
-            return Utils.formatBytesPerSecond(bytesPerSecond);
-        },
-        onNodeClick: function (node) {
-            const hash = node?.destination_hash;
-            const resolved = hash ? this.resolveNodeForHash(hash) : node;
-            const title =
-                resolved?.custom_display_name ||
-                resolved?.display_name ||
-                node?.custom_display_name ||
-                node?.display_name ||
-                null;
-            if (this.shouldOpenInNewTab(hash, {})) {
-                this.emitOpenNode(hash, this.defaultNodePagePath, title, { activate: true });
-                return;
-            }
-
-            this.selectedNode = resolved || node;
-            this.loadNodePage(hash, this.defaultNodePagePath);
-        },
-        async onRenameFavourite(favourite) {
-            // ask user for new display name
-            const displayName = await DialogUtils.prompt(this.$t("nomadnet.rename_favourite"));
-            if (displayName == null) {
-                return;
-            }
-            const trimmed = typeof displayName === "string" ? displayName.trim() : "";
-            if (!trimmed) {
-                return;
-            }
-
-            try {
-                // rename on server
-                await window.api.post(apiPath(`/favourites/${favourite.destination_hash}/rename`), {
-                    display_name: trimmed,
-                });
-
-                // reload favourites
-                await this.getFavourites();
-
-                const dh = favourite.destination_hash;
-                if (this.nodes[dh]) {
-                    this.nodes[dh] = {
-                        ...this.nodes[dh],
-                        custom_display_name: trimmed,
-                        display_name: trimmed,
-                    };
-                }
-                if (this.selectedNode?.destination_hash === dh) {
-                    this.selectedNode = {
-                        ...this.selectedNode,
-                        custom_display_name: trimmed,
-                        display_name: trimmed,
-                    };
-                }
-            } catch (e) {
-                console.log(e);
-                ToastUtils.error(this.$t("nomadnet.failed_rename_favourite"));
-            }
-        },
-        async onRemoveFavourite(favourite) {
-            // ask user to confirm
-            if (!(await DialogUtils.confirm(this.$t("nomadnet.remove_favourite_confirm")))) {
-                return;
-            }
-
-            this.removeFavourite(favourite);
-        },
-        onCloseNodeViewer: function () {
-            // clear selected node
-            this.selectedNode = null;
-
-            if (this.embedded) {
-                if (this._startedWithDestination) {
-                    this.$emit("close-tab");
-                    return;
-                }
-                // A browse tab keeps its list context. Emitting navigate with
-                // an empty hash resets the tab state instead of destroying it.
-                this.$emit("navigate", { destinationHash: "", pagePath: "", title: "" });
-                return;
-            }
-
-            if (this.isPopoutMode) {
-                window.close();
-                return;
-            }
-
-            // update current route
-            const routeName = this.isPopoutMode ? "nomadnetwork-popout" : "nomadnetwork";
-            const routeOptions = { name: routeName };
-            if (!this.isPopoutMode && this.$route?.query) {
-                routeOptions.query = { ...this.$route.query };
-            }
-            this.$router.replace(routeOptions);
-        },
-        getNomadnetPageDownloadCallbackKey: function (destinationHash, pagePath) {
-            return `${destinationHash}:${pagePath}`;
-        },
-        getNomadnetFileDownloadCallbackKey: function (destinationHash, filePath) {
-            return `${destinationHash}:${filePath}`;
-        },
-        decodeBase64ToBytes(base64) {
-            const binary = atob(base64 || "");
-            const bytes = new Uint8Array(binary.length);
-            for (let i = 0; i < binary.length; i++) {
-                bytes[i] = binary.charCodeAt(i);
-            }
-            return bytes;
-        },
-        appendDownloadChunk(chunkBuffers, downloadId, chunkPayload) {
-            if (downloadId == null) {
-                return;
-            }
-            const entry = chunkBuffers[downloadId] || { chunks: [], bytes: 0 };
-            const chunk = this.decodeBase64ToBytes(chunkPayload.chunk_b64);
-            if (entry.bytes + chunk.length > NOMAD_DOWNLOAD_BUFFER_MAX_BYTES) {
-                // Over the backend payload cap: drop the buffered chunks so a
-                // hostile or orphaned transfer cannot grow memory unbounded.
-                delete chunkBuffers[downloadId];
-                return;
-            }
-            entry.chunks.push(chunk);
-            entry.bytes += chunk.length;
-            chunkBuffers[downloadId] = entry;
-        },
-        consumeDownloadChunkBytes(chunkBuffers, downloadId) {
-            const entry = chunkBuffers[downloadId];
-            delete chunkBuffers[downloadId];
-            const chunks = entry?.chunks || [];
-            const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-            const merged = new Uint8Array(totalLength);
-            let offset = 0;
-            for (const chunk of chunks) {
-                merged.set(chunk, offset);
-                offset += chunk.length;
-            }
-            return merged;
-        },
-        consumeDownloadChunksAsText(chunkBuffers, downloadId) {
-            return new TextDecoder("utf-8").decode(this.consumeDownloadChunkBytes(chunkBuffers, downloadId));
-        },
-        consumeDownloadChunksAsBase64(chunkBuffers, downloadId) {
-            return Utils.arrayBufferToBase64(this.consumeDownloadChunkBytes(chunkBuffers, downloadId));
-        },
-        toggleArchiveDropdown() {
-            this.isArchiveDropdownOpen = !this.isArchiveDropdownOpen;
-            if (this.isArchiveDropdownOpen) {
-                this.fetchArchives();
-                this.$nextTick(() => this.positionArchiveDropdown());
-            }
-        },
-        positionArchiveDropdown() {
-            const viewer = this.$refs.nodeViewerRoot;
-            const anchor = [this.$refs.archiveAnchorMobile, this.$refs.archiveAnchorDesktop].find(
-                (el) => el && el.offsetParent !== null
-            );
-            if (!viewer || !anchor) {
-                return;
-            }
-            const viewerRect = viewer.getBoundingClientRect();
-            const anchorRect = anchor.getBoundingClientRect();
-            this.archiveDropdownStyle = {
-                top: `${anchorRect.bottom - viewerRect.top + 4}px`,
-                right: `${Math.max(8, viewerRect.right - anchorRect.right)}px`,
-            };
-        },
-        onNodeContainerTouchStart(e) {
-            const touch = e.touches[0];
-            if (!touch) {
-                return;
-            }
-            const el = e.currentTarget;
-            this.navTouchStartX = touch.clientX;
-            this.navTouchStartY = touch.clientY;
-            this.navTouchStartScrollTop = el.scrollTop;
-            this.navSwipeEdgeActive = touch.clientX - el.getBoundingClientRect().left <= NAV_SWIPE_EDGE_PX;
-            this.navSwipeBackDistance = 0;
-            this.navPullDistance = 0;
-        },
-        onNodeContainerTouchMove(e) {
-            const touch = e.touches[0];
-            if (!touch) {
-                return;
-            }
-            const dx = touch.clientX - this.navTouchStartX;
-            const dy = touch.clientY - this.navTouchStartY;
-            if (this.navSwipeEdgeActive && isNavSwipeBackMotion(dx, dy) && this.nodePagePathHistory.length > 0) {
-                this.navSwipeBackDistance = computeNavSwipeBackDistance(dx, dy);
-                this.navPullDistance = 0;
-                return;
-            }
-            // Reversing direction mid-gesture must cancel a swipe that had
-            // already armed, otherwise touchend fires on a stale distance.
-            this.navSwipeBackDistance = 0;
-            const el = e.currentTarget;
-            this.navPullDistance = computeNavPullDistance(dx, dy, this.navTouchStartScrollTop, el.scrollTop);
-        },
-        onNodeContainerTouchEnd() {
-            this.finishNavGesture(this.navSwipeBackDistance, this.navPullDistance);
-        },
-        onNodeContainerTouchCancel() {
-            // An interrupted gesture (alert, gesture conflict) is not a
-            // completed swipe or pull, so it must not trigger either action.
-            this.resetNavGestureState();
-        },
-        /**
-         * Shared completion for container touches and frame-forwarded
-         * gestures. The frame cannot know the shell history length, so the
-         * swipe-back guard lives here on every path.
-         *
-         * @param {number} swipeDistance final reversal-aware swipe-back distance
-         * @param {number} pullDistance final reversal-aware pull distance
-         */
-        finishNavGesture(swipeDistance, pullDistance) {
-            const goBack = swipeDistance >= NAV_SWIPE_BACK_TRIGGER_PX && this.nodePagePathHistory.length > 0;
-            const refresh = !goBack && pullDistance >= NAV_PULL_TRIGGER_PX;
-            this.resetNavGestureState();
-            if (goBack) {
-                this.loadPreviousNodePage();
-            } else if (refresh) {
-                this.reloadNodePage();
-            }
-        },
-        resetNavGestureState() {
-            this.navSwipeEdgeActive = false;
-            this.navSwipeBackDistance = 0;
-            this.navPullDistance = 0;
-        },
-        /**
-         * Gesture events forwarded by the sandboxed renderer frame. Touches
-         * inside the iframe never reach this document, so the frame measures
-         * them against its own scroller and posts progress through the crash
-         * tab channel. Distances arrive reversal-aware and capped, exactly as
-         * the container handlers compute them.
-         *
-         * @param {object} gesture { kind: "swipe-back"|"pull", phase: "progress"|"end"|"cancel", distance }
-         */
-        onCrashTabNavGesture(gesture) {
-            if (!gesture || typeof gesture !== "object") {
-                return;
-            }
-            if (!this.isActive) {
-                return;
-            }
-            const kind = gesture.kind;
-            if (kind !== "swipe-back" && kind !== "pull") {
-                return;
-            }
-            const distance = Number(gesture.distance) || 0;
-            if (gesture.phase === "progress") {
-                this.applyFrameNavGestureProgress(kind, distance);
-                return;
-            }
-            if (gesture.phase === "end") {
-                this.finishNavGesture(kind === "swipe-back" ? distance : 0, kind === "pull" ? distance : 0);
-                return;
-            }
-            if (gesture.phase === "cancel") {
-                this.resetNavGestureState();
-            }
-        },
-        applyFrameNavGestureProgress(kind, distance) {
-            if (kind === "swipe-back") {
-                // Mirror the container path: without history the edge swipe
-                // shows no feedback at all.
-                this.navSwipeEdgeActive = true;
-                this.navSwipeBackDistance =
-                    this.nodePagePathHistory.length > 0 ? Math.min(distance, NAV_SWIPE_BACK_MAX_PX) : 0;
-                if (this.navSwipeBackDistance > 0) {
-                    this.navPullDistance = 0;
-                }
-                return;
-            }
-            this.navPullDistance = Math.min(distance, NAV_PULL_MAX_PX);
-            if (this.navPullDistance > 0) {
-                this.navSwipeBackDistance = 0;
-            }
-        },
-        fetchArchives() {
-            if (this.isPrivate) {
-                this.pageArchives = [];
-                this.isLoadingArchives = false;
-                return;
-            }
-            if (!this.selectedNode || !this.nodePagePath) return;
-            const parsed = this.parseNomadnetworkUrl(this.nodePagePath);
-            if (!parsed) return;
-            this.isLoadingArchives = true;
-
-            const sent = WebSocketConnection.send(
-                JSON.stringify({
-                    type: "nomadnet.page.archives.get",
-                    destination_hash: this.selectedNode.destination_hash,
-                    page_path: parsed.path,
-                })
-            );
-            if (!sent) {
-                this.isLoadingArchives = false;
-            }
-        },
-        loadArchivedPage(archiveId) {
-            if (this.isPrivate) {
-                return;
-            }
-            this.isArchiveDropdownOpen = false;
-
-            // Same teardown as loadNodePage so an in-flight page load cannot
-            // overwrite the archived content, and partial refresh timers do
-            // not keep arming mesh downloads into the archived frame.
-            this.nodePageRequestSequence += 1;
-            this.pendingNomadPageCancelWithoutId = false;
-            this.pageRenderAborted = false;
-            this.isCrashTabRendering = false;
-            this.clearPartials();
-            this.cancelStaleImageDownloads();
-            this.crashTabImages = [];
-
-            const parsedCurrent = this.parseNomadnetworkUrl(this.nodePagePath || "");
-            const currentDh = parsedCurrent?.destination_hash || this.selectedNode?.destination_hash;
-            const currentPath = parsedCurrent?.path;
-            if (currentDh && currentPath) {
-                this.retireNomadPageDownloadEntry(this.getNomadnetPageDownloadCallbackKey(currentDh, currentPath));
-            }
-            const previousDownloadId = this.currentPageDownloadId;
-            if (previousDownloadId !== null) {
-                this.currentPageDownloadId = null;
-                this.purgeDownloadCallbacksForId(previousDownloadId);
-                WebSocketConnection.send(
-                    JSON.stringify({
-                        type: "nomadnet.download.cancel",
-                        download_id: previousDownloadId,
-                    })
-                );
-            }
-
-            this.isLoadingNodePage = true;
-            this.isShowingArchivedVersion = false;
-            this.archivedAt = null;
-            this.nodePageProgress = 0;
-            this.pageLoadStartedAt = Date.now();
-            this.nodePageLoadPhase = null;
-
-            const archive = this.pageArchives.find((a) => a.id === archiveId);
-            if (archive) {
-                this.nodePagePath = `${archive.destination_hash}:${archive.page_path}`;
-                this.nodePagePathUrlInput = this.nodePagePath;
-            }
-
-            // Own the reply even when the local archive list is empty or stale.
-            // Without this, ownsNomadPageDownloadEvent rejects path-mismatched
-            // archive payloads and isLoadingNodePage stays true forever.
-            this.archiveDownloadSeq += 1;
-            const downloadId = -this.archiveDownloadSeq;
-            this.currentPageDownloadId = downloadId;
-
-            const sent = WebSocketConnection.send(
-                JSON.stringify({
-                    type: "nomadnet.page.archive.load",
-                    archive_id: archiveId,
-                    download_id: downloadId,
-                })
-            );
-            if (sent === false) {
-                this.isLoadingNodePage = false;
-                this.nodePageLoadPhase = null;
-                this.currentPageDownloadId = null;
-                ToastUtils.error(this.$t("nomadnet.tab_restore_failed"));
-            }
-        },
-        manualArchive() {
-            if (this.isPrivate) {
-                ToastUtils.info(this.$t("nomadnet.private_browsing_hint"));
-                return;
-            }
-            if (!this.selectedNode || !this.nodePagePath || !this.nodePageContent) return;
-            ToastUtils.info(this.$t("nomadnet.archiving_page"));
-
-            const parsed = this.parseNomadnetworkUrl(this.nodePagePath);
-            if (!parsed) return;
-
-            WebSocketConnection.send(
-                JSON.stringify({
-                    type: "nomadnet.page.archive.add",
-                    destination_hash: this.selectedNode.destination_hash,
-                    page_path: parsed.path,
-                    content: this.nodePageContent,
-                })
-            );
-        },
-        formatDate(dateStr) {
-            if (!dateStr) return "Unknown Date";
-            const date = new Date(dateStr);
-            if (isNaN(date.getTime())) return "Invalid Date";
-            return date.toLocaleString();
-        },
-        formatShortDuration(ms) {
-            if (ms == null || ms < 0) {
-                return "";
-            }
-            if (ms < 1000) {
-                return `${Math.round(ms)} ms`;
-            }
-            const s = ms / 1000;
-            if (s < 60) {
-                return s < 10 ? `${s.toFixed(1)} s` : `${Math.round(s)} s`;
-            }
-            const m = Math.floor(s / 60);
-            const rs = Math.round(s - m * 60);
-            return `${m}m ${rs}s`;
-        },
-        async getNodePath(destinationHash) {
-            this.selectedNodePath = null;
-
-            try {
-                const response = await getDestinationPath(window.api, destinationHash, {});
-
-                this.selectedNodePath = response.data.path;
-            } catch (e) {
-                console.log(e);
-            }
-        },
-        async identify(destinationHash) {
-            await this.toggleIdentifyOnConnect(destinationHash);
-        },
-        async toggleIdentifyOnConnect(destinationHash) {
-            if (this.isPrivate) {
-                ToastUtils.info(this.$t("nomadnet.private_browsing_hint"));
-                return;
-            }
-            if (!destinationHash) {
-                return;
-            }
-            const currentlyOn = this.favourites.some(
-                (favourite) => favourite.destination_hash === destinationHash && Boolean(favourite.identify_on_connect)
-            );
-            const enable = !currentlyOn;
-            try {
-                if (enable) {
-                    if (!(await DialogUtils.confirm(this.$t("nomadnet.identify_confirm")))) {
-                        return;
-                    }
-                }
-                const node = this.selectedNode?.destination_hash === destinationHash ? this.selectedNode : null;
-                const existing = this.favourites.find((favourite) => favourite.destination_hash === destinationHash);
-                const displayName = resolveFavouriteUpsertDisplayName(
-                    node || existing || { destination_hash: destinationHash },
-                    existing,
-                    this.$t("nomadnet.unknown_node")
-                );
-                await window.api.post(apiPath(`/favourites/${destinationHash}/identify-on-connect`), {
-                    enabled: enable,
-                    display_name: displayName,
-                    aspect: "nomadnetwork.node",
-                });
-                await this.getFavourites();
-                if (enable) {
-                    this.reloadNodePage();
-                }
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message ?? this.$t("nomadnet.identify_on_connect_failed"));
-            }
-        },
-        getHashPopoutValue() {
-            const hash = window.location.hash || "";
-            const match = hash.match(/popout=([^&]+)/);
-            return match ? decodeURIComponent(match[1]) : null;
-        },
-        downloadNomadNetFile(
-            destinationHash,
-            filePath,
-            data,
-            onSuccessCallback,
-            onFailureCallback,
-            onProgressCallback
-        ) {
-            try {
-                // set callbacks for nomadnet filePath download
-                const callbackKey = this.getNomadnetFileDownloadCallbackKey(destinationHash, filePath);
-                const previous = this.nomadnetFileDownloadCallbacks[callbackKey];
-                // The replaced entry may have an in-flight backend transfer;
-                // cancel it or its late events can tag or fail the
-                // replacement download.
-                if (previous && previous.downloadId != null) {
+                if (startedCallback.cancelled) {
+                    // Tombstone left for a sent-but-untagged request
+                    // that was cancelled or replaced. This started is
+                    // the orphaned transfer, so cancel it.
+                    pendingNomadPageCancelWithoutId.value = false;
+                    delete nomadnetPageDownloadCallbacks.value[startedCallbackKey];
                     WebSocketConnection.send(
                         JSON.stringify({
                             type: "nomadnet.download.cancel",
-                            download_id: previous.downloadId,
+                            download_id: downloadId,
                         })
                     );
-                    if (this.currentFileDownloadId === previous.downloadId) {
-                        this.currentFileDownloadId = null;
-                    }
+                    return;
                 }
-                // The backend echoes request_id on every event for this
-                // transfer, letting the handlers drop events from a
-                // superseded request for the same file.
-                const requestId = data && data.request_id != null ? data.request_id : `nf-${++this.nomadRequestSeq}`;
-                const entry = {
-                    onSuccessCallback: onSuccessCallback,
-                    onFailureCallback: onFailureCallback,
-                    onProgressCallback: onProgressCallback,
-                    requestId: requestId,
-                };
-                this.nomadnetFileDownloadCallbacks[callbackKey] = entry;
-
-                // ask reticulum to download file from nomadnet
-                const payload = {
-                    type: "nomadnet.file.download",
-                    request_id: requestId,
-                    nomadnet_file_download: {
-                        destination_hash: destinationHash,
-                        file_path: filePath,
-                        private: Boolean(this.isPrivate),
-                    },
-                };
-                if (data != null) {
-                    payload.nomadnet_file_download.data = data;
+                if (
+                    startedCallback.requestId != null &&
+                    eventRequestId != null &&
+                    String(startedCallback.requestId) !== String(eventRequestId)
+                ) {
+                    // Started belongs to a request this key replaced.
+                    // Its backend transfer is orphaned. Cancel it
+                    // instead of tagging the new entry.
+                    WebSocketConnection.send(
+                        JSON.stringify({
+                            type: "nomadnet.download.cancel",
+                            download_id: downloadId,
+                        })
+                    );
+                    return;
                 }
-                const payloadStr = JSON.stringify(payload);
-                if (!WebSocketConnection.send(payloadStr)) {
-                    delete this.nomadnetFileDownloadCallbacks[callbackKey];
-                    if (onFailureCallback) {
-                        onFailureCallback(this.$t("nomadnet.websocket_not_connected"));
-                    }
-                } else {
-                    // kept so resendInFlightNomadDownloads() can re-issue
-                    // this request after a websocket reconnect
-                    entry.payload = payloadStr;
-                    entry.sent = true;
+                if (pendingNomadPageCancelWithoutId.value && startedCallback.primary) {
+                    pendingNomadPageCancelWithoutId.value = false;
+                    // Drop the entry rather than tagging it: a later
+                    // started event for a replacement backend download
+                    // must not resurrect a page the user cancelled.
+                    startedCallback.cancelPendingSend?.();
+                    delete nomadnetPageDownloadCallbacks.value[startedCallbackKey];
+                    WebSocketConnection.send(
+                        JSON.stringify({
+                            type: "nomadnet.download.cancel",
+                            download_id: downloadId,
+                        })
+                    );
+                    return;
                 }
-            } catch (e) {
-                console.error(e);
+                if (startedCallback.downloadId != null && startedCallback.downloadId !== downloadId) {
+                    // Backend restarted this transfer after the entry
+                    // was already tagged: stale attempt, cancel it.
+                    WebSocketConnection.send(
+                        JSON.stringify({
+                            type: "nomadnet.download.cancel",
+                            download_id: downloadId,
+                        })
+                    );
+                    return;
+                }
+                // Tag the entry so a later cancelled event can purge it.
+                startedCallback.downloadId = downloadId;
+                // Partials must not steal currentPageDownloadId from the main page load.
+                if (startedCallback.primary) {
+                    currentPageDownloadId.value = downloadId;
+                }
+                return;
             }
-        },
-        downloadNomadNetPage(
+            if (nomadnetPageDownload.status === "phase") {
+                if (currentPageDownloadId.value !== downloadId) {
+                    return;
+                }
+                if (nodePagePath.value && responsePagePath !== nodePagePath.value) {
+                    return;
+                }
+                nodePageLoadPhase.value = nomadnetPageDownload.load_phase || null;
+                return;
+            }
+
+            // find download callbacks
+            const callbackKey = getNomadnetPageDownloadCallbackKey(
+                nomadnetPageDownload.destination_hash,
+                nomadnetPageDownload.page_path
+            );
+            const nomadnetPageDownloadCallback = nomadnetPageDownloadCallbacks.value[callbackKey];
+
+            // if no callback found for other statuses, return
+            if (!nomadnetPageDownloadCallback) {
+                return;
+            }
+            if (nomadnetPageDownloadCallback.cancelled && downloadId !== currentPageDownloadId.value) {
+                // Tombstone for a sent-but-untagged request that was
+                // cancelled. Terminal events retire it. Progress means
+                // the transfer still runs and needs a cancel.
+                pendingNomadPageCancelWithoutId.value = false;
+                delete nomadnetPageDownloadCallbacks.value[callbackKey];
+                if (nomadnetPageDownload.status === "progress") {
+                    WebSocketConnection.send(
+                        JSON.stringify({
+                            type: "nomadnet.download.cancel",
+                            download_id: downloadId,
+                        })
+                    );
+                }
+                return;
+            }
+
+            // Drop events from a transfer this key replaced. Page
+            // events echo the request_id we sent, and a tagged entry
+            // must see its own download id.
+            const pageEventRequestId = json.request_id ?? nomadnetPageDownload.request_id;
+            if (
+                (nomadnetPageDownloadCallback.requestId != null &&
+                    pageEventRequestId != null &&
+                    String(nomadnetPageDownloadCallback.requestId) !== String(pageEventRequestId)) ||
+                (nomadnetPageDownloadCallback.downloadId != null &&
+                    nomadnetPageDownloadCallback.downloadId !== downloadId)
+            ) {
+                return;
+            }
+
+            // handle success
+            if (nomadnetPageDownload.status === "success") {
+                if (nomadnetPageDownloadCallback.onSuccessCallback) {
+                    nomadnetPageDownloadCallback.onSuccessCallback(nomadnetPageDownload.page_content);
+                }
+                delete nomadnetPageDownloadCallbacks.value[callbackKey];
+                if (currentPageDownloadId.value === downloadId) {
+                    currentPageDownloadId.value = null;
+                }
+                return;
+            }
+
+            // handle failure
+            if (nomadnetPageDownload.status === "failure" && nomadnetPageDownloadCallback.onFailureCallback) {
+                hasArchivesForCurrentPage.value = props.isPrivate ? false : nomadnetPageDownload.has_archives;
+                nomadnetPageDownloadCallback.onFailureCallback(nomadnetPageDownload.failure_reason);
+                delete nomadnetPageDownloadCallbacks.value[callbackKey];
+                delete nomadPageDownloadChunkBuffers.value[downloadId];
+                if (currentPageDownloadId.value === downloadId) {
+                    currentPageDownloadId.value = null;
+                }
+                return;
+            }
+
+            // handle progress
+            if (nomadnetPageDownload.status === "progress" && nomadnetPageDownloadCallback.onProgressCallback) {
+                nomadnetPageDownloadCallback.onProgressCallback(nomadnetPageDownload.progress);
+                return;
+            }
+            break;
+        }
+        case "nomadnet.file.download": {
+            let nomadnetFileDownload = json.nomadnet_file_download;
+            const downloadId = json.download_id;
+            if (nomadDownloadsOwnsEvent(json)) {
+                break;
+            }
+            if (!ownsNomadFileDownloadEvent(nomadnetFileDownload, downloadId)) {
+                break;
+            }
+            if (nomadnetFileDownload.status === "chunk") {
+                appendDownloadChunk(nomadFileDownloadChunkBuffers.value, downloadId, nomadnetFileDownload);
+                break;
+            }
+            if (nomadnetFileDownload.status === "success" && nomadnetFileDownload.chunked) {
+                nomadnetFileDownload = {
+                    ...nomadnetFileDownload,
+                    file_bytes: consumeDownloadChunksAsBase64(nomadFileDownloadChunkBuffers.value, downloadId),
+                };
+            }
+            const imageId = nomadnetFileDownload.data?.image_id;
+            if (imageId != null && nomadImageDownloadCallbacks.value[imageId]) {
+                const imageCallback = nomadImageDownloadCallbacks.value[imageId];
+                if (!ownsNomadImageDownloadEvent(nomadnetFileDownload, imageId)) {
+                    return;
+                }
+                if (nomadnetFileDownload.status === "started") {
+                    imageCallback.downloadId = downloadId;
+                    return;
+                }
+                if (nomadnetFileDownload.status === "success" && imageCallback.onSuccessCallback) {
+                    imageCallback.onSuccessCallback(nomadnetFileDownload.file_name, nomadnetFileDownload.file_bytes);
+                    delete nomadImageDownloadCallbacks.value[imageId];
+                    return;
+                }
+                if (nomadnetFileDownload.status === "failure" && imageCallback.onFailureCallback) {
+                    imageCallback.onFailureCallback(nomadnetFileDownload.failure_reason);
+                    delete nomadImageDownloadCallbacks.value[imageId];
+                    delete nomadFileDownloadChunkBuffers.value[downloadId];
+                    return;
+                }
+                if (nomadnetFileDownload.status === "progress" && imageCallback.onProgressCallback) {
+                    imageCallback.onProgressCallback(nomadnetFileDownload.progress);
+                    return;
+                }
+            }
+            if (nomadnetFileDownload.status === "started") {
+                const fileCallbackKey = getNomadnetFileDownloadCallbackKey(
+                    nomadnetFileDownload.destination_hash,
+                    nomadnetFileDownload.file_path
+                );
+                const fileEntry = nomadnetFileDownloadCallbacks.value[fileCallbackKey];
+                if (!fileEntry) {
+                    break;
+                }
+                const fileEventRequestId =
+                    json.request_id ?? nomadnetFileDownload.request_id ?? nomadnetFileDownload.data?.request_id;
+                if (
+                    (fileEntry.requestId != null &&
+                        fileEventRequestId != null &&
+                        String(fileEntry.requestId) !== String(fileEventRequestId)) ||
+                    (fileEntry.downloadId != null && fileEntry.downloadId !== downloadId)
+                ) {
+                    // Started belongs to a transfer this key replaced
+                    // or to an older backend attempt. Cancel it so it
+                    // cannot clobber the live download id.
+                    WebSocketConnection.send(
+                        JSON.stringify({
+                            type: "nomadnet.download.cancel",
+                            download_id: downloadId,
+                        })
+                    );
+                    return;
+                }
+                fileEntry.downloadId = downloadId;
+                currentFileDownloadId.value = downloadId;
+                AndroidDownloadBridge.sessionStart(downloadId);
+                AndroidDownloadBridge.notifyProgress(downloadId, nomadDownloadFileName(nomadnetFileDownload), 0);
+                return;
+            }
+
+            // find download callbacks
+            const fileCallbackKey = getNomadnetFileDownloadCallbackKey(
+                nomadnetFileDownload.destination_hash,
+                nomadnetFileDownload.file_path
+            );
+            const nomadnetFileDownloadCallback = nomadnetFileDownloadCallbacks.value[fileCallbackKey];
+            if (!nomadnetFileDownloadCallback) {
+                console.log("did not find nomadnet file download callback for key: " + fileCallbackKey);
+                return;
+            }
+
+            // Drop events from a transfer this key replaced. File
+            // events echo the request_id we sent, and a tagged entry
+            // must see its own download id.
+            const fileResultRequestId =
+                json.request_id ?? nomadnetFileDownload.request_id ?? nomadnetFileDownload.data?.request_id;
+            if (
+                (nomadnetFileDownloadCallback.requestId != null &&
+                    fileResultRequestId != null &&
+                    String(nomadnetFileDownloadCallback.requestId) !== String(fileResultRequestId)) ||
+                (nomadnetFileDownloadCallback.downloadId != null &&
+                    nomadnetFileDownloadCallback.downloadId !== downloadId)
+            ) {
+                return;
+            }
+
+            // handle success
+            if (nomadnetFileDownload.status === "success" && nomadnetFileDownloadCallback.onSuccessCallback) {
+                nomadnetFileDownloadCallback.onSuccessCallback(
+                    nomadnetFileDownload.file_name,
+                    nomadnetFileDownload.file_bytes,
+                    downloadId
+                );
+                AndroidDownloadBridge.sessionEnd(downloadId);
+                delete nomadnetFileDownloadCallbacks.value[fileCallbackKey];
+                if (currentFileDownloadId.value === downloadId) {
+                    currentFileDownloadId.value = null;
+                }
+                return;
+            }
+
+            // handle failure
+            if (nomadnetFileDownload.status === "failure" && nomadnetFileDownloadCallback.onFailureCallback) {
+                AndroidDownloadBridge.notifyFailed(downloadId, nomadDownloadFileName(nomadnetFileDownload));
+                AndroidDownloadBridge.sessionEnd(downloadId);
+                nomadnetFileDownloadCallback.onFailureCallback(nomadnetFileDownload.failure_reason);
+                delete nomadnetFileDownloadCallbacks.value[fileCallbackKey];
+                delete nomadFileDownloadChunkBuffers.value[downloadId];
+                if (currentFileDownloadId.value === downloadId) {
+                    currentFileDownloadId.value = null;
+                }
+                return;
+            }
+
+            // handle progress
+            if (nomadnetFileDownload.status === "progress" && nomadnetFileDownloadCallback.onProgressCallback) {
+                nomadnetFileDownloadCallback.onProgressCallback(nomadnetFileDownload.progress);
+                AndroidDownloadBridge.notifyProgress(
+                    downloadId,
+                    nomadDownloadFileName(nomadnetFileDownload),
+                    nomadnetFileDownload.progress * 100
+                );
+                return;
+            }
+            break;
+        }
+        case "nomadnet.download.cancelled": {
+            // handle download cancellation
+            const downloadId = json.download_id;
+            delete nomadPageDownloadChunkBuffers.value[downloadId];
+            delete nomadFileDownloadChunkBuffers.value[downloadId];
+            if (nomadDownloadsOwnsEvent(json)) {
+                break;
+            }
+            purgeDownloadCallbacksForId(downloadId);
+            AndroidDownloadBridge.cancelNotification(downloadId);
+            AndroidDownloadBridge.sessionEnd(downloadId);
+
+            // clear page download if it matches
+            if (currentPageDownloadId.value === downloadId) {
+                currentPageDownloadId.value = null;
+                pendingNomadPageCancelWithoutId.value = false;
+                applyPageDownloadCancelledUi();
+            } else if (isCancelledPageContent(nodePageContent.value)) {
+                pendingNomadPageCancelWithoutId.value = false;
+            }
+
+            // clear file download if it matches
+            if (currentFileDownloadId.value === downloadId) {
+                currentFileDownloadId.value = null;
+            }
+            break;
+        }
+        case "nomadnet.page.archives": {
+            const currentRelativePath = nodePagePath.value?.includes(":")
+                ? nodePagePath.value.split(":").slice(1).join(":")
+                : nodePagePath.value;
+            if (
+                selectedNode.value &&
+                json.destination_hash === selectedNode.value.destination_hash &&
+                (json.page_path === nodePagePath.value || json.page_path === currentRelativePath)
+            ) {
+                pageArchives.value = json.archives;
+                isLoadingArchives.value = false;
+                if (pendingLoadLatestArchive.value) {
+                    pendingLoadLatestArchive.value = false;
+                    if (pageArchives.value.length > 0) {
+                        loadArchivedPage(pageArchives.value[0].id);
+                    } else {
+                        ToastUtils.info(t("nomadnet.no_archives_for_this_page"));
+                    }
+                }
+            }
+            break;
+        }
+        case "nomadnet.page.archive.added": {
+            const currentRelativePath = nodePagePath.value?.includes(":")
+                ? nodePagePath.value.split(":").slice(1).join(":")
+                : nodePagePath.value;
+            if (
+                selectedNode.value &&
+                json.destination_hash === selectedNode.value.destination_hash &&
+                (json.page_path === nodePagePath.value || json.page_path === currentRelativePath)
+            ) {
+                ToastUtils.success(t("nomadnet.page_archived_successfully"));
+                fetchArchives();
+            }
+            break;
+        }
+    }
+}
+
+function onDestinationPathClick(path) {
+    ToastUtils.info(
+        `${path.hops} ${path.hops === 1 ? t("app.hop") : t("app.hops_plural")} away via ${path.next_hop_interface}`
+    );
+}
+
+async function getFavourites() {
+    try {
+        const response = await favouritesApi.listFavourites({
+            params: {
+                aspect: "nomadnetwork.node",
+            },
+        });
+        favourites.value = response.data.favourites;
+    } catch (e) {
+        // do nothing if failed to load favourites
+        console.log(e);
+    }
+}
+
+function isUnknownNodeName(name) {
+    return isUnknownNodeDisplayName(name, t("nomadnet.unknown_node"));
+}
+
+function resolveNodeForHash(destinationHash) {
+    const hash = (destinationHash || "").trim();
+    if (!hash) {
+        return null;
+    }
+    const cached = nodes.value[hash];
+    const favourite = favourites.value.find((f) => f.destination_hash === hash);
+    const favouriteName = favourite?.custom_display_name || favourite?.display_name || "";
+    if (cached) {
+        const cachedName = cached.custom_display_name || cached.display_name || "";
+        if (isUnknownNodeName(cachedName) && favouriteName && !isUnknownNodeName(favouriteName)) {
+            return {
+                ...cached,
+                display_name: favouriteName,
+                custom_display_name: favourite?.custom_display_name || favouriteName,
+            };
+        }
+        return cached;
+    }
+    if (favouriteName && !isUnknownNodeName(favouriteName)) {
+        return {
+            ...favourite,
+            display_name: favouriteName,
+            aspect: favourite.aspect || "nomadnetwork.node",
+        };
+    }
+    const selectedHash = selectedNode.value?.destination_hash;
+    if (selectedHash && Object.is(selectedHash, hash)) {
+        const existingName = selectedNode.value.custom_display_name || selectedNode.value.display_name;
+        if (existingName && !isUnknownNodeName(existingName)) {
+            return selectedNode.value;
+        }
+    }
+    return {
+        destination_hash: hash,
+        display_name: t("nomadnet.unknown_node"),
+        aspect: "nomadnetwork.node",
+    };
+}
+
+function isFavourite(destinationHash) {
+    return (
+        favourites.value.find((favourite) => {
+            return favourite.destination_hash === destinationHash;
+        }) != null
+    );
+}
+
+function identifiesOnConnect(destinationHash) {
+    const favourite = favourites.value.find((f) => f.destination_hash === destinationHash);
+    return Boolean(favourite?.identify_on_connect);
+}
+
+async function addFavourite(node) {
+    if (props.isPrivate) {
+        return false;
+    }
+    try {
+        const existing = favourites.value.find((favourite) => favourite.destination_hash === node.destination_hash);
+        const displayName = resolveFavouriteUpsertDisplayName(node, existing, t("nomadnet.unknown_node"));
+        await window.api.post(apiPath("/favourites/add"), {
+            destination_hash: node.destination_hash,
+            display_name: displayName,
+            aspect: "nomadnetwork.node",
+        });
+        await getFavourites();
+        return true;
+    } catch (e) {
+        console.log(e);
+        return false;
+    }
+}
+
+async function removeFavourite(node) {
+    if (props.isPrivate) {
+        return false;
+    }
+    try {
+        await window.api.delete(apiPath(`/favourites/${node.destination_hash}`));
+        await getFavourites();
+        return true;
+    } catch (e) {
+        console.log(e);
+        return false;
+    }
+}
+
+async function onBulkRemoveFavourites(hashes) {
+    if (!Array.isArray(hashes) || hashes.length === 0) {
+        return;
+    }
+    let removed = 0;
+    for (const h of hashes) {
+        try {
+            await window.api.delete(apiPath(`/favourites/${h}`));
+            removed += 1;
+        } catch (e) {
+            console.log(e);
+        }
+    }
+    await getFavourites();
+    if (removed > 0) {
+        ToastUtils.success(
+            t("nomadnet.bulk_remove_favourites_done", {
+                count: removed,
+            })
+        );
+    }
+}
+
+async function onBulkAddFavouritesFromAnnounces(nodes) {
+    if (!Array.isArray(nodes) || nodes.length === 0) {
+        return;
+    }
+    let added = 0;
+    for (const node of nodes) {
+        if (isFavourite(node.destination_hash)) {
+            continue;
+        }
+        try {
+            const displayName = resolveFavouriteUpsertDisplayName(node, null, t("nomadnet.unknown_node"));
+            await window.api.post(apiPath("/favourites/add"), {
+                destination_hash: node.destination_hash,
+                display_name: displayName,
+                aspect: "nomadnetwork.node",
+            });
+            added += 1;
+        } catch (e) {
+            console.log(e);
+        }
+    }
+    await getFavourites();
+    if (added > 0) {
+        ToastUtils.success(
+            t("nomadnet.bulk_add_favourites_done", {
+                count: added,
+            })
+        );
+    }
+}
+
+async function getNomadnetworkNodeAnnounce(destinationHash) {
+    try {
+        if (nodeDetailAbortController.value) {
+            nodeDetailAbortController.value.abort();
+        }
+        nodeDetailAbortController.value = new AbortController();
+        const response = await announcesApi.listAnnounces({
+            params: {
+                destination_hash: destinationHash,
+                limit: 1,
+            },
+            signal: nodeDetailAbortController.value.signal,
+        });
+        const nodeAnnounces = response.data.announces;
+        for (const nodeAnnounce of nodeAnnounces) {
+            (exposedSetupState?.updateNodeFromAnnounce ?? updateNodeFromAnnounce)(nodeAnnounce);
+        }
+    } catch (e) {
+        if (window.api.isCancel?.(e)) return;
+        console.log(e);
+    }
+}
+
+async function loadNodePage(
+    destinationHash,
+    pagePath,
+    fieldData = null,
+    addToHistory = true,
+    loadFromCache = true,
+    navOptions = {}
+) {
+    // The backend echoes destination_hash lowercase in every download
+    // event; normalize once here so route params and tab state cannot
+    // desync the callback keys.
+    destinationHash = (destinationHash || "").toLowerCase();
+    if (shouldOpenInNewTab(destinationHash, navOptions)) {
+        emitOpenNode(
             destinationHash,
             pagePath,
-            fieldData,
-            onSuccessCallback,
-            onFailureCallback,
-            onProgressCallback,
-            options = {}
-        ) {
-            const primary = options.primary === true;
-            const callbackKey = this.getNomadnetPageDownloadCallbackKey(destinationHash, pagePath);
-            const previous = this.nomadnetPageDownloadCallbacks[callbackKey];
-            if (previous && typeof previous.cancelPendingSend === "function") {
-                previous.cancelPendingSend();
-            }
-            // The replaced entry may have an in-flight backend transfer;
-            // cancel it or its late events can tag or fail the replacement
-            // download.
-            if (previous && previous.downloadId != null) {
-                WebSocketConnection.send(
-                    JSON.stringify({
-                        type: "nomadnet.download.cancel",
-                        download_id: previous.downloadId,
-                    })
-                );
-                if (this.currentPageDownloadId === previous.downloadId) {
-                    this.currentPageDownloadId = null;
-                }
-            }
+            selectedNode.value?.custom_display_name || selectedNode.value?.display_name || null,
+            navOptions
+        );
+        return;
+    }
 
-            // The backend echoes request_id on every event for this
-            // transfer, letting the handlers drop events from a superseded
-            // request for the same page.
-            const requestId = `np-${++this.nomadRequestSeq}`;
-            const payload = JSON.stringify({
-                type: "nomadnet.page.download",
-                request_id: requestId,
-                nomadnet_page_download: {
-                    destination_hash: destinationHash,
-                    page_path: pagePath,
-                    field_data: fieldData,
-                    private: Boolean(this.isPrivate),
-                },
-            });
-
-            let pendingTimer = null;
-            let onWsRetry = null;
-            let pendingCancelled = false;
-            const requestToken = Symbol("nomad-page-download");
-            const cancelPendingSend = () => {
-                pendingCancelled = true;
-                if (pendingTimer != null) {
-                    clearTimeout(pendingTimer);
-                    pendingTimer = null;
-                }
-                if (onWsRetry) {
-                    LiveTransport.off("connected", onWsRetry);
-                    LiveTransport.off("ready", onWsRetry);
-                    onWsRetry = null;
-                }
+    // update current route (skipped while embedded, as the browser shell owns routing)
+    if (props.embedded) {
+        emit("navigate", {
+            destinationHash: destinationHash,
+            pagePath: pagePath,
+            title: selectedNode.value?.custom_display_name || selectedNode.value?.display_name || null,
+        });
+    } else if (!props.isPrivate) {
+        const routeName = isPopoutMode.value ? "nomadnetwork-popout" : "nomadnetwork";
+        const routeOptions = {
+            name: routeName,
+            params: {
+                destinationHash: destinationHash,
+            },
+        };
+        if (!isPopoutMode.value && currentRoute()?.query) {
+            routeOptions.query = {
+                ...currentRoute().query,
             };
-
-            const entry = {
-                onSuccessCallback: onSuccessCallback,
-                onFailureCallback: onFailureCallback,
-                onProgressCallback: onProgressCallback,
-                primary,
-                requestId,
-                requestToken,
-                cancelPendingSend,
+        }
+        currentRouter().replace(routeOptions);
+    } else if (currentRoute()?.params?.destinationHash || currentRoute()?.query?.path) {
+        // Private non-embedded: strip any leaked hash/path from the URL bar.
+        const routeName = isPopoutMode.value ? "nomadnetwork-popout" : "nomadnetwork";
+        const routeOptions = {
+            name: routeName,
+            params: {},
+        };
+        if (!isPopoutMode.value && currentRoute()?.query) {
+            routeOptions.query = {
+                ...currentRoute().query,
             };
-            this.nomadnetPageDownloadCallbacks[callbackKey] = entry;
+            delete routeOptions.query.path;
+            delete routeOptions.query.archive_id;
+            delete routeOptions.query.newTab;
+        }
+        currentRouter().replace(routeOptions);
+    }
 
-            const isCurrentEntry = () => {
-                const current = this.nomadnetPageDownloadCallbacks[callbackKey];
-                return Boolean(current) && current.requestToken === requestToken && !pendingCancelled;
-            };
+    // get new sequence for this page load
+    const seq = ++nodePageRequestSequence.value;
+    pendingNomadPageCancelWithoutId.value = false;
+    pageRenderAborted.value = false;
+    isCrashTabRendering.value = false;
 
-            const failNotConnected = () => {
-                const stillCurrent = this.nomadnetPageDownloadCallbacks[callbackKey]?.requestToken === requestToken;
-                cancelPendingSend();
-                if (!stillCurrent) {
-                    return;
-                }
-                delete this.nomadnetPageDownloadCallbacks[callbackKey];
-                const reason =
-                    typeof this.$t === "function"
-                        ? this.$t("nomadnet.websocket_not_connected")
-                        : "websocket_not_connected";
-                if (onFailureCallback) {
-                    onFailureCallback(reason);
-                    return;
-                }
-                if (primary && this.isLoadingNodePage) {
-                    this.isLoadingNodePage = false;
-                    this.nodePageLoadPhase = null;
-                    this.currentPageDownloadId = null;
-                    this.nodePageContent = `Failed loading page: ${reason}`;
-                    ToastUtils.error(this.$t("nomadnet.failed_to_load_page"));
-                }
-            };
+    // get previous page path
+    const previousNodePagePath = nodePagePath.value;
 
-            const trySend = () => {
-                if (WebSocketConnection.send(payload)) {
-                    // kept so resendInFlightNomadDownloads() can re-issue
-                    // this request after a websocket reconnect
-                    entry.payload = payload;
-                    entry.sent = true;
-                    cancelPendingSend();
-                    return true;
-                }
-                return false;
-            };
+    // update ui
+    isLoadingNodePage.value = true;
+    isShowingArchivedVersion.value = false;
+    archivedAt.value = null;
+    nodePagePath.value = `${destinationHash}:${pagePath}`;
+    recordNomadVisit(
+        destinationHash,
+        pagePath,
+        selectedNode.value?.custom_display_name || selectedNode.value?.display_name || null,
+        props.isPrivate
+    );
+    nodePageContent.value = null;
+    pageArchives.value = [];
+    nodePageProgress.value = 0;
+    nodePageLoadPhase.value = null;
+    pageLoadStartedAt.value = Date.now();
+    lastPageLoadDurationMs.value = null;
+    lastPageContentBytes.value = null;
+    clearPartials();
+    // In-flight image downloads belong to the previous page. Cancel
+    // them so their events cannot write into this page's image slots.
+    cancelStaleImageDownloads();
+    crashTabImages.value = [];
 
-            try {
-                if (trySend()) {
-                    return;
-                }
-                // Bootstrap / reconnect race: queue until the socket is usable.
-                onWsRetry = () => {
-                    if (!isCurrentEntry()) {
-                        cancelPendingSend();
-                        return;
-                    }
-                    if (!trySend()) {
-                        failNotConnected();
-                    }
-                };
-                LiveTransport.on("connected", onWsRetry);
-                LiveTransport.on("ready", onWsRetry);
-                pendingTimer = setTimeout(() => {
-                    pendingTimer = null;
-                    if (!isCurrentEntry()) {
-                        cancelPendingSend();
-                        return;
-                    }
-                    if (typeof LiveTransport.isOpen === "function" && LiveTransport.isOpen()) {
-                        onWsRetry();
-                        return;
-                    }
-                    failNotConnected();
-                }, 20000);
-            } catch (e) {
-                console.error(e);
-                failNotConnected();
-            }
-        },
-        cancelPageDownload() {
-            if (!this.isLoadingNodePage && this.currentPageDownloadId === null) {
-                this.cancelCrashTabRender();
+    // update url bar
+    nodePagePathUrlInput.value = nodePagePath.value;
+
+    // update node path
+    getNodePath(destinationHash);
+
+    // add to previous page to history if we are not loading that previous page
+    if (addToHistory && previousNodePagePath != null && previousNodePagePath !== nodePagePath.value) {
+        nodePagePathHistory.value.push(previousNodePagePath);
+        // Cap history so long sessions do not grow it without bound.
+        if (nodePagePathHistory.value.length > NODE_PAGE_HISTORY_MAX) {
+            nodePagePathHistory.value.splice(0, nodePagePathHistory.value.length - NODE_PAGE_HISTORY_MAX);
+        }
+    }
+
+    // check if we can load this page from the cache (never in private browse)
+    if (loadFromCache && !props.isPrivate) {
+        // load from cache
+        const nodePagePathCacheKey = `${destinationHash}:${pagePath}`;
+        const cachedNodePageContent = nodePageCache.value[nodePagePathCacheKey];
+        if (cachedNodePageContent != null) {
+            // refresh recency for the LRU bound
+            delete nodePageCache.value[nodePagePathCacheKey];
+            nodePageCache.value[nodePagePathCacheKey] = cachedNodePageContent;
+        }
+
+        // if page is cache, we can just return it now
+        if (cachedNodePageContent != null) {
+            nodePageContent.value = cachedNodePageContent;
+            isLoadingNodePage.value = false;
+            beginCrashTabRenderWait();
+            nodePageLoadPhase.value = null;
+            lastPageLoadDurationMs.value = 0;
+            lastPageContentBytes.value = new TextEncoder().encode(cachedNodePageContent).length;
+            fetchArchives();
+            return;
+        }
+    }
+    (exposedSetupState?.downloadNomadNetPage ?? downloadNomadNetPage)(
+        destinationHash,
+        pagePath,
+        fieldData,
+        (pageContent) => {
+            // do nothing if callback is for a previous request
+            if (seq !== nodePageRequestSequence.value) {
                 return;
             }
 
-            const downloadId = this.currentPageDownloadId;
-            const parsed = this.parseNomadnetworkUrl(this.nodePagePath || "");
-            const dh = parsed?.destination_hash || this.selectedNode?.destination_hash;
-            const pathPart = parsed?.path;
-            if (dh && pathPart) {
-                const key = this.getNomadnetPageDownloadCallbackKey(dh, pathPart);
-                this.retireNomadPageDownloadEntry(key);
+            // update page content
+            nodePageContent.value = pageContent;
+
+            // update cache (never for private browse)
+            if (!props.isPrivate) {
+                const nodePagePathCacheKey = `${destinationHash}:${pagePath}`;
+                nodePageCache.value[nodePagePathCacheKey] = nodePageContent.value;
+                const cacheKeys = Object.keys(nodePageCache.value);
+                for (let i = 0; i <= cacheKeys.length - NODE_PAGE_CACHE_MAX; i++) {
+                    delete nodePageCache.value[cacheKeys[i]];
+                }
             }
 
-            this.nodePageRequestSequence += 1;
-            if (downloadId !== null) {
-                this.pendingNomadPageCancelWithoutId = false;
-                this.currentPageDownloadId = null;
-                this.purgeDownloadCallbacksForId(downloadId);
-                WebSocketConnection.send(
-                    JSON.stringify({
-                        type: "nomadnet.download.cancel",
-                        download_id: downloadId,
-                    })
-                );
-            } else {
-                this.pendingNomadPageCancelWithoutId = true;
+            // update status
+            isLoadingNodePage.value = false;
+            beginCrashTabRenderWait();
+            nodePageLoadPhase.value = null;
+            if (pageLoadStartedAt.value != null) {
+                lastPageLoadDurationMs.value = Date.now() - pageLoadStartedAt.value;
             }
-            this.applyPageDownloadCancelledUi();
+            lastPageContentBytes.value = new TextEncoder().encode(pageContent).length;
+
+            // update node path
+            getNodePath(destinationHash);
+
+            // check if this page has archives
+            fetchArchives();
         },
-        // Removes the callback entry for key. If the request was sent but no
-        // started tagged it yet, a cancelled tombstone stays behind so the
-        // late started can cancel the orphaned backend transfer instead of
-        // tagging a replacement entry or being ignored.
-        retireNomadPageDownloadEntry(key) {
-            const entry = this.nomadnetPageDownloadCallbacks[key];
-            if (!entry) {
+        (failureReason) => {
+            // do nothing if callback is for a previous request
+            if (seq !== nodePageRequestSequence.value) {
                 return;
             }
-            entry.cancelPendingSend?.();
-            if (entry.sent && entry.downloadId == null) {
-                this.nomadnetPageDownloadCallbacks[key] = { cancelled: true };
-            } else {
-                delete this.nomadnetPageDownloadCallbacks[key];
-            }
+
+            // update page content
+            nodePageContent.value = `Failed loading page: ${failureReason}`;
+            isLoadingNodePage.value = false;
+            nodePageLoadPhase.value = null;
+            lastPageLoadDurationMs.value = null;
+            lastPageContentBytes.value = null;
+
+            // update node path
+            getNodePath(destinationHash);
         },
-        // Drops page/file/image callback entries tagged with a download id.
-        // Cancelled or orphaned transfers otherwise leave their closures
-        // registered until success or failure events that never arrive.
-        purgeDownloadCallbacksForId(downloadId) {
-            if (downloadId == null) {
+        (progress) => {
+            // do nothing if callback is for a previous request
+            if (seq !== nodePageRequestSequence.value) {
                 return;
             }
-            for (const map of [
-                this.nomadnetPageDownloadCallbacks,
-                this.nomadnetFileDownloadCallbacks,
-                this.nomadImageDownloadCallbacks,
-            ]) {
-                for (const [key, entry] of Object.entries(map || {})) {
-                    if (entry && entry.downloadId === downloadId) {
-                        entry.cancelPendingSend?.();
-                        delete map[key];
-                        if (map === this.nomadImageDownloadCallbacks) {
-                            this.dropNomadImageFileCallback(entry);
+
+            // update page content
+            nodePageProgress.value = Math.round(progress * 100);
+        },
+        {
+            primary: true,
+        }
+    );
+}
+
+function clearPartials() {
+    Object.values(partialRefreshTimers.value).forEach((t) => clearTimeout(t));
+    partialRefreshTimers.value = {};
+    pagePartials.value = {};
+    loadedPartialIds.value = {};
+    partialIdsByKey.value = {};
+    partialRefreshByKey.value = {};
+    cancelPendingNomadPageSends();
+}
+
+function cancelPendingNomadPageSends() {
+    const callbacks = nomadnetPageDownloadCallbacks.value || {};
+    for (const key of Object.keys(callbacks)) {
+        const entry = callbacks[key];
+        if (entry && typeof entry.cancelPendingSend === "function") {
+            entry.cancelPendingSend();
+        }
+    }
+}
+
+function processPartials() {
+    if (!selectedNode.value || !nodePagePath.value || !nodePageContent.value || isShowingNodePageSource.value) return;
+    const [pagePathWithoutData] = nodePagePath.value.split("`");
+    if (!pagePathWithoutData.endsWith(".mu")) return;
+    if (!nodePageContent.value.includes("`{")) {
+        return;
+    }
+    const placeholders = crashTabPartials.value || [];
+    if (placeholders.length === 0) return;
+
+    // Hostile pages can emit many partials / 1s refresh loops. Cap fan-out
+    // and floor refresh so browsing cannot coerce unbounded mesh traffic.
+    const MAX_PARTIAL_PLACEHOLDERS = 32;
+    const MAX_PARTIAL_FETCHES_PER_PASS = 8;
+    const MIN_PARTIAL_REFRESH_SEC = 5;
+    const idsByKey = {};
+    const refreshByKey = {};
+    const needLoad = new Set();
+    const fieldsByKey = {};
+    let seenPlaceholders = 0;
+    placeholders.forEach((el) => {
+        if (seenPlaceholders >= MAX_PARTIAL_PLACEHOLDERS) {
+            return;
+        }
+        seenPlaceholders += 1;
+        const id = el.id;
+        const dest = el.dest;
+        const path = el.path;
+        const refreshAttr = el.refresh;
+        let refresh = refreshAttr ? parseInt(refreshAttr, 10) : null;
+        if (Number.isFinite(refresh) && refresh > 0) {
+            refresh = Math.max(refresh, MIN_PARTIAL_REFRESH_SEC);
+        } else {
+            refresh = null;
+        }
+        const fieldsStr = el.fields;
+        const key = dest + ":" + path;
+        if (!idsByKey[key]) idsByKey[key] = [];
+        idsByKey[key].push({
+            id,
+            refresh,
+        });
+        if (refresh != null && refresh > 0) {
+            refreshByKey[key] = Math.min(refreshByKey[key] ?? Infinity, refresh);
+        }
+        if (fieldsStr && !fieldsByKey[key]) {
+            const fieldData = {};
+            for (const part of fieldsStr.split("|")) {
+                const eq = part.indexOf("=");
+                if (eq > 0) {
+                    let name = part.slice(0, eq);
+                    if (name.startsWith("field_")) name = name.slice(6);
+                    fieldData[name] = part.slice(eq + 1);
+                }
+            }
+            fieldsByKey[key] = fieldData;
+        }
+        if (!loadedPartialIds.value[id]) needLoad.add(key);
+    });
+    partialIdsByKey.value = idsByKey;
+    partialRefreshByKey.value = refreshByKey;
+    const micronOpts = {
+        useWasm: nomadMicronWasmActive.value,
+        isPartial: true,
+    };
+    const muParser = new MicronParser();
+    const updatePartialDom = (html, ids) => {
+        const crashTabEl = crashTab.value;
+        if (!crashTabEl || typeof crashTabEl.setPartialHtml !== "function") {
+            return;
+        }
+        for (const { id } of ids) {
+            if (id) {
+                crashTabEl.setPartialHtml(id, html);
+            }
+        }
+    };
+    let fetchBudget = MAX_PARTIAL_FETCHES_PER_PASS;
+    needLoad.forEach((key) => {
+        if (fetchBudget <= 0) {
+            return;
+        }
+        fetchBudget -= 1;
+        const colon = key.indexOf(":");
+        const dest = key.slice(0, colon);
+        const path = colon >= 0 ? key.slice(colon + 1) : "";
+        const fields = fieldsByKey[key] || [];
+        (exposedSetupState?.downloadNomadNetPage ?? downloadNomadNetPage)(
+            dest,
+            path,
+            fields,
+            (pageContent) => {
+                let html = muParser.convertMicronToHtml(pageContent, {}, micronOpts);
+                html = isolateNomadLinksInHtml(html, dest);
+                const ids = partialIdsByKey.value[key];
+                if (ids) {
+                    updatePartialDom(html, ids);
+                    for (const { id } of ids) {
+                        if (id) {
+                            loadedPartialIds.value[id] = true;
                         }
                     }
+                    nextTick(() => scheduleProcessPartials());
                 }
+                const refreshSec = partialRefreshByKey.value[key];
+                if (refreshSec != null && refreshSec > 0) {
+                    const scheduleRefresh = () => {
+                        partialRefreshTimers.value[key] = setTimeout(() => {
+                            (exposedSetupState?.downloadNomadNetPage ?? downloadNomadNetPage)(
+                                dest,
+                                path,
+                                fields,
+                                (content) => {
+                                    const idList = partialIdsByKey.value[key];
+                                    // Navigating away clears partialIdsByKey. Without
+                                    // this gate the timer chain re-arms forever for a
+                                    // page the user already left.
+                                    if (!idList) {
+                                        delete partialRefreshTimers.value[key];
+                                        return;
+                                    }
+                                    let h = muParser.convertMicronToHtml(content, {}, micronOpts);
+                                    h = isolateNomadLinksInHtml(h, dest);
+                                    updatePartialDom(h, idList);
+                                    for (const { id } of idList) {
+                                        if (id) {
+                                            loadedPartialIds.value[id] = true;
+                                        }
+                                    }
+                                    nextTick(() => scheduleProcessPartials());
+                                    scheduleRefresh();
+                                }
+                            );
+                        }, refreshSec * 1000);
+                    };
+                    scheduleRefresh();
+                }
+            },
+            () => {}
+        );
+    });
+}
+
+function syncPageShellBackground() {
+    if (!nomadRenderedShellFullBleed.value) {
+        pageShellBackground.value = null;
+        return;
+    }
+    // Crash-tab content lives in an opaque iframe. Background comes from
+    // the shell-background postMessage, not DOM probing in the parent.
+    if (crashTab.value) {
+        return;
+    }
+    const container = nomadPageRoot.value?.querySelector?.(".nodeContainer");
+    if (!container) {
+        pageShellBackground.value = null;
+        return;
+    }
+    const root = container.querySelector(".nomad-html-root");
+    pageShellBackground.value = root ? resolveNomadPageShellBackground(root) : null;
+}
+
+function onCrashTabShellBackground(background) {
+    if (!nomadRenderedShellFullBleed.value) {
+        return;
+    }
+    pageShellBackground.value = background || null;
+}
+
+function onCrashTabPartials(partials) {
+    crashTabPartials.value = Array.isArray(partials) ? partials : [];
+    scheduleProcessPartials();
+    nextTick(() => {
+        refreshMultilineExpansion();
+        syncPageShellBackground();
+    });
+}
+
+function onCrashTabImages(images) {
+    crashTabImages.value = Array.isArray(images) ? images : [];
+    cancelStaleImageDownloads();
+    scheduleImageLoads();
+}
+
+function onCrashTabImagesAdded(images) {
+    // Images injected by set-partial arrive with absolute indexes
+    // past the render-done list; merge by index so earlier entries
+    // (and any removed ones) keep their positions.
+    if (!Array.isArray(images)) {
+        return;
+    }
+    for (const image of images) {
+        if (image && Number.isInteger(image.index)) {
+            crashTabImages.value[image.index] = image;
+        }
+    }
+    scheduleImageLoads();
+}
+
+function onCrashTabImageAction(payload) {
+    if (!payload) {
+        return;
+    }
+    if (payload.action === "view") {
+        const dataUrl = String(payload.dataUrl || "");
+        if (/^data:image\/(webp|png|jpeg|jpg|gif|bmp|svg\+xml);base64,/i.test(dataUrl)) {
+            window.open(dataUrl, "_blank", "noopener,noreferrer");
+        }
+        return;
+    }
+    if (payload.action !== "load") {
+        return;
+    }
+    const image = crashTabImages.value[payload.index];
+    if (!image) {
+        return;
+    }
+    loadNomadImage(image, payload.index);
+}
+
+function getNomadImagePolicy(destinationHash) {
+    const perNode = destinationHash ? nomadImagePerNodePolicies.value[destinationHash] : null;
+    const safePerNode = sanitizeImagePolicy(perNode);
+    if (safePerNode) {
+        return safePerNode;
+    }
+    const global = useConfigStore().config?.nomad_image_loading_policy;
+    const safeGlobal = sanitizeImagePolicy(global);
+    return safeGlobal || "manual";
+}
+
+function sanitizeImagePolicy(value) {
+    const policy = String(value || "")
+        .trim()
+        .toLowerCase();
+    if (["never", "manual", "auto", "always"].includes(policy)) {
+        return policy;
+    }
+    return null;
+}
+
+function cancelStaleImageDownloads() {
+    for (const key of Object.keys(nomadImageDownloadCallbacks.value)) {
+        const context = nomadImageDownloadCallbacks.value[key];
+        if (context) {
+            abandonNomadDownload(context.requestId, context.downloadId);
+            if (currentFileDownloadId.value != null && currentFileDownloadId.value === context.downloadId) {
+                currentFileDownloadId.value = null;
             }
-        },
-        // Image downloads also register a file-callback entry under
-        // dest:filePath. Drop it once the image settles so a reconnect resend
-        // does not re-issue a completed image as a ghost download. The
-        // requestId check avoids removing a newer entry for the same file.
-        dropNomadImageFileCallback(context) {
-            if (!context) {
+            // The image download also registered a file-callback
+            // entry. A late started event for it would hijack
+            // currentFileDownloadId from a real download.
+            dropNomadImageFileCallback(context);
+        }
+        delete nomadImageDownloadCallbacks.value[key];
+    }
+}
+
+function resolveNomadImageDestination(imageUrl, imagePath) {
+    const raw = (imagePath || imageUrl || "").trim();
+    const parsed = parseNomadnetworkUrl(raw);
+    const destinationHash = (parsed?.destination_hash || selectedNode.value?.destination_hash || "").toLowerCase();
+    let filePath = (parsed?.path || "").trim();
+    const backtickIndex = filePath.indexOf("`");
+    if (backtickIndex >= 0) {
+        filePath = filePath.substring(0, backtickIndex);
+    }
+    if (!/^[a-f0-9]{32}$/.test(destinationHash)) {
+        return {
+            destinationHash: "",
+            filePath: "",
+        };
+    }
+    const cleanFilePath = filePath.startsWith("/") ? filePath.slice(1) : filePath;
+    if (!cleanFilePath.startsWith("media/") && !cleanFilePath.startsWith("file/")) {
+        return {
+            destinationHash: "",
+            filePath: "",
+        };
+    }
+    if (cleanFilePath.startsWith("media/")) {
+        if (!/\.(webp|png|jpe?g|bmp|gif|tiff)$/i.test(cleanFilePath)) {
+            return {
+                destinationHash: "",
+                filePath: "",
+            };
+        }
+    } else if (cleanFilePath.startsWith("file/")) {
+        if (!/\.(webp|png|jpe?g|bmp|gif|tiff)$/i.test(cleanFilePath)) {
+            return {
+                destinationHash: "",
+                filePath: "",
+            };
+        }
+    }
+    // Reject obvious traversal or dangerous characters.
+    if (
+        cleanFilePath.includes("..") ||
+        [...cleanFilePath].some((ch) => ch.charCodeAt(0) < 32 || '<>"|?*'.includes(ch))
+    ) {
+        return {
+            destinationHash: "",
+            filePath: "",
+        };
+    }
+    return {
+        destinationHash,
+        filePath,
+    };
+}
+
+function getNomadImageCacheKey(destinationHash, filePath) {
+    return `${destinationHash || ""}:${filePath || ""}`;
+}
+
+function setNomadImageCacheEntry(cacheKey, value) {
+    if (props.isPrivate || !cacheKey) {
+        return;
+    }
+    // Simple LRU: if over 64 entries, delete the oldest.
+    const maxEntries = 64;
+    if (nomadImageCache.value.size >= maxEntries && !nomadImageCache.value.has(cacheKey)) {
+        const firstKey = nomadImageCache.value.keys().next().value;
+        nomadImageCache.value.delete(firstKey);
+    }
+    nomadImageCache.value.set(cacheKey, value);
+}
+
+function clearNomadImageState() {
+    cancelStaleImageDownloads();
+    nomadImageCache.value.clear();
+    crashTabImages.value = [];
+}
+
+function detectNomadImageMimeFromBase64(fileBytes) {
+    if (typeof fileBytes !== "string" || fileBytes.length === 0) {
+        return "image/webp";
+    }
+    const needed = 24;
+    const chars = Math.ceil((needed / 3) * 4);
+    let prefix = fileBytes.slice(0, chars);
+    while (prefix.length % 4 !== 0) {
+        prefix += "=";
+    }
+    try {
+        const raw = atob(prefix);
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) {
+            bytes[i] = raw.charCodeAt(i);
+        }
+        if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) {
+            return "image/gif";
+        }
+        if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+            return "image/png";
+        }
+        if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+            return "image/jpeg";
+        }
+        if (bytes.length >= 4 && bytes[0] === 0x42 && bytes[1] === 0x4d) {
+            return "image/bmp";
+        }
+        if (
+            bytes.length >= 12 &&
+            bytes[0] === 0x52 &&
+            bytes[1] === 0x49 &&
+            bytes[2] === 0x46 &&
+            bytes[3] === 0x46 &&
+            bytes[8] === 0x57 &&
+            bytes[9] === 0x45 &&
+            bytes[10] === 0x42 &&
+            bytes[11] === 0x50
+        ) {
+            return "image/webp";
+        }
+        if (
+            bytes.length >= 4 &&
+            ((bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||
+                (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a))
+        ) {
+            return "image/tiff";
+        }
+    } catch {
+        return "image/webp";
+    }
+    return "image/webp";
+}
+
+function getNomadImageDataUrl(fileBytes) {
+    if (!fileBytes) {
+        return null;
+    }
+    const mime = detectNomadImageMimeFromBase64(fileBytes);
+    return `data:${mime};base64,${fileBytes}`;
+}
+
+function scheduleImageLoads() {
+    for (let i = 0; i < crashTabImages.value.length; i++) {
+        const image = crashTabImages.value[i];
+        if (!image) {
+            continue;
+        }
+        const { destinationHash } = resolveNomadImageDestination(image.url, image.path);
+        const policy = getNomadImagePolicy(destinationHash);
+        if (policy === "auto" || policy === "always") {
+            loadNomadImage(image, i);
+        } else if (policy === "never") {
+            (exposedSetupState?.setCrashTabImage ?? setCrashTabImage)(i, "error", {
+                reason: t("nomadnet.image_policy_never"),
+            });
+        }
+    }
+}
+
+function setCrashTabImage(index, state, payload = {}) {
+    if (crashTab.value && typeof crashTab.value.setImage === "function") {
+        crashTab.value.setImage(index, state, payload);
+    }
+}
+
+function loadNomadImage(image, index) {
+    if (!image || (!image.url && !image.path)) {
+        return;
+    }
+    const { destinationHash, filePath } = resolveNomadImageDestination(image.url, image.path);
+    if (!destinationHash || !filePath) {
+        (exposedSetupState?.setCrashTabImage ?? setCrashTabImage)(index, "error", {
+            reason: t("nomadnet.image_invalid_url"),
+        });
+        return;
+    }
+    const cacheKey = getNomadImageCacheKey(destinationHash, filePath);
+    const cached = nomadImageCache.value.get(cacheKey);
+    if (cached) {
+        (exposedSetupState?.setCrashTabImage ?? setCrashTabImage)(index, "loaded", {
+            dataUrl: cached.dataUrl,
+            actualSize: cached.size,
+        });
+        return;
+    }
+    const existing = nomadImageDownloadCallbacks.value[index];
+    if (existing) {
+        return;
+    }
+    (exposedSetupState?.setCrashTabImage ?? setCrashTabImage)(index, "loading");
+    const requestId = generateNomadImageRequestId();
+    const data = {
+        image_id: index,
+        request_id: requestId,
+        page_path: nodePagePath.value || "",
+        // Upstream /media handlers reject requests without a key field;
+        // null is accepted, a micron k= value fills it when present.
+        key: image.key || null,
+    };
+    if (image.profile) {
+        data.image_profile = image.profile;
+    }
+    const context = {
+        destinationHash,
+        filePath,
+        requestId,
+        downloadId: null,
+        onSuccessCallback: (fileName, fileBytes) => onNomadImageDownloadSuccess(index, fileName, fileBytes),
+        onFailureCallback: (reason) => onNomadImageDownloadFailure(index, reason),
+        onProgressCallback: (progress) => onNomadImageDownloadProgress(index, progress),
+    };
+    nomadImageDownloadCallbacks.value[index] = context;
+    downloadNomadNetFile(
+        destinationHash,
+        filePath,
+        data,
+        context.onSuccessCallback,
+        context.onFailureCallback,
+        context.onProgressCallback
+    );
+}
+
+function generateNomadImageRequestId() {
+    return `${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
+}
+
+function onWsErrorEvent(json) {
+    const requestId = json?.request_id;
+    if (requestId == null) {
+        return;
+    }
+    const reason = json.message || t("nomadnet.image_load_failed");
+    for (const key of Object.keys(nomadImageDownloadCallbacks.value)) {
+        const context = nomadImageDownloadCallbacks.value[key];
+        if (context && String(context.requestId) === String(requestId)) {
+            onNomadImageDownloadFailure(Number(key), reason);
+        }
+    }
+    for (const map of [nomadnetFileDownloadCallbacks.value, nomadnetPageDownloadCallbacks.value]) {
+        for (const key of Object.keys(map || {})) {
+            const entry = map[key];
+            if (entry && entry.requestId != null && String(entry.requestId) === String(requestId)) {
+                entry.cancelPendingSend?.();
+                entry.onFailureCallback?.(reason);
+                delete map[key];
+            }
+        }
+    }
+}
+
+function ownsNomadImageDownloadEvent(eventData, index) {
+    const context = nomadImageDownloadCallbacks.value[index];
+    if (!context) {
+        return false;
+    }
+    const eventRequestId = eventData.request_id ?? eventData.data?.request_id;
+    if (eventRequestId != null && String(eventRequestId) !== String(context.requestId)) {
+        return false;
+    }
+    if (
+        eventData.download_id != null &&
+        context.downloadId != null &&
+        Number(eventData.download_id) !== Number(context.downloadId)
+    ) {
+        return false;
+    }
+    if (eventData.destination_hash && eventData.destination_hash !== context.destinationHash) {
+        return false;
+    }
+    if (eventData.file_path && eventData.file_path !== context.filePath) {
+        return false;
+    }
+    return true;
+}
+
+function onNomadImageDownloadSuccess(imageId, fileName, fileBytes) {
+    const entry = nomadImageDownloadCallbacks.value[imageId];
+    if (!entry) {
+        return;
+    }
+    delete nomadImageDownloadCallbacks.value[imageId];
+    dropNomadImageFileCallback(entry);
+    const image = crashTabImages.value[imageId];
+    if (!image) {
+        return;
+    }
+    const { destinationHash, filePath } = entry;
+    const cacheKey = getNomadImageCacheKey(destinationHash, filePath);
+    const dataUrl = getNomadImageDataUrl(fileBytes);
+    const actualSize = Utils.formatBytes(fileBytes ? Math.ceil(fileBytes.length * 0.75) : 0);
+    if (!props.isPrivate) {
+        setNomadImageCacheEntry(cacheKey, {
+            dataUrl,
+            size: actualSize,
+        });
+    }
+    (exposedSetupState?.setCrashTabImage ?? setCrashTabImage)(imageId, "loaded", {
+        dataUrl,
+        actualSize,
+    });
+}
+
+function onNomadImageDownloadFailure(imageId, reason) {
+    const entry = nomadImageDownloadCallbacks.value[imageId];
+    if (entry) {
+        delete nomadImageDownloadCallbacks.value[imageId];
+        dropNomadImageFileCallback(entry);
+    }
+    (exposedSetupState?.setCrashTabImage ?? setCrashTabImage)(imageId, "error", {
+        reason: reason || t("nomadnet.image_load_failed"),
+    });
+}
+
+function onNomadImageDownloadProgress(imageId, progress) {
+    (exposedSetupState?.setCrashTabImage ?? setCrashTabImage)(imageId, "loading", {
+        progress,
+    });
+}
+
+function onCrashTabHung() {
+    // If the user has already navigated away, the crash tab should not
+    // fire a warning that appears on a different page. Only warn when
+    // this page is still active.
+    if (!props.isActive) {
+        isCrashTabRendering.value = false;
+        return;
+    }
+    isCrashTabRendering.value = false;
+    ToastUtils.warning(t("nomadnet.crash_tab_hung_toast"), 5000, "nomad-crash-tab-hung");
+}
+
+function onCrashTabNavigate(payload) {
+    if (!payload || !payload.kind) {
+        return;
+    }
+    const navOptions = {
+        forceNewTab: payload.ctrlKey || payload.metaKey || payload.button === 1,
+        activate: !(payload.ctrlKey || payload.metaKey || payload.button === 1),
+    };
+    if (payload.kind === "nomad") {
+        (exposedSetupState?.onNodePageUrlClick ?? onNodePageUrlClick)(payload.url, null, true, false, navOptions);
+        return;
+    }
+    if (payload.kind === "lxmf") {
+        const address = payload.url;
+        if (!address || !/^[a-fA-F0-9]{32}$/.test(address)) {
+            return;
+        }
+        const routeName = isPopoutMode.value ? "messages-popout" : "messages";
+        currentRouter().push({
+            name: routeName,
+            params: {
+                destinationHash: address,
+            },
+        });
+        return;
+    }
+    if (payload.kind === "http") {
+        const httpHref = LinkUtils.httpUrlHrefOrNull(String(payload.url || "").trim());
+        if (httpHref) {
+            window.open(httpHref, "_blank", "noopener,noreferrer");
+        }
+        return;
+    }
+    if (payload.kind === "openNode") {
+        const destination = payload.url;
+        if (!destination) {
+            return;
+        }
+        const fields = payload.fields;
+        const fieldSpec = payload.fieldSpec;
+        if (fields && typeof fields === "object") {
+            (exposedSetupState?.onNodePageUrlClick ?? onNodePageUrlClick)(destination, fields, true, false, navOptions);
+        } else {
+            (exposedSetupState?.onNodePageUrlClick ?? onNodePageUrlClick)(
+                destination,
+                fieldSpec,
+                true,
+                false,
+                navOptions
+            );
+        }
+    }
+}
+
+function renderPageContent(path, content) {
+    // Used for partials and tests. Full page paint runs in NomadCrashTab.
+    if (!isShowingNodePageSource.value) {
+        const [pagePathWithoutData] = path.split("`");
+        return renderNomadPageByPath(
+            pagePathWithoutData,
+            content,
+            pagePartials.value,
+            MicronParser,
+            nomadRenderOptions.value
+        );
+    }
+    return String(content ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+function cancelCrashTabRender() {
+    const crashTab = crashTab.value;
+    if (crashTab && typeof crashTab.abortRender === "function") {
+        crashTab.abortRender();
+    }
+    isCrashTabRendering.value = false;
+}
+
+function cancelPageBusy() {
+    if (isLoadingNodePage.value) {
+        cancelPageDownload();
+        return;
+    }
+    if (isCrashTabRendering.value) {
+        cancelCrashTabRender();
+    }
+}
+
+function onCrashTabRenderStarted() {
+    isCrashTabRendering.value = true;
+}
+
+function onCrashTabRenderDone() {
+    isCrashTabRendering.value = false;
+    ToastUtils.dismiss("nomad-crash-tab-hung");
+}
+
+function beginCrashTabRenderWait() {
+    if (
+        nodePageContent.value &&
+        !isFailedPageContent(nodePageContent.value) &&
+        !isCancelledPageContent(nodePageContent.value)
+    ) {
+        isCrashTabRendering.value = true;
+    }
+}
+
+function onCrashTabAborted() {
+    isCrashTabRendering.value = false;
+    pageRenderAborted.value = true;
+    ToastUtils.dismiss("nomad-crash-tab-hung");
+    ToastUtils.info(t("nomadnet.crash_tab_render_cancelled"));
+}
+
+function retryCrashTabRender() {
+    pageRenderAborted.value = false;
+    isCrashTabRendering.value = true;
+    ToastUtils.dismiss("nomad-crash-tab-hung");
+}
+
+function onNomadDisplayModeChanged(event) {
+    nomadDisplayMode.value = (event && event.detail) || getNomadDisplayMode();
+}
+
+function toggleNomadDisplayMode() {
+    nomadDisplayMode.value = setNomadDisplayMode(nomadDisplayMode.value === "fit" ? "scroll" : "fit");
+}
+
+function toggleNodePageSource() {
+    isShowingNodePageSource.value = !isShowingNodePageSource.value;
+}
+
+function showPageSource() {
+    if (!nodePagePath.value) {
+        ToastUtils.warning(t("nomadnet.view_source_unavailable"));
+        return false;
+    }
+    isShowingNodePageSource.value = true;
+    return true;
+}
+
+async function toggleFavouriteFromContext() {
+    if (props.isPrivate) {
+        ToastUtils.info(t("nomadnet.private_browsing_hint"));
+        return false;
+    }
+    if (!selectedNode.value?.destination_hash) {
+        ToastUtils.warning(t("nomadnet.context_menu_page_unavailable"));
+        return false;
+    }
+    const wasFavourite = isFavourite(selectedNode.value.destination_hash);
+    const ok = wasFavourite ? await removeFavourite(selectedNode.value) : await addFavourite(selectedNode.value);
+    if (!ok) {
+        ToastUtils.error(t("nomadnet.context_menu_favourite_failed"));
+        return false;
+    }
+    ToastUtils.success(wasFavourite ? t("nomadnet.favourite_removed") : t("nomadnet.favourite_added"));
+    return true;
+}
+
+async function downloadPageToDisk() {
+    if (
+        !nodePageContent.value ||
+        !nodePagePath.value ||
+        isFailedPageContent(nodePageContent.value) ||
+        isCancelledPageContent(nodePageContent.value)
+    ) {
+        ToastUtils.warning(t("nomadnet.download_page_unavailable"));
+        return false;
+    }
+    const parsed = parseNomadnetworkUrl(nodePagePath.value);
+    // parsed.path may carry backtick field data (`key=val`); the
+    // download filename must come from the path portion only.
+    const pathPart = String(parsed?.path || nodePagePath.value || "").split("`")[0];
+    const segments = pathPart.split("/").filter(Boolean);
+    const filename = segments.length > 0 ? segments[segments.length - 1] : "nomad-page.txt";
+    try {
+        const blob = new Blob([nodePageContent.value], {
+            type: "text/plain;charset=utf-8",
+        });
+        await DownloadUtils.downloadFile(filename, blob);
+        ToastUtils.success(t("nomadnet.download_page_started"));
+        return true;
+    } catch (error) {
+        console.error("nomad page download failed", error);
+        ToastUtils.error(t("nomadnet.download_page_failed"));
+        return false;
+    }
+}
+
+function onPageContextMenu(event) {
+    openAppContextMenuUnlessTextSelection(
+        event,
+        (ev) => {
+            if (props.embedded && resolveNomadBrowserTabActions()) {
+                resolveNomadBrowserTabActions().openContextMenu(ev);
                 return;
             }
-            const fileKey = this.getNomadnetFileDownloadCallbackKey(context.destinationHash, context.filePath);
-            const fileEntry = this.nomadnetFileDownloadCallbacks[fileKey];
-            if (fileEntry && (fileEntry.requestId == null || fileEntry.requestId === context.requestId)) {
-                delete this.nomadnetFileDownloadCallbacks[fileKey];
-            }
+            openStandaloneContextMenu(ev);
         },
-        cancelNomadDownload,
-        downloadPercent(item) {
-            return Math.max(0, Math.min(100, Math.round((Number(item?.progress) || 0) * 100)));
-        },
-        downloadPhaseLabel(phase) {
-            if (phase === "finding_path") {
-                return this.$t("nomadnet.load_phase_finding_path");
-            }
-            if (phase === "establishing_link") {
-                return this.$t("nomadnet.load_phase_establishing_link");
-            }
-            if (phase === "requesting_page") {
-                return this.$t("nomadnet.download_phase_requesting");
-            }
-            if (phase === "transferring") {
-                return this.$t("nomadnet.download_phase_transferring");
-            }
-            return "";
-        },
-        downloadEtaLabel(item) {
-            const eta = displayDownloadEta(item, nomadDownloads.now);
-            if (eta == null) {
-                return this.downloadPhaseLabel(item?.phase) || this.$t("nomadnet.download_time_unknown");
-            }
-            return this.$t("nomadnet.download_time_left", { time: formatDownloadEta(eta) });
-        },
-        // File transfers owned by this tab (inline images, not the downloads
-        // manager) stop when the tab goes away. Untagged requests are cancelled
-        // once the backend assigns an id.
-        releasePageOwnedFileTransfers() {
-            for (const entry of Object.values(this.nomadnetFileDownloadCallbacks || {})) {
-                if (!entry || entry.cancelled) {
-                    continue;
+        {
+            touchPrefersNative: true,
+        }
+    );
+}
+
+function onCrashTabContextMenu(coords) {
+    const ev = {
+        clientX: coords.clientX,
+        clientY: coords.clientY,
+    };
+    if (props.embedded && resolveNomadBrowserTabActions()) {
+        resolveNomadBrowserTabActions().openContextMenu(ev);
+        return;
+    }
+    openStandaloneContextMenu(ev);
+}
+
+function openStandaloneContextMenu(event) {
+    standaloneContextMenu.value = {
+        show: true,
+        justOpened: true,
+        x: event.clientX,
+        y: event.clientY,
+    };
+    setTimeout(() => {
+        standaloneContextMenu.value.justOpened = false;
+    }, 50);
+}
+
+function closeStandaloneContextMenu() {
+    standaloneContextMenu.value.show = false;
+}
+
+async function runStandaloneContextAction(actionFn) {
+    try {
+        await actionFn();
+    } catch (error) {
+        console.error("nomad page context menu action failed", error);
+        ToastUtils.error(t("nomadnet.context_menu_action_failed"));
+    } finally {
+        closeStandaloneContextMenu();
+    }
+}
+
+function onStandaloneContextViewSource() {
+    runStandaloneContextAction(() => showPageSource());
+}
+
+function onStandaloneContextReload() {
+    runStandaloneContextAction(() => (exposedSetupState?.reloadNodePage ?? reloadNodePage)());
+}
+
+function onStandaloneContextFavorite() {
+    runStandaloneContextAction(() => toggleFavouriteFromContext());
+}
+
+function onStandaloneContextDownloadPage() {
+    runStandaloneContextAction(() => downloadPageToDisk());
+}
+
+async function reloadNodePage() {
+    // reload current node page without adding to history and without using cache
+    (exposedSetupState?.onNodePageUrlClick ?? onNodePageUrlClick)(nodePagePath.value, null, false, false);
+}
+
+async function runPathFinderQuickRequest() {
+    const hash = selectedNode.value?.destination_hash;
+    if (!hash || pathfinderInProgress.value) return;
+    pathfinderInProgress.value = true;
+    try {
+        await runDestinationPathFinder(window.api, hash, "quick");
+        ToastUtils.success(t("nomadnet.path_finder_request_sent"));
+        await (exposedSetupState?.reloadNodePage ?? reloadNodePage)();
+    } catch (e) {
+        console.error("path finder quick request failed", e);
+        ToastUtils.error(t("nomadnet.path_finder_failed"));
+    } finally {
+        pathfinderInProgress.value = false;
+    }
+}
+
+async function runPathFinderForceFind() {
+    const hash = selectedNode.value?.destination_hash;
+    if (!hash || pathfinderInProgress.value) return;
+    pathfinderInProgress.value = true;
+    try {
+        const { path } = await runDestinationPathFinder(window.api, hash, "force", {
+            forceTimeout: 15,
+        });
+        if (path) {
+            ToastUtils.success(t("nomadnet.path_finder_found"));
+            await (exposedSetupState?.reloadNodePage ?? reloadNodePage)();
+        } else {
+            ToastUtils.error(t("nomadnet.path_finder_not_found"));
+        }
+    } catch (e) {
+        console.error("path finder force find failed", e);
+        ToastUtils.error(t("nomadnet.path_finder_failed"));
+    } finally {
+        pathfinderInProgress.value = false;
+    }
+}
+
+async function runPathFinderDropAndRequest() {
+    const hash = selectedNode.value?.destination_hash;
+    if (!hash || pathfinderInProgress.value) return;
+    pathfinderInProgress.value = true;
+    try {
+        await runDestinationPathFinder(window.api, hash, "drop_then_request", {
+            onDropPathError: (e) => console.warn("drop-path failed (continuing)", e),
+        });
+        ToastUtils.success(t("nomadnet.path_finder_dropped_and_requested"));
+        await (exposedSetupState?.reloadNodePage ?? reloadNodePage)();
+    } catch (e) {
+        console.error("path finder drop+request failed", e);
+        ToastUtils.error(t("nomadnet.path_finder_failed"));
+    } finally {
+        pathfinderInProgress.value = false;
+    }
+}
+
+function loadLatestArchiveSnapshot() {
+    if (props.isPrivate) {
+        return;
+    }
+    if (pageArchives.value && pageArchives.value.length > 0) {
+        loadArchivedPage(pageArchives.value[0].id);
+        return;
+    }
+    pendingLoadLatestArchive.value = true;
+    fetchArchives();
+    ToastUtils.info(t("nomadnet.path_finder_archive_loading"));
+}
+
+async function loadPreviousNodePage() {
+    // get the previous path from history, or do nothing
+    const previousNodePagePath = nodePagePathHistory.value.pop();
+    if (!previousNodePagePath) {
+        return;
+    }
+
+    // load the page
+    (exposedSetupState?.onNodePageUrlClick ?? onNodePageUrlClick)(previousNodePagePath, null, null, true);
+}
+
+function rememberHistoryPosition() {
+    historyPosition.value = captureHistoryPosition(historyPosition.value);
+}
+
+function hasNomadBackTarget() {
+    if (nodePagePathHistory.value.length > 0) {
+        return true;
+    }
+    if (selectedNode.value) {
+        return true;
+    }
+    return Boolean((props.destinationHash || "").trim());
+}
+
+function consumeNomadBack() {
+    if (nodePagePathHistory.value.length > 0) {
+        (exposedSetupState?.loadPreviousNodePage ?? loadPreviousNodePage)();
+        return;
+    }
+    returnToNomadAnnounces();
+}
+
+function returnToNomadAnnounces() {
+    // The close button drops a tab that was opened on a node. System
+    // back should land on the announce list instead.
+    const startedOnNode = _startedWithDestination;
+    _startedWithDestination = false;
+    onCloseNodeViewer();
+    _startedWithDestination = startedOnNode;
+}
+
+function parseNomadnetworkUrl(url) {
+    if (typeof url !== "string" || url === "") {
+        return null;
+    }
+    // parse relative urls
+    if (url.startsWith(":")) {
+        // remove leading ":"
+        var path = url.substring(1);
+
+        // if page path is empty we should load default page path
+        if (path === "") {
+            path = defaultNodePagePath.value;
+        }
+        const queryIndex = path.indexOf("?");
+        return {
+            destination_hash: null,
+            // node hash was not in provided url
+            path: queryIndex >= 0 ? path.substring(0, queryIndex) : path,
+            query: queryIndex >= 0 ? path.substring(queryIndex + 1) : null,
+        };
+    }
+
+    // parse absolute urls such as 00000000000000000000000000000000:/page/index.mu
+    if (url.includes(":")) {
+        // parse destination hash and url
+        const [destinationHash, ...relativeUrl] = url.split(":");
+
+        // ensure destination is expected length and hex encoded
+        if (/^[a-fA-F0-9]{32}$/.test(destinationHash)) {
+            const joined = relativeUrl.join(":");
+            const queryIndex = joined.indexOf("?");
+            return {
+                // The backend echoes hashes lowercase; uppercase input
+                // would miss every download callback key.
+                destination_hash: destinationHash.toLowerCase(),
+                path: queryIndex >= 0 ? joined.substring(0, queryIndex) : joined,
+                query: queryIndex >= 0 ? joined.substring(queryIndex + 1) : null,
+            };
+        }
+    }
+
+    // parse relative page/file urls (e.g. /file/artifact`g=reticulum|r=lxmf)
+    if (url.startsWith("/page/") || url.startsWith("/file/")) {
+        const queryIndex = url.indexOf("?");
+        return {
+            destination_hash: null,
+            path: queryIndex >= 0 ? url.substring(0, queryIndex) : url,
+            query: queryIndex >= 0 ? url.substring(queryIndex + 1) : null,
+        };
+    }
+
+    // parse node id only
+    if (/^[a-fA-F0-9]{32}$/.test(url)) {
+        return {
+            destination_hash: url.toLowerCase(),
+            path: defaultNodePagePath.value,
+            query: null,
+        };
+    }
+
+    // unsupported url
+    return null;
+}
+
+async function onNodePageUrlClick(url, options = null, addToHistory = true, useCache = false, navOptions = {}) {
+    let fieldData = [];
+    if (options && typeof options === "object" && !Array.isArray(options)) {
+        useCache = false;
+        fieldData = options;
+    } else if (options === "*") {
+        useCache = false; // we want to send another request with the field data
+        // Scope to this tab only. Inactive tabs stay mounted with v-show.
+        const inputs = nomadPageRoot.value.querySelectorAll(".nodeContainer input, .nodeContainer textarea");
+        const inputValues = {};
+        for (const input of inputs) {
+            if (input.type === "radio" || input.type === "checkbox") {
+                // Only add if the input is checked
+                if (input.checked) {
+                    inputValues[input.name] = input.value;
                 }
-                if (entry.sent || entry.downloadId != null) {
-                    abandonNomadDownload(entry.requestId, entry.downloadId);
+            } else {
+                // For other input types, just get the value
+                inputValues[input.name || input.id || input.type] = input.value;
+            }
+        }
+        fieldData = inputValues;
+    } else if (options !== null && options !== "") {
+        useCache = false;
+        // split options into an array of names
+        const validNames = options.split("|");
+
+        // Select inputs within this tab's container only
+        const inputs = nomadPageRoot.value.querySelectorAll(".nodeContainer input, .nodeContainer textarea");
+        const inputValues = {};
+
+        // Filter inputs by name and handle their values
+        for (const input of inputs) {
+            if (validNames.includes(input.name)) {
+                if (input.type === "radio" || input.type === "checkbox") {
+                    // Only add if the input is checked
+                    if (input.checked) {
+                        inputValues[input.name] = input.value;
+                    }
+                } else {
+                    // For other input types, just get the value
+                    inputValues[input.name] = input.value;
                 }
             }
-            this.nomadnetFileDownloadCallbacks = {};
-            this.currentFileDownloadId = null;
+        }
+        fieldData = inputValues;
+    }
+    const httpHref = typeof url === "string" ? LinkUtils.httpUrlHrefOrNull(url.trim()) : null;
+    if (httpHref) {
+        window.open(httpHref, "_blank", "noopener,noreferrer");
+        return;
+    }
+
+    // lxmf urls should open the conversation (not a Nomad node tab)
+    const urlTrimmed = typeof url === "string" ? url.trim() : "";
+    const normalizedLxmf = Utils.normalizeMeshchatHashHex(urlTrimmed);
+    const lxmfLower = urlTrimmed.toLowerCase();
+    if (normalizedLxmf.length === 32 && (lxmfLower.startsWith("lxmf@") || lxmfLower.startsWith("lxmf://"))) {
+        const destinationHash = normalizedLxmf;
+        const routeName = isPopoutMode.value ? "messages-popout" : "messages";
+        await currentRouter().push({
+            name: routeName,
+            params: {
+                destinationHash: destinationHash,
+            },
+        });
+        return;
+    }
+
+    // attempt to parse url
+    const parsedUrl = parseNomadnetworkUrl(url);
+    if (parsedUrl != null) {
+        // reset archive states
+        isShowingArchivedVersion.value = false;
+        archivedAt.value = null;
+        hasArchivesForCurrentPage.value = false;
+        pageArchives.value = [];
+        isArchiveDropdownOpen.value = false;
+
+        // use parsed destination hash, or fallback to selected node destination hash
+        const destinationHash = parsedUrl.destination_hash || selectedNode.value?.destination_hash || null;
+        if (!destinationHash) {
+            ToastUtils.warning(t("nomadnet.select_node_to_browse"));
+            return;
+        }
+
+        // download file into the shared downloads manager so it
+        // survives this tab closing
+        if (parsedUrl.path.startsWith("/file/") || parsedUrl.path.startsWith("/media/")) {
+            let filePath = parsedUrl.path;
+            let fileData = parsedUrl.query;
+            const pathBacktickIndex = filePath.indexOf("`");
+            if (pathBacktickIndex >= 0) {
+                fileData = filePath.substring(pathBacktickIndex + 1);
+                filePath = filePath.substring(0, pathBacktickIndex);
+            }
+            const started = startNomadDownload({
+                destinationHash,
+                filePath,
+                data: fileData,
+                isPrivate: Boolean(props.isPrivate),
+            });
+            if (started?.id && !pageDownloadIds.value.includes(started.id)) {
+                pageDownloadIds.value.push(started.id);
+            }
+            if (started?.alreadyRunning) {
+                ToastUtils.info(t("nomadnet.download_already_running"));
+            }
+            emptyNomadUrlInput.value = "";
+            return;
+        }
+
+        // update selected node, so relative urls work correctly when returned by the new node
+        selectedNode.value = resolveNodeForHash(destinationHash);
+
+        // navigate to node page
+        emptyNomadUrlInput.value = "";
+        (exposedSetupState?.loadNodePage ?? loadNodePage)(
+            destinationHash,
+            parsedUrl.path,
+            fieldData,
+            addToHistory,
+            useCache,
+            navOptions
+        );
+        return;
+    }
+
+    // unsupported url
+    ToastUtils.warning(t("nomadnet.unsupported_url") + url);
+}
+
+function nomadDownloadFileName(nomadnetFileDownload) {
+    const fromName = nomadnetFileDownload?.file_name;
+    if (typeof fromName === "string" && fromName) {
+        return fromName;
+    }
+    const path = nomadnetFileDownload?.file_path;
+    if (typeof path === "string" && path) {
+        return path.split("/").pop() || path;
+    }
+    return "download";
+}
+
+function formatBytesPerSecond(bytesPerSecond) {
+    return Utils.formatBytesPerSecond(bytesPerSecond);
+}
+
+function onNodeClick(node) {
+    const hash = node?.destination_hash;
+    const resolved = hash ? resolveNodeForHash(hash) : node;
+    const title =
+        resolved?.custom_display_name ||
+        resolved?.display_name ||
+        node?.custom_display_name ||
+        node?.display_name ||
+        null;
+    if (shouldOpenInNewTab(hash, {})) {
+        emitOpenNode(hash, defaultNodePagePath.value, title, {
+            activate: true,
+        });
+        return;
+    }
+    selectedNode.value = resolved || node;
+    (exposedSetupState?.loadNodePage ?? loadNodePage)(hash, defaultNodePagePath.value);
+}
+
+async function onRenameFavourite(favourite) {
+    // ask user for new display name
+    const displayName = await DialogUtils.prompt(t("nomadnet.rename_favourite"));
+    if (displayName == null) {
+        return;
+    }
+    const trimmed = typeof displayName === "string" ? displayName.trim() : "";
+    if (!trimmed) {
+        return;
+    }
+    try {
+        // rename on server
+        await window.api.post(apiPath(`/favourites/${favourite.destination_hash}/rename`), {
+            display_name: trimmed,
+        });
+
+        // reload favourites
+        await getFavourites();
+        const dh = favourite.destination_hash;
+        if (nodes.value[dh]) {
+            nodes.value[dh] = {
+                ...nodes.value[dh],
+                custom_display_name: trimmed,
+                display_name: trimmed,
+            };
+        }
+        if (selectedNode.value?.destination_hash === dh) {
+            selectedNode.value = {
+                ...selectedNode.value,
+                custom_display_name: trimmed,
+                display_name: trimmed,
+            };
+        }
+    } catch (e) {
+        console.log(e);
+        ToastUtils.error(t("nomadnet.failed_rename_favourite"));
+    }
+}
+
+async function onRemoveFavourite(favourite) {
+    // ask user to confirm
+    if (!(await DialogUtils.confirm(t("nomadnet.remove_favourite_confirm")))) {
+        return;
+    }
+    removeFavourite(favourite);
+}
+
+function onCloseNodeViewer() {
+    // clear selected node
+    selectedNode.value = null;
+    if (props.embedded) {
+        if (_startedWithDestination) {
+            emit("close-tab");
+            return;
+        }
+        // A browse tab keeps its list context. Emitting navigate with
+        // an empty hash resets the tab state instead of destroying it.
+        emit("navigate", {
+            destinationHash: "",
+            pagePath: "",
+            title: "",
+        });
+        return;
+    }
+    if (isPopoutMode.value) {
+        window.close();
+        return;
+    }
+
+    // update current route
+    const routeName = isPopoutMode.value ? "nomadnetwork-popout" : "nomadnetwork";
+    const routeOptions = {
+        name: routeName,
+    };
+    if (!isPopoutMode.value && currentRoute()?.query) {
+        routeOptions.query = {
+            ...currentRoute().query,
+        };
+    }
+    currentRouter().replace(routeOptions);
+}
+
+function getNomadnetPageDownloadCallbackKey(destinationHash, pagePath) {
+    return `${destinationHash}:${pagePath}`;
+}
+
+function getNomadnetFileDownloadCallbackKey(destinationHash, filePath) {
+    return `${destinationHash}:${filePath}`;
+}
+
+function decodeBase64ToBytes(base64) {
+    const binary = atob(base64 || "");
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+}
+
+function appendDownloadChunk(chunkBuffers, downloadId, chunkPayload) {
+    if (downloadId == null) {
+        return;
+    }
+    const entry = chunkBuffers[downloadId] || {
+        chunks: [],
+        bytes: 0,
+    };
+    const chunk = decodeBase64ToBytes(chunkPayload.chunk_b64);
+    if (entry.bytes + chunk.length > NOMAD_DOWNLOAD_BUFFER_MAX_BYTES) {
+        // Over the backend payload cap: drop the buffered chunks so a
+        // hostile or orphaned transfer cannot grow memory unbounded.
+        delete chunkBuffers[downloadId];
+        return;
+    }
+    entry.chunks.push(chunk);
+    entry.bytes += chunk.length;
+    chunkBuffers[downloadId] = entry;
+}
+
+function consumeDownloadChunkBytes(chunkBuffers, downloadId) {
+    const entry = chunkBuffers[downloadId];
+    delete chunkBuffers[downloadId];
+    const chunks = entry?.chunks || [];
+    const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    const merged = new Uint8Array(totalLength);
+    let offset = 0;
+    for (const chunk of chunks) {
+        merged.set(chunk, offset);
+        offset += chunk.length;
+    }
+    return merged;
+}
+
+function consumeDownloadChunksAsText(chunkBuffers, downloadId) {
+    return new TextDecoder("utf-8").decode(consumeDownloadChunkBytes(chunkBuffers, downloadId));
+}
+
+function consumeDownloadChunksAsBase64(chunkBuffers, downloadId) {
+    return Utils.arrayBufferToBase64(consumeDownloadChunkBytes(chunkBuffers, downloadId));
+}
+
+function toggleArchiveDropdown() {
+    isArchiveDropdownOpen.value = !isArchiveDropdownOpen.value;
+    if (isArchiveDropdownOpen.value) {
+        fetchArchives();
+        nextTick(() => positionArchiveDropdown());
+    }
+}
+
+function positionArchiveDropdown() {
+    const viewer = nodeViewerRoot.value;
+    const anchor = [archiveAnchorMobile.value, archiveAnchorDesktop.value].find((el) => el && el.offsetParent !== null);
+    if (!viewer || !anchor) {
+        return;
+    }
+    const viewerRect = viewer.getBoundingClientRect();
+    const anchorRect = anchor.getBoundingClientRect();
+    archiveDropdownStyle.value = {
+        top: `${anchorRect.bottom - viewerRect.top + 4}px`,
+        right: `${Math.max(8, viewerRect.right - anchorRect.right)}px`,
+    };
+}
+
+function onNodeContainerTouchStart(e) {
+    const touch = e.touches[0];
+    if (!touch) {
+        return;
+    }
+    const el = e.currentTarget;
+    navTouchStartX.value = touch.clientX;
+    navTouchStartY.value = touch.clientY;
+    navTouchStartScrollTop.value = el.scrollTop;
+    navSwipeEdgeActive.value = touch.clientX - el.getBoundingClientRect().left <= NAV_SWIPE_EDGE_PX;
+    navSwipeBackDistance.value = 0;
+    navPullDistance.value = 0;
+}
+
+function onNodeContainerTouchMove(e) {
+    const touch = e.touches[0];
+    if (!touch) {
+        return;
+    }
+    const dx = touch.clientX - navTouchStartX.value;
+    const dy = touch.clientY - navTouchStartY.value;
+    if (navSwipeEdgeActive.value && isNavSwipeBackMotion(dx, dy) && nodePagePathHistory.value.length > 0) {
+        navSwipeBackDistance.value = computeNavSwipeBackDistance(dx, dy);
+        navPullDistance.value = 0;
+        return;
+    }
+    // Reversing direction mid-gesture must cancel a swipe that had
+    // already armed, otherwise touchend fires on a stale distance.
+    navSwipeBackDistance.value = 0;
+    const el = e.currentTarget;
+    navPullDistance.value = computeNavPullDistance(dx, dy, navTouchStartScrollTop.value, el.scrollTop);
+}
+
+function onNodeContainerTouchEnd() {
+    finishNavGesture(navSwipeBackDistance.value, navPullDistance.value);
+}
+
+function onNodeContainerTouchCancel() {
+    // An interrupted gesture (alert, gesture conflict) is not a
+    // completed swipe or pull, so it must not trigger either action.
+    resetNavGestureState();
+}
+
+function finishNavGesture(swipeDistance, pullDistance) {
+    const goBack = swipeDistance >= NAV_SWIPE_BACK_TRIGGER_PX && nodePagePathHistory.value.length > 0;
+    const refresh = !goBack && pullDistance >= NAV_PULL_TRIGGER_PX;
+    resetNavGestureState();
+    if (goBack) {
+        (exposedSetupState?.loadPreviousNodePage ?? loadPreviousNodePage)();
+    } else if (refresh) {
+        (exposedSetupState?.reloadNodePage ?? reloadNodePage)();
+    }
+}
+
+function resetNavGestureState() {
+    navSwipeEdgeActive.value = false;
+    navSwipeBackDistance.value = 0;
+    navPullDistance.value = 0;
+}
+
+function onCrashTabNavGesture(gesture) {
+    if (!gesture || typeof gesture !== "object") {
+        return;
+    }
+    if (!props.isActive) {
+        return;
+    }
+    const kind = gesture.kind;
+    if (kind !== "swipe-back" && kind !== "pull") {
+        return;
+    }
+    const distance = Number(gesture.distance) || 0;
+    if (gesture.phase === "progress") {
+        applyFrameNavGestureProgress(kind, distance);
+        return;
+    }
+    if (gesture.phase === "end") {
+        finishNavGesture(kind === "swipe-back" ? distance : 0, kind === "pull" ? distance : 0);
+        return;
+    }
+    if (gesture.phase === "cancel") {
+        resetNavGestureState();
+    }
+}
+
+function applyFrameNavGestureProgress(kind, distance) {
+    if (kind === "swipe-back") {
+        // Mirror the container path: without history the edge swipe
+        // shows no feedback at all.
+        navSwipeEdgeActive.value = true;
+        navSwipeBackDistance.value =
+            nodePagePathHistory.value.length > 0 ? Math.min(distance, NAV_SWIPE_BACK_MAX_PX) : 0;
+        if (navSwipeBackDistance.value > 0) {
+            navPullDistance.value = 0;
+        }
+        return;
+    }
+    navPullDistance.value = Math.min(distance, NAV_PULL_MAX_PX);
+    if (navPullDistance.value > 0) {
+        navSwipeBackDistance.value = 0;
+    }
+}
+
+function fetchArchives() {
+    if (props.isPrivate) {
+        pageArchives.value = [];
+        isLoadingArchives.value = false;
+        return;
+    }
+    if (!selectedNode.value || !nodePagePath.value) return;
+    const parsed = parseNomadnetworkUrl(nodePagePath.value);
+    if (!parsed) return;
+    isLoadingArchives.value = true;
+    const sent = WebSocketConnection.send(
+        JSON.stringify({
+            type: "nomadnet.page.archives.get",
+            destination_hash: selectedNode.value.destination_hash,
+            page_path: parsed.path,
+        })
+    );
+    if (!sent) {
+        isLoadingArchives.value = false;
+    }
+}
+
+function loadArchivedPage(archiveId) {
+    if (props.isPrivate) {
+        return;
+    }
+    isArchiveDropdownOpen.value = false;
+
+    // Same teardown as loadNodePage so an in-flight page load cannot
+    // overwrite the archived content, and partial refresh timers do
+    // not keep arming mesh downloads into the archived frame.
+    nodePageRequestSequence.value += 1;
+    pendingNomadPageCancelWithoutId.value = false;
+    pageRenderAborted.value = false;
+    isCrashTabRendering.value = false;
+    clearPartials();
+    cancelStaleImageDownloads();
+    crashTabImages.value = [];
+    const parsedCurrent = parseNomadnetworkUrl(nodePagePath.value || "");
+    const currentDh = parsedCurrent?.destination_hash || selectedNode.value?.destination_hash;
+    const currentPath = parsedCurrent?.path;
+    if (currentDh && currentPath) {
+        retireNomadPageDownloadEntry(getNomadnetPageDownloadCallbackKey(currentDh, currentPath));
+    }
+    const previousDownloadId = currentPageDownloadId.value;
+    if (previousDownloadId !== null) {
+        currentPageDownloadId.value = null;
+        purgeDownloadCallbacksForId(previousDownloadId);
+        WebSocketConnection.send(
+            JSON.stringify({
+                type: "nomadnet.download.cancel",
+                download_id: previousDownloadId,
+            })
+        );
+    }
+    isLoadingNodePage.value = true;
+    isShowingArchivedVersion.value = false;
+    archivedAt.value = null;
+    nodePageProgress.value = 0;
+    pageLoadStartedAt.value = Date.now();
+    nodePageLoadPhase.value = null;
+    const archive = pageArchives.value.find((a) => a.id === archiveId);
+    if (archive) {
+        nodePagePath.value = `${archive.destination_hash}:${archive.page_path}`;
+        nodePagePathUrlInput.value = nodePagePath.value;
+    }
+
+    // Own the reply even when the local archive list is empty or stale.
+    // Without this, ownsNomadPageDownloadEvent rejects path-mismatched
+    // archive payloads and isLoadingNodePage stays true forever.
+    archiveDownloadSeq.value += 1;
+    const downloadId = -archiveDownloadSeq.value;
+    currentPageDownloadId.value = downloadId;
+    const sent = WebSocketConnection.send(
+        JSON.stringify({
+            type: "nomadnet.page.archive.load",
+            archive_id: archiveId,
+            download_id: downloadId,
+        })
+    );
+    if (sent === false) {
+        isLoadingNodePage.value = false;
+        nodePageLoadPhase.value = null;
+        currentPageDownloadId.value = null;
+        ToastUtils.error(t("nomadnet.tab_restore_failed"));
+    }
+}
+
+function manualArchive() {
+    if (props.isPrivate) {
+        ToastUtils.info(t("nomadnet.private_browsing_hint"));
+        return;
+    }
+    if (!selectedNode.value || !nodePagePath.value || !nodePageContent.value) return;
+    ToastUtils.info(t("nomadnet.archiving_page"));
+    const parsed = parseNomadnetworkUrl(nodePagePath.value);
+    if (!parsed) return;
+    WebSocketConnection.send(
+        JSON.stringify({
+            type: "nomadnet.page.archive.add",
+            destination_hash: selectedNode.value.destination_hash,
+            page_path: parsed.path,
+            content: nodePageContent.value,
+        })
+    );
+}
+
+function formatDate(dateStr) {
+    if (!dateStr) return "Unknown Date";
+    const date = new Date(dateStr);
+    if (isNaN(date.getTime())) return "Invalid Date";
+    return date.toLocaleString();
+}
+
+function formatShortDuration(ms) {
+    if (ms == null || ms < 0) {
+        return "";
+    }
+    if (ms < 1000) {
+        return `${Math.round(ms)} ms`;
+    }
+    const s = ms / 1000;
+    if (s < 60) {
+        return s < 10 ? `${s.toFixed(1)} s` : `${Math.round(s)} s`;
+    }
+    const m = Math.floor(s / 60);
+    const rs = Math.round(s - m * 60);
+    return `${m}m ${rs}s`;
+}
+
+async function getNodePath(destinationHash) {
+    selectedNodePath.value = null;
+    try {
+        const response = await getDestinationPath(window.api, destinationHash, {});
+        selectedNodePath.value = response.data.path;
+    } catch (e) {
+        console.log(e);
+    }
+}
+
+async function identify(destinationHash) {
+    await toggleIdentifyOnConnect(destinationHash);
+}
+
+async function toggleIdentifyOnConnect(destinationHash) {
+    if (props.isPrivate) {
+        ToastUtils.info(t("nomadnet.private_browsing_hint"));
+        return;
+    }
+    if (!destinationHash) {
+        return;
+    }
+    const currentlyOn = favourites.value.some(
+        (favourite) => favourite.destination_hash === destinationHash && Boolean(favourite.identify_on_connect)
+    );
+    const enable = !currentlyOn;
+    try {
+        if (enable) {
+            if (!(await DialogUtils.confirm(t("nomadnet.identify_confirm")))) {
+                return;
+            }
+        }
+        const node = selectedNode.value?.destination_hash === destinationHash ? selectedNode.value : null;
+        const existing = favourites.value.find((favourite) => favourite.destination_hash === destinationHash);
+        const displayName = resolveFavouriteUpsertDisplayName(
+            node ||
+                existing || {
+                    destination_hash: destinationHash,
+                },
+            existing,
+            t("nomadnet.unknown_node")
+        );
+        await window.api.post(apiPath(`/favourites/${destinationHash}/identify-on-connect`), {
+            enabled: enable,
+            display_name: displayName,
+            aspect: "nomadnetwork.node",
+        });
+        await getFavourites();
+        if (enable) {
+            (exposedSetupState?.reloadNodePage ?? reloadNodePage)();
+        }
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message ?? t("nomadnet.identify_on_connect_failed"));
+    }
+}
+
+function getHashPopoutValue() {
+    const hash = window.location.hash || "";
+    const match = hash.match(/popout=([^&]+)/);
+    return match ? decodeURIComponent(match[1]) : null;
+}
+
+function downloadNomadNetFile(
+    destinationHash,
+    filePath,
+    data,
+    onSuccessCallback,
+    onFailureCallback,
+    onProgressCallback
+) {
+    try {
+        // set callbacks for nomadnet filePath download
+        const callbackKey = getNomadnetFileDownloadCallbackKey(destinationHash, filePath);
+        const previous = nomadnetFileDownloadCallbacks.value[callbackKey];
+        // The replaced entry may have an in-flight backend transfer;
+        // cancel it or its late events can tag or fail the
+        // replacement download.
+        if (previous && previous.downloadId != null) {
+            WebSocketConnection.send(
+                JSON.stringify({
+                    type: "nomadnet.download.cancel",
+                    download_id: previous.downloadId,
+                })
+            );
+            if (currentFileDownloadId.value === previous.downloadId) {
+                currentFileDownloadId.value = null;
+            }
+        }
+        // The backend echoes request_id on every event for this
+        // transfer, letting the handlers drop events from a
+        // superseded request for the same file.
+        const requestId = data && data.request_id != null ? data.request_id : `nf-${++nomadRequestSeq.value}`;
+        const entry = {
+            onSuccessCallback: onSuccessCallback,
+            onFailureCallback: onFailureCallback,
+            onProgressCallback: onProgressCallback,
+            requestId: requestId,
+        };
+        nomadnetFileDownloadCallbacks.value[callbackKey] = entry;
+
+        // ask reticulum to download file from nomadnet
+        const payload = {
+            type: "nomadnet.file.download",
+            request_id: requestId,
+            nomadnet_file_download: {
+                destination_hash: destinationHash,
+                file_path: filePath,
+                private: Boolean(props.isPrivate),
+            },
+        };
+        if (data != null) {
+            payload.nomadnet_file_download.data = data;
+        }
+        const payloadStr = JSON.stringify(payload);
+        if (!WebSocketConnection.send(payloadStr)) {
+            delete nomadnetFileDownloadCallbacks.value[callbackKey];
+            if (onFailureCallback) {
+                onFailureCallback(t("nomadnet.websocket_not_connected"));
+            }
+        } else {
+            // kept so resendInFlightNomadDownloads() can re-issue
+            // this request after a websocket reconnect
+            entry.payload = payloadStr;
+            entry.sent = true;
+        }
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+function downloadNomadNetPage(
+    destinationHash,
+    pagePath,
+    fieldData,
+    onSuccessCallback,
+    onFailureCallback,
+    onProgressCallback,
+    options = {}
+) {
+    const primary = options.primary === true;
+    const callbackKey = getNomadnetPageDownloadCallbackKey(destinationHash, pagePath);
+    const previous = nomadnetPageDownloadCallbacks.value[callbackKey];
+    if (previous && typeof previous.cancelPendingSend === "function") {
+        previous.cancelPendingSend();
+    }
+    // The replaced entry may have an in-flight backend transfer;
+    // cancel it or its late events can tag or fail the replacement
+    // download.
+    if (previous && previous.downloadId != null) {
+        WebSocketConnection.send(
+            JSON.stringify({
+                type: "nomadnet.download.cancel",
+                download_id: previous.downloadId,
+            })
+        );
+        if (currentPageDownloadId.value === previous.downloadId) {
+            currentPageDownloadId.value = null;
+        }
+    }
+
+    // The backend echoes request_id on every event for this
+    // transfer, letting the handlers drop events from a superseded
+    // request for the same page.
+    const requestId = `np-${++nomadRequestSeq.value}`;
+    const payload = JSON.stringify({
+        type: "nomadnet.page.download",
+        request_id: requestId,
+        nomadnet_page_download: {
+            destination_hash: destinationHash,
+            page_path: pagePath,
+            field_data: fieldData,
+            private: Boolean(props.isPrivate),
         },
+    });
+    let pendingTimer = null;
+    let onWsRetry = null;
+    let pendingCancelled = false;
+    const requestToken = Symbol("nomad-page-download");
+    const cancelPendingSend = () => {
+        pendingCancelled = true;
+        if (pendingTimer != null) {
+            clearTimeout(pendingTimer);
+            pendingTimer = null;
+        }
+        if (onWsRetry) {
+            LiveTransport.off("connected", onWsRetry);
+            LiveTransport.off("ready", onWsRetry);
+            onWsRetry = null;
+        }
+    };
+    const entry = {
+        onSuccessCallback: onSuccessCallback,
+        onFailureCallback: onFailureCallback,
+        onProgressCallback: onProgressCallback,
+        primary,
+        requestId,
+        requestToken,
+        cancelPendingSend,
+    };
+    nomadnetPageDownloadCallbacks.value[callbackKey] = entry;
+    const isCurrentEntry = () => {
+        const current = nomadnetPageDownloadCallbacks.value[callbackKey];
+        return Boolean(current) && current.requestToken === requestToken && !pendingCancelled;
+    };
+    const failNotConnected = () => {
+        const stillCurrent = nomadnetPageDownloadCallbacks.value[callbackKey]?.requestToken === requestToken;
+        cancelPendingSend();
+        if (!stillCurrent) {
+            return;
+        }
+        delete nomadnetPageDownloadCallbacks.value[callbackKey];
+        const reason = typeof t === "function" ? t("nomadnet.websocket_not_connected") : "websocket_not_connected";
+        if (onFailureCallback) {
+            onFailureCallback(reason);
+            return;
+        }
+        if (primary && isLoadingNodePage.value) {
+            isLoadingNodePage.value = false;
+            nodePageLoadPhase.value = null;
+            currentPageDownloadId.value = null;
+            nodePageContent.value = `Failed loading page: ${reason}`;
+            ToastUtils.error(t("nomadnet.failed_to_load_page"));
+        }
+    };
+    const trySend = () => {
+        if (WebSocketConnection.send(payload)) {
+            // kept so resendInFlightNomadDownloads() can re-issue
+            // this request after a websocket reconnect
+            entry.payload = payload;
+            entry.sent = true;
+            cancelPendingSend();
+            return true;
+        }
+        return false;
+    };
+    try {
+        if (trySend()) {
+            return;
+        }
+        // Bootstrap / reconnect race: queue until the socket is usable.
+        onWsRetry = () => {
+            if (!isCurrentEntry()) {
+                cancelPendingSend();
+                return;
+            }
+            if (!trySend()) {
+                failNotConnected();
+            }
+        };
+        LiveTransport.on("connected", onWsRetry);
+        LiveTransport.on("ready", onWsRetry);
+        pendingTimer = setTimeout(() => {
+            pendingTimer = null;
+            if (!isCurrentEntry()) {
+                cancelPendingSend();
+                return;
+            }
+            if (typeof LiveTransport.isOpen === "function" && LiveTransport.isOpen()) {
+                onWsRetry();
+                return;
+            }
+            failNotConnected();
+        }, 20000);
+    } catch (e) {
+        console.error(e);
+        failNotConnected();
+    }
+}
+
+function cancelPageDownload() {
+    if (!isLoadingNodePage.value && currentPageDownloadId.value === null) {
+        cancelCrashTabRender();
+        return;
+    }
+    const downloadId = currentPageDownloadId.value;
+    const parsed = parseNomadnetworkUrl(nodePagePath.value || "");
+    const dh = parsed?.destination_hash || selectedNode.value?.destination_hash;
+    const pathPart = parsed?.path;
+    if (dh && pathPart) {
+        const key = getNomadnetPageDownloadCallbackKey(dh, pathPart);
+        retireNomadPageDownloadEntry(key);
+    }
+    nodePageRequestSequence.value += 1;
+    if (downloadId !== null) {
+        pendingNomadPageCancelWithoutId.value = false;
+        currentPageDownloadId.value = null;
+        purgeDownloadCallbacksForId(downloadId);
+        WebSocketConnection.send(
+            JSON.stringify({
+                type: "nomadnet.download.cancel",
+                download_id: downloadId,
+            })
+        );
+    } else {
+        pendingNomadPageCancelWithoutId.value = true;
+    }
+    applyPageDownloadCancelledUi();
+}
+
+function retireNomadPageDownloadEntry(key) {
+    const entry = nomadnetPageDownloadCallbacks.value[key];
+    if (!entry) {
+        return;
+    }
+    entry.cancelPendingSend?.();
+    if (entry.sent && entry.downloadId == null) {
+        nomadnetPageDownloadCallbacks.value[key] = {
+            cancelled: true,
+        };
+    } else {
+        delete nomadnetPageDownloadCallbacks.value[key];
+    }
+}
+
+function purgeDownloadCallbacksForId(downloadId) {
+    if (downloadId == null) {
+        return;
+    }
+    for (const map of [
+        nomadnetPageDownloadCallbacks.value,
+        nomadnetFileDownloadCallbacks.value,
+        nomadImageDownloadCallbacks.value,
+    ]) {
+        for (const [key, entry] of Object.entries(map || {})) {
+            if (entry && entry.downloadId === downloadId) {
+                entry.cancelPendingSend?.();
+                delete map[key];
+                if (map === nomadImageDownloadCallbacks.value) {
+                    dropNomadImageFileCallback(entry);
+                }
+            }
+        }
+    }
+}
+
+function dropNomadImageFileCallback(context) {
+    if (!context) {
+        return;
+    }
+    const fileKey = getNomadnetFileDownloadCallbackKey(context.destinationHash, context.filePath);
+    const fileEntry = nomadnetFileDownloadCallbacks.value[fileKey];
+    if (fileEntry && (fileEntry.requestId == null || fileEntry.requestId === context.requestId)) {
+        delete nomadnetFileDownloadCallbacks.value[fileKey];
+    }
+}
+
+function downloadPercent(item) {
+    return Math.max(0, Math.min(100, Math.round((Number(item?.progress) || 0) * 100)));
+}
+
+function downloadPhaseLabel(phase) {
+    if (phase === "finding_path") {
+        return t("nomadnet.load_phase_finding_path");
+    }
+    if (phase === "establishing_link") {
+        return t("nomadnet.load_phase_establishing_link");
+    }
+    if (phase === "requesting_page") {
+        return t("nomadnet.download_phase_requesting");
+    }
+    if (phase === "transferring") {
+        return t("nomadnet.download_phase_transferring");
+    }
+    return "";
+}
+
+function downloadEtaLabel(item) {
+    const eta = displayDownloadEta(item, nomadDownloads.now);
+    if (eta == null) {
+        return downloadPhaseLabel(item?.phase) || t("nomadnet.download_time_unknown");
+    }
+    return t("nomadnet.download_time_left", {
+        time: formatDownloadEta(eta),
+    });
+}
+
+function releasePageOwnedFileTransfers() {
+    for (const entry of Object.values(nomadnetFileDownloadCallbacks.value || {})) {
+        if (!entry || entry.cancelled) {
+            continue;
+        }
+        if (entry.sent || entry.downloadId != null) {
+            abandonNomadDownload(entry.requestId, entry.downloadId);
+        }
+    }
+    nomadnetFileDownloadCallbacks.value = {};
+    currentFileDownloadId.value = null;
+}
+
+const defaultNodePagePath = computed(() => {
+    const p = useConfigStore().config?.nomad_default_page_path;
+    return typeof p === "string" && p.startsWith("/page/") ? p : "/page/index.mu";
+});
+
+const standaloneContextHasActivePage = computed(() => {
+    return Boolean(selectedNode.value && nodePagePath.value);
+});
+
+const selectedNodeIdentifiesOnConnect = computed(() => {
+    const hash = selectedNode.value?.destination_hash;
+    if (!hash) {
+        return false;
+    }
+    return identifiesOnConnect(hash);
+});
+
+const standaloneContextCanDownloadPage = computed(() => {
+    return Boolean(
+        nodePageContent.value &&
+        nodePagePath.value &&
+        !isFailedPageContent(nodePageContent.value) &&
+        !isCancelledPageContent(nodePageContent.value) &&
+        !pageRenderAborted.value
+    );
+});
+
+const activePageFileDownloads = computed(() => {
+    void nomadDownloads.now;
+    const ids = pageDownloadIds.value;
+    return nomadDownloads.items.filter(
+        (item) => ids.includes(item.id) && (item.status === "downloading" || item.status === "queued")
+    );
+});
+
+const showCancelledPageState = computed(() => {
+    if (isLoadingNodePage.value || isCrashTabRendering.value) {
+        return false;
+    }
+    return pageRenderAborted.value || isCancelledPageContent(nodePageContent.value);
+});
+
+const showEmptyPageState = computed(() => {
+    if (isLoadingNodePage.value || isCrashTabRendering.value || showCancelledPageState.value) {
+        return false;
+    }
+    if (isFailedPageContent(nodePageContent.value)) {
+        return false;
+    }
+    return nodePageContent.value == null || nodePageContent.value === "";
+});
+
+const showPageBusyBanner = computed(() => {
+    return isLoadingNodePage.value || isCrashTabRendering.value;
+});
+
+const pageBusyBannerLine = computed(() => {
+    if (isLoadingNodePage.value) {
+        return nomadnetPageLoadingLine.value;
+    }
+    return t("nomadnet.load_phase_default");
+});
+
+const showCrashTabHost = computed(() => {
+    if (!selectedNode.value || !nodePagePath.value) {
+        return false;
+    }
+    if (showCancelledPageState.value) {
+        return false;
+    }
+    if (isFailedPageContent(nodePageContent.value)) {
+        return false;
+    }
+    if (showEmptyPageState.value) {
+        return false;
+    }
+    // Keep the iframe mounted during download/render so it stays warm and dark.
+    // Keep the iframe mounted during download/render so it stays warm and dark.
+    return true;
+});
+
+const crashTabPageContent = computed(() => {
+    if (isLoadingNodePage.value) {
+        return "";
+    }
+    if (isCancelledPageContent(nodePageContent.value) || isFailedPageContent(nodePageContent.value)) {
+        return "";
+    }
+    return nodePageContent.value || "";
+});
+
+const canRetryCrashTabRender = computed(() => {
+    return Boolean(
+        pageRenderAborted.value &&
+        nodePageContent.value &&
+        !isCancelledPageContent(nodePageContent.value) &&
+        !isFailedPageContent(nodePageContent.value)
+    );
+});
+
+const selectedNodeImageLoadingPolicy = computed({
+    get() {
+        const hash = selectedNode.value?.destination_hash;
+        if (!hash) {
+            return "inherit";
+        }
+        const override = nomadImagePerNodePolicies.value[hash];
+        return sanitizeImagePolicy(override) || "inherit";
     },
-};
+    set(value) {
+        const hash = selectedNode.value?.destination_hash;
+        if (!hash) {
+            return;
+        }
+        const safe = sanitizeImagePolicy(value) || "inherit";
+        const next = { ...nomadImagePerNodePolicies.value };
+        if (safe === "inherit") {
+            delete next[hash];
+        } else {
+            next[hash] = safe;
+        }
+        nomadImagePerNodePolicies.value = next;
+    },
+});
+
+const imagePolicyOptions = computed(() => {
+    return [
+        {
+            value: "inherit",
+            label: t("nomadnet.image_loading_policy_inherit"),
+        },
+        {
+            value: "never",
+            label: t("nomadnet.image_loading_policy_never_short"),
+        },
+        {
+            value: "manual",
+            label: t("nomadnet.image_loading_policy_manual_short"),
+        },
+        {
+            value: "auto",
+            label: t("nomadnet.image_loading_policy_auto_short"),
+        },
+        {
+            value: "always",
+            label: t("nomadnet.image_loading_policy_always_short"),
+        },
+    ];
+});
+
+const selectedNodeImagePolicyLabel = computed(() => {
+    const active = imagePolicyOptions.value.find((o) => o.value === selectedNodeImageLoadingPolicy.value);
+    return active ? active.label : "";
+});
+
+const selectedNodeImagesAutoLoad = computed(() => {
+    const hash = selectedNode.value?.destination_hash;
+    if (!hash) {
+        return false;
+    }
+    return ["auto", "always"].includes(getNomadImagePolicy(hash));
+});
+
+const nomadMicronWasmFeatureEffective = computed(() => {
+    return isMicronWasmBundled() && (useConfigStore().config || {}).nomad_micron_wasm_enabled === true;
+});
+
+const micronParserGoRepoUrl = computed(() => {
+    return "https://github.com/Quad4-Software/micron-parser-go";
+});
+
+const nomadMicronWasmActive = computed(() => {
+    const engineWasm = (useConfigStore().config?.nomad_micron_default_engine || "js") === "wasm";
+    return (
+        nomadMicronWasmFeatureEffective.value &&
+        nomadMicronWasmReady.value === true &&
+        typeof globalThis.micronConvert === "function" &&
+        engineWasm
+    );
+});
+
+const nomadRenderOptions = computed(() => {
+    const c = useConfigStore().config || {};
+    const engineWasm = (c.nomad_micron_default_engine || "js") === "wasm";
+    return {
+        renderMarkdown: c.nomad_render_markdown_enabled !== false,
+        renderHtml: c.nomad_render_html_enabled !== false,
+        renderPlaintext: c.nomad_render_plaintext_enabled !== false,
+        nomadDestinationHash: selectedNode.value?.destination_hash || null,
+        nomad_micron_wasm_use:
+            nomadMicronWasmFeatureEffective.value && nomadMicronWasmReady.value === true && engineWasm,
+        locale: typeof uiI18nRef?.locale === "string" ? uiI18nRef.locale : "en",
+    };
+});
+
+const nomadBrowserRendererChip = computed(() => {
+    if (!selectedNode.value || !nodePagePath.value) {
+        return null;
+    }
+    if (isShowingNodePageSource.value) {
+        return null;
+    }
+    const [p] = nodePagePath.value.split("`");
+    const pathLower = (p || "").toLowerCase();
+    const micronGoRelease = micronWasmReleaseLabel.value || "\u2014";
+    const plainChip = (labelKey, detailKey, detailParams) => {
+        const detail = detailKey ? t(detailKey, detailParams ?? {}) : "";
+        return {
+            label: t(labelKey),
+            popoverVariant: null,
+            tooltipBody: detail,
+        };
+    };
+    if (pathLower.endsWith(".mu")) {
+        if (nomadMicronWasmActive.value) {
+            return {
+                label: t("nomadnet.renderer_chip_micron_wasm"),
+                popoverVariant: "wasm_active",
+                micronGoRelease,
+            };
+        }
+        const wasmPreferred =
+            nomadMicronWasmFeatureEffective.value &&
+            (useConfigStore().config?.nomad_micron_default_engine || "js") === "wasm";
+        if (wasmPreferred && !nomadMicronWasmReady.value) {
+            return {
+                label: t("nomadnet.renderer_chip_micron_js"),
+                popoverVariant: "wasm_pending",
+                micronGoRelease,
+            };
+        }
+        return plainChip("nomadnet.renderer_chip_micron_js", "nomadnet.renderer_hint_micron_js");
+    }
+    if (pathLower.endsWith(".md")) {
+        return plainChip("nomadnet.renderer_chip_markdown", "nomadnet.renderer_hint_markdown");
+    }
+    if (pathLower.endsWith(".html")) {
+        return plainChip("nomadnet.renderer_chip_html", "nomadnet.renderer_hint_html");
+    }
+    if (pathLower.endsWith(".txt")) {
+        return plainChip("nomadnet.renderer_chip_plaintext", "nomadnet.renderer_hint_plaintext");
+    }
+    return null;
+});
+
+const nodePagePathIsMicronMu = computed(() => {
+    if (!nodePagePath.value) {
+        return false;
+    }
+    const [p] = nodePagePath.value.split("`");
+    return (p || "").toLowerCase().endsWith(".mu");
+});
+
+const showMicronRendererInMobileMenu = computed(() => {
+    if (!wasmBundled.value || !selectedNode.value || !nodePagePath.value || isShowingNodePageSource.value) {
+        return false;
+    }
+    return nodePagePathIsMicronMu.value;
+});
+
+const blockedDestinations = computed(() => {
+    return useIdentityStore().blockedDestinations;
+});
+
+const popoutRouteType = computed(() => {
+    if (currentRoute()?.meta?.popoutType) {
+        return currentRoute().meta.popoutType;
+    }
+    return currentRoute()?.query?.popout ?? getHashPopoutValue();
+});
+
+const isPopoutMode = computed(() => {
+    return popoutRouteType.value === "nomad";
+});
+
+const navbarPageStats = computed(() => {
+    if (lastPageLoadDurationMs.value == null || lastPageContentBytes.value == null || !selectedNodePath.value) {
+        return null;
+    }
+    return {
+        duration: formatShortDuration(lastPageLoadDurationMs.value),
+        sizeLabel: Utils.formatBytes(lastPageContentBytes.value),
+    };
+});
+
+const nomadnetPageLoadingLine = computed(() => {
+    const phase = nodePageLoadPhase.value;
+    if (!phase) {
+        return t("nomadnet.load_phase_default");
+    }
+    const key = `nomadnet.load_phase_${phase}`;
+    const translated = t(key);
+    const base = typeof translated === "string" && translated !== key ? translated : t("nomadnet.load_phase_default");
+    if (nodePageProgress.value > 0 && (phase === "transferring" || phase === "requesting_page")) {
+        return `${base} (${nodePageProgress.value}%)`;
+    }
+    return base;
+});
+
+const crashTabContentKey = computed(() => {
+    // Change detector only. Do not Micron-parse on the shell thread.
+    if (!nodePagePath.value || nodePageContent.value == null) {
+        return "";
+    }
+    return `${isShowingNodePageSource.value ? "src" : "page"}:${nodePagePath.value}:${nodePageContent.value.length}`;
+});
+
+const nomadCrashTabContentClass = computed(() => {
+    if (isShowingNodePageSource.value) {
+        return "source bg-black";
+    }
+    if (!nodePagePath.value) {
+        return "";
+    }
+    const [p] = nodePagePath.value.split("`");
+    const pl = (p || "").toLowerCase();
+    const classes = [];
+    if (pl.endsWith(".mu") || pl.endsWith(".md") || pl.endsWith(".html")) {
+        classes.push("nomad-page-rich");
+    }
+    if (pl.endsWith(".html")) {
+        classes.push("nomad-page-html-host");
+    } else if (pl.endsWith(".md")) {
+        classes.push("nomad-markdown-host");
+    } else if (pl.endsWith(".mu")) {
+        classes.push("bg-black");
+    } else {
+        classes.push("plaintext-page");
+    }
+    if (nomadRenderedShellFullBleed.value) {
+        classes.push("pad");
+        if (nomadShellDark.value) {
+            classes.push("nomad-shell-dark");
+        }
+    }
+    return classes.join(" ");
+});
+
+const nomadCrashTabColor = computed(() => {
+    if (isShowingNodePageSource.value) {
+        return "#dddddd";
+    }
+    if (nomadRenderedShellFullBleed.value) {
+        return nomadShellDark.value ? "#f3f4f6" : "#111827";
+    }
+    if (!nodePagePath.value) {
+        return "#dddddd";
+    }
+    const [p] = nodePagePath.value.split("`");
+    const pl = (p || "").toLowerCase();
+    if (pl.endsWith(".mu")) {
+        // Match micron-parser DEFAULT_FG_DARK.
+        return "#dddddd";
+    }
+    return "#f3f4f6";
+});
+
+const nomadCrashTabBackground = computed(() => {
+    // Do not feed pageShellBackground (from shell-background postMessage) back
+    // into the iframe. That re-triggered full renders and stuck Loading page.
+    if (isShowingNodePageSource.value) {
+        return "#000000";
+    }
+    if (!nodePagePath.value) {
+        return "#000000";
+    }
+    const [p] = nodePagePath.value.split("`");
+    const pl = (p || "").toLowerCase();
+    if (pl.endsWith(".mu")) {
+        const fromHeader = micronHeaderBackgroundCss.value;
+        if (fromHeader) {
+            return fromHeader;
+        }
+        return "#000000";
+    }
+    if (pl.endsWith(".txt") || !pl.includes(".")) {
+        return "#000000";
+    }
+    return "transparent";
+});
+
+const micronHeaderBackgroundCss = computed(() => {
+    if (!nodePageContent.value || typeof nodePageContent.value !== "string") {
+        return null;
+    }
+    if (!nodePagePath.value) {
+        return null;
+    }
+    const [p] = nodePagePath.value.split("`");
+    if (!(p || "").toLowerCase().endsWith(".mu")) {
+        return null;
+    }
+    try {
+        const { bg } = MicronParser.prototype.parseHeaderTags.call(null, nodePageContent.value);
+        if (!bg || bg === "default") {
+            return null;
+        }
+        return MicronParser.prototype.colorToCss.call(null, bg);
+    } catch (e) {
+        console.warn("nomadnet: parse micron #!bg= failed", e);
+    }
+    return null;
+});
+
+const hasPageLoadFailed = computed(() => {
+    if (isLoadingNodePage.value) {
+        return false;
+    }
+    if (!selectedNode.value) {
+        return false;
+    }
+    return isFailedPageContent(nodePageContent.value);
+});
+
+const nodeContainerOverflowClass = computed(() => {
+    // The rendered page lives in the crash-tab frame and scrolls
+    // inside itself. If the shell container stays scrollable here,
+    // padding and subpixel layout can make it a hair taller than its
+    // slot and surface a second slider next to the frame's (and the
+    // fixed frame tracks the oversized host rect). Keep scrolling
+    // only for the state banners, which are real flow content.
+    const stateShown =
+        showPageBusyBanner.value ||
+        showCancelledPageState.value ||
+        isFailedPageContent(nodePageContent.value) ||
+        showEmptyPageState.value;
+    if (showCrashTabHost.value && !stateShown) {
+        return "overflow-y-hidden";
+    }
+    return "overflow-y-auto";
+});
+
+const nodeContainerShellStyle = computed(() => {
+    if (nomadRenderedShellFullBleed.value && pageShellBackground.value) {
+        return {
+            background: pageShellBackground.value,
+        };
+    }
+    const muBg = micronHeaderBackgroundCss.value;
+    if (muBg) {
+        return {
+            background: muBg,
+        };
+    }
+    return null;
+});
+
+const nomadShellDark = computed(() => {
+    if (!nomadRenderedShellFullBleed.value) {
+        return true;
+    }
+    const bg = pageShellBackground.value;
+    if (!bg || typeof bg !== "string") {
+        return false;
+    }
+    const lower = bg.toLowerCase().replace(/\s/g, "");
+    if (lower === "#000" || lower === "#000000" || lower === "black" || lower === "rgb(0,0,0)") {
+        return true;
+    }
+    const rgbMatch = lower.match(/^rgba?\((\d+),(\d+),(\d+)/);
+    if (rgbMatch) {
+        const r = Number(rgbMatch[1]);
+        const g = Number(rgbMatch[2]);
+        const b = Number(rgbMatch[3]);
+        const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        return luminance < 0.45;
+    }
+    return false;
+});
+
+const nomadRenderedShellFullBleed = computed(() => {
+    if (!nodePagePath.value || isShowingNodePageSource.value) {
+        return false;
+    }
+    if (isLoadingNodePage.value) {
+        return false;
+    }
+    if (isFailedPageContent(nodePageContent.value) || isCancelledPageContent(nodePageContent.value)) {
+        return false;
+    }
+    if (pageRenderAborted.value) {
+        return false;
+    }
+    const [p] = nodePagePath.value.split("`");
+    if ((p || "").toLowerCase().endsWith(".mu")) {
+        return false;
+    }
+    return true;
+});
+
+watch(nomadNetworkSidebarCollapsed, (collapsed) => {
+    saveFeatureSidebarCollapsed("nomadnetwork", collapsed);
+});
+
+watch(crashTabContentKey, () => {
+    loadedPartialIds.value = {};
+    crashTabPartials.value = [];
+});
+
+watch(nomadRenderedShellFullBleed, () => {
+    syncPageShellBackground();
+});
+
+watch(
+    selectedNode,
+    () => {
+        checkIfSelectedNodeBlocked();
+    },
+    { deep: true }
+);
+
+watch(
+    blockedDestinations,
+    () => {
+        checkIfSelectedNodeBlocked();
+    },
+    { deep: true }
+);
+
+function beforeRouteLeave(_to, _from, next) {
+    if (props.embedded) {
+        next();
+        return;
+    }
+    if (!shouldConsumeNomadBack(historyPosition.value, hasNomadBackTarget())) {
+        next();
+        return;
+    }
+    afterHistoryRewind(() => consumeNomadBack());
+    next(false);
+}
+
+onBeforeRouteLeave(beforeRouteLeave);
+
+onMounted(() => {
+    exposedSetupState = getCurrentInstance()?.setupState ?? null;
+
+    rememberHistoryPosition();
+    // listen for websocket messages
+    onWsEvent(WS_EVENTS.ANNOUNCE, onNomadAnnounceEvent);
+    onWsEvent(WS_EVENTS.NOMADNET_PAGE_DOWNLOAD, onNomadPageDownloadEvent);
+    onWsEvent(WS_EVENTS.NOMADNET_FILE_DOWNLOAD, onNomadFileDownloadEvent);
+    onWsEvent(WS_EVENTS.NOMADNET_DOWNLOAD_CANCELLED, onNomadDownloadCancelledEvent);
+    onWsEvent(WS_EVENTS.NOMADNET_PAGE_ARCHIVES, onNomadPageArchivesEvent);
+    onWsEvent(WS_EVENTS.NOMADNET_PAGE_ARCHIVE_ADDED, onNomadPageArchiveAddedEvent);
+    onWsEvent(WS_EVENTS.ERROR, onWsErrorEvent);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    GlobalEmitter.on(MICRON_WASM_OVERRIDE_CHANGED_EVENT, refreshMicronWasmReleaseLabel);
+    window.addEventListener(NOMAD_DISPLAY_MODE_EVENT, onNomadDisplayModeChanged);
+    refreshMicronWasmReleaseLabel();
+    watch(
+        () => useConfigStore().config?.nomad_micron_wasm_enabled,
+        async (enabled) => {
+            if (!isMicronWasmBundled()) {
+                nomadMicronWasmReady.value = false;
+                return;
+            }
+            if (!enabled) {
+                nomadMicronWasmReady.value = false;
+                return;
+            }
+            invalidateNomadMicronWasmPreload();
+            nomadMicronWasmReady.value = await preloadNomadMicronWasm();
+        }
+    );
+    watch(
+        () => useConfigStore().config?.nomad_micron_default_engine,
+        () => {
+            if (nodePageContent.value && nodePagePathIsMicronMu.value) {
+                const content = nodePageContent.value;
+                nodePageContent.value = null;
+                nextTick(() => {
+                    nodePageContent.value = content;
+                    beginCrashTabRenderWait();
+                });
+            }
+        }
+    );
+    if (isMicronWasmBundled() && useConfigStore().config?.nomad_micron_wasm_enabled === true) {
+        preloadNomadMicronWasm().then((ok) => {
+            nomadMicronWasmReady.value = ok === true;
+        });
+    }
+
+    // load nomadnetwork node if a destination hash was provided on page load
+    const bootstrapHash = (props.destinationHash || "").trim();
+    if (bootstrapHash) {
+        const bootstrapPath = props.embedded ? props.initialPath : currentRoute().query.path;
+        const bootstrapArchiveId = props.embedded ? null : currentRoute().query.archive_id;
+        (async () => {
+            await getNomadnetworkNodeAnnounce(bootstrapHash);
+            selectedNode.value = resolveNodeForHash(bootstrapHash);
+            getNodePath(bootstrapHash);
+            if (bootstrapArchiveId) {
+                await loadArchivedPage(bootstrapArchiveId);
+            } else if (bootstrapPath) {
+                await onNodePageUrlClick(`${bootstrapHash}:${bootstrapPath}`);
+            } else {
+                await onNodePageUrlClick(`${bootstrapHash}:${defaultNodePagePath.value}`);
+            }
+        })();
+    }
+    getFavourites();
+    getNomadnetworkNodeAnnounces();
+
+    // update info every few seconds (slower when live transport is ready)
+    startFavouritesPollInterval();
+    _liveTransportReadyWatch = watch(
+        () => useNetworkStore().liveTransportReady,
+        () => {
+            startFavouritesPollInterval();
+        }
+    );
+    _nomadVis = {
+        hidden: documentIsHidden(),
+    };
+    _nomadResume = {
+        last: null,
+    };
+    _nomadFavouritesVisibilityHandler = () => {
+        const edge = noteVisibilityEdge(_nomadVis, documentIsHidden());
+        if (!edge.changed) {
+            return;
+        }
+        if (edge.becameHidden) {
+            if (reloadInterval.value) {
+                clearInterval(reloadInterval.value);
+                reloadInterval.value = null;
+            }
+            return;
+        }
+        startFavouritesPollInterval();
+        if (shouldPollFavourites() && takeVisibleResume(_nomadResume)) {
+            getFavourites();
+        }
+    };
+    if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", _nomadFavouritesVisibilityHandler);
+    }
+    GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    nextTick(() => scheduleProcessPartials());
+});
+onBeforeUnmount(() => {
+    if (processPartialsRaf.value != null) {
+        cancelAnimationFrame(processPartialsRaf.value);
+        processPartialsRaf.value = null;
+    }
+    clearInterval(reloadInterval.value);
+    if (_nomadFavouritesVisibilityHandler && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", _nomadFavouritesVisibilityHandler);
+        _nomadFavouritesVisibilityHandler = null;
+    }
+    if (typeof _liveTransportReadyWatch === "function") {
+        _liveTransportReadyWatch();
+        _liveTransportReadyWatch = null;
+    }
+    GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    window.removeEventListener(NOMAD_DISPLAY_MODE_EVENT, onNomadDisplayModeChanged);
+    nodesListAbortController.value?.abort();
+    nodeDetailAbortController.value?.abort();
+    clearPartials();
+    clearNomadImageState();
+    if (isLoadingNodePage.value || currentPageDownloadId.value !== null) {
+        cancelPageDownload();
+    }
+    nomadPageDownloadChunkBuffers.value = {};
+    nomadFileDownloadChunkBuffers.value = {};
+    for (const entry of Object.values(nomadnetPageDownloadCallbacks.value || {})) {
+        entry?.cancelPendingSend?.();
+    }
+    nomadnetPageDownloadCallbacks.value = {};
+    releasePageOwnedFileTransfers();
+    nomadImageDownloadCallbacks.value = {};
+    teardownMultilineExpansion();
+    offWsEvent(WS_EVENTS.ANNOUNCE, onNomadAnnounceEvent);
+    offWsEvent(WS_EVENTS.NOMADNET_PAGE_DOWNLOAD, onNomadPageDownloadEvent);
+    offWsEvent(WS_EVENTS.NOMADNET_FILE_DOWNLOAD, onNomadFileDownloadEvent);
+    offWsEvent(WS_EVENTS.NOMADNET_DOWNLOAD_CANCELLED, onNomadDownloadCancelledEvent);
+    offWsEvent(WS_EVENTS.NOMADNET_PAGE_ARCHIVES, onNomadPageArchivesEvent);
+    offWsEvent(WS_EVENTS.NOMADNET_PAGE_ARCHIVE_ADDED, onNomadPageArchiveAddedEvent);
+    offWsEvent(WS_EVENTS.ERROR, onWsErrorEvent);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    GlobalEmitter.off(MICRON_WASM_OVERRIDE_CHANGED_EVENT, refreshMicronWasmReleaseLabel);
+});
+
+defineExpose({
+    activePageFileDownloads,
+    addFavourite,
+    cancelPageDownload,
+    cancelStaleImageDownloads,
+    canRetryCrashTabRender,
+    clearPartials,
+    configStore,
+    consumeNomadBack,
+    crashTabImages,
+    crashTabPartials,
+    currentFileDownloadId,
+    currentPageDownloadId,
+    defaultNodePagePath,
+    downloadEtaLabel,
+    downloadNomadNetFile,
+    downloadNomadNetPage,
+    downloadPageToDisk,
+    favourites,
+    fetchArchives,
+    formatShortDuration,
+    getNomadImageDataUrl,
+    getNomadImagePolicy,
+    getNomadnetPageDownloadCallbackKey,
+    hasPageLoadFailed,
+    historyPosition,
+    identify,
+    isCancelledPageContent,
+    isFailedPageContent,
+    isLoadingArchives,
+    isLoadingNodePage,
+    isSearchingNodes,
+    isShowingNodePageSource,
+    loadArchivedPage,
+    loadedPartialIds,
+    loadNodePage,
+    loadNomadImage,
+    manualArchive,
+    micronHeaderBackgroundCss,
+    navPullDistance,
+    navSwipeBackDistance,
+    navSwipeEdgeActive,
+    nodeContainerOverflowClass,
+    nodePageCache,
+    nodePageContent,
+    nodePageLoadPhase,
+    nodePagePath,
+    nodePagePathHistory,
+    nodePagePathIsMicronMu,
+    nodes,
+    nomadBrowserTabActions,
+    nomadCrashTabBackground,
+    nomadCrashTabColor,
+    nomadCrashTabContentClass,
+    nomadFileDownloadChunkBuffers,
+    nomadImageCache,
+    nomadImageDownloadCallbacks,
+    nomadImagePerNodePolicies,
+    nomadnetFileDownloadCallbacks,
+    nomadnetPageDownloadCallbacks,
+    nomadPageDownloadChunkBuffers,
+    onBulkAddFavouritesFromAnnounces,
+    onCloseNodeViewer,
+    onCrashTabAborted,
+    onCrashTabContextMenu,
+    onCrashTabNavGesture,
+    onCrashTabShellBackground,
+    onNodeClick,
+    onNodeContainerTouchCancel,
+    onNodeContainerTouchEnd,
+    onNodeContainerTouchMove,
+    onNodeContainerTouchStart,
+    onNodePageUrlClick,
+    onNodesSearchChanged,
+    onPageContextMenu,
+    onWebsocketMessage,
+    onWsErrorEvent,
+    ownsNomadImageDownloadEvent,
+    ownsNomadPageDownloadEvent,
+    pageArchives,
+    pageBusyBannerLine,
+    pagePartials,
+    pageRenderAborted,
+    pageShellBackground,
+    parseNomadnetworkUrl,
+    partialIdsByKey,
+    partialRefreshByKey,
+    partialRefreshTimers,
+    pendingNomadPageCancelWithoutId,
+    processPartials,
+    reloadNodePage,
+    renderPageContent,
+    resendInFlightNomadDownloads,
+    resolveNodeForHash,
+    resolveNomadImageDestination,
+    retryCrashTabRender,
+    runStandaloneContextAction,
+    selectedNode,
+    selectedNodeIdentifiesOnConnect,
+    selectedNodeImagesAutoLoad,
+    setCrashTabImage,
+    setNomadImageCacheEntry,
+    showCancelledPageState,
+    showCrashTabHost,
+    showEmptyPageState,
+    showMicronRendererInMobileMenu,
+    showPageBusyBanner,
+    showPageSource,
+    standaloneContextMenu,
+    toggleFavouriteFromContext,
+    toggleIdentifyOnConnect,
+    hasNomadBackTarget,
+    loadPreviousNodePage,
+    updateNodeFromAnnounce,
+    beforeRouteLeave,
+    get config() {
+        return configStore.config;
+    },
+    set config(v) {
+        configStore.config = v;
+    },
+});
 </script>
 
 <style>

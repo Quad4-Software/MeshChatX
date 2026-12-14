@@ -1113,8 +1113,9 @@
     </div>
 </template>
 
-<script>
-import { mapStores } from "pinia";
+<script setup>
+import { computed, reactive, ref, watch, nextTick, onMounted, onUnmounted, getCurrentInstance } from "vue";
+import { useI18n } from "vue-i18n";
 import { useConfigStore } from "../../js/stores/configStore";
 import { useIdentityStore } from "../../js/stores/identityStore";
 import { useNetworkStore } from "../../js/stores/networkStore";
@@ -1134,7 +1135,6 @@ import GlobalEmitter from "../../js/GlobalEmitter";
 import { apiPath, EMITTER_EVENTS, STORAGE_KEYS } from "../../js/constants";
 import MarkdownRenderer from "../../js/MarkdownRenderer";
 import ToastUtils from "../../js/ToastUtils";
-import { getCurrentInstance } from "vue";
 import { useSidebarDrag } from "../../js/messages/useSidebarDrag.js";
 import { sortConversationsPinnedFirst } from "../../js/lxmfConversationListSync";
 import { MIN_VIRTUAL_SIDEBAR_ITEMS } from "../../js/sidebarListVirtual.js";
@@ -1143,10 +1143,8 @@ import SidebarFilterBar from "./SidebarFilterBar.vue";
 import { isCustomFilterId, loadSidebarFilterLayout, matchesCustomQuery } from "../../js/messages/sidebarFilters.js";
 import { shouldOpenCustomContextMenu } from "../../js/contextMenuUtils.js";
 
-// Sort-timestamp cache keyed by peer object identity. Keeps the sort computed
-// pure: no writes to reactive peer objects, and a re-announced peer object
-// (or one whose updated_at string changed) recomputes instead of reusing a
-// stale timestamp.
+defineOptions({ name: "MessagesSidebar" });
+
 const peerSortTsCache = new WeakMap();
 
 function sortTimestampForPeer(peer) {
@@ -1160,779 +1158,711 @@ function sortTimestampForPeer(peer) {
     return ts;
 }
 
-export default {
-    name: "MessagesSidebar",
-    components: {
-        EmptyState,
-        LoadingState,
-        Skeleton,
-        MaterialDesignIcon,
-        SearchInput,
-        LxmfUserIcon,
-        SidebarVirtualList,
-        SidebarFilterBar,
-        ContextMenuDivider,
-        ContextMenuItem,
-        ContextMenuPanel,
-        ContextMenuSectionLabel,
-    },
-    props: {
-        peers: {
-            type: Object,
-            required: true,
-        },
-        conversations: {
-            type: Array,
-            required: true,
-        },
-        folders: {
-            type: Array,
-            default: () => [],
-        },
-        selectedFolderId: {
-            type: [Number, String],
-            default: null,
-        },
-        selectedDestinationHash: {
-            type: String,
-            default: "",
-        },
-        conversationSearchTerm: {
-            type: String,
-            default: "",
-        },
-        filterUnreadOnly: {
-            type: Boolean,
-            default: false,
-        },
-        filterFailedOnly: {
-            type: Boolean,
-            default: false,
-        },
-        filterHasAttachmentsOnly: {
-            type: Boolean,
-            default: false,
-        },
-        isLoading: {
-            type: Boolean,
-            default: false,
-        },
-        isLoadingMore: {
-            type: Boolean,
-            default: false,
-        },
-        hasMoreConversations: {
-            type: Boolean,
-            default: false,
-        },
-        isLoadingMoreAnnounces: {
-            type: Boolean,
-            default: false,
-        },
-        isSearchingAnnounces: {
-            type: Boolean,
-            default: false,
-        },
-        hasMoreAnnounces: {
-            type: Boolean,
-            default: false,
-        },
-        peersSearchTerm: {
-            type: String,
-            default: "",
-        },
-        totalPeersCount: {
-            type: Number,
-            default: 0,
-        },
-        pinnedPeerHashes: {
-            type: Array,
-            default: () => [],
-        },
-        collapsed: {
-            type: Boolean,
-            default: false,
-        },
-        sidebarPosition: {
-            type: String,
-            default: "left",
-            validator: (v) => v === "left" || v === "right",
-        },
-    },
-    emits: [
-        "conversation-click",
-        "conversation-hover",
-        "peer-click",
-        "conversation-search-changed",
-        "conversation-filter-changed",
-        "peers-search-changed",
-        "ingest-paper-message",
-        "load-more",
-        "load-more-announces",
-        "announces-tab-activated",
-        "folder-click",
-        "create-folder",
-        "rename-folder",
-        "delete-folder",
-        "move-to-folder",
-        "bulk-mark-as-read",
-        "mark-all-as-read",
-        "bulk-delete",
-        "export-folders",
-        "import-folders",
-        "messages-imported",
-        "toggle-conversation-pin",
-        "toggle-collapse",
-        "conversation-drag-start",
-        "conversation-drag-end",
-        "open-in-split",
-    ],
-    setup() {
-        const inst = getCurrentInstance();
-        return {
-            MIN_VIRTUAL_SIDEBAR_ITEMS,
-            ...useSidebarDrag({
-                emit: (...args) => inst?.proxy.$emit(...args),
-                t: (key, params) => inst?.proxy.$t(key, params),
-            }),
-        };
-    },
-    data() {
-        let foldersExpanded;
-        let storedFoldersExpanded = null;
-        try {
-            if (typeof localStorage !== "undefined") {
-                storedFoldersExpanded = localStorage.getItem(STORAGE_KEYS.FOLDERS_EXPANDED);
-            }
-        } catch {
-            // ignore
+function initialFoldersExpanded(folders, conversations) {
+    let storedFoldersExpanded = null;
+    try {
+        if (typeof localStorage !== "undefined") {
+            storedFoldersExpanded = localStorage.getItem(STORAGE_KEYS.FOLDERS_EXPANDED);
         }
-        if (storedFoldersExpanded !== null) {
-            foldersExpanded = storedFoldersExpanded !== "false";
-        } else {
-            // Fresh/empty inbox: start collapsed so mobile doesn't waste space
-            // on an empty Folders block. The header still expands on tap.
-            foldersExpanded = !((this.folders?.length ?? 0) === 0 && this.conversations.length === 0);
-        }
-        return {
-            tab: "conversations",
-            timeAgoTick: 0,
-            foldersExpanded,
-            selectionMode: false,
-            selectedHashes: new Set(),
-            folderMenu: {
-                show: false,
-            },
-            moveMenu: {
-                show: false,
-            },
-            contextMenu: {
-                show: false,
-                x: 0,
-                y: 0,
-                targetHash: null,
-                targetContact: null,
-            },
+    } catch {
+        // ignore
+    }
+    if (storedFoldersExpanded !== null) {
+        return storedFoldersExpanded !== "false";
+    }
+    return !((folders?.length ?? 0) === 0 && conversations.length === 0);
+}
 
-            smUp: typeof window !== "undefined" ? window.innerWidth >= 640 : true,
-            conversationLongPressTimer: null,
-            conversationLongPressFired: false,
-            convoFavOnly: false,
-            convoCustomIds: new Set(),
-            annFilterIds: new Set(),
-            // id -> query map for custom filters, refreshed from the bar
-            convoCustomQueries: {},
-            annCustomQueries: {},
-            enabledInterfacesCount: null,
-        };
+const props = defineProps({
+    peers: { type: Object, required: true },
+    conversations: { type: Array, required: true },
+    folders: { type: Array, default: () => [] },
+    selectedFolderId: { type: [Number, String], default: null },
+    selectedDestinationHash: { type: String, default: "" },
+    conversationSearchTerm: { type: String, default: "" },
+    filterUnreadOnly: { type: Boolean, default: false },
+    filterFailedOnly: { type: Boolean, default: false },
+    filterHasAttachmentsOnly: { type: Boolean, default: false },
+    isLoading: { type: Boolean, default: false },
+    isLoadingMore: { type: Boolean, default: false },
+    hasMoreConversations: { type: Boolean, default: false },
+    isLoadingMoreAnnounces: { type: Boolean, default: false },
+    isSearchingAnnounces: { type: Boolean, default: false },
+    hasMoreAnnounces: { type: Boolean, default: false },
+    peersSearchTerm: { type: String, default: "" },
+    totalPeersCount: { type: Number, default: 0 },
+    pinnedPeerHashes: { type: Array, default: () => [] },
+    collapsed: { type: Boolean, default: false },
+    sidebarPosition: {
+        type: String,
+        default: "left",
+        validator: (v) => v === "left" || v === "right",
     },
-    computed: {
-        ...mapStores(useConfigStore),
-        networkReady() {
-            return useNetworkStore().networkReady;
-        },
-        effectiveCollapsed() {
-            return this.collapsed && this.smUp;
-        },
-        collapsedSidebarConversations() {
-            return this.displayedConversations.slice(0, 5);
-        },
-        isRightSidebar() {
-            return this.sidebarPosition === "right";
-        },
-        edgeBorderClass() {
-            return this.isRightSidebar ? "border-l" : "border-r";
-        },
-        selectionEdgeBorderClass() {
-            return this.isRightSidebar ? "border-r-2" : "border-l-2";
-        },
-        collapsedStripChevronIcon() {
-            return this.isRightSidebar ? "chevron-left" : "chevron-right";
-        },
-        expandedTabBarChevronIcon() {
-            return this.isRightSidebar ? "chevron-right" : "chevron-left";
-        },
-        collapsedConversationIconStyle() {
-            return { width: "36px", height: "36px" };
-        },
-        sidebarRootClass() {
-            const base = "flex flex-col min-h-0 transition-[width] duration-300 ease-in-out overflow-hidden";
-            if (this.effectiveCollapsed) {
-                return `${base} w-16 min-w-16 max-w-16`;
-            }
-            return `${base} w-full sm:w-80 sm:min-w-80 md:max-lg:w-64 md:max-lg:min-w-64 lg:w-80 lg:min-w-80`;
-        },
-        isFilterActive() {
-            return (
-                this.conversationSearchTerm !== "" ||
-                this.filterUnreadOnly ||
-                this.filterFailedOnly ||
-                this.filterHasAttachmentsOnly ||
-                this.convoFavOnly
-            );
-        },
-        activeConversationFilterIds() {
-            const ids = [];
-            if (this.filterUnreadOnly) {
-                ids.push("unread");
-            }
-            if (this.filterFailedOnly) {
-                ids.push("failed");
-            }
-            if (this.filterHasAttachmentsOnly) {
-                ids.push("attachments");
-            }
-            if (this.convoFavOnly) {
-                ids.push("favourites");
-            }
-            ids.push(...this.convoCustomIds);
-            return ids;
-        },
-        activeAnnounceFilterIds() {
-            return [...this.annFilterIds];
-        },
-        blockedDestinations() {
-            return useIdentityStore().blockedDestinations;
-        },
-        pinnedSet() {
-            return new Set(this.pinnedPeerHashes || []);
-        },
-        isContextTargetPinned() {
-            return Boolean(this.contextMenu.targetHash && this.pinnedSet.has(this.contextMenu.targetHash));
-        },
-        displayedConversations() {
-            const ordered = sortConversationsPinnedFirst(this.conversations, this.pinnedSet);
-            let filtered = ordered;
-            if (this.convoFavOnly) {
-                filtered = filtered.filter((c) => this.pinnedSet.has(c.destination_hash));
-            }
-            for (const id of this.convoCustomIds) {
-                const query = this.convoCustomQueries[id];
-                filtered = filtered.filter((c) => matchesCustomQuery(c, query));
-            }
-            return filtered;
-        },
-        peersCount() {
-            return Object.keys(this.peers).length;
-        },
-        peersOrderedByLatestAnnounce() {
-            const peers = Object.values(this.peers);
-            const timedPeers = peers.map((p) => ({
-                p,
-                t: sortTimestampForPeer(p),
-            }));
-            timedPeers.sort((a, b) => b.t - a.t);
-            return timedPeers.map((tp) => tp.p);
-        },
-        searchedPeers() {
-            const search = (this.peersSearchTerm || "").toLowerCase();
-            const ordered = this.peersOrderedByLatestAnnounce;
-            return ordered.filter((peer) => {
-                if (this.annFilterIds.size > 0 && !this.announcePeerMatches(peer)) {
-                    return false;
-                }
-                if (!search) {
-                    return true;
-                }
-                const matchesDisplayName = String(peer.display_name ?? "")
-                    .toLowerCase()
-                    .includes(search);
-                const matchesCustomDisplayName = String(peer.custom_display_name ?? "")
-                    .toLowerCase()
-                    .includes(search);
-                const matchesDestinationHash = String(peer.destination_hash ?? "")
-                    .toLowerCase()
-                    .includes(search);
-                return matchesDisplayName || matchesCustomDisplayName || matchesDestinationHash;
-            });
-        },
-        hasUnreadConversations() {
-            return this.conversations.some((c) => c.is_unread);
-        },
-        allSelected() {
-            return (
-                this.displayedConversations.length > 0 &&
-                this.selectedHashes.size === this.displayedConversations.length
-            );
-        },
-        messageIconStyle() {
-            const size = useConfigStore().config?.message_icon_size || 28;
-            return { width: `${size}px`, height: `${size}px` };
-        },
-    },
-    watch: {
-        tab(newTab, oldTab) {
-            if (newTab === "announces" && oldTab !== "announces") {
-                this.$emit("announces-tab-activated");
-                this.scheduleAnnouncesAutoLoadMore();
-            }
-        },
-        annFilterIds() {
-            this.scheduleAnnouncesAutoLoadMore();
-        },
-        searchedPeers() {
-            this.scheduleAnnouncesAutoLoadMore();
-        },
-        networkReady(ready) {
-            if (ready) {
-                this.refreshEnabledInterfacesCount();
-            }
-        },
-        foldersExpanded(newVal) {
-            try {
-                if (typeof localStorage !== "undefined") {
-                    localStorage.setItem(STORAGE_KEYS.FOLDERS_EXPANDED, newVal);
-                }
-            } catch {
-                // ignore
-            }
-        },
-    },
-    mounted() {
-        GlobalEmitter.on(EMITTER_EVENTS.CONTACT_UPDATED, this.onContactUpdated);
-        this.refreshCustomQueries();
-        const tickMs = 60 * 1000;
-        this._timeAgoInterval = setInterval(() => {
-            this.timeAgoTick = Date.now();
-        }, tickMs);
-        this._smUpMql = window.matchMedia("(min-width: 640px)");
-        this._smUpResize = () => {
-            this.smUp = this._smUpMql.matches;
-        };
-        if (this.networkReady) {
-            this.refreshEnabledInterfacesCount();
-        }
-        this._smUpResize();
-        this._smUpMql.addEventListener("change", this._smUpResize);
-    },
-    unmounted() {
-        GlobalEmitter.off(EMITTER_EVENTS.CONTACT_UPDATED, this.onContactUpdated);
-        if (this._smUpMql && this._smUpResize) {
-            this._smUpMql.removeEventListener("change", this._smUpResize);
-        }
-        if (this._timeAgoInterval) clearInterval(this._timeAgoInterval);
-        this.clearConversationLongPressTimer();
-        // If the sidebar unmounts mid-drag the row's dragend never fires. Make
-        // sure the page does not keep the drop strip visible forever.
-        if (this.draggedHash) {
-            this.draggedHash = null;
-            this.$emit("conversation-drag-end");
-        }
-    },
-    methods: {
-        async refreshEnabledInterfacesCount() {
-            try {
-                const response = await window.api.get(apiPath("/reticulum/interfaces"));
-                const interfaces = response.data?.interfaces ?? {};
-                this.enabledInterfacesCount = Object.values(interfaces).filter((iface) => {
-                    const value = iface?.interface_enabled ?? iface?.enabled;
-                    if (value == null) {
-                        return true;
-                    }
-                    if (typeof value === "boolean") {
-                        return value;
-                    }
-                    return ["true", "yes", "on", "1"].includes(String(value).trim().toLowerCase());
-                }).length;
-            } catch {
-                this.enabledInterfacesCount = null;
-            }
-        },
-        showMyQr() {
-            GlobalEmitter.emit("open-lxmf-qr");
-        },
-        announceNow() {
-            GlobalEmitter.emit("send-announce");
-        },
-        onContactUpdated(data) {
-            // update local contact info if context menu is showing this peer
-            if (this.contextMenu.show && this.contextMenu.targetHash === data.remote_identity_hash) {
-                this.fetchContactForContextMenu(data.remote_identity_hash);
-            }
-        },
-        async fetchContactForContextMenu(hash) {
-            try {
-                const response = await window.api.get(apiPath(`/telephone/contacts/check/${hash}`));
-                if (response.data.is_contact) {
-                    this.contextMenu.targetContact = response.data.contact;
-                } else {
-                    this.contextMenu.targetContact = null;
-                }
-            } catch (e) {
-                console.error("Failed to fetch contact for context menu", e);
-            }
-        },
-        stripMarkdown(text) {
-            return MarkdownRenderer.strip(text);
-        },
-        toggleSelectionMode() {
-            this.selectionMode = !this.selectionMode;
-            if (!this.selectionMode) {
-                this.selectedHashes.clear();
-            }
-        },
-        toggleSelectAll() {
-            if (this.allSelected) {
-                this.selectedHashes.clear();
-            } else {
-                this.displayedConversations.forEach((c) => this.selectedHashes.add(c.destination_hash));
-            }
-        },
-        toggleSelectConversation(hash) {
-            if (this.selectedHashes.has(hash)) {
-                this.selectedHashes.delete(hash);
-            } else {
-                this.selectedHashes.add(hash);
-            }
-        },
-        async onRightClick(event, hash) {
-            if (event && event.type === "contextmenu") {
-                if (!shouldOpenCustomContextMenu(event)) {
-                    return;
-                }
-                if (typeof event.preventDefault === "function") {
-                    event.preventDefault();
-                }
-            }
-            if (this.selectionMode && !this.selectedHashes.has(hash)) {
-                this.selectedHashes.add(hash);
-            }
-            this.contextMenu.x = event.clientX;
-            this.contextMenu.y = event.clientY;
-            this.contextMenu.targetHash = hash;
-            this.contextMenu.show = true;
-            this.contextMenu.targetContact = null;
+});
 
-            // fetch contact info for trust status
-            await this.fetchContactForContextMenu(hash);
-        },
-        togglePinFromContextMenu() {
-            const h = this.contextMenu.targetHash;
-            if (!h) {
-                return;
-            }
-            this.$emit("toggle-conversation-pin", h);
-            this.contextMenu.show = false;
-        },
-        async copyLxmfFromContextMenu() {
-            const hash = this.contextMenu.targetHash;
-            this.contextMenu.show = false;
-            await this.copyConversationHash(hash);
-        },
-        onFolderContextMenu(event) {
-            event.preventDefault();
-            // Show folder management menu
-        },
-        openInSplitFromContextMenu() {
-            const hash = this.contextMenu.targetHash;
-            this.contextMenu.show = false;
-            if (hash) {
-                this.$emit("open-in-split", hash);
-            }
-        },
-        async createFolder() {
-            const name = await DialogUtils.prompt(
-                this.$t("messages.enter_folder_name"),
-                this.$t("messages.new_folder")
-            );
-            if (name) {
-                this.$emit("create-folder", name);
-            }
-        },
-        async renameFolder(folder) {
-            const name = await DialogUtils.prompt(this.$t("messages.rename_folder"), folder.name);
-            if (name && name !== folder.name) {
-                this.$emit("rename-folder", { id: folder.id, name });
-            }
-        },
-        async deleteFolder(folder) {
-            const confirmed = await DialogUtils.confirm(
-                this.$t("messages.delete_folder_confirm", { name: folder.name }),
-                this.$t("messages.delete_folder")
-            );
-            if (confirmed) {
-                this.$emit("delete-folder", folder.id);
-            }
-        },
-        async toggleTelemetryTrust(hash) {
-            const contact = this.contextMenu.targetContact;
-            const newStatus = !contact?.is_telemetry_trusted;
-            const conv = this.conversations.find((c) => c.destination_hash === hash);
-            try {
-                if (!contact) {
-                    await window.api.post(apiPath("/telephone/contacts"), {
-                        name: conv?.display_name || hash.substring(0, 8),
-                        remote_identity_hash: conv?.identity_hash || undefined,
-                        lxmf_address: hash,
-                        is_telemetry_trusted: true,
-                    });
-                } else {
-                    await window.api.patch(apiPath(`/telephone/contacts/${contact.id}`), {
-                        is_telemetry_trusted: newStatus,
-                    });
-                }
-                GlobalEmitter.emit(EMITTER_EVENTS.CONTACT_UPDATED, {
-                    remote_identity_hash: conv?.identity_hash || hash,
-                    is_telemetry_trusted: newStatus,
-                });
-                this.contextMenu.show = false;
-                DialogUtils.alert(
-                    newStatus
-                        ? this.$t("app.telemetry_trust_granted_alert")
-                        : this.$t("app.telemetry_trust_revoked_alert")
-                );
-            } catch (e) {
-                DialogUtils.alert(this.$t("app.telemetry_trust_failed"));
-                console.error(e);
-            }
-        },
-        bulkMarkAsRead() {
-            const hashes = this.selectionMode ? Array.from(this.selectedHashes) : [this.contextMenu.targetHash];
-            this.$emit("bulk-mark-as-read", hashes);
-            this.contextMenu.show = false;
-            this.moveMenu.show = false;
-            this.folderMenu.show = false;
-            if (this.selectionMode) this.toggleSelectionMode();
-        },
-        markAllAsRead() {
-            this.$emit("mark-all-as-read");
-            this.contextMenu.show = false;
-            this.moveMenu.show = false;
-            this.folderMenu.show = false;
-        },
-        bulkDelete() {
-            const hashes = this.selectionMode ? Array.from(this.selectedHashes) : [this.contextMenu.targetHash];
-            this.$emit("bulk-delete", hashes);
-            this.contextMenu.show = false;
-            this.moveMenu.show = false;
-            this.folderMenu.show = false;
-            if (this.selectionMode) this.toggleSelectionMode();
-        },
-        moveSelectedToFolder(folderId) {
-            const hashes = this.selectionMode ? Array.from(this.selectedHashes) : [this.contextMenu.targetHash];
-            this.$emit("move-to-folder", { peer_hashes: hashes, folder_id: folderId });
-            this.contextMenu.show = false;
-            this.moveMenu.show = false;
-            this.folderMenu.show = false;
-            if (this.selectionMode) this.toggleSelectionMode();
-        },
-        isBlocked(destinationHash) {
-            return this.blockedDestinations.some((b) => b.destination_hash === destinationHash);
-        },
-        openIngestPaperMessageModal() {
-            this.$emit("ingest-paper-message");
-        },
-        contextMenuIngestPaperMessage() {
-            this.contextMenu.show = false;
-            this.$emit("ingest-paper-message");
-        },
-        async liftBanishmentFromConversationMenu() {
-            const hash = this.contextMenu.targetHash;
-            if (!hash) {
-                this.contextMenu.show = false;
-                return;
-            }
-            try {
-                await window.api.delete(apiPath(`/blocked-destinations/${hash}`));
-                GlobalEmitter.emit(EMITTER_EVENTS.BLOCK_STATUS_CHANGED);
-                DialogUtils.alert(this.$t("banishment.banishment_lifted"));
-            } catch (e) {
-                DialogUtils.alert(this.$t("banishment.failed_lift_banishment"));
-                console.error(e);
-            }
-            this.contextMenu.show = false;
-        },
-        onConversationRowActivate(conversation) {
-            if (this.conversationLongPressFired) {
-                this.conversationLongPressFired = false;
-                return;
-            }
-            if (this.selectionMode) {
-                this.toggleSelectConversation(conversation.destination_hash);
-                return;
-            }
-            this.onConversationClick(conversation);
-        },
-        onConversationTouchStart(_event, conversation) {
-            if (this.smUp || this.selectionMode || this.isBlocked(conversation.destination_hash)) {
-                return;
-            }
-            this.clearConversationLongPressTimer();
-            this.conversationLongPressTimer = setTimeout(() => {
-                this.conversationLongPressTimer = null;
-                this.conversationLongPressFired = true;
-                if (!this.selectionMode) {
-                    this.selectionMode = true;
-                    this.selectedHashes.add(conversation.destination_hash);
-                }
-                if (typeof navigator !== "undefined" && navigator.vibrate) {
-                    navigator.vibrate(25);
-                }
-            }, 500);
-        },
-        onConversationTouchMove() {
-            this.clearConversationLongPressTimer();
-        },
-        onConversationTouchEnd() {
-            this.clearConversationLongPressTimer();
-        },
-        clearConversationLongPressTimer() {
-            if (this.conversationLongPressTimer != null) {
-                clearTimeout(this.conversationLongPressTimer);
-                this.conversationLongPressTimer = null;
-            }
-        },
-        onConversationHover(conversation) {
-            this.$emit("conversation-hover", conversation);
-        },
-        onConversationClick(conversation) {
-            if (this.isBlocked(conversation.destination_hash)) {
-                return;
-            }
-            this.$emit("conversation-click", conversation);
-        },
-        onPeerClick(peer) {
-            if (this.isBlocked(peer.destination_hash)) {
-                return;
-            }
-            this.$emit("peer-click", peer);
-        },
-        formatTimeAgo: function (datetimeString) {
-            return Utils.formatTimeAgo(datetimeString);
-        },
-        onConversationSearchInput(value) {
-            this.$emit("conversation-search-changed", value);
-        },
-        onSidebarFilterToggle(filterId) {
-            // favourites is a client-side filter: the conversations list is
-            // already loaded and the pinned set lives here, so no refetch.
-            if (filterId === "favourites") {
-                this.convoFavOnly = !this.convoFavOnly;
-                return;
-            }
-            if (isCustomFilterId(filterId)) {
-                const next = new Set(this.convoCustomIds);
-                if (next.has(filterId)) {
-                    next.delete(filterId);
-                } else {
-                    next.add(filterId);
-                }
-                this.convoCustomIds = next;
-                return;
-            }
-            this.$emit("conversation-filter-changed", filterId);
-        },
-        refreshCustomQueries() {
-            const layout = loadSidebarFilterLayout();
-            this.convoCustomQueries = Object.fromEntries(
-                (layout.custom?.conversations || []).map((d) => [d.id, d.query])
-            );
-            this.annCustomQueries = Object.fromEntries((layout.custom?.announces || []).map((d) => [d.id, d.query]));
-        },
-        onSidebarDefsChanged() {
-            this.refreshCustomQueries();
-        },
-        onAnnounceFilterToggle(filterId) {
-            const next = new Set(this.annFilterIds);
-            if (next.has(filterId)) {
-                next.delete(filterId);
-            } else {
-                next.add(filterId);
-            }
-            this.annFilterIds = next;
-        },
-        announcePeerMatches(peer) {
-            for (const id of this.annFilterIds) {
-                if (isCustomFilterId(id) && !matchesCustomQuery(peer, this.annCustomQueries[id])) {
-                    return false;
-                }
-                if (id === "direct" && !(peer.hops === 0 || peer.hops === 1)) {
-                    return false;
-                }
-                if (id === "nearby" && !(peer.hops != null && peer.hops !== 128 && peer.hops <= 3)) {
-                    return false;
-                }
-                if (id === "pinned" && !this.pinnedSet.has(peer.destination_hash)) {
-                    return false;
-                }
-                if (id === "blocked" && !this.isBlocked(peer.destination_hash)) {
-                    return false;
-                }
-            }
+const emit = defineEmits([
+    "conversation-click",
+    "conversation-hover",
+    "peer-click",
+    "conversation-search-changed",
+    "conversation-filter-changed",
+    "peers-search-changed",
+    "ingest-paper-message",
+    "load-more",
+    "load-more-announces",
+    "announces-tab-activated",
+    "folder-click",
+    "create-folder",
+    "rename-folder",
+    "delete-folder",
+    "move-to-folder",
+    "bulk-mark-as-read",
+    "mark-all-as-read",
+    "bulk-delete",
+    "export-folders",
+    "import-folders",
+    "messages-imported",
+    "toggle-conversation-pin",
+    "toggle-collapse",
+    "conversation-drag-start",
+    "conversation-drag-end",
+    "open-in-split",
+]);
+
+const inst = getCurrentInstance();
+
+let t;
+try {
+    ({ t } = useI18n({ useScope: "global" }));
+} catch {
+    t = (key, params) => {
+        const proxyT = inst?.proxy?.$t;
+        if (typeof proxyT === "function") {
+            return proxyT(key, params);
+        }
+        return key;
+    };
+}
+
+const configStore = useConfigStore();
+
+const {
+    draggedHash,
+    dragOverFolderId,
+    messageImportDragOver,
+    onDragStart,
+    onDragEnd,
+    onDragOver,
+    onDragLeave,
+    onDropOnFolder,
+    onMessagesImportDragEnter,
+    onMessagesImportDragOver,
+    onMessagesImportDragLeave,
+    onMessagesImportDrop,
+} = useSidebarDrag({
+    emit: (...args) => emit(...args),
+    t: (key, params) => t(key, params),
+});
+
+const tab = ref("conversations");
+const timeAgoTick = ref(0);
+const foldersExpanded = ref(initialFoldersExpanded(props.folders, props.conversations));
+const selectionMode = ref(false);
+const selectedHashes = ref(new Set());
+const folderMenu = reactive({ show: false });
+const moveMenu = reactive({ show: false });
+const contextMenu = reactive({
+    show: false,
+    x: 0,
+    y: 0,
+    targetHash: null,
+    targetContact: null,
+});
+const smUp = ref(typeof window !== "undefined" ? window.innerWidth >= 640 : true);
+let conversationLongPressTimer = null;
+const conversationLongPressFired = ref(false);
+const convoFavOnly = ref(false);
+const convoCustomIds = ref(new Set());
+const annFilterIds = ref(new Set());
+const convoCustomQueries = ref({});
+const annCustomQueries = ref({});
+const enabledInterfacesCount = ref(null);
+
+let _timeAgoInterval = null;
+let _smUpMql = null;
+let _smUpResize = null;
+
+const networkReady = computed(() => useNetworkStore().networkReady);
+const effectiveCollapsed = computed(() => props.collapsed && smUp.value);
+const collapsedSidebarConversations = computed(() => displayedConversations.value.slice(0, 5));
+const isRightSidebar = computed(() => props.sidebarPosition === "right");
+const edgeBorderClass = computed(() => (isRightSidebar.value ? "border-l" : "border-r"));
+const selectionEdgeBorderClass = computed(() => (isRightSidebar.value ? "border-r-2" : "border-l-2"));
+const collapsedStripChevronIcon = computed(() => (isRightSidebar.value ? "chevron-left" : "chevron-right"));
+const expandedTabBarChevronIcon = computed(() => (isRightSidebar.value ? "chevron-right" : "chevron-left"));
+const collapsedConversationIconStyle = computed(() => ({ width: "36px", height: "36px" }));
+const sidebarRootClass = computed(() => {
+    const base = "flex flex-col min-h-0 transition-[width] duration-300 ease-in-out overflow-hidden";
+    if (effectiveCollapsed.value) {
+        return `${base} w-16 min-w-16 max-w-16`;
+    }
+    return `${base} w-full sm:w-80 sm:min-w-80 md:max-lg:w-64 md:max-lg:min-w-64 lg:w-80 lg:min-w-80`;
+});
+const isFilterActive = computed(
+    () =>
+        props.conversationSearchTerm !== "" ||
+        props.filterUnreadOnly ||
+        props.filterFailedOnly ||
+        props.filterHasAttachmentsOnly ||
+        convoFavOnly.value
+);
+const activeConversationFilterIds = computed(() => {
+    const ids = [];
+    if (props.filterUnreadOnly) ids.push("unread");
+    if (props.filterFailedOnly) ids.push("failed");
+    if (props.filterHasAttachmentsOnly) ids.push("attachments");
+    if (convoFavOnly.value) ids.push("favourites");
+    ids.push(...convoCustomIds.value);
+    return ids;
+});
+const activeAnnounceFilterIds = computed(() => [...annFilterIds.value]);
+const blockedDestinations = computed(() => useIdentityStore().blockedDestinations);
+const pinnedSet = computed(() => new Set(props.pinnedPeerHashes || []));
+const isContextTargetPinned = computed(() =>
+    Boolean(contextMenu.targetHash && pinnedSet.value.has(contextMenu.targetHash))
+);
+const displayedConversations = computed(() => {
+    const ordered = sortConversationsPinnedFirst(props.conversations, pinnedSet.value);
+    let filtered = ordered;
+    if (convoFavOnly.value) {
+        filtered = filtered.filter((c) => pinnedSet.value.has(c.destination_hash));
+    }
+    for (const id of convoCustomIds.value) {
+        const query = convoCustomQueries.value[id];
+        filtered = filtered.filter((c) => matchesCustomQuery(c, query));
+    }
+    return filtered;
+});
+const peersOrderedByLatestAnnounce = computed(() => {
+    const peers = Object.values(props.peers);
+    const timedPeers = peers.map((p) => ({ p, t: sortTimestampForPeer(p) }));
+    timedPeers.sort((a, b) => b.t - a.t);
+    return timedPeers.map((tp) => tp.p);
+});
+const searchedPeers = computed(() => {
+    const search = (props.peersSearchTerm || "").toLowerCase();
+    const ordered = peersOrderedByLatestAnnounce.value;
+    return ordered.filter((peer) => {
+        if (annFilterIds.value.size > 0 && !announcePeerMatches(peer)) {
+            return false;
+        }
+        if (!search) {
             return true;
-        },
-        onConversationsScroll(event) {
-            const element = event.target;
-            // if scrolled near bottom (within 200px)
-            if (element.scrollHeight - element.scrollTop - element.clientHeight < 200) {
-                if (this.hasMoreConversations && !this.isLoadingMore && !this.isLoading) {
-                    this.$emit("load-more");
-                }
+        }
+        const matchesDisplayName = String(peer.display_name ?? "")
+            .toLowerCase()
+            .includes(search);
+        const matchesCustomDisplayName = String(peer.custom_display_name ?? "")
+            .toLowerCase()
+            .includes(search);
+        const matchesDestinationHash = String(peer.destination_hash ?? "")
+            .toLowerCase()
+            .includes(search);
+        return matchesDisplayName || matchesCustomDisplayName || matchesDestinationHash;
+    });
+});
+const allSelected = computed(
+    () => displayedConversations.value.length > 0 && selectedHashes.value.size === displayedConversations.value.length
+);
+const messageIconStyle = computed(() => {
+    const size = useConfigStore().config?.message_icon_size || 28;
+    return { width: `${size}px`, height: `${size}px` };
+});
+
+watch(tab, (newTab, oldTab) => {
+    if (newTab === "announces" && oldTab !== "announces") {
+        emit("announces-tab-activated");
+        scheduleAnnouncesAutoLoadMore();
+    }
+});
+watch(annFilterIds, () => scheduleAnnouncesAutoLoadMore(), { deep: true });
+watch(searchedPeers, () => scheduleAnnouncesAutoLoadMore());
+watch(networkReady, (ready) => {
+    if (ready) {
+        refreshEnabledInterfacesCount();
+    }
+});
+watch(foldersExpanded, (newVal) => {
+    try {
+        if (typeof localStorage !== "undefined") {
+            localStorage.setItem(STORAGE_KEYS.FOLDERS_EXPANDED, newVal);
+        }
+    } catch {
+        // ignore
+    }
+});
+
+onMounted(() => {
+    GlobalEmitter.on(EMITTER_EVENTS.CONTACT_UPDATED, onContactUpdated);
+    refreshCustomQueries();
+    const tickMs = 60 * 1000;
+    _timeAgoInterval = setInterval(() => {
+        timeAgoTick.value = Date.now();
+    }, tickMs);
+    _smUpMql = window.matchMedia("(min-width: 640px)");
+    _smUpResize = () => {
+        smUp.value = _smUpMql.matches;
+    };
+    if (networkReady.value) {
+        refreshEnabledInterfacesCount();
+    }
+    _smUpResize();
+    _smUpMql.addEventListener("change", _smUpResize);
+});
+
+onUnmounted(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.CONTACT_UPDATED, onContactUpdated);
+    if (_smUpMql && _smUpResize) {
+        _smUpMql.removeEventListener("change", _smUpResize);
+    }
+    if (_timeAgoInterval) {
+        clearInterval(_timeAgoInterval);
+    }
+    clearConversationLongPressTimer();
+    if (draggedHash.value) {
+        draggedHash.value = null;
+        emit("conversation-drag-end");
+    }
+});
+
+async function refreshEnabledInterfacesCount() {
+    try {
+        const response = await window.api.get(apiPath("/reticulum/interfaces"));
+        const interfaces = response.data?.interfaces ?? {};
+        enabledInterfacesCount.value = Object.values(interfaces).filter((iface) => {
+            const value = iface?.interface_enabled ?? iface?.enabled;
+            if (value == null) {
+                return true;
             }
-        },
-        onPeersScroll(event) {
-            const element = event.target;
-            // if scrolled near bottom (within 200px)
-            if (element.scrollHeight - element.scrollTop - element.clientHeight < 200) {
-                if (this.hasMoreAnnounces && !this.isLoadingMoreAnnounces) {
-                    this.$emit("load-more-announces");
-                }
+            if (typeof value === "boolean") {
+                return value;
             }
-        },
-        // Filtered announce lists are client-side over the loaded page, so a
-        // short filtered list can be too short to scroll and the scroll-driven
-        // load-more never fires. Page forward automatically until the filtered
-        // list fills up or the server runs out of rows.
-        scheduleAnnouncesAutoLoadMore() {
-            this.$nextTick(() => {
-                if (this.tab !== "announces") {
-                    return;
-                }
-                if (this.annFilterIds.size === 0) {
-                    return;
-                }
-                if (!this.hasMoreAnnounces || this.isLoadingMoreAnnounces) {
-                    return;
-                }
-                if (this.searchedPeers.length < 20) {
-                    this.$emit("load-more-announces");
-                }
+            return ["true", "yes", "on", "1"].includes(String(value).trim().toLowerCase());
+        }).length;
+    } catch {
+        enabledInterfacesCount.value = null;
+    }
+}
+
+function showMyQr() {
+    GlobalEmitter.emit("open-lxmf-qr");
+}
+
+function announceNow() {
+    GlobalEmitter.emit("send-announce");
+}
+
+function onContactUpdated(data) {
+    // update local contact info if context menu is showing this peer
+    if (contextMenu.show && contextMenu.targetHash === data.remote_identity_hash) {
+        fetchContactForContextMenu(data.remote_identity_hash);
+    }
+}
+
+async function fetchContactForContextMenu(hash) {
+    try {
+        const response = await window.api.get(apiPath(`/telephone/contacts/check/${hash}`));
+        if (response.data.is_contact) {
+            contextMenu.targetContact = response.data.contact;
+        } else {
+            contextMenu.targetContact = null;
+        }
+    } catch (e) {
+        console.error("Failed to fetch contact for context menu", e);
+    }
+}
+
+function stripMarkdown(text) {
+    return MarkdownRenderer.strip(text);
+}
+
+function toggleSelectionMode() {
+    selectionMode.value = !selectionMode.value;
+    if (!selectionMode.value) {
+        selectedHashes.value.clear();
+    }
+}
+
+function toggleSelectAll() {
+    if (allSelected.value) {
+        selectedHashes.value.clear();
+    } else {
+        displayedConversations.value.forEach((c) => selectedHashes.value.add(c.destination_hash));
+    }
+}
+
+function toggleSelectConversation(hash) {
+    if (selectedHashes.value.has(hash)) {
+        selectedHashes.value.delete(hash);
+    } else {
+        selectedHashes.value.add(hash);
+    }
+}
+
+async function onRightClick(event, hash) {
+    if (event && event.type === "contextmenu") {
+        if (!shouldOpenCustomContextMenu(event)) {
+            return;
+        }
+        if (typeof event.preventDefault === "function") {
+            event.preventDefault();
+        }
+    }
+    if (selectionMode.value && !selectedHashes.value.has(hash)) {
+        selectedHashes.value.add(hash);
+    }
+    contextMenu.x = event.clientX;
+    contextMenu.y = event.clientY;
+    contextMenu.targetHash = hash;
+    contextMenu.show = true;
+    contextMenu.targetContact = null;
+
+    // fetch contact info for trust status
+    await fetchContactForContextMenu(hash);
+}
+
+function togglePinFromContextMenu() {
+    const h = contextMenu.targetHash;
+    if (!h) {
+        return;
+    }
+    emit("toggle-conversation-pin", h);
+    contextMenu.show = false;
+}
+
+async function copyLxmfFromContextMenu() {
+    const hash = contextMenu.targetHash;
+    contextMenu.show = false;
+    await copyConversationHash(hash);
+}
+
+function openInSplitFromContextMenu() {
+    const hash = contextMenu.targetHash;
+    contextMenu.show = false;
+    if (hash) {
+        emit("open-in-split", hash);
+    }
+}
+
+async function createFolder() {
+    const name = await DialogUtils.prompt(t("messages.enter_folder_name"), t("messages.new_folder"));
+    if (name) {
+        emit("create-folder", name);
+    }
+}
+
+async function renameFolder(folder) {
+    const name = await DialogUtils.prompt(t("messages.rename_folder"), folder.name);
+    if (name && name !== folder.name) {
+        emit("rename-folder", { id: folder.id, name });
+    }
+}
+
+async function deleteFolder(folder) {
+    const confirmed = await DialogUtils.confirm(
+        t("messages.delete_folder_confirm", { name: folder.name }),
+        t("messages.delete_folder")
+    );
+    if (confirmed) {
+        emit("delete-folder", folder.id);
+    }
+}
+
+async function toggleTelemetryTrust(hash) {
+    const contact = contextMenu.targetContact;
+    const newStatus = !contact?.is_telemetry_trusted;
+    const conv = props.conversations.find((c) => c.destination_hash === hash);
+    try {
+        if (!contact) {
+            await window.api.post(apiPath("/telephone/contacts"), {
+                name: conv?.display_name || hash.substring(0, 8),
+                remote_identity_hash: conv?.identity_hash || undefined,
+                lxmf_address: hash,
+                is_telemetry_trusted: true,
             });
-        },
-        onPeersSearchInput(value) {
-            this.$emit("peers-search-changed", value);
-        },
-        async copyConversationHash(hash) {
-            if (!hash) {
-                return;
-            }
-            try {
-                await navigator.clipboard.writeText(hash);
-                ToastUtils.success(this.$t("common.copied"));
-            } catch {
-                ToastUtils.error(this.$t("common.failed_to_copy"));
-            }
-        },
-    },
-};
+        } else {
+            await window.api.patch(apiPath(`/telephone/contacts/${contact.id}`), {
+                is_telemetry_trusted: newStatus,
+            });
+        }
+        GlobalEmitter.emit(EMITTER_EVENTS.CONTACT_UPDATED, {
+            remote_identity_hash: conv?.identity_hash || hash,
+            is_telemetry_trusted: newStatus,
+        });
+        contextMenu.show = false;
+        DialogUtils.alert(newStatus ? t("app.telemetry_trust_granted_alert") : t("app.telemetry_trust_revoked_alert"));
+    } catch (e) {
+        DialogUtils.alert(t("app.telemetry_trust_failed"));
+        console.error(e);
+    }
+}
+
+function bulkMarkAsRead() {
+    const hashes = selectionMode.value ? Array.from(selectedHashes.value) : [contextMenu.targetHash];
+    emit("bulk-mark-as-read", hashes);
+    contextMenu.show = false;
+    moveMenu.show = false;
+    folderMenu.show = false;
+    if (selectionMode.value) toggleSelectionMode();
+}
+
+function markAllAsRead() {
+    emit("mark-all-as-read");
+    contextMenu.show = false;
+    moveMenu.show = false;
+    folderMenu.show = false;
+}
+
+function bulkDelete() {
+    const hashes = selectionMode.value ? Array.from(selectedHashes.value) : [contextMenu.targetHash];
+    emit("bulk-delete", hashes);
+    contextMenu.show = false;
+    moveMenu.show = false;
+    folderMenu.show = false;
+    if (selectionMode.value) toggleSelectionMode();
+}
+
+function moveSelectedToFolder(folderId) {
+    const hashes = selectionMode.value ? Array.from(selectedHashes.value) : [contextMenu.targetHash];
+    emit("move-to-folder", { peer_hashes: hashes, folder_id: folderId });
+    contextMenu.show = false;
+    moveMenu.show = false;
+    folderMenu.show = false;
+    if (selectionMode.value) toggleSelectionMode();
+}
+
+function isBlocked(destinationHash) {
+    return blockedDestinations.value.some((b) => b.destination_hash === destinationHash);
+}
+
+function contextMenuIngestPaperMessage() {
+    contextMenu.show = false;
+    emit("ingest-paper-message");
+}
+
+async function liftBanishmentFromConversationMenu() {
+    const hash = contextMenu.targetHash;
+    if (!hash) {
+        contextMenu.show = false;
+        return;
+    }
+    try {
+        await window.api.delete(apiPath(`/blocked-destinations/${hash}`));
+        GlobalEmitter.emit(EMITTER_EVENTS.BLOCK_STATUS_CHANGED);
+        DialogUtils.alert(t("banishment.banishment_lifted"));
+    } catch (e) {
+        DialogUtils.alert(t("banishment.failed_lift_banishment"));
+        console.error(e);
+    }
+    contextMenu.show = false;
+}
+
+function onConversationRowActivate(conversation) {
+    if (conversationLongPressFired.value) {
+        conversationLongPressFired.value = false;
+        return;
+    }
+    if (selectionMode.value) {
+        toggleSelectConversation(conversation.destination_hash);
+        return;
+    }
+    onConversationClick(conversation);
+}
+
+function onConversationTouchStart(_event, conversation) {
+    if (smUp.value || selectionMode.value || isBlocked(conversation.destination_hash)) {
+        return;
+    }
+    clearConversationLongPressTimer();
+    conversationLongPressTimer = setTimeout(() => {
+        conversationLongPressTimer = null;
+        conversationLongPressFired.value = true;
+        if (!selectionMode.value) {
+            selectionMode.value = true;
+            selectedHashes.value.add(conversation.destination_hash);
+        }
+        if (typeof navigator !== "undefined" && navigator.vibrate) {
+            navigator.vibrate(25);
+        }
+    }, 500);
+}
+
+function onConversationTouchMove() {
+    clearConversationLongPressTimer();
+}
+
+function onConversationTouchEnd() {
+    clearConversationLongPressTimer();
+}
+
+function clearConversationLongPressTimer() {
+    if (conversationLongPressTimer != null) {
+        clearTimeout(conversationLongPressTimer);
+        conversationLongPressTimer = null;
+    }
+}
+
+function onConversationHover(conversation) {
+    emit("conversation-hover", conversation);
+}
+
+function onConversationClick(conversation) {
+    if (isBlocked(conversation.destination_hash)) {
+        return;
+    }
+    emit("conversation-click", conversation);
+}
+
+function onPeerClick(peer) {
+    if (isBlocked(peer.destination_hash)) {
+        return;
+    }
+    emit("peer-click", peer);
+}
+
+function formatTimeAgo(datetimeString) {
+    return Utils.formatTimeAgo(datetimeString);
+}
+
+function onConversationSearchInput(value) {
+    emit("conversation-search-changed", value);
+}
+
+function onSidebarFilterToggle(filterId) {
+    // favourites is a client-side filter: the conversations list is
+    // already loaded and the pinned set lives here, so no refetch.
+    if (filterId === "favourites") {
+        convoFavOnly.value = !convoFavOnly.value;
+        return;
+    }
+    if (isCustomFilterId(filterId)) {
+        const next = new Set(convoCustomIds.value);
+        if (next.has(filterId)) {
+            next.delete(filterId);
+        } else {
+            next.add(filterId);
+        }
+        convoCustomIds.value = next;
+        return;
+    }
+    emit("conversation-filter-changed", filterId);
+}
+
+function refreshCustomQueries() {
+    const layout = loadSidebarFilterLayout();
+    convoCustomQueries.value = Object.fromEntries((layout.custom?.conversations || []).map((d) => [d.id, d.query]));
+    annCustomQueries.value = Object.fromEntries((layout.custom?.announces || []).map((d) => [d.id, d.query]));
+}
+
+function onSidebarDefsChanged() {
+    refreshCustomQueries();
+}
+
+function onAnnounceFilterToggle(filterId) {
+    const next = new Set(annFilterIds.value);
+    if (next.has(filterId)) {
+        next.delete(filterId);
+    } else {
+        next.add(filterId);
+    }
+    annFilterIds.value = next;
+}
+
+function announcePeerMatches(peer) {
+    for (const id of annFilterIds.value) {
+        if (isCustomFilterId(id) && !matchesCustomQuery(peer, annCustomQueries.value[id])) {
+            return false;
+        }
+        if (id === "direct" && !(peer.hops === 0 || peer.hops === 1)) {
+            return false;
+        }
+        if (id === "nearby" && !(peer.hops != null && peer.hops !== 128 && peer.hops <= 3)) {
+            return false;
+        }
+        if (id === "pinned" && !pinnedSet.value.has(peer.destination_hash)) {
+            return false;
+        }
+        if (id === "blocked" && !isBlocked(peer.destination_hash)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function onConversationsScroll(event) {
+    const element = event.target;
+    // if scrolled near bottom (within 200px)
+    if (element.scrollHeight - element.scrollTop - element.clientHeight < 200) {
+        if (props.hasMoreConversations && !props.isLoadingMore && !props.isLoading) {
+            emit("load-more");
+        }
+    }
+}
+
+function onPeersScroll(event) {
+    const element = event.target;
+    // if scrolled near bottom (within 200px)
+    if (element.scrollHeight - element.scrollTop - element.clientHeight < 200) {
+        if (props.hasMoreAnnounces && !props.isLoadingMoreAnnounces) {
+            emit("load-more-announces");
+        }
+    }
+}
+
+function scheduleAnnouncesAutoLoadMore() {
+    nextTick(() => {
+        if (tab.value !== "announces") {
+            return;
+        }
+        if (annFilterIds.value.size === 0) {
+            return;
+        }
+        if (!props.hasMoreAnnounces || props.isLoadingMoreAnnounces) {
+            return;
+        }
+        if (searchedPeers.value.length < 20) {
+            emit("load-more-announces");
+        }
+    });
+}
+
+function onPeersSearchInput(value) {
+    emit("peers-search-changed", value);
+}
+
+async function copyConversationHash(hash) {
+    if (!hash) {
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(hash);
+        ToastUtils.success(t("common.copied"));
+    } catch {
+        ToastUtils.error(t("common.failed_to_copy"));
+    }
+}
+
+defineExpose({
+    tab,
+    foldersExpanded,
+    selectionMode,
+    timeAgoTick,
+    contextMenu,
+    searchedPeers,
+    peersOrderedByLatestAnnounce,
+    displayedConversations,
+    expandedTabBarChevronIcon,
+    collapsedStripChevronIcon,
+    onAnnounceFilterToggle,
+});
 </script>

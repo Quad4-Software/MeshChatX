@@ -178,7 +178,7 @@
                         <button
                             :disabled="isUploadingGreeting || voicemailStatus.is_greeting_recording"
                             class="text-xs bg-sem-surface-muted text-sem-fg-muted px-4 py-2 rounded-lg font-bold hover:bg-sem-surface-raised transition-colors disabled:opacity-50 flex items-center gap-2"
-                            @click="$refs.greetingUpload.click()"
+                            @click="greetingUpload?.click()"
                         >
                             <MaterialDesignIcon icon-name="upload" class="size-4" />
                             {{ isUploadingGreeting ? "Uploading..." : "Upload Audio File" }}
@@ -385,96 +385,88 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { ref } from "vue";
 import MaterialDesignIcon from "../../MaterialDesignIcon.vue";
 import SearchInput from "../../SearchInput.vue";
 import LxmfUserIcon from "../../LxmfUserIcon.vue";
 import AudioWaveformPlayer from "../../messages/AudioWaveformPlayer.vue";
 
-export default {
-    name: "CallVoicemailTab",
-    components: {
-        MaterialDesignIcon,
-        SearchInput,
-        LxmfUserIcon,
-        AudioWaveformPlayer,
+defineOptions({ name: "CallVoicemailTab" });
+
+defineProps({
+    active: {
+        type: Boolean,
+        default: false,
     },
-    props: {
-        active: {
-            type: Boolean,
-            default: false,
-        },
-        voicemailSearch: {
-            type: String,
-            default: "",
-        },
-        config: {
-            type: Object,
-            default: null,
-        },
-        voicemailStatus: {
-            type: Object,
-            default: () => ({}),
-        },
-        voicemails: {
-            type: Array,
-            default: () => [],
-        },
-        isGeneratingGreeting: {
-            type: Boolean,
-            default: false,
-        },
-        isUploadingGreeting: {
-            type: Boolean,
-            default: false,
-        },
-        isPlayingGreeting: {
-            type: Boolean,
-            default: false,
-        },
-        getContactByHash: {
-            type: Function,
-            required: true,
-        },
-        formatDateTime: {
-            type: Function,
-            required: true,
-        },
-        formatDuration: {
-            type: Function,
-            required: true,
-        },
-        formatDestinationHash: {
-            type: Function,
-            required: true,
-        },
+    voicemailSearch: {
+        type: String,
+        default: "",
     },
-    emits: [
-        "update:voicemailSearch",
-        "search-input",
-        "update-config",
-        "patch-config",
-        "save-and-generate",
-        "upload-greeting",
-        "start-recording-greeting",
-        "stop-recording-greeting",
-        "delete-greeting",
-        "play-greeting",
-        "copy-hash",
-        "mark-read",
-        "call-back",
-        "delete",
-    ],
-    data() {
-        return {
-            isVoicemailSettingsExpanded: false,
-        };
+    config: {
+        type: Object,
+        default: null,
     },
-    methods: {
-        onSearchInput(value) {
-            this.$emit("update:voicemailSearch", value);
-            this.$emit("search-input");
-        },
+    voicemailStatus: {
+        type: Object,
+        default: () => ({}),
     },
-};
+    voicemails: {
+        type: Array,
+        default: () => [],
+    },
+    isGeneratingGreeting: {
+        type: Boolean,
+        default: false,
+    },
+    isUploadingGreeting: {
+        type: Boolean,
+        default: false,
+    },
+    isPlayingGreeting: {
+        type: Boolean,
+        default: false,
+    },
+    getContactByHash: {
+        type: Function,
+        required: true,
+    },
+    formatDateTime: {
+        type: Function,
+        required: true,
+    },
+    formatDuration: {
+        type: Function,
+        required: true,
+    },
+    formatDestinationHash: {
+        type: Function,
+        required: true,
+    },
+});
+
+const emit = defineEmits([
+    "update:voicemailSearch",
+    "search-input",
+    "update-config",
+    "patch-config",
+    "save-and-generate",
+    "upload-greeting",
+    "start-recording-greeting",
+    "stop-recording-greeting",
+    "delete-greeting",
+    "play-greeting",
+    "copy-hash",
+    "mark-read",
+    "call-back",
+    "delete",
+]);
+
+const isVoicemailSettingsExpanded = ref(false);
+const greetingUpload = ref(null);
+
+function onSearchInput(value) {
+    emit("update:voicemailSearch", value);
+    emit("search-input");
+}
 </script>

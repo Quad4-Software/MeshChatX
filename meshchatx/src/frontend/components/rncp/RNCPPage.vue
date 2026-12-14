@@ -435,7 +435,10 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+import { useTranslateUi } from "../../js/localeLoader.js";
 import DialogUtils from "../../js/DialogUtils";
 import DesktopUtils from "../../js/DesktopUtils";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
@@ -448,413 +451,429 @@ import { apiPath, WS_EVENTS } from "../../js/constants";
 
 const RNCP_LISTEN_PREFS_KEY = "meshchatx.rncp.listenForm.v1";
 
-export default {
-    name: "RNCPPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-    },
-    data() {
-        return {
-            activeTab: "send",
-            sendDestinationHash: null,
-            sendFilePath: null,
-            sendTimeout: 30,
-            sendNoCompress: false,
-            sendInProgress: false,
-            sendProgress: 0,
-            sendResult: null,
-            sendTransferId: null,
-            fetchDestinationHash: null,
-            fetchFilePath: null,
-            fetchSavePath: null,
-            fetchTimeout: 30,
-            fetchAllowOverwrite: false,
-            fetchInProgress: false,
-            fetchProgress: 0,
-            fetchResult: null,
-            listenAllowedHashes: "",
-            listenFetchJail: null,
-            listenFetchAllowed: false,
-            listenAllowOverwrite: false,
-            listenActive: false,
-            listenDestinationHash: null,
-            listenResult: null,
-            receiveDirectory: null,
-            lastReceiveEvent: null,
-            fetchTransferId: null,
+defineOptions({ name: "RNCPPage" });
+
+const instance = getCurrentInstance();
+const injectedRouter = useRouter();
+function resolveRouter() {
+    return instance?.proxy?.$router ?? injectedRouter;
+}
+const t = useTranslateUi();
+
+const activeTab = ref("send");
+const sendDestinationHash = ref(null);
+const sendFilePath = ref(null);
+const sendTimeout = ref(30);
+const sendNoCompress = ref(false);
+const sendInProgress = ref(false);
+const sendProgress = ref(0);
+const sendResult = ref(null);
+const sendTransferId = ref(null);
+const fetchDestinationHash = ref(null);
+const fetchFilePath = ref(null);
+const fetchSavePath = ref(null);
+const fetchTimeout = ref(30);
+const fetchAllowOverwrite = ref(false);
+const fetchInProgress = ref(false);
+const fetchProgress = ref(0);
+const fetchResult = ref(null);
+const listenAllowedHashes = ref("");
+const listenFetchJail = ref(null);
+const listenFetchAllowed = ref(false);
+const listenAllowOverwrite = ref(false);
+const listenActive = ref(false);
+const listenDestinationHash = ref(null);
+const listenResult = ref(null);
+const receiveDirectory = ref(null);
+const lastReceiveEvent = ref(null);
+const fetchTransferId = ref(null);
+const sendFileInput = ref(null);
+
+watch(listenAllowedHashes, () => {
+    saveRncpListenPrefs();
+});
+watch(listenFetchJail, () => {
+    saveRncpListenPrefs();
+});
+watch(listenFetchAllowed, () => {
+    saveRncpListenPrefs();
+});
+watch(listenAllowOverwrite, () => {
+    saveRncpListenPrefs();
+});
+
+onMounted(() => {
+    onWsEvent(WS_EVENTS.RNCP_TRANSFER_PROGRESS, onTransferProgress);
+    onWsEvent(WS_EVENTS.RNCP_RECEIVE_COMPLETED, onReceiveCompleted);
+    loadRncpListenPrefs();
+    syncListenerStatusFromServer();
+});
+
+onBeforeUnmount(() => {
+    offWsEvent(WS_EVENTS.RNCP_TRANSFER_PROGRESS, onTransferProgress);
+    offWsEvent(WS_EVENTS.RNCP_RECEIVE_COMPLETED, onReceiveCompleted);
+    cancelSend();
+    cancelFetch();
+});
+
+function loadRncpListenPrefs() {
+    try {
+        const raw = localStorage.getItem(RNCP_LISTEN_PREFS_KEY);
+        if (!raw) {
+            return;
+        }
+        const o = JSON.parse(raw);
+        if (typeof o.listenAllowedHashes === "string") {
+            listenAllowedHashes.value = o.listenAllowedHashes;
+        }
+        if (o.listenFetchJail != null) {
+            listenFetchJail.value = o.listenFetchJail;
+        }
+        if (typeof o.listenFetchAllowed === "boolean") {
+            listenFetchAllowed.value = o.listenFetchAllowed;
+        }
+        if (typeof o.listenAllowOverwrite === "boolean") {
+            listenAllowOverwrite.value = o.listenAllowOverwrite;
+        }
+    } catch {
+        // ignore invalid storage
+    }
+}
+
+function saveRncpListenPrefs() {
+    try {
+        localStorage.setItem(
+            RNCP_LISTEN_PREFS_KEY,
+            JSON.stringify({
+                listenAllowedHashes: listenAllowedHashes.value,
+                listenFetchJail: listenFetchJail.value,
+                listenFetchAllowed: listenFetchAllowed.value,
+                listenAllowOverwrite: listenAllowOverwrite.value,
+            })
+        );
+    } catch {
+        // ignore quota / private mode
+    }
+}
+
+async function syncListenerStatusFromServer() {
+    try {
+        const response = await window.api.get(apiPath("/rncp/status"));
+        const s = response.data;
+        receiveDirectory.value = s.receive_directory || null;
+        if (!s?.listening) {
+            return;
+        }
+        listenActive.value = true;
+        listenDestinationHash.value = s.destination_hash || null;
+        if (Array.isArray(s.allowed_hashes) && s.allowed_hashes.length) {
+            listenAllowedHashes.value = s.allowed_hashes.join("\n");
+        }
+        listenFetchAllowed.value = Boolean(s.fetch_allowed);
+        listenFetchJail.value = s.fetch_jail || null;
+        listenAllowOverwrite.value = Boolean(s.allow_overwrite);
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+function notifyRncp(title, body) {
+    const text = body || title;
+    ToastUtils.success(text);
+    if (DesktopUtils.isDesktop()) {
+        DesktopUtils.showNotification(title, body || "");
+    }
+}
+
+function notifyRncpError(title, body) {
+    ToastUtils.error(body || title);
+    if (DesktopUtils.isDesktop()) {
+        DesktopUtils.showNotification(title, body || "", true);
+    }
+}
+
+async function openPathInOs(filePath) {
+    if (!filePath) {
+        return;
+    }
+    const ok = await DesktopUtils.revealPathInFolderOrCopy(filePath, () => ToastUtils.success(t("common.copied")));
+    if (!ok) {
+        DialogUtils.alert(filePath);
+    }
+}
+
+async function openReceiveDirectory() {
+    if (!receiveDirectory.value) {
+        await syncListenerStatusFromServer();
+    }
+    if (!receiveDirectory.value) {
+        return;
+    }
+    const ok = await DesktopUtils.openDirectoryOrCopy(receiveDirectory.value, () =>
+        ToastUtils.success(t("common.copied"))
+    );
+    if (!ok) {
+        DialogUtils.alert(receiveDirectory.value);
+    }
+}
+
+async function pickSendFile() {
+    const p = await DesktopUtils.pickFile();
+    if (p) {
+        sendFilePath.value = p;
+        return;
+    }
+    sendFileInput.value?.click();
+}
+
+function onWebSendFilePicked(event) {
+    const f = event.target.files?.[0];
+    event.target.value = "";
+    if (!f) return;
+    // Browsers only expose the basename. Require an explicit full path.
+    sendFilePath.value = "";
+    DialogUtils.alert(t("rncp.web_path_hint"));
+}
+
+async function pickFetchSaveDirectory() {
+    const p = await DesktopUtils.pickDirectory();
+    if (p) {
+        fetchSavePath.value = p;
+        return;
+    }
+    if (DesktopUtils.isDesktop()) {
+        return;
+    }
+    const entered = await DialogUtils.prompt(t("rncp.web_save_path_prompt"));
+    if (entered != null && String(entered).trim()) {
+        fetchSavePath.value = String(entered).trim();
+    }
+}
+
+function onTransferProgress(data) {
+    const tid = data.transfer_id;
+    const p = typeof data.progress === "number" ? data.progress : 0;
+    if (sendInProgress.value) {
+        if (!sendTransferId.value && tid) {
+            sendTransferId.value = tid;
+        }
+        if (tid && sendTransferId.value === tid) {
+            sendProgress.value = p;
+        }
+    } else if (fetchInProgress.value) {
+        if (!fetchTransferId.value && tid) {
+            fetchTransferId.value = tid;
+        }
+        if (tid && fetchTransferId.value === tid) {
+            fetchProgress.value = p;
+        }
+    }
+}
+
+function onReceiveCompleted(data) {
+    lastReceiveEvent.value = {
+        status: data.status,
+        saved_path: data.saved_path,
+        error: data.error,
+    };
+    if (data.status === "completed" && data.saved_path) {
+        notifyRncp(t("rncp.received_file"), data.saved_path);
+    } else if (data.status !== "completed") {
+        notifyRncpError(t("rncp.receive_failed"), data.error || data.status);
+    }
+}
+
+async function sendFile() {
+    if (!sendDestinationHash.value || sendDestinationHash.value.length !== 32) {
+        DialogUtils.alert(t("rncp.invalid_hash"));
+        return;
+    }
+    if (!sendFilePath.value) {
+        DialogUtils.alert(t("rncp.provide_file_path"));
+        return;
+    }
+
+    sendInProgress.value = true;
+    sendProgress.value = 0;
+    sendResult.value = null;
+    sendTransferId.value = null;
+
+    try {
+        const response = await window.api.post(apiPath("/rncp/send"), {
+            destination_hash: sendDestinationHash.value,
+            file_path: sendFilePath.value,
+            timeout: sendTimeout.value,
+            no_compress: sendNoCompress.value,
+        });
+
+        sendTransferId.value = response.data.transfer_id;
+        sendProgress.value = 1;
+        const fp = response.data.file_path;
+        sendResult.value = {
+            success: true,
+            message: t("rncp.file_sent_successfully", { id: response.data.transfer_id }),
+            filePath: fp,
         };
-    },
-    watch: {
-        listenAllowedHashes() {
-            this.saveRncpListenPrefs();
-        },
-        listenFetchJail() {
-            this.saveRncpListenPrefs();
-        },
-        listenFetchAllowed() {
-            this.saveRncpListenPrefs();
-        },
-        listenAllowOverwrite() {
-            this.saveRncpListenPrefs();
-        },
-    },
-    mounted() {
-        onWsEvent(WS_EVENTS.RNCP_TRANSFER_PROGRESS, this.onTransferProgress);
-        onWsEvent(WS_EVENTS.RNCP_RECEIVE_COMPLETED, this.onReceiveCompleted);
-        this.loadRncpListenPrefs();
-        this.syncListenerStatusFromServer();
-    },
-    beforeUnmount() {
-        offWsEvent(WS_EVENTS.RNCP_TRANSFER_PROGRESS, this.onTransferProgress);
-        offWsEvent(WS_EVENTS.RNCP_RECEIVE_COMPLETED, this.onReceiveCompleted);
-        this.cancelSend();
-        this.cancelFetch();
-    },
-    methods: {
-        loadRncpListenPrefs() {
-            try {
-                const raw = localStorage.getItem(RNCP_LISTEN_PREFS_KEY);
-                if (!raw) {
-                    return;
-                }
-                const o = JSON.parse(raw);
-                if (typeof o.listenAllowedHashes === "string") {
-                    this.listenAllowedHashes = o.listenAllowedHashes;
-                }
-                if (o.listenFetchJail != null) {
-                    this.listenFetchJail = o.listenFetchJail;
-                }
-                if (typeof o.listenFetchAllowed === "boolean") {
-                    this.listenFetchAllowed = o.listenFetchAllowed;
-                }
-                if (typeof o.listenAllowOverwrite === "boolean") {
-                    this.listenAllowOverwrite = o.listenAllowOverwrite;
-                }
-            } catch {
-                // ignore invalid storage
-            }
-        },
-        saveRncpListenPrefs() {
-            try {
-                localStorage.setItem(
-                    RNCP_LISTEN_PREFS_KEY,
-                    JSON.stringify({
-                        listenAllowedHashes: this.listenAllowedHashes,
-                        listenFetchJail: this.listenFetchJail,
-                        listenFetchAllowed: this.listenFetchAllowed,
-                        listenAllowOverwrite: this.listenAllowOverwrite,
-                    })
-                );
-            } catch {
-                // ignore quota / private mode
-            }
-        },
-        async syncListenerStatusFromServer() {
-            try {
-                const response = await window.api.get(apiPath("/rncp/status"));
-                const s = response.data;
-                this.receiveDirectory = s.receive_directory || null;
-                if (!s?.listening) {
-                    return;
-                }
-                this.listenActive = true;
-                this.listenDestinationHash = s.destination_hash || null;
-                if (Array.isArray(s.allowed_hashes) && s.allowed_hashes.length) {
-                    this.listenAllowedHashes = s.allowed_hashes.join("\n");
-                }
-                this.listenFetchAllowed = Boolean(s.fetch_allowed);
-                this.listenFetchJail = s.fetch_jail || null;
-                this.listenAllowOverwrite = Boolean(s.allow_overwrite);
-            } catch (e) {
-                console.error(e);
-            }
-        },
-        notifyRncp(title, body) {
-            const text = body || title;
-            ToastUtils.success(text);
-            if (DesktopUtils.isDesktop()) {
-                DesktopUtils.showNotification(title, body || "");
-            }
-        },
-        notifyRncpError(title, body) {
-            ToastUtils.error(body || title);
-            if (DesktopUtils.isDesktop()) {
-                DesktopUtils.showNotification(title, body || "", true);
-            }
-        },
-        async openPathInOs(filePath) {
-            if (!filePath) {
-                return;
-            }
-            const ok = await DesktopUtils.revealPathInFolderOrCopy(filePath, () =>
-                ToastUtils.success(this.$t("common.copied"))
-            );
-            if (!ok) {
-                DialogUtils.alert(filePath);
-            }
-        },
-        async openReceiveDirectory() {
-            if (!this.receiveDirectory) {
-                await this.syncListenerStatusFromServer();
-            }
-            if (!this.receiveDirectory) {
-                return;
-            }
-            const ok = await DesktopUtils.openDirectoryOrCopy(this.receiveDirectory, () =>
-                ToastUtils.success(this.$t("common.copied"))
-            );
-            if (!ok) {
-                DialogUtils.alert(this.receiveDirectory);
-            }
-        },
-        async pickSendFile() {
-            const p = await DesktopUtils.pickFile();
-            if (p) {
-                this.sendFilePath = p;
-                return;
-            }
-            this.$refs.sendFileInput?.click();
-        },
-        onWebSendFilePicked(event) {
-            const f = event.target.files?.[0];
-            event.target.value = "";
-            if (!f) return;
-            // Browsers only expose the basename. Require an explicit full path.
-            this.sendFilePath = "";
-            DialogUtils.alert(this.$t("rncp.web_path_hint"));
-        },
-        async pickFetchSaveDirectory() {
-            const p = await DesktopUtils.pickDirectory();
-            if (p) {
-                this.fetchSavePath = p;
-                return;
-            }
-            if (DesktopUtils.isDesktop()) {
-                return;
-            }
-            const entered = await DialogUtils.prompt(this.$t("rncp.web_save_path_prompt"));
-            if (entered != null && String(entered).trim()) {
-                this.fetchSavePath = String(entered).trim();
-            }
-        },
-        onTransferProgress(data) {
-            const tid = data.transfer_id;
-            const p = typeof data.progress === "number" ? data.progress : 0;
-            if (this.sendInProgress) {
-                if (!this.sendTransferId && tid) {
-                    this.sendTransferId = tid;
-                }
-                if (tid && this.sendTransferId === tid) {
-                    this.sendProgress = p;
-                }
-            } else if (this.fetchInProgress) {
-                if (!this.fetchTransferId && tid) {
-                    this.fetchTransferId = tid;
-                }
-                if (tid && this.fetchTransferId === tid) {
-                    this.fetchProgress = p;
-                }
-            }
-        },
-        onReceiveCompleted(data) {
-            this.lastReceiveEvent = {
-                status: data.status,
-                saved_path: data.saved_path,
-                error: data.error,
-            };
-            if (data.status === "completed" && data.saved_path) {
-                this.notifyRncp(this.$t("rncp.received_file"), data.saved_path);
-            } else if (data.status !== "completed") {
-                this.notifyRncpError(this.$t("rncp.receive_failed"), data.error || data.status);
-            }
-        },
-        async sendFile() {
-            if (!this.sendDestinationHash || this.sendDestinationHash.length !== 32) {
-                DialogUtils.alert(this.$t("rncp.invalid_hash"));
-                return;
-            }
-            if (!this.sendFilePath) {
-                DialogUtils.alert(this.$t("rncp.provide_file_path"));
-                return;
-            }
+        notifyRncp(t("rncp.send_complete"), fp || "");
+    } catch (e) {
+        console.error(e);
+        sendResult.value = {
+            success: false,
+            message: e.response?.data?.message || t("rncp.failed_to_send"),
+        };
+    } finally {
+        sendInProgress.value = false;
+    }
+}
 
-            this.sendInProgress = true;
-            this.sendProgress = 0;
-            this.sendResult = null;
-            this.sendTransferId = null;
+async function cancelSend() {
+    const transferId = sendTransferId.value;
+    sendInProgress.value = false;
+    sendProgress.value = 0;
+    try {
+        await window.api.post(apiPath("/rncp/cancel"), {
+            transfer_id: transferId || undefined,
+        });
+    } catch (e) {
+        console.error(e);
+    }
+}
 
-            try {
-                const response = await window.api.post(apiPath("/rncp/send"), {
-                    destination_hash: this.sendDestinationHash,
-                    file_path: this.sendFilePath,
-                    timeout: this.sendTimeout,
-                    no_compress: this.sendNoCompress,
+async function fetchFile() {
+    if (!fetchDestinationHash.value || fetchDestinationHash.value.length !== 32) {
+        DialogUtils.alert(t("rncp.invalid_hash"));
+        return;
+    }
+    if (!fetchFilePath.value) {
+        DialogUtils.alert(t("rncp.provide_remote_file_path"));
+        return;
+    }
+
+    fetchInProgress.value = true;
+    fetchProgress.value = 0;
+    fetchResult.value = null;
+    fetchTransferId.value = null;
+
+    try {
+        const response = await window.api.post(apiPath("/rncp/fetch"), {
+            destination_hash: fetchDestinationHash.value,
+            file_path: fetchFilePath.value,
+            timeout: fetchTimeout.value,
+            save_path: fetchSavePath.value || null,
+            allow_overwrite: fetchAllowOverwrite.value,
+        });
+
+        fetchProgress.value = 1;
+        const saved = response.data.file_path;
+        fetchResult.value = {
+            success: true,
+            message: t("rncp.file_fetched_successfully", {
+                path: saved || "current directory",
+            }),
+            savedPath: saved,
+        };
+        notifyRncp(t("rncp.fetch_complete"), saved || "");
+    } catch (e) {
+        console.error(e);
+        fetchResult.value = {
+            success: false,
+            message: e.response?.data?.message || t("rncp.failed_to_fetch"),
+        };
+    } finally {
+        fetchInProgress.value = false;
+    }
+}
+
+async function cancelFetch() {
+    const transferId = fetchTransferId.value;
+    fetchInProgress.value = false;
+    fetchProgress.value = 0;
+    try {
+        await window.api.post(apiPath("/rncp/cancel"), {
+            transfer_id: transferId || undefined,
+        });
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+async function startListen() {
+    const allowedHashes = listenAllowedHashes.value
+        .split("\n")
+        .map((h) => h.trim())
+        .filter((h) => h.length === 32);
+
+    if (allowedHashes.length === 0) {
+        DialogUtils.alert(t("rncp.provide_allowed_hash"));
+        return;
+    }
+
+    listenResult.value = null;
+
+    try {
+        const response = await window.api.post(apiPath("/rncp/listen"), {
+            allowed_hashes: allowedHashes,
+            fetch_allowed: listenFetchAllowed.value,
+            fetch_jail: listenFetchJail.value || null,
+            allow_overwrite: listenAllowOverwrite.value,
+        });
+
+        listenActive.value = true;
+        listenDestinationHash.value = response.data.destination_hash;
+        listenResult.value = {
+            success: true,
+            message: response.data.message,
+        };
+        saveRncpListenPrefs();
+    } catch (e) {
+        console.error(e);
+        listenResult.value = {
+            success: false,
+            message: e.response?.data?.message || t("rncp.failed_to_start_listener"),
+        };
+    }
+}
+
+async function stopListen() {
+    try {
+        await window.api.post(apiPath("/rncp/stop"));
+    } catch (e) {
+        console.error(e);
+        listenResult.value = {
+            success: false,
+            message: e.response?.data?.message || t("rncp.failed_to_stop_listener"),
+        };
+        return;
+    }
+    listenActive.value = false;
+    listenDestinationHash.value = null;
+    listenResult.value = null;
+}
+
+function renderMarkdown(text) {
+    return MarkdownRenderer.render(text);
+}
+
+function handleMessageClick(event) {
+    const hex32 = /^[a-fA-F0-9]{32}$/;
+    handleRichHtmlLinkClick(event, {
+        onNomadUrl: (url) => {
+            const [hash, ...pathParts] = url.split(":");
+            const path = pathParts.join(":");
+            if (hex32.test(hash)) {
+                resolveRouter().push({
+                    name: "nomadnetwork",
+                    params: { destinationHash: hash },
+                    query: { path: path },
                 });
-
-                this.sendTransferId = response.data.transfer_id;
-                this.sendProgress = 1;
-                const fp = response.data.file_path;
-                this.sendResult = {
-                    success: true,
-                    message: this.$t("rncp.file_sent_successfully", { id: response.data.transfer_id }),
-                    filePath: fp,
-                };
-                this.notifyRncp(this.$t("rncp.send_complete"), fp || "");
-            } catch (e) {
-                console.error(e);
-                this.sendResult = {
-                    success: false,
-                    message: e.response?.data?.message || this.$t("rncp.failed_to_send"),
-                };
-            } finally {
-                this.sendInProgress = false;
             }
         },
-        async cancelSend() {
-            const transferId = this.sendTransferId;
-            this.sendInProgress = false;
-            this.sendProgress = 0;
-            try {
-                await window.api.post(apiPath("/rncp/cancel"), {
-                    transfer_id: transferId || undefined,
-                });
-            } catch (e) {
-                console.error(e);
-            }
-        },
-        async fetchFile() {
-            if (!this.fetchDestinationHash || this.fetchDestinationHash.length !== 32) {
-                DialogUtils.alert(this.$t("rncp.invalid_hash"));
-                return;
-            }
-            if (!this.fetchFilePath) {
-                DialogUtils.alert(this.$t("rncp.provide_remote_file_path"));
-                return;
-            }
-
-            this.fetchInProgress = true;
-            this.fetchProgress = 0;
-            this.fetchResult = null;
-            this.fetchTransferId = null;
-
-            try {
-                const response = await window.api.post(apiPath("/rncp/fetch"), {
-                    destination_hash: this.fetchDestinationHash,
-                    file_path: this.fetchFilePath,
-                    timeout: this.fetchTimeout,
-                    save_path: this.fetchSavePath || null,
-                    allow_overwrite: this.fetchAllowOverwrite,
-                });
-
-                this.fetchProgress = 1;
-                const saved = response.data.file_path;
-                this.fetchResult = {
-                    success: true,
-                    message: this.$t("rncp.file_fetched_successfully", {
-                        path: saved || "current directory",
-                    }),
-                    savedPath: saved,
-                };
-                this.notifyRncp(this.$t("rncp.fetch_complete"), saved || "");
-            } catch (e) {
-                console.error(e);
-                this.fetchResult = {
-                    success: false,
-                    message: e.response?.data?.message || this.$t("rncp.failed_to_fetch"),
-                };
-            } finally {
-                this.fetchInProgress = false;
-            }
-        },
-        async cancelFetch() {
-            const transferId = this.fetchTransferId;
-            this.fetchInProgress = false;
-            this.fetchProgress = 0;
-            try {
-                await window.api.post(apiPath("/rncp/cancel"), {
-                    transfer_id: transferId || undefined,
-                });
-            } catch (e) {
-                console.error(e);
-            }
-        },
-        async startListen() {
-            const allowedHashes = this.listenAllowedHashes
-                .split("\n")
-                .map((h) => h.trim())
-                .filter((h) => h.length === 32);
-
-            if (allowedHashes.length === 0) {
-                DialogUtils.alert(this.$t("rncp.provide_allowed_hash"));
-                return;
-            }
-
-            this.listenResult = null;
-
-            try {
-                const response = await window.api.post(apiPath("/rncp/listen"), {
-                    allowed_hashes: allowedHashes,
-                    fetch_allowed: this.listenFetchAllowed,
-                    fetch_jail: this.listenFetchJail || null,
-                    allow_overwrite: this.listenAllowOverwrite,
-                });
-
-                this.listenActive = true;
-                this.listenDestinationHash = response.data.destination_hash;
-                this.listenResult = {
-                    success: true,
-                    message: response.data.message,
-                };
-                this.saveRncpListenPrefs();
-            } catch (e) {
-                console.error(e);
-                this.listenResult = {
-                    success: false,
-                    message: e.response?.data?.message || this.$t("rncp.failed_to_start_listener"),
-                };
-            }
-        },
-        async stopListen() {
-            try {
-                await window.api.post(apiPath("/rncp/stop"));
-            } catch (e) {
-                console.error(e);
-                this.listenResult = {
-                    success: false,
-                    message: e.response?.data?.message || this.$t("rncp.failed_to_stop_listener"),
-                };
-                return;
-            }
-            this.listenActive = false;
-            this.listenDestinationHash = null;
-            this.listenResult = null;
-        },
-        renderMarkdown(text) {
-            return MarkdownRenderer.render(text);
-        },
-        handleMessageClick(event) {
-            const hex32 = /^[a-fA-F0-9]{32}$/;
-            handleRichHtmlLinkClick(event, {
-                onNomadUrl: (url) => {
-                    const [hash, ...pathParts] = url.split(":");
-                    const path = pathParts.join(":");
-                    if (hex32.test(hash)) {
-                        this.$router.push({
-                            name: "nomadnetwork",
-                            params: { destinationHash: hash },
-                            query: { path: path },
-                        });
-                    }
-                },
-                onLxmfAddress: (address) => {
-                    this.$router.push({
-                        name: "messages",
-                        params: { destinationHash: address },
-                    });
-                },
+        onLxmfAddress: (address) => {
+            resolveRouter().push({
+                name: "messages",
+                params: { destinationHash: address },
             });
         },
-    },
-};
+    });
+}
 </script>

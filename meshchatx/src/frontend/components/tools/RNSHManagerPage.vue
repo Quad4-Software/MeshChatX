@@ -272,7 +272,9 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
 import RNSHSessionTerminal from "./RNSHSessionTerminal.vue";
@@ -283,437 +285,480 @@ import { renderTerminalOutput } from "../../js/terminalRender";
 import { onWsEvent, offWsEvent } from "../../js/registries/wsEventRegistry";
 import { apiPath, EMITTER_EVENTS, WS_EVENTS } from "../../js/constants";
 
+defineOptions({ name: "RNSHManagerPage" });
+
+const { t } = useI18n({ useScope: "global" });
+
 const EMPTY_LAYOUT = {
     selectedSessionId: null,
 };
 
 const NARROW_BREAKPOINT_PX = 1024;
 
-export default {
-    name: "RNSHManagerPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-        RNSHSessionTerminal,
+const viewTabs = [
+    {
+        id: "sessions",
+        label: "rnsh.tab_sessions",
+        shortLabel: "rnsh.tab_sessions_short",
+        icon: "console-line",
     },
-    data() {
-        return {
-            viewTabs: [
-                {
-                    id: "sessions",
-                    label: "rnsh.tab_sessions",
-                    shortLabel: "rnsh.tab_sessions_short",
-                    icon: "console-line",
-                },
-                { id: "connect", label: "rnsh.tab_connect", shortLabel: "rnsh.tab_connect_short", icon: "lan-connect" },
-                {
-                    id: "listen",
-                    label: "rnsh.tab_listen",
-                    shortLabel: "rnsh.tab_listen_short",
-                    icon: "access-point-network",
-                },
-            ],
-            activeTab: "sessions",
-            sessions: [],
-            outputsBySession: {},
-            selectedSessionId: null,
-            commandInput: "",
-            connectForm: {
-                name: "",
-                destination: "",
-                command: "",
-                config_path: "",
-                mirror: false,
-                no_id: false,
-            },
-            listenForm: {
-                name: "",
-                allowed_hashes_text: "",
-                command: "",
-                config_path: "",
-                no_auth: false,
-            },
-            isNarrowScreen: false,
-            mobileSessionsOpen: false,
-            sessionFullscreen: false,
-            onWindowResize: null,
-            onFullscreenKeydown: null,
-        };
+    { id: "connect", label: "rnsh.tab_connect", shortLabel: "rnsh.tab_connect_short", icon: "lan-connect" },
+    {
+        id: "listen",
+        label: "rnsh.tab_listen",
+        shortLabel: "rnsh.tab_listen_short",
+        icon: "access-point-network",
     },
-    computed: {
-        selectedSession() {
-            return this.sessions.find((session) => session.id === this.selectedSessionId) || null;
-        },
-        selectedOutput() {
-            if (!this.selectedSessionId) {
-                return this.$t("rnsh.select_or_create_session");
-            }
-            const output = this.outputsBySession[this.selectedSessionId];
-            if (typeof output === "string" && output.length > 0) {
-                return renderTerminalOutput(output);
-            }
-            return this.$t("rnsh.no_output_yet");
-        },
-        selectedListenAddress() {
-            const session = this.selectedSession;
-            if (!session || session.mode !== "listen") {
-                return "";
-            }
-            return session.listen_address || "";
-        },
-        headerDescription() {
-            return this.isNarrowScreen ? "" : this.$t("rnsh.description");
-        },
-        sessionsAsideClass() {
-            if (!this.isNarrowScreen) {
-                return "lg:w-80 xl:w-96 border-b lg:border-b-0 lg:border-r max-h-[36vh] lg:max-h-none";
-            }
-            if (this.mobileSessionsOpen) {
-                return "flex-1 min-h-0 border-b";
-            }
-            return "hidden";
-        },
-        terminalSectionClass() {
-            if (this.isNarrowScreen && this.mobileSessionsOpen) {
-                return "hidden";
-            }
-            return "";
-        },
-    },
-    watch: {
-        sessionFullscreen(active) {
-            if (typeof document === "undefined") {
-                return;
-            }
-            document.body.style.overflow = active ? "hidden" : "";
-            if (active) {
-                this.$nextTick(() => this.scrollOutputToBottom());
-            }
-        },
-    },
-    async mounted() {
-        this.updateViewport();
-        this.onWindowResize = () => this.updateViewport();
-        window.addEventListener("resize", this.onWindowResize, { passive: true });
-        this.onFullscreenKeydown = (event) => {
-            if (event.key === "Escape" && this.sessionFullscreen) {
-                this.sessionFullscreen = false;
-            }
-        };
-        window.addEventListener("keydown", this.onFullscreenKeydown);
-        this.restoreLayout();
-        await this.loadSessions();
-        onWsEvent(WS_EVENTS.RNSH_SESSION_CHANGE, this.onSessionChange);
-        onWsEvent(WS_EVENTS.RNSH_OUTPUT, this.onOutputEvent);
-        GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-    },
-    beforeUnmount() {
-        if (this.onWindowResize) {
-            window.removeEventListener("resize", this.onWindowResize);
+];
+
+const activeTab = ref("sessions");
+const sessions = ref([]);
+const outputsBySession = reactive({});
+const selectedSessionId = ref(null);
+const commandInput = ref("");
+const connectForm = reactive({
+    name: "",
+    destination: "",
+    command: "",
+    config_path: "",
+    mirror: false,
+    no_id: false,
+});
+const listenForm = reactive({
+    name: "",
+    allowed_hashes_text: "",
+    command: "",
+    config_path: "",
+    no_auth: false,
+});
+const isNarrowScreen = ref(false);
+const mobileSessionsOpen = ref(false);
+const sessionFullscreen = ref(false);
+
+const sessionTerminal = ref(null);
+const fullscreenTerminal = ref(null);
+
+let onWindowResize = null;
+let onFullscreenKeydown = null;
+
+const selectedSession = computed(() => {
+    return sessions.value.find((session) => session.id === selectedSessionId.value) || null;
+});
+
+const selectedOutput = computed(() => {
+    if (!selectedSessionId.value) {
+        return t("rnsh.select_or_create_session");
+    }
+    const output = outputsBySession[selectedSessionId.value];
+    if (typeof output === "string" && output.length > 0) {
+        return renderTerminalOutput(output);
+    }
+    return t("rnsh.no_output_yet");
+});
+
+const selectedListenAddress = computed(() => {
+    const session = selectedSession.value;
+    if (!session || session.mode !== "listen") {
+        return "";
+    }
+    return session.listen_address || "";
+});
+
+const headerDescription = computed(() => {
+    return isNarrowScreen.value ? "" : t("rnsh.description");
+});
+
+const sessionsAsideClass = computed(() => {
+    if (!isNarrowScreen.value) {
+        return "lg:w-80 xl:w-96 border-b lg:border-b-0 lg:border-r max-h-[36vh] lg:max-h-none";
+    }
+    if (mobileSessionsOpen.value) {
+        return "flex-1 min-h-0 border-b";
+    }
+    return "hidden";
+});
+
+const terminalSectionClass = computed(() => {
+    if (isNarrowScreen.value && mobileSessionsOpen.value) {
+        return "hidden";
+    }
+    return "";
+});
+
+watch(sessionFullscreen, (active) => {
+    if (typeof document === "undefined") {
+        return;
+    }
+    document.body.style.overflow = active ? "hidden" : "";
+    if (active) {
+        nextTick(() => scrollOutputToBottom());
+    }
+});
+
+onMounted(async () => {
+    updateViewport();
+    onWindowResize = () => updateViewport();
+    window.addEventListener("resize", onWindowResize, { passive: true });
+    onFullscreenKeydown = (event) => {
+        if (event.key === "Escape" && sessionFullscreen.value) {
+            sessionFullscreen.value = false;
         }
-        if (this.onFullscreenKeydown) {
-            window.removeEventListener("keydown", this.onFullscreenKeydown);
+    };
+    window.addEventListener("keydown", onFullscreenKeydown);
+    restoreLayout();
+    await loadSessions();
+    onWsEvent(WS_EVENTS.RNSH_SESSION_CHANGE, onSessionChange);
+    onWsEvent(WS_EVENTS.RNSH_OUTPUT, onOutputEvent);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+});
+
+onBeforeUnmount(() => {
+    if (onWindowResize) {
+        window.removeEventListener("resize", onWindowResize);
+    }
+    if (onFullscreenKeydown) {
+        window.removeEventListener("keydown", onFullscreenKeydown);
+    }
+    document.body.style.overflow = "";
+    offWsEvent(WS_EVENTS.RNSH_SESSION_CHANGE, onSessionChange);
+    offWsEvent(WS_EVENTS.RNSH_OUTPUT, onOutputEvent);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+});
+
+function onIdentitySwitched() {
+    sessions.value = [];
+    Object.keys(outputsBySession).forEach((key) => {
+        delete outputsBySession[key];
+    });
+    selectedSessionId.value = null;
+    sessionFullscreen.value = false;
+    void loadSessions();
+}
+
+function onWebsocketReconnected() {
+    void loadSessions();
+}
+
+function updateViewport() {
+    const narrow = typeof window !== "undefined" && window.innerWidth < NARROW_BREAKPOINT_PX;
+    isNarrowScreen.value = narrow;
+    if (!narrow) {
+        mobileSessionsOpen.value = false;
+    }
+}
+
+function toggleMobileSessions() {
+    mobileSessionsOpen.value = !mobileSessionsOpen.value;
+}
+
+function toggleSessionFullscreen() {
+    sessionFullscreen.value = !sessionFullscreen.value;
+    if (sessionFullscreen.value && isNarrowScreen.value) {
+        mobileSessionsOpen.value = false;
+    }
+}
+
+function statusClass(session) {
+    if (!session) return "text-sem-fg-muted";
+    if (session.status === "running") return "text-sem-success";
+    if (session.status === "failed") return "text-sem-danger";
+    return "text-sem-fg-muted";
+}
+
+function statusLabel(session) {
+    if (!session) return "-";
+    return t(`rnsh.status_${session.status}`);
+}
+
+function sessionSubtitle(session) {
+    if (!session) return "-";
+    if (session.mode === "listen") {
+        return session.listen_address || t("rnsh.listen_mode");
+    }
+    return session.destination || "-";
+}
+
+function restoreLayout() {
+    const state = loadRnshLayout();
+    const safe = state && typeof state === "object" ? state : EMPTY_LAYOUT;
+    selectedSessionId.value = safe.selectedSessionId || null;
+}
+
+function persistLayout() {
+    saveRnshLayout({
+        selectedSessionId: selectedSessionId.value || null,
+    });
+}
+
+function selectSession(sessionId) {
+    selectedSessionId.value = sessionId;
+    persistLayout();
+    if (isNarrowScreen.value) {
+        mobileSessionsOpen.value = false;
+    }
+    nextTick(() => {
+        scrollOutputToBottom();
+    });
+}
+
+function ingestSession(session) {
+    if (!session || !session.id) {
+        return;
+    }
+    const existing = outputsBySession[session.id] || "";
+    const chunks = Array.isArray(session.output_chunks) ? session.output_chunks : [];
+    const fromChunks = chunks.length > 0 ? chunks.map((chunk) => chunk.text || "").join("") : "";
+    const fromText = typeof session.output_text === "string" ? session.output_text : "";
+    const incoming = fromText.length >= fromChunks.length ? fromText : fromChunks;
+    if (!incoming) {
+        if (!Object.prototype.hasOwnProperty.call(outputsBySession, session.id)) {
+            outputsBySession[session.id] = "";
         }
-        document.body.style.overflow = "";
-        offWsEvent(WS_EVENTS.RNSH_SESSION_CHANGE, this.onSessionChange);
-        offWsEvent(WS_EVENTS.RNSH_OUTPUT, this.onOutputEvent);
-        GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-    },
-    methods: {
-        onIdentitySwitched() {
-            this.sessions = [];
-            this.outputsBySession = {};
-            this.selectedSessionId = null;
-            this.sessionFullscreen = false;
-            void this.loadSessions();
-        },
-        onWebsocketReconnected() {
-            void this.loadSessions();
-        },
-        updateViewport() {
-            const narrow = typeof window !== "undefined" && window.innerWidth < NARROW_BREAKPOINT_PX;
-            this.isNarrowScreen = narrow;
-            if (!narrow) {
-                this.mobileSessionsOpen = false;
-            }
-        },
-        toggleMobileSessions() {
-            this.mobileSessionsOpen = !this.mobileSessionsOpen;
-        },
-        toggleSessionFullscreen() {
-            this.sessionFullscreen = !this.sessionFullscreen;
-            if (this.sessionFullscreen && this.isNarrowScreen) {
-                this.mobileSessionsOpen = false;
-            }
-        },
-        statusClass(session) {
-            if (!session) return "text-sem-fg-muted";
-            if (session.status === "running") return "text-sem-success";
-            if (session.status === "failed") return "text-sem-danger";
-            return "text-sem-fg-muted";
-        },
-        statusLabel(session) {
-            if (!session) return "-";
-            return this.$t(`rnsh.status_${session.status}`);
-        },
-        sessionSubtitle(session) {
-            if (!session) return "-";
-            if (session.mode === "listen") {
-                return session.listen_address || this.$t("rnsh.listen_mode");
-            }
-            return session.destination || "-";
-        },
-        restoreLayout() {
-            const state = loadRnshLayout();
-            const safe = state && typeof state === "object" ? state : EMPTY_LAYOUT;
-            this.selectedSessionId = safe.selectedSessionId || null;
-        },
-        persistLayout() {
-            saveRnshLayout({
-                selectedSessionId: this.selectedSessionId || null,
-            });
-        },
-        selectSession(sessionId) {
-            this.selectedSessionId = sessionId;
-            this.persistLayout();
-            if (this.isNarrowScreen) {
-                this.mobileSessionsOpen = false;
-            }
-            this.$nextTick(() => {
-                this.scrollOutputToBottom();
-            });
-        },
-        ingestSession(session) {
-            if (!session || !session.id) {
-                return;
-            }
-            const existing = this.outputsBySession[session.id] || "";
-            const chunks = Array.isArray(session.output_chunks) ? session.output_chunks : [];
-            const fromChunks = chunks.length > 0 ? chunks.map((chunk) => chunk.text || "").join("") : "";
-            const fromText = typeof session.output_text === "string" ? session.output_text : "";
-            // Prefer the longer server buffer so a short chunk tail cannot hide output_text.
-            const incoming = fromText.length >= fromChunks.length ? fromText : fromChunks;
-            if (!incoming) {
-                if (!Object.prototype.hasOwnProperty.call(this.outputsBySession, session.id)) {
-                    this.outputsBySession[session.id] = "";
-                }
-                return;
-            }
-            // Keep a longer live WebSocket buffer when a reload returns a truncated tail.
-            if (existing.length > incoming.length) {
-                if (
-                    existing.endsWith(incoming) ||
-                    (fromChunks && existing.endsWith(fromChunks)) ||
-                    (fromChunks && existing.includes(fromChunks))
-                ) {
-                    return;
-                }
-            }
-            this.outputsBySession[session.id] = incoming;
-        },
-        async loadSessions() {
-            try {
-                const response = await window.api.get(apiPath("/rnsh/sessions"));
-                this.sessions = Array.isArray(response.data?.sessions) ? response.data.sessions : [];
-                this.sessions.forEach((session) => this.ingestSession(session));
-                if (!this.selectedSessionId && this.sessions.length > 0) {
-                    this.selectedSessionId = this.sessions[0].id;
-                }
-                if (this.selectedSessionId && !this.sessions.find((session) => session.id === this.selectedSessionId)) {
-                    this.selectedSessionId = this.sessions[0]?.id || null;
-                }
-                this.persistLayout();
-                this.$nextTick(() => {
-                    this.scrollOutputToBottom();
-                });
-            } catch (error) {
-                ToastUtils.error(error?.response?.data?.message || this.$t("rnsh.failed_to_load_sessions"));
-            }
-        },
-        buildConnectPayload() {
-            return {
-                name: this.connectForm.name || undefined,
-                mode: "connect",
-                destination: (this.connectForm.destination || "").trim(),
-                remote_command: (this.connectForm.command || "").trim() || undefined,
-                config_path: (this.connectForm.config_path || "").trim() || undefined,
-                mirror: !!this.connectForm.mirror,
-                no_id: !!this.connectForm.no_id,
-                autostart: true,
-            };
-        },
-        buildListenPayload() {
-            return {
-                name: this.listenForm.name || undefined,
-                mode: "listen",
-                allowed_hashes: (this.listenForm.allowed_hashes_text || "")
-                    .split("\n")
-                    .map((value) => value.trim())
-                    .filter((value) => value.length > 0),
-                default_command: (this.listenForm.command || "").trim() || undefined,
-                config_path: (this.listenForm.config_path || "").trim() || undefined,
-                no_auth: !!this.listenForm.no_auth,
-                autostart: true,
-            };
-        },
-        async createSessionFromPayload(payload) {
-            try {
-                const response = await window.api.post(apiPath("/rnsh/sessions"), payload);
-                const session = response.data?.session;
-                if (session?.id) {
-                    this.outputsBySession[session.id] = "";
-                    this.ingestSession(session);
-                    await this.loadSessions();
-                    this.selectSession(session.id);
-                    this.activeTab = "sessions";
-                    ToastUtils.success(this.$t("rnsh.session_created"));
-                }
-            } catch (error) {
-                ToastUtils.error(error?.response?.data?.message || this.$t("rnsh.failed_to_create_session"));
-            }
-        },
-        async createConnectSession() {
-            const payload = this.buildConnectPayload();
-            if (!payload.destination) {
-                ToastUtils.warning(this.$t("rnsh.destination_required"));
-                return;
-            }
-            await this.createSessionFromPayload(payload);
-        },
-        async createListenSession() {
-            await this.createSessionFromPayload(this.buildListenPayload());
-        },
-        async startSelected() {
-            if (!this.selectedSession) return;
-            try {
-                await window.api.post(apiPath(`/rnsh/sessions/${this.selectedSession.id}/start`), {});
-                ToastUtils.success(this.$t("rnsh.session_started"));
-                await this.loadSessions();
-            } catch (error) {
-                ToastUtils.error(error?.response?.data?.message || this.$t("rnsh.failed_to_start_session"));
-            }
-        },
-        async stopSelected() {
-            if (!this.selectedSession) return;
-            try {
-                await window.api.post(apiPath(`/rnsh/sessions/${this.selectedSession.id}/stop`), {});
-                ToastUtils.success(this.$t("rnsh.session_stopped"));
-                await this.loadSessions();
-            } catch (error) {
-                ToastUtils.error(error?.response?.data?.message || this.$t("rnsh.failed_to_stop_session"));
-            }
-        },
-        async removeSelected() {
-            if (!this.selectedSession) return;
-            const sessionId = this.selectedSession.id;
-            try {
-                await window.api.delete(apiPath(`/rnsh/sessions/${sessionId}`));
-                delete this.outputsBySession[sessionId];
-                ToastUtils.success(this.$t("rnsh.session_removed"));
-                await this.loadSessions();
-            } catch (error) {
-                ToastUtils.error(error?.response?.data?.message || this.$t("rnsh.failed_to_remove_session"));
-            }
-        },
-        async clearSelectedOutput() {
-            if (!this.selectedSession) return;
-            try {
-                const response = await window.api.post(apiPath(`/rnsh/sessions/${this.selectedSession.id}/clear`), {});
-                const session = response.data?.session;
-                if (session?.id) {
-                    this.outputsBySession[session.id] = "";
-                }
-                ToastUtils.success(this.$t("rnsh.output_cleared"));
-            } catch (error) {
-                ToastUtils.error(error?.response?.data?.message || this.$t("rnsh.failed_to_clear_output"));
-            }
-        },
-        async copyListenAddress() {
-            const address = this.selectedListenAddress;
-            if (!address) {
-                return;
-            }
-            try {
-                if (navigator.clipboard?.writeText) {
-                    await navigator.clipboard.writeText(address);
-                }
-                ToastUtils.success(this.$t("rnsh.address_copied"));
-            } catch {
-                ToastUtils.error(this.$t("rnsh.failed_to_copy_address"));
-            }
-        },
-        async sendCommand() {
-            if (!this.selectedSession || !this.commandInput.trim()) {
-                return;
-            }
-            const text = this.commandInput;
-            this.commandInput = "";
-            try {
-                await window.api.post(apiPath(`/rnsh/sessions/${this.selectedSession.id}/input`), {
-                    text,
-                    newline: true,
-                });
-            } catch (error) {
-                ToastUtils.error(error?.response?.data?.message || this.$t("rnsh.failed_to_send_input"));
-            }
-        },
-        appendOutput(sessionId, text) {
-            if (!sessionId || typeof text !== "string" || !text.length) {
-                return;
-            }
-            const existing = this.outputsBySession[sessionId] || "";
-            const merged = existing + text;
-            this.outputsBySession[sessionId] = merged.length > 250000 ? merged.slice(-250000) : merged;
-            if (sessionId === this.selectedSessionId) {
-                this.$nextTick(() => {
-                    this.scrollOutputToBottom();
-                });
-            }
-        },
-        onSessionChange() {
-            void this.loadSessions();
-        },
-        onOutputEvent(payload) {
-            this.appendOutput(payload.session_id, payload.chunk?.text);
-        },
-        onWebsocketMessage(message) {
-            let json;
-            try {
-                if (
-                    message &&
-                    typeof message === "object" &&
-                    typeof message.type === "string" &&
-                    message.data === undefined
-                ) {
-                    json = message;
-                } else {
-                    const raw = typeof message === "string" ? message : message?.data;
-                    json = typeof raw === "string" ? JSON.parse(raw) : message;
-                }
-            } catch {
-                return;
-            }
-            if (!json || typeof json !== "object" || typeof json.type !== "string") {
-                return;
-            }
-            if (json.type === "rnsh.session.change") {
-                return this.onSessionChange(json);
-            }
-            if (json.type === "rnsh.output") {
-                return this.onOutputEvent(json);
-            }
-        },
-        scrollOutputToBottom() {
-            const inline = this.$refs.sessionTerminal;
-            const full = this.$refs.fullscreenTerminal;
-            if (this.sessionFullscreen && full?.scrollToBottom) {
-                full.scrollToBottom();
-            } else if (inline?.scrollToBottom) {
-                inline.scrollToBottom();
-            }
-        },
-    },
-};
+        return;
+    }
+    if (existing.length > incoming.length) {
+        if (
+            existing.endsWith(incoming) ||
+            (fromChunks && existing.endsWith(fromChunks)) ||
+            (fromChunks && existing.includes(fromChunks))
+        ) {
+            return;
+        }
+    }
+    outputsBySession[session.id] = incoming;
+}
+
+async function loadSessions() {
+    try {
+        const response = await window.api.get(apiPath("/rnsh/sessions"));
+        sessions.value = Array.isArray(response.data?.sessions) ? response.data.sessions : [];
+        sessions.value.forEach((session) => ingestSession(session));
+        if (!selectedSessionId.value && sessions.value.length > 0) {
+            selectedSessionId.value = sessions.value[0].id;
+        }
+        if (selectedSessionId.value && !sessions.value.find((session) => session.id === selectedSessionId.value)) {
+            selectedSessionId.value = sessions.value[0]?.id || null;
+        }
+        persistLayout();
+        nextTick(() => {
+            scrollOutputToBottom();
+        });
+    } catch (error) {
+        ToastUtils.error(error?.response?.data?.message || t("rnsh.failed_to_load_sessions"));
+    }
+}
+
+function buildConnectPayload() {
+    return {
+        name: connectForm.name || undefined,
+        mode: "connect",
+        destination: (connectForm.destination || "").trim(),
+        remote_command: (connectForm.command || "").trim() || undefined,
+        config_path: (connectForm.config_path || "").trim() || undefined,
+        mirror: !!connectForm.mirror,
+        no_id: !!connectForm.no_id,
+        autostart: true,
+    };
+}
+
+function buildListenPayload() {
+    return {
+        name: listenForm.name || undefined,
+        mode: "listen",
+        allowed_hashes: (listenForm.allowed_hashes_text || "")
+            .split("\n")
+            .map((value) => value.trim())
+            .filter((value) => value.length > 0),
+        default_command: (listenForm.command || "").trim() || undefined,
+        config_path: (listenForm.config_path || "").trim() || undefined,
+        no_auth: !!listenForm.no_auth,
+        autostart: true,
+    };
+}
+
+async function createSessionFromPayload(payload) {
+    try {
+        const response = await window.api.post(apiPath("/rnsh/sessions"), payload);
+        const session = response.data?.session;
+        if (session?.id) {
+            outputsBySession[session.id] = "";
+            ingestSession(session);
+            await loadSessions();
+            selectSession(session.id);
+            activeTab.value = "sessions";
+            ToastUtils.success(t("rnsh.session_created"));
+        }
+    } catch (error) {
+        ToastUtils.error(error?.response?.data?.message || t("rnsh.failed_to_create_session"));
+    }
+}
+
+async function createConnectSession() {
+    const payload = buildConnectPayload();
+    if (!payload.destination) {
+        ToastUtils.warning(t("rnsh.destination_required"));
+        return;
+    }
+    await createSessionFromPayload(payload);
+}
+
+async function createListenSession() {
+    await createSessionFromPayload(buildListenPayload());
+}
+
+async function startSelected() {
+    if (!selectedSession.value) return;
+    try {
+        await window.api.post(apiPath(`/rnsh/sessions/${selectedSession.value.id}/start`), {});
+        ToastUtils.success(t("rnsh.session_started"));
+        await loadSessions();
+    } catch (error) {
+        ToastUtils.error(error?.response?.data?.message || t("rnsh.failed_to_start_session"));
+    }
+}
+
+async function stopSelected() {
+    if (!selectedSession.value) return;
+    try {
+        await window.api.post(apiPath(`/rnsh/sessions/${selectedSession.value.id}/stop`), {});
+        ToastUtils.success(t("rnsh.session_stopped"));
+        await loadSessions();
+    } catch (error) {
+        ToastUtils.error(error?.response?.data?.message || t("rnsh.failed_to_stop_session"));
+    }
+}
+
+async function removeSelected() {
+    if (!selectedSession.value) return;
+    const sessionId = selectedSession.value.id;
+    try {
+        await window.api.delete(apiPath(`/rnsh/sessions/${sessionId}`));
+        delete outputsBySession[sessionId];
+        ToastUtils.success(t("rnsh.session_removed"));
+        await loadSessions();
+    } catch (error) {
+        ToastUtils.error(error?.response?.data?.message || t("rnsh.failed_to_remove_session"));
+    }
+}
+
+async function clearSelectedOutput() {
+    if (!selectedSession.value) return;
+    try {
+        const response = await window.api.post(apiPath(`/rnsh/sessions/${selectedSession.value.id}/clear`), {});
+        const session = response.data?.session;
+        if (session?.id) {
+            outputsBySession[session.id] = "";
+        }
+        ToastUtils.success(t("rnsh.output_cleared"));
+    } catch (error) {
+        ToastUtils.error(error?.response?.data?.message || t("rnsh.failed_to_clear_output"));
+    }
+}
+
+async function copyListenAddress() {
+    const address = selectedListenAddress.value;
+    if (!address) {
+        return;
+    }
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(address);
+        }
+        ToastUtils.success(t("rnsh.address_copied"));
+    } catch {
+        ToastUtils.error(t("rnsh.failed_to_copy_address"));
+    }
+}
+
+async function sendCommand() {
+    if (!selectedSession.value || !commandInput.value.trim()) {
+        return;
+    }
+    const text = commandInput.value;
+    commandInput.value = "";
+    try {
+        await window.api.post(apiPath(`/rnsh/sessions/${selectedSession.value.id}/input`), {
+            text,
+            newline: true,
+        });
+    } catch (error) {
+        ToastUtils.error(error?.response?.data?.message || t("rnsh.failed_to_send_input"));
+    }
+}
+
+function appendOutput(sessionId, text) {
+    if (!sessionId || typeof text !== "string" || !text.length) {
+        return;
+    }
+    const existing = outputsBySession[sessionId] || "";
+    const merged = existing + text;
+    outputsBySession[sessionId] = merged.length > 250000 ? merged.slice(-250000) : merged;
+    if (sessionId === selectedSessionId.value) {
+        nextTick(() => {
+            scrollOutputToBottom();
+        });
+    }
+}
+
+function onSessionChange() {
+    void loadSessions();
+}
+
+function onOutputEvent(payload) {
+    appendOutput(payload.session_id, payload.chunk?.text);
+}
+
+function onWebsocketMessage(message) {
+    let json;
+    try {
+        if (message && typeof message === "object" && typeof message.type === "string" && message.data === undefined) {
+            json = message;
+        } else {
+            const raw = typeof message === "string" ? message : message?.data;
+            json = typeof raw === "string" ? JSON.parse(raw) : message;
+        }
+    } catch {
+        return;
+    }
+    if (!json || typeof json !== "object" || typeof json.type !== "string") {
+        return;
+    }
+    if (json.type === "rnsh.session.change") {
+        return onSessionChange(json);
+    }
+    if (json.type === "rnsh.output") {
+        return onOutputEvent(json);
+    }
+}
+
+function scrollOutputToBottom() {
+    const inline = sessionTerminal.value;
+    const full = fullscreenTerminal.value;
+    if (sessionFullscreen.value && full?.scrollToBottom) {
+        full.scrollToBottom();
+    } else if (inline?.scrollToBottom) {
+        inline.scrollToBottom();
+    }
+}
+
+defineExpose({
+    sessions,
+    selectedSessionId,
+    outputsBySession,
+    connectForm,
+    listenForm,
+    commandInput,
+    isNarrowScreen,
+    mobileSessionsOpen,
+    sessionFullscreen,
+    createConnectSession,
+    createListenSession,
+    sendCommand,
+    onWebsocketMessage,
+    toggleSessionFullscreen,
+    selectSession,
+    ingestSession,
+});
 </script>

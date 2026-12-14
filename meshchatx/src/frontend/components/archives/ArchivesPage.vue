@@ -269,14 +269,16 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useTranslateUi } from "../../js/localeLoader.js";
 import { useConfigStore } from "../../js/stores/configStore";
 
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SearchInput from "../SearchInput.vue";
 import Skeleton from "../Skeleton.vue";
 import ArchiveCard from "./ArchiveCard.vue";
-import Utils from "../../js/Utils";
 import DownloadUtils from "../../js/DownloadUtils";
 import MicronParser from "../../js/MicronParser.js";
 import {
@@ -295,597 +297,645 @@ import ToastUtils from "../../js/ToastUtils";
 import { apiPath } from "../../js/constants";
 import * as nomadnetApi from "../../js/api/nomadnet.js";
 
+defineOptions({ name: "ArchivesPage" });
+
+const instance = getCurrentInstance();
+const injectedRouter = useRouter();
+const injectedRoute = useRoute();
+function resolveRouter() {
+    return instance?.proxy?.$router ?? injectedRouter;
+}
+function resolveRoute() {
+    return instance?.proxy?.$route ?? injectedRoute;
+}
+const t = useTranslateUi();
+
 const SPLIT_MIN_WIDTH = 1024;
 
-export default {
-    name: "ArchivesPage",
-    components: {
-        MaterialDesignIcon,
-        SearchInput,
-        Skeleton,
-        ArchiveCard,
-    },
-    data() {
-        return {
-            archives: [],
-            isLoading: false,
-            isSearching: false,
-            isLoadingViewer: false,
-            isRecrawling: false,
-            loadError: false,
-            viewingArchive: null,
-            archiveOpenSeq: 0,
-            renderedContent: "",
-            exportingArchiveId: null,
-            isExportingAll: false,
-            searchQuery: "",
-            nodeFilter: "",
-            nodeOptions: [],
-            searchTimeout: null,
-            isWideSplit: false,
-            cardPreviewCache: {},
-            previewEpoch: 0,
-            pagination: {
-                page: 1,
-                limit: 25,
-                total_count: 0,
-                total_pages: 0,
-            },
-            nomadMicronWasmReady: false,
+const archives = ref([]);
+const isLoading = ref(false);
+const isSearching = ref(false);
+const isLoadingViewer = ref(false);
+const isRecrawling = ref(false);
+const loadError = ref(false);
+const viewingArchive = ref(null);
+const archiveOpenSeq = ref(0);
+const renderedContent = ref("");
+const exportingArchiveId = ref(null);
+const isExportingAll = ref(false);
+const searchQuery = ref("");
+const nodeFilter = ref("");
+const nodeOptions = ref([]);
+const searchTimeout = ref(null);
+const isWideSplit = ref(false);
+const cardPreviewCache = ref({});
+const previewEpoch = ref(0);
+const pagination = ref({ page: 1, limit: 25, total_count: 0, total_pages: 0 });
+const nomadMicronWasmReady = ref(false);
+
+const rangeStart = computed(() => {
+    if (!pagination.value.total_count) return 0;
+    return (pagination.value.page - 1) * pagination.value.limit + 1;
+});
+
+const rangeEnd = computed(() => {
+    return Math.min(pagination.value.page * pagination.value.limit, pagination.value.total_count);
+});
+
+const nomadMicronWasmFeatureEffective = computed(() => {
+    return isMicronWasmBundled() && (useConfigStore().config || {}).nomad_micron_wasm_enabled === true;
+});
+
+const nomadMicronWasmActive = computed(() => {
+    const engineWasm = (useConfigStore().config?.nomad_micron_default_engine || "js") === "wasm";
+    return (
+        nomadMicronWasmFeatureEffective.value &&
+        nomadMicronWasmReady.value === true &&
+        typeof globalThis.micronConvert === "function" &&
+        engineWasm
+    );
+});
+
+const nomadRenderOptions = computed(() => {
+    const c = useConfigStore().config || {};
+    const hash = viewingArchive.value?.destination_hash || null;
+    const engineWasm = (c.nomad_micron_default_engine || "js") === "wasm";
+    return {
+        renderMarkdown: c.nomad_render_markdown_enabled !== false,
+        renderHtml: c.nomad_render_html_enabled !== false,
+        renderPlaintext: c.nomad_render_plaintext_enabled !== false,
+        nomadDestinationHash: hash,
+        nomad_micron_wasm_use:
+            nomadMicronWasmFeatureEffective.value && nomadMicronWasmReady.value === true && engineWasm,
+    };
+});
+
+const archiveViewerClasses = computed(() => {
+    return pathViewerClasses(viewingArchive.value?.page_path);
+});
+
+watch(viewingArchive, (newVal) => {
+    if (newVal && newVal.content != null) {
+        renderedContent.value = t("archives.rendering");
+        nextTick(() => {
+            renderedContent.value = renderFullContent(newVal);
+        });
+    } else if (!newVal) {
+        renderedContent.value = "";
+    }
+});
+
+watch(archives, () => {
+    resetCardPreviews();
+});
+
+onMounted(() => {
+    updateWideSplit();
+    window.addEventListener("resize", updateWideSplit);
+    const q = resolveRoute().query?.q;
+    if (typeof q === "string" && q) {
+        searchQuery.value = q;
+    }
+    getArchives();
+    watch(
+        () => useConfigStore().config?.nomad_micron_wasm_enabled,
+        async (enabled) => {
+            if (!isMicronWasmBundled()) {
+                nomadMicronWasmReady.value = false;
+                return;
+            }
+            if (!enabled) {
+                nomadMicronWasmReady.value = false;
+                return;
+            }
+            invalidateNomadMicronWasmPreload();
+            nomadMicronWasmReady.value = await preloadNomadMicronWasm();
+            resetCardPreviews();
+            const a = viewingArchive.value;
+            if (a) {
+                renderedContent.value = renderFullContent(a);
+            }
+        }
+    );
+    watch(
+        () => useConfigStore().config?.nomad_micron_default_engine,
+        () => {
+            resetCardPreviews();
+            const a = viewingArchive.value;
+            if (a) {
+                renderedContent.value = renderFullContent(a);
+            }
+        }
+    );
+    if (isMicronWasmBundled() && useConfigStore().config?.nomad_micron_wasm_enabled === true) {
+        preloadNomadMicronWasm().then((ok) => {
+            nomadMicronWasmReady.value = ok === true;
+            resetCardPreviews();
+            const a = viewingArchive.value;
+            if (a && ok) {
+                renderedContent.value = renderFullContent(a);
+            }
+        });
+    }
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener("resize", updateWideSplit);
+    if (searchTimeout.value) {
+        clearTimeout(searchTimeout.value);
+    }
+});
+
+function updateWideSplit() {
+    isWideSplit.value = typeof window !== "undefined" && window.innerWidth >= SPLIT_MIN_WIDTH;
+}
+
+function resetCardPreviews() {
+    cardPreviewCache.value = {};
+    previewEpoch.value += 1;
+}
+
+function shortHash(hash) {
+    return (hash || "").substring(0, 12);
+}
+
+function escapeHtml(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+function highlightMatch(snippet) {
+    const safe = escapeHtml(snippet);
+    const q = (searchQuery.value || "").trim();
+    if (!q || q.length < 2) {
+        return safe;
+    }
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    try {
+        // eslint-disable-next-line security/detect-non-literal-regexp -- query is escaped above
+        const re = new RegExp(`(${escaped})`, "ig");
+        return safe.replace(re, '<mark class="bg-sem-accent/30 text-inherit rounded-sm px-0.5">$1</mark>');
+    } catch {
+        return safe;
+    }
+}
+
+function pathViewerClasses(pagePath) {
+    if (!pagePath) {
+        return ["wrap-break-word", "whitespace-pre-wrap", "text-sem-fg"];
+    }
+    const pl = (pagePath || "").split("`")[0].toLowerCase();
+    const isRich = pl.endsWith(".mu") || pl.endsWith(".md") || pl.endsWith(".html");
+    const isHtml = pl.endsWith(".html");
+    const isMd = pl.endsWith(".md");
+    const classes = ["wrap-break-word"];
+    if (isRich) {
+        classes.push("nomad-page-rich");
+    } else {
+        classes.push("whitespace-pre-wrap");
+    }
+    if (isHtml) {
+        classes.push("nomad-page-html-host");
+    } else {
+        classes.push("text-sem-fg");
+    }
+    if (isMd) {
+        classes.push("nomad-markdown-host");
+    }
+    return classes;
+}
+
+function previewClasses(archive) {
+    return pathViewerClasses(archive?.page_path);
+}
+
+function cardPreviewHtml(archive) {
+    const cacheKey = `${archive.id}:${archive.hash || ""}:${nomadMicronWasmActive.value ? "w" : "j"}`;
+    if (cardPreviewCache.value[cacheKey]) {
+        return cardPreviewCache.value[cacheKey];
+    }
+    const source = archive.preview || archive.snippet || "";
+    if (!source) {
+        return "";
+    }
+    let html = renderPreviewHtml(archive.page_path, source, archive.destination_hash);
+    if (searchQuery.value && archive.snippet && !archive.preview) {
+        html = highlightMatch(archive.snippet);
+    }
+    cardPreviewCache.value[cacheKey] = html;
+    return html;
+}
+
+function renderPreviewHtml(pagePath, content, destinationHash) {
+    if (!content) {
+        return "";
+    }
+    try {
+        return renderContentByPath(pagePath, content, destinationHash);
+    } catch {
+        return escapeHtml(content).replace(/\n/g, "<br>");
+    }
+}
+
+async function getArchives() {
+    isLoading.value = true;
+    isSearching.value = Boolean(searchQuery.value);
+    loadError.value = false;
+    try {
+        const params = {
+            page: pagination.value.page,
+            limit: pagination.value.limit,
+            include_content: false,
         };
-    },
-    computed: {
-        rangeStart() {
-            if (!this.pagination.total_count) return 0;
-            return (this.pagination.page - 1) * this.pagination.limit + 1;
-        },
-        rangeEnd() {
-            return Math.min(this.pagination.page * this.pagination.limit, this.pagination.total_count);
-        },
-        nomadMicronWasmFeatureEffective() {
-            return isMicronWasmBundled() && (useConfigStore().config || {}).nomad_micron_wasm_enabled === true;
-        },
-        nomadMicronWasmActive() {
-            const engineWasm = (useConfigStore().config?.nomad_micron_default_engine || "js") === "wasm";
-            return (
-                this.nomadMicronWasmFeatureEffective &&
-                this.nomadMicronWasmReady === true &&
-                typeof globalThis.micronConvert === "function" &&
-                engineWasm
-            );
-        },
-        nomadRenderOptions() {
-            const c = useConfigStore().config || {};
-            const hash = this.viewingArchive?.destination_hash || null;
-            const engineWasm = (c.nomad_micron_default_engine || "js") === "wasm";
-            return {
-                renderMarkdown: c.nomad_render_markdown_enabled !== false,
-                renderHtml: c.nomad_render_html_enabled !== false,
-                renderPlaintext: c.nomad_render_plaintext_enabled !== false,
-                nomadDestinationHash: hash,
-                nomad_micron_wasm_use:
-                    this.nomadMicronWasmFeatureEffective && this.nomadMicronWasmReady === true && engineWasm,
-            };
-        },
-        archiveViewerClasses() {
-            return this.pathViewerClasses(this.viewingArchive?.page_path);
-        },
-    },
-    watch: {
-        viewingArchive(newVal) {
-            if (newVal && newVal.content != null) {
-                this.renderedContent = this.$t("archives.rendering");
-                this.$nextTick(() => {
-                    this.renderedContent = this.renderFullContent(newVal);
-                });
-            } else if (!newVal) {
-                this.renderedContent = "";
-            }
-        },
-        archives() {
-            this.resetCardPreviews();
-        },
-    },
-    mounted() {
-        this.updateWideSplit();
-        window.addEventListener("resize", this.updateWideSplit);
-        const q = this.$route?.query?.q;
-        if (typeof q === "string" && q) {
-            this.searchQuery = q;
+        if (searchQuery.value) {
+            params.q = searchQuery.value;
         }
-        this.getArchives();
-        this.$watch(
-            () => useConfigStore().config?.nomad_micron_wasm_enabled,
-            async (enabled) => {
-                if (!isMicronWasmBundled()) {
-                    this.nomadMicronWasmReady = false;
-                    return;
-                }
-                if (!enabled) {
-                    this.nomadMicronWasmReady = false;
-                    return;
-                }
-                invalidateNomadMicronWasmPreload();
-                this.nomadMicronWasmReady = await preloadNomadMicronWasm();
-                this.resetCardPreviews();
-                const a = this.viewingArchive;
-                if (a) {
-                    this.renderedContent = this.renderFullContent(a);
-                }
-            }
-        );
-        this.$watch(
-            () => useConfigStore().config?.nomad_micron_default_engine,
-            () => {
-                this.resetCardPreviews();
-                const a = this.viewingArchive;
-                if (a) {
-                    this.renderedContent = this.renderFullContent(a);
-                }
-            }
-        );
-        if (isMicronWasmBundled() && useConfigStore().config?.nomad_micron_wasm_enabled === true) {
-            preloadNomadMicronWasm().then((ok) => {
-                this.nomadMicronWasmReady = ok === true;
-                this.resetCardPreviews();
-                const a = this.viewingArchive;
-                if (a && ok) {
-                    this.renderedContent = this.renderFullContent(a);
-                }
+        if (nodeFilter.value) {
+            params.destination_hash = nodeFilter.value;
+        }
+        const response = await nomadnetApi.listArchives({ params });
+        archives.value = response.data.archives || [];
+        const pag = response.data.pagination || {};
+        pagination.value = {
+            page: pag.page || pagination.value.page,
+            limit: pag.limit || pagination.value.limit,
+            total_count: pag.total_count || 0,
+            total_pages: pag.total_pages || 0,
+        };
+        refreshNodeOptions();
+    } catch (e) {
+        console.error("Failed to load archives:", e);
+        loadError.value = true;
+        ToastUtils.error(t("archives.search_failed"));
+    } finally {
+        isLoading.value = false;
+        isSearching.value = false;
+    }
+}
+
+function refreshNodeOptions() {
+    const map = new Map();
+    for (const a of archives.value) {
+        if (!map.has(a.destination_hash)) {
+            map.set(a.destination_hash, {
+                hash: a.destination_hash,
+                label: `${a.node_name} (${shortHash(a.destination_hash)})`,
             });
         }
-    },
-    beforeUnmount() {
-        window.removeEventListener("resize", this.updateWideSplit);
-        if (this.searchTimeout) {
-            clearTimeout(this.searchTimeout);
+    }
+    if (nodeFilter.value && !map.has(nodeFilter.value)) {
+        map.set(nodeFilter.value, {
+            hash: nodeFilter.value,
+            label: shortHash(nodeFilter.value),
+        });
+    }
+    nodeOptions.value = Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+function onSearchInput() {
+    clearTimeout(searchTimeout.value);
+    isSearching.value = true;
+    searchTimeout.value = setTimeout(() => {
+        pagination.value.page = 1;
+        getArchives();
+    }, 300);
+}
+
+function clearSearch() {
+    searchQuery.value = "";
+    pagination.value.page = 1;
+    getArchives();
+}
+
+function onFilterChange() {
+    pagination.value.page = 1;
+    getArchives();
+}
+
+function goPage(page) {
+    pagination.value.page = page;
+    getArchives();
+}
+
+async function openArchive(archive) {
+    // Sequence guard so rapid clicks resolve last-request-wins and a
+    // late response after closeViewer cannot reopen the viewer.
+    const seq = ++archiveOpenSeq.value;
+    isLoadingViewer.value = true;
+    viewingArchive.value = { ...archive, content: archive.content || null };
+    try {
+        const response = await window.api.get(apiPath(`/nomadnet/archives/${archive.id}`));
+        if (seq !== archiveOpenSeq.value) {
+            return;
         }
-    },
-    methods: {
-        updateWideSplit() {
-            this.isWideSplit = typeof window !== "undefined" && window.innerWidth >= SPLIT_MIN_WIDTH;
-        },
-        resetCardPreviews() {
-            this.cardPreviewCache = {};
-            this.previewEpoch += 1;
-        },
-        shortHash(hash) {
-            return (hash || "").substring(0, 12);
-        },
-        escapeHtml(value) {
-            return String(value ?? "")
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;")
-                .replace(/'/g, "&#039;");
-        },
-        highlightMatch(snippet) {
-            const safe = this.escapeHtml(snippet);
-            const q = (this.searchQuery || "").trim();
-            if (!q || q.length < 2) {
-                return safe;
+        const full = response.data.archive;
+        viewingArchive.value = full;
+        renderedContent.value = renderFullContent(full);
+    } catch (e) {
+        if (seq !== archiveOpenSeq.value) {
+            return;
+        }
+        console.error("Failed to load archive:", e);
+        ToastUtils.error(t("archives.failed_load"));
+        viewingArchive.value = null;
+    } finally {
+        if (seq === archiveOpenSeq.value) {
+            isLoadingViewer.value = false;
+        }
+    }
+}
+
+function closeViewer() {
+    archiveOpenSeq.value += 1;
+    isLoadingViewer.value = false;
+    viewingArchive.value = null;
+    renderedContent.value = "";
+}
+
+async function recrawlArchive(archive) {
+    if (!archive || isRecrawling.value) {
+        return;
+    }
+    isRecrawling.value = true;
+    const toastKey = `archives-recrawl-${archive.id || archive.destination_hash}`;
+    ToastUtils.loading(t("archives.recrawl_pending"), 0, toastKey);
+    try {
+        const response = await window.api.post(apiPath("/nomadnet/archives/recrawl"), {
+            destination_hash: archive.destination_hash,
+            page_path: archive.page_path,
+        });
+        ToastUtils.dismiss(toastKey);
+        const next = response.data.archive;
+        ToastUtils.success(t("archives.recrawl_done"));
+        if (next) {
+            // Only refresh the viewer when it still shows the archive
+            // that was recrawled.
+            const viewingSame =
+                viewingArchive.value != null &&
+                ((archive.id != null && viewingArchive.value.id === archive.id) ||
+                    (viewingArchive.value.destination_hash === archive.destination_hash &&
+                        viewingArchive.value.page_path === archive.page_path));
+            if (viewingSame) {
+                viewingArchive.value = next;
+                renderedContent.value = renderFullContent(next);
             }
-            const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            try {
-                // eslint-disable-next-line security/detect-non-literal-regexp -- query is escaped above
-                const re = new RegExp(`(${escaped})`, "ig");
-                return safe.replace(re, '<mark class="bg-sem-accent/30 text-inherit rounded-sm px-0.5">$1</mark>');
-            } catch {
-                return safe;
-            }
-        },
-        pathViewerClasses(pagePath) {
-            if (!pagePath) {
-                return ["wrap-break-word", "whitespace-pre-wrap", "text-sem-fg"];
-            }
-            const pl = (pagePath || "").split("`")[0].toLowerCase();
-            const isRich = pl.endsWith(".mu") || pl.endsWith(".md") || pl.endsWith(".html");
-            const isHtml = pl.endsWith(".html");
-            const isMd = pl.endsWith(".md");
-            const classes = ["wrap-break-word"];
-            if (isRich) {
-                classes.push("nomad-page-rich");
+            const idx = archives.value.findIndex(
+                (a) => a.destination_hash === next.destination_hash && a.page_path === next.page_path
+            );
+            if (idx >= 0) {
+                archives.value.splice(idx, 1, {
+                    ...archives.value[idx],
+                    ...next,
+                    content: undefined,
+                });
             } else {
-                classes.push("whitespace-pre-wrap");
-            }
-            if (isHtml) {
-                classes.push("nomad-page-html-host");
-            } else {
-                classes.push("text-sem-fg");
-            }
-            if (isMd) {
-                classes.push("nomad-markdown-host");
-            }
-            return classes;
-        },
-        previewClasses(archive) {
-            return this.pathViewerClasses(archive?.page_path);
-        },
-        cardPreviewHtml(archive) {
-            const cacheKey = `${archive.id}:${archive.hash || ""}:${this.nomadMicronWasmActive ? "w" : "j"}`;
-            if (this.cardPreviewCache[cacheKey]) {
-                return this.cardPreviewCache[cacheKey];
-            }
-            const source = archive.preview || archive.snippet || "";
-            if (!source) {
-                return "";
-            }
-            let html = this.renderPreviewHtml(archive.page_path, source, archive.destination_hash);
-            if (this.searchQuery && archive.snippet && !archive.preview) {
-                html = this.highlightMatch(archive.snippet);
-            }
-            this.cardPreviewCache[cacheKey] = html;
-            return html;
-        },
-        renderPreviewHtml(pagePath, content, destinationHash) {
-            if (!content) {
-                return "";
-            }
-            try {
-                return this.renderContentByPath(pagePath, content, destinationHash);
-            } catch {
-                return this.escapeHtml(content).replace(/\n/g, "<br>");
-            }
-        },
-        async getArchives() {
-            this.isLoading = true;
-            this.isSearching = Boolean(this.searchQuery);
-            this.loadError = false;
-            try {
-                const params = {
-                    page: this.pagination.page,
-                    limit: this.pagination.limit,
-                    include_content: false,
-                };
-                if (this.searchQuery) {
-                    params.q = this.searchQuery;
-                }
-                if (this.nodeFilter) {
-                    params.destination_hash = this.nodeFilter;
-                }
-                const response = await nomadnetApi.listArchives({ params });
-                this.archives = response.data.archives || [];
-                const pag = response.data.pagination || {};
-                this.pagination = {
-                    page: pag.page || this.pagination.page,
-                    limit: pag.limit || this.pagination.limit,
-                    total_count: pag.total_count || 0,
-                    total_pages: pag.total_pages || 0,
-                };
-                this.refreshNodeOptions();
-            } catch (e) {
-                console.error("Failed to load archives:", e);
-                this.loadError = true;
-                ToastUtils.error(this.$t("archives.search_failed"));
-            } finally {
-                this.isLoading = false;
-                this.isSearching = false;
-            }
-        },
-        refreshNodeOptions() {
-            const map = new Map();
-            for (const a of this.archives) {
-                if (!map.has(a.destination_hash)) {
-                    map.set(a.destination_hash, {
-                        hash: a.destination_hash,
-                        label: `${a.node_name} (${this.shortHash(a.destination_hash)})`,
-                    });
-                }
-            }
-            if (this.nodeFilter && !map.has(this.nodeFilter)) {
-                map.set(this.nodeFilter, {
-                    hash: this.nodeFilter,
-                    label: this.shortHash(this.nodeFilter),
+                archives.value.unshift({
+                    ...next,
+                    content: undefined,
                 });
             }
-            this.nodeOptions = Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+            resetCardPreviews();
+        } else {
+            await getArchives();
+        }
+    } catch (e) {
+        ToastUtils.dismiss(toastKey);
+        console.error("Recrawl failed:", e);
+        const msg = e?.response?.data?.message || t("archives.recrawl_failed");
+        ToastUtils.error(msg);
+    } finally {
+        isRecrawling.value = false;
+    }
+}
+
+async function deleteArchive(archive) {
+    if (!(await DialogUtils.confirm(t("archives.delete_snapshot_confirm")))) {
+        return;
+    }
+    try {
+        await nomadnetApi.deleteArchives({
+            data: { ids: [archive.id] },
+        });
+        archives.value = archives.value.filter((a) => a.id !== archive.id);
+        if (viewingArchive.value?.id === archive.id) {
+            closeViewer();
+        }
+        pagination.value.total_count = Math.max(0, pagination.value.total_count - 1);
+        ToastUtils.success(t("archives.deleted"));
+    } catch (e) {
+        console.error("Failed to delete archive:", e);
+        ToastUtils.error(t("archives.failed_delete"));
+    }
+}
+
+async function optOutNode(archive) {
+    if (!(await DialogUtils.confirm(t("archives.never_crawl_confirm")))) {
+        return;
+    }
+    try {
+        await window.api.post(apiPath("/nomadnet/crawl/opt-outs"), {
+            destination_hash: archive.destination_hash,
+            reason: "user",
+        });
+        ToastUtils.success(t("archives.never_crawl_saved"));
+    } catch (e) {
+        console.error("Failed to opt out node:", e);
+        ToastUtils.error(t("archives.never_crawl_failed"));
+    }
+}
+
+function openInNomadnet(archive) {
+    resolveRouter().push({
+        name: "nomadnetwork",
+        params: { destinationHash: archive.destination_hash },
+        query: {
+            path: archive.page_path,
+            archive_id: archive.id,
         },
-        onSearchInput() {
-            clearTimeout(this.searchTimeout);
-            this.isSearching = true;
-            this.searchTimeout = setTimeout(() => {
-                this.pagination.page = 1;
-                this.getArchives();
-            }, 300);
-        },
-        clearSearch() {
-            this.searchQuery = "";
-            this.pagination.page = 1;
-            this.getArchives();
-        },
-        onFilterChange() {
-            this.pagination.page = 1;
-            this.getArchives();
-        },
-        goPage(page) {
-            this.pagination.page = page;
-            this.getArchives();
-        },
-        async openArchive(archive) {
-            // Sequence guard so rapid clicks resolve last-request-wins and a
-            // late response after closeViewer cannot reopen the viewer.
-            const seq = ++this.archiveOpenSeq;
-            this.isLoadingViewer = true;
-            this.viewingArchive = { ...archive, content: archive.content || null };
-            try {
-                const response = await window.api.get(apiPath(`/nomadnet/archives/${archive.id}`));
-                if (seq !== this.archiveOpenSeq) {
-                    return;
-                }
-                const full = response.data.archive;
-                this.viewingArchive = full;
-                this.renderedContent = this.renderFullContent(full);
-            } catch (e) {
-                if (seq !== this.archiveOpenSeq) {
-                    return;
-                }
-                console.error("Failed to load archive:", e);
-                ToastUtils.error(this.$t("archives.failed_load"));
-                this.viewingArchive = null;
-            } finally {
-                if (seq === this.archiveOpenSeq) {
-                    this.isLoadingViewer = false;
-                }
-            }
-        },
-        closeViewer() {
-            this.archiveOpenSeq += 1;
-            this.isLoadingViewer = false;
-            this.viewingArchive = null;
-            this.renderedContent = "";
-        },
-        async recrawlArchive(archive) {
-            if (!archive || this.isRecrawling) {
-                return;
-            }
-            this.isRecrawling = true;
-            const toastKey = `archives-recrawl-${archive.id || archive.destination_hash}`;
-            ToastUtils.loading(this.$t("archives.recrawl_pending"), 0, toastKey);
-            try {
-                const response = await window.api.post(apiPath("/nomadnet/archives/recrawl"), {
-                    destination_hash: archive.destination_hash,
-                    page_path: archive.page_path,
-                });
-                ToastUtils.dismiss(toastKey);
-                const next = response.data.archive;
-                ToastUtils.success(this.$t("archives.recrawl_done"));
-                if (next) {
-                    // Only refresh the viewer when it still shows the archive
-                    // that was recrawled.
-                    const viewingSame =
-                        this.viewingArchive != null &&
-                        ((archive.id != null && this.viewingArchive.id === archive.id) ||
-                            (this.viewingArchive.destination_hash === archive.destination_hash &&
-                                this.viewingArchive.page_path === archive.page_path));
-                    if (viewingSame) {
-                        this.viewingArchive = next;
-                        this.renderedContent = this.renderFullContent(next);
-                    }
-                    const idx = this.archives.findIndex(
-                        (a) => a.destination_hash === next.destination_hash && a.page_path === next.page_path
-                    );
-                    if (idx >= 0) {
-                        this.archives.splice(idx, 1, {
-                            ...this.archives[idx],
-                            ...next,
-                            content: undefined,
-                        });
-                    } else {
-                        this.archives.unshift({
-                            ...next,
-                            content: undefined,
-                        });
-                    }
-                    this.resetCardPreviews();
-                } else {
-                    await this.getArchives();
-                }
-            } catch (e) {
-                ToastUtils.dismiss(toastKey);
-                console.error("Recrawl failed:", e);
-                const msg = e?.response?.data?.message || this.$t("archives.recrawl_failed");
-                ToastUtils.error(msg);
-            } finally {
-                this.isRecrawling = false;
-            }
-        },
-        async deleteArchive(archive) {
-            if (!(await DialogUtils.confirm(this.$t("archives.delete_snapshot_confirm")))) {
-                return;
-            }
-            try {
-                await nomadnetApi.deleteArchives({
-                    data: { ids: [archive.id] },
-                });
-                this.archives = this.archives.filter((a) => a.id !== archive.id);
-                if (this.viewingArchive?.id === archive.id) {
-                    this.closeViewer();
-                }
-                this.pagination.total_count = Math.max(0, this.pagination.total_count - 1);
-                ToastUtils.success(this.$t("archives.deleted"));
-            } catch (e) {
-                console.error("Failed to delete archive:", e);
-                ToastUtils.error(this.$t("archives.failed_delete"));
-            }
-        },
-        async optOutNode(archive) {
-            if (!(await DialogUtils.confirm(this.$t("archives.never_crawl_confirm")))) {
-                return;
-            }
-            try {
-                await window.api.post(apiPath("/nomadnet/crawl/opt-outs"), {
-                    destination_hash: archive.destination_hash,
-                    reason: "user",
-                });
-                ToastUtils.success(this.$t("archives.never_crawl_saved"));
-            } catch (e) {
-                console.error("Failed to opt out node:", e);
-                ToastUtils.error(this.$t("archives.never_crawl_failed"));
-            }
-        },
-        openInNomadnet(archive) {
-            this.$router.push({
+    });
+}
+
+function onArchiveContentClick(event) {
+    handleRichHtmlLinkClick(event, {
+        onNomadUrl: (url) => {
+            const [hash, ...pathParts] = url.split(":");
+            const path = pathParts.join(":");
+            resolveRouter().push({
                 name: "nomadnetwork",
-                params: { destinationHash: archive.destination_hash },
-                query: {
-                    path: archive.page_path,
-                    archive_id: archive.id,
-                },
+                params: { destinationHash: hash },
+                query: { path: path },
             });
         },
-        formatDate(dateStr) {
-            return Utils.formatTimeAgo(dateStr);
-        },
-        onArchiveContentClick(event) {
-            handleRichHtmlLinkClick(event, {
-                onNomadUrl: (url) => {
-                    const [hash, ...pathParts] = url.split(":");
-                    const path = pathParts.join(":");
-                    this.$router.push({
-                        name: "nomadnetwork",
-                        params: { destinationHash: hash },
-                        query: { path: path },
-                    });
-                },
-                onOpenNode: (destination) => {
-                    const [hash, ...pathParts] = destination.split(":");
-                    const path = pathParts.join(":") || "/page/index.mu";
-                    this.$router.push({
-                        name: "nomadnetwork",
-                        params: { destinationHash: hash },
-                        query: { path: path },
-                    });
-                },
+        onOpenNode: (destination) => {
+            const [hash, ...pathParts] = destination.split(":");
+            const path = pathParts.join(":") || "/page/index.mu";
+            resolveRouter().push({
+                name: "nomadnetwork",
+                params: { destinationHash: hash },
+                query: { path: path },
             });
         },
-        async downloadTextAsFile(content, filename) {
-            const blob = new Blob([content ?? ""], { type: "text/plain;charset=utf-8" });
-            await DownloadUtils.downloadFile(filename, blob);
-        },
-        muExportBasename(archive) {
-            let base = (archive.page_path || "page").split("/").pop() || "page";
-            base = base.replace(/[\\/:*?"<>|]+/g, "_").trim() || "page";
-            return base;
-        },
-        muExportFilename(archive) {
-            let base = this.muExportBasename(archive);
-            const lower = base.toLowerCase();
-            const allowed = [".mu", ".md", ".txt", ".html"];
-            if (allowed.some((ext) => lower.endsWith(ext))) {
-                return base;
-            }
-            const without = base.includes(".") ? base.replace(/\.[^.]+$/, "") : base;
-            return `${without || "page"}.mu`;
-        },
-        muExportFilenameDisambiguated(archive) {
-            const name = this.muExportFilename(archive);
-            const m = name.match(/^(.+)(\.[^.]+)$/);
-            const stem = m ? m[1] : name.replace(/\.[^.]+$/, "");
-            const ext = m ? m[2] : ".mu";
-            const short = (archive.hash || "snap").substring(0, 8);
-            return `${stem}_${short}${ext}`;
-        },
-        exportArchiveAsMu(archive) {
-            if (!archive) {
-                return;
-            }
-            this.downloadTextAsFile(archive.content, this.muExportFilename(archive));
-        },
-        async exportArchiveCard(archive) {
-            if (!archive || this.exportingArchiveId === archive.id) {
-                return;
-            }
-            this.exportingArchiveId = archive.id;
-            try {
-                let content = archive.content;
-                if (content == null) {
-                    const response = await window.api.get(apiPath(`/nomadnet/archives/${archive.id}`));
-                    content = response.data.archive?.content ?? "";
-                }
-                await this.downloadTextAsFile(content, this.muExportFilename(archive));
-            } catch (e) {
-                console.error("Archive export failed:", e);
-                ToastUtils.error(this.$t("archives.export_failed"));
-            } finally {
-                this.exportingArchiveId = null;
-            }
-        },
-        async exportAllArchives() {
-            if (this.isExportingAll) {
-                return;
-            }
-            this.isExportingAll = true;
-            try {
-                const params = {};
-                if (this.searchQuery) {
-                    params.q = this.searchQuery;
-                }
-                if (this.nodeFilter) {
-                    params.destination_hash = this.nodeFilter;
-                }
-                const response = await nomadnetApi.getArchivesExport({
-                    params,
-                    responseType: "blob",
-                });
-                const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-                await DownloadUtils.downloadFromApiResponse(response, `meshchatx-archives-${stamp}.zip`);
-            } catch (e) {
-                console.error("Export all archives failed:", e);
-                ToastUtils.error(this.$t("archives.export_all_failed"));
-            } finally {
-                this.isExportingAll = false;
-            }
-        },
-        renderContentByPath(pagePath, content, destinationHash) {
-            const pathPart = (pagePath || "").split("`")[0];
-            const pl = pathPart.toLowerCase();
-            const hasKnownExt = /\.(mu|md|txt|html)$/.test(pl);
-            const micronOpts = {
-                useWasm: this.nomadMicronWasmActive,
-            };
-            const dest = destinationHash || null;
-            if (!hasKnownExt && String(content).includes("`")) {
-                let out = new MicronParser().convertMicronToHtml(content, {}, micronOpts);
-                if (dest) {
-                    out = isolateNomadLinksInHtml(out, dest);
-                }
-                return stripDomClobberingAttributes(out);
-            }
-            if (!hasKnownExt) {
-                // Treat extensionless Nomad pages as Micron (common for index paths).
-                let out = new MicronParser().convertMicronToHtml(content, {}, micronOpts);
-                if (dest) {
-                    out = isolateNomadLinksInHtml(out, dest);
-                }
-                return stripDomClobberingAttributes(out);
-            }
-            // Remote markup rendered into the main document must not carry
-            // id/name attributes that could clobber window globals.
-            return stripDomClobberingAttributes(
-                renderNomadPageByPath(pathPart, content, {}, MicronParser, {
-                    ...this.nomadRenderOptions,
-                    nomadDestinationHash: dest || this.nomadRenderOptions.nomadDestinationHash,
-                })
-            );
-        },
-        renderFullContent(archive) {
-            if (!archive?.content) {
-                return "";
-            }
-            try {
-                return this.renderContentByPath(
-                    archive.page_path,
-                    archive.content,
-                    archive.destination_hash || this.viewingArchive?.destination_hash
-                );
-            } catch (e) {
-                console.error("Archive render failed", e);
-                return this.escapeHtml(archive.content);
-            }
-        },
-    },
-};
+    });
+}
+
+async function downloadTextAsFile(content, filename) {
+    const blob = new Blob([content ?? ""], { type: "text/plain;charset=utf-8" });
+    await DownloadUtils.downloadFile(filename, blob);
+}
+
+function muExportBasename(archive) {
+    let base = (archive.page_path || "page").split("/").pop() || "page";
+    base = base.replace(/[\\/:*?"<>|]+/g, "_").trim() || "page";
+    return base;
+}
+
+function muExportFilename(archive) {
+    let base = muExportBasename(archive);
+    const lower = base.toLowerCase();
+    const allowed = [".mu", ".md", ".txt", ".html"];
+    if (allowed.some((ext) => lower.endsWith(ext))) {
+        return base;
+    }
+    const without = base.includes(".") ? base.replace(/\.[^.]+$/, "") : base;
+    return `${without || "page"}.mu`;
+}
+
+function muExportFilenameDisambiguated(archive) {
+    const name = muExportFilename(archive);
+    const m = name.match(/^(.+)(\.[^.]+)$/);
+    const stem = m ? m[1] : name.replace(/\.[^.]+$/, "");
+    const ext = m ? m[2] : ".mu";
+    const short = (archive.hash || "snap").substring(0, 8);
+    return `${stem}_${short}${ext}`;
+}
+
+function exportArchiveAsMu(archive) {
+    if (!archive) {
+        return;
+    }
+    downloadTextAsFile(archive.content, muExportFilename(archive));
+}
+
+async function exportArchiveCard(archive) {
+    if (!archive || exportingArchiveId.value === archive.id) {
+        return;
+    }
+    exportingArchiveId.value = archive.id;
+    try {
+        let content = archive.content;
+        if (content == null) {
+            const response = await window.api.get(apiPath(`/nomadnet/archives/${archive.id}`));
+            content = response.data.archive?.content ?? "";
+        }
+        await downloadTextAsFile(content, muExportFilename(archive));
+    } catch (e) {
+        console.error("Archive export failed:", e);
+        ToastUtils.error(t("archives.export_failed"));
+    } finally {
+        exportingArchiveId.value = null;
+    }
+}
+
+async function exportAllArchives() {
+    if (isExportingAll.value) {
+        return;
+    }
+    isExportingAll.value = true;
+    try {
+        const params = {};
+        if (searchQuery.value) {
+            params.q = searchQuery.value;
+        }
+        if (nodeFilter.value) {
+            params.destination_hash = nodeFilter.value;
+        }
+        const response = await nomadnetApi.getArchivesExport({
+            params,
+            responseType: "blob",
+        });
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+        await DownloadUtils.downloadFromApiResponse(response, `meshchatx-archives-${stamp}.zip`);
+    } catch (e) {
+        console.error("Export all archives failed:", e);
+        ToastUtils.error(t("archives.export_all_failed"));
+    } finally {
+        isExportingAll.value = false;
+    }
+}
+
+function renderContentByPath(pagePath, content, destinationHash) {
+    const pathPart = (pagePath || "").split("`")[0];
+    const pl = pathPart.toLowerCase();
+    const hasKnownExt = /\.(mu|md|txt|html)$/.test(pl);
+    const micronOpts = {
+        useWasm: nomadMicronWasmActive.value,
+    };
+    const dest = destinationHash || null;
+    if (!hasKnownExt && String(content).includes("`")) {
+        let out = new MicronParser().convertMicronToHtml(content, {}, micronOpts);
+        if (dest) {
+            out = isolateNomadLinksInHtml(out, dest);
+        }
+        return stripDomClobberingAttributes(out);
+    }
+    if (!hasKnownExt) {
+        // Treat extensionless Nomad pages as Micron (common for index paths).
+        let out = new MicronParser().convertMicronToHtml(content, {}, micronOpts);
+        if (dest) {
+            out = isolateNomadLinksInHtml(out, dest);
+        }
+        return stripDomClobberingAttributes(out);
+    }
+    // Remote markup rendered into the main document must not carry
+    // id/name attributes that could clobber window globals.
+    return stripDomClobberingAttributes(
+        renderNomadPageByPath(pathPart, content, {}, MicronParser, {
+            ...nomadRenderOptions.value,
+            nomadDestinationHash: dest || nomadRenderOptions.value.nomadDestinationHash,
+        })
+    );
+}
+
+function renderFullContent(archive) {
+    if (!archive?.content) {
+        return "";
+    }
+    try {
+        return renderContentByPath(
+            archive.page_path,
+            archive.content,
+            archive.destination_hash || viewingArchive.value?.destination_hash
+        );
+    } catch (e) {
+        console.error("Archive render failed", e);
+        return escapeHtml(archive.content);
+    }
+}
+
+defineExpose({
+    archives,
+    isLoading,
+    isSearching,
+    viewingArchive,
+    renderedContent,
+    searchQuery,
+    nodeFilter,
+    pagination,
+    goPage,
+    muExportFilename,
+    muExportFilenameDisambiguated,
+    muExportBasename,
+    renderFullContent,
+    cardPreviewHtml,
+    downloadTextAsFile,
+    archiveViewerClasses,
+    openInNomadnet,
+    onArchiveContentClick,
+});
 </script>
 
 <style scoped>

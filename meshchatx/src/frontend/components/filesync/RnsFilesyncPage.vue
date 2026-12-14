@@ -393,7 +393,9 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { useTranslateUi } from "../../js/localeLoader.js";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
@@ -405,432 +407,467 @@ import { onWsEvent, offWsEvent } from "../../js/registries/wsEventRegistry";
 import GlobalEmitter from "../../js/GlobalEmitter";
 import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 
-export default {
-    name: "RnsFilesyncPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-        FilesyncDirectoryBrowserModal,
-        FilesyncFileManager,
-    },
-    data() {
-        return {
-            activeTab: "folder",
-            tabs: [
-                { id: "folder", labelKey: "rns_filesync.tab_folder" },
-                { id: "devices", labelKey: "rns_filesync.tab_devices" },
-                { id: "files", labelKey: "rns_filesync.tab_files" },
-                { id: "remote", labelKey: "rns_filesync.tab_remote" },
-                { id: "sharing", labelKey: "rns_filesync.tab_sharing" },
-            ],
-            busy: false,
-            status: {
-                running: false,
-                peers: 0,
-                files: 0,
-                destination_hash: null,
-                sync_directory: "",
-                storage_directory: "",
-            },
-            syncDirectory: "",
-            announceInterval: 21600,
-            monitor: true,
-            connectHash: "",
-            peers: [],
-            browsePeerId: "",
-            remoteFiles: [],
-            aclEnforce: false,
-            aclHash: "",
-            aclRead: true,
-            aclWrite: false,
-            aclDelete: false,
-            aclRules: {},
-            lastProgress: null,
-            directoryBrowserOpen: false,
-            wsHandlers: [],
-        };
-    },
-    computed: {
-        lastProgressLabel() {
-            const payload = this.lastProgress;
-            if (!payload) {
-                return "";
-            }
-            if (typeof payload === "string") {
-                return payload;
-            }
-            const path = payload.path || payload.file || payload.name || "";
-            const status = payload.status || payload.state || payload.phase || "";
-            const bytes = payload.bytes ?? payload.transferred ?? payload.done;
-            const total = payload.total ?? payload.size;
-            const parts = [];
-            if (path) {
-                parts.push(String(path));
-            }
-            if (status) {
-                parts.push(String(status));
-            }
-            if (bytes != null && total != null) {
-                parts.push(`${this.formatFileSize(bytes)} / ${this.formatFileSize(total)}`);
-            } else if (bytes != null) {
-                parts.push(this.formatFileSize(bytes));
-            }
-            if (parts.length === 0) {
-                try {
-                    return JSON.stringify(payload);
-                } catch {
-                    return String(payload);
-                }
-            }
-            return parts.join(" · ");
-        },
-        aclRows() {
-            const rules = this.aclRules || {};
-            const byHash = {};
-            for (const perm of ["read", "write", "delete"]) {
-                const targets = Array.isArray(rules[perm]) ? rules[perm] : [];
-                for (const hash of targets) {
-                    if (!byHash[hash]) {
-                        byHash[hash] = new Set();
-                    }
-                    byHash[hash].add(perm);
-                }
-            }
-            const labelMap = {
-                read: this.$t("rns_filesync.perm_read"),
-                write: this.$t("rns_filesync.perm_write"),
-                delete: this.$t("rns_filesync.perm_delete"),
-            };
-            return Object.keys(byHash)
-                .sort()
-                .map((hash) => ({
-                    hash,
-                    permsLabel: ["read", "write", "delete"]
-                        .filter((p) => byHash[hash].has(p))
-                        .map((p) => labelMap[p])
-                        .join(", "),
-                }));
-        },
-    },
-    async mounted() {
-        this.bindWs();
-        GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-        await this.refreshAll();
-    },
-    beforeUnmount() {
-        GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-        for (const [type, handler] of this.wsHandlers) {
-            offWsEvent(type, handler);
+defineOptions({ name: "RnsFilesyncPage" });
+
+const t = useTranslateUi();
+
+const activeTab = ref("folder");
+const tabs = [
+    { id: "folder", labelKey: "rns_filesync.tab_folder" },
+    { id: "devices", labelKey: "rns_filesync.tab_devices" },
+    { id: "files", labelKey: "rns_filesync.tab_files" },
+    { id: "remote", labelKey: "rns_filesync.tab_remote" },
+    { id: "sharing", labelKey: "rns_filesync.tab_sharing" },
+];
+const busy = ref(false);
+const status = reactive({
+    running: false,
+    peers: 0,
+    files: 0,
+    destination_hash: null,
+    sync_directory: "",
+    storage_directory: "",
+});
+const syncDirectory = ref("");
+const announceInterval = ref(21600);
+const monitor = ref(true);
+const connectHash = ref("");
+const peers = ref([]);
+const browsePeerId = ref("");
+const remoteFiles = ref([]);
+const aclEnforce = ref(false);
+const aclHash = ref("");
+const aclRead = ref(true);
+const aclWrite = ref(false);
+const aclDelete = ref(false);
+const aclRules = ref({});
+const lastProgress = ref(null);
+const directoryBrowserOpen = ref(false);
+const wsHandlers = ref([]);
+
+const fileManager = ref(null);
+
+const lastProgressLabel = computed(() => {
+    const payload = lastProgress.value;
+    if (!payload) {
+        return "";
+    }
+    if (typeof payload === "string") {
+        return payload;
+    }
+    const path = payload.path || payload.file || payload.name || "";
+    const statusText = payload.status || payload.state || payload.phase || "";
+    const bytes = payload.bytes ?? payload.transferred ?? payload.done;
+    const total = payload.total ?? payload.size;
+    const parts = [];
+    if (path) {
+        parts.push(String(path));
+    }
+    if (statusText) {
+        parts.push(String(statusText));
+    }
+    if (bytes != null && total != null) {
+        parts.push(`${formatFileSize(bytes)} / ${formatFileSize(total)}`);
+    } else if (bytes != null) {
+        parts.push(formatFileSize(bytes));
+    }
+    if (parts.length === 0) {
+        try {
+            return JSON.stringify(payload);
+        } catch {
+            return String(payload);
         }
-        this.wsHandlers = [];
-    },
-    methods: {
-        onWebsocketReconnected() {
-            void this.refreshAll();
-        },
-        bindWs() {
-            const bind = (type, handler) => {
-                onWsEvent(type, handler);
-                this.wsHandlers.push([type, handler]);
-            };
-            bind("filesync.sync.progress", (payload) => {
-                this.lastProgress = payload && typeof payload === "object" ? payload : { status: String(payload) };
+    }
+    return parts.join(" · ");
+});
+
+const aclRows = computed(() => {
+    const rules = aclRules.value || {};
+    const byHash = {};
+    for (const perm of ["read", "write", "delete"]) {
+        const targets = Array.isArray(rules[perm]) ? rules[perm] : [];
+        for (const hash of targets) {
+            if (!byHash[hash]) {
+                byHash[hash] = new Set();
+            }
+            byHash[hash].add(perm);
+        }
+    }
+    const labelMap = {
+        read: t("rns_filesync.perm_read"),
+        write: t("rns_filesync.perm_write"),
+        delete: t("rns_filesync.perm_delete"),
+    };
+    return Object.keys(byHash)
+        .sort()
+        .map((hash) => ({
+            hash,
+            permsLabel: ["read", "write", "delete"]
+                .filter((p) => byHash[hash].has(p))
+                .map((p) => labelMap[p])
+                .join(", "),
+        }));
+});
+
+onMounted(async () => {
+    bindWs();
+    GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    await refreshAll();
+});
+
+onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    for (const [type, handler] of wsHandlers.value) {
+        offWsEvent(type, handler);
+    }
+    wsHandlers.value = [];
+});
+
+function onWebsocketReconnected() {
+    void refreshAll();
+}
+
+function bindWs() {
+    const bind = (type, handler) => {
+        onWsEvent(type, handler);
+        wsHandlers.value.push([type, handler]);
+    };
+    bind("filesync.sync.progress", (payload) => {
+        lastProgress.value = payload && typeof payload === "object" ? payload : { status: String(payload) };
+    });
+    bind("filesync.peer.connected", async () => {
+        await refreshPeers();
+        await refreshStatus();
+    });
+    bind("filesync.peer.disconnected", async () => {
+        await refreshPeers();
+        await refreshStatus();
+    });
+    bind("filesync.file.updated", async () => {
+        await refreshFileManager();
+        ToastUtils.info(t("rns_filesync.file_updated"));
+    });
+    bind("filesync.file.deleted", async () => {
+        await refreshFileManager();
+        ToastUtils.info(t("rns_filesync.file_deleted"));
+    });
+    bind("filesync.error", (payload) => {
+        const detail = payload?.error || payload?.message || "";
+        ToastUtils.error(`${t("rns_filesync.error")}${detail ? ": " + detail : ""}`);
+    });
+}
+
+function formatFileSize(bytes) {
+    return Utils.formatBytes(bytes || 0);
+}
+
+function peerStatusLabel(peer) {
+    const raw = peer?.status;
+    if (raw === 1 || raw === "connected" || raw === true) {
+        return t("rns_filesync.peer_connected");
+    }
+    if (raw === 0 || raw === "disconnected" || raw === false) {
+        return t("rns_filesync.peer_disconnected");
+    }
+    return raw != null ? String(raw) : t("rns_filesync.peer_unknown");
+}
+
+function openDirectoryBrowser() {
+    if (status.running) {
+        ToastUtils.warning(t("rns_filesync.stop_before_change_folder"));
+        return;
+    }
+    directoryBrowserOpen.value = true;
+}
+
+async function useSharedFolder() {
+    if (status.running) {
+        ToastUtils.warning(t("rns_filesync.stop_before_change_folder"));
+        return;
+    }
+    const bridge = typeof window !== "undefined" ? window.MeshChatXAndroid : null;
+    if (bridge && typeof bridge.hasAllFilesAccess === "function") {
+        let hasAccess;
+        try {
+            hasAccess = Boolean(bridge.hasAllFilesAccess());
+        } catch {
+            hasAccess = false;
+        }
+        if (!hasAccess && typeof bridge.requestAllFilesAccess === "function") {
+            const requestStarted = bridge.requestAllFilesAccess();
+            if (requestStarted !== false) {
+                ToastUtils.info(t("rns_filesync.shared_folder_permission_needed"));
+            }
+            return;
+        }
+    }
+    busy.value = true;
+    try {
+        const response = await window.api.get(apiPath("/filesync/shared-directory-suggestion"));
+        const path = String(response?.data?.path || "").trim();
+        if (!path) {
+            ToastUtils.error(t("rns_filesync.error"));
+            return;
+        }
+        syncDirectory.value = path;
+        ToastUtils.success(t("rns_filesync.shared_folder_selected"));
+    } catch (err) {
+        ToastUtils.error(err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+    }
+}
+
+function onDirectorySelected(path) {
+    const cleaned = String(path || "").trim();
+    if (!cleaned) {
+        return;
+    }
+    syncDirectory.value = cleaned;
+    ToastUtils.success(t("rns_filesync.folder_selected"));
+}
+
+async function openSyncFolder() {
+    const path = String(syncDirectory.value || "").trim();
+    if (!path) {
+        return;
+    }
+    const ok = await DesktopUtils.openDirectoryOrCopy(path, () => ToastUtils.success(t("rns_filesync.path_copied")));
+    if (!ok) {
+        ToastUtils.info(path);
+    }
+}
+
+async function refreshAll() {
+    await Promise.all([refreshStatus(), refreshPeers(), refreshAcl()]);
+    await refreshFileManager();
+}
+
+async function refreshFileManager() {
+    const manager = fileManager.value;
+    if (manager && typeof manager.refresh === "function") {
+        await manager.refresh();
+    }
+}
+
+async function refreshStatus() {
+    try {
+        const response = await window.api.get(apiPath("/filesync/status"));
+        const nextStatus = response?.data || {};
+        Object.assign(status, nextStatus);
+        if (nextStatus.sync_directory) {
+            syncDirectory.value = nextStatus.sync_directory;
+        }
+        if (typeof nextStatus.announce_interval === "number") {
+            announceInterval.value = nextStatus.announce_interval;
+        }
+        if (typeof nextStatus.monitor === "boolean") {
+            monitor.value = nextStatus.monitor;
+        }
+    } catch (err) {
+        ToastUtils.error(err?.message || t("rns_filesync.error"));
+    }
+}
+
+async function refreshPeers() {
+    try {
+        const response = await window.api.get(apiPath("/filesync/peers"));
+        const data = response?.data || {};
+        peers.value = Array.isArray(data.peers) ? data.peers : [];
+    } catch (err) {
+        ToastUtils.error(err?.message || t("rns_filesync.error"));
+    }
+}
+
+async function refreshAcl() {
+    try {
+        const response = await window.api.get(apiPath("/filesync/acl"));
+        const data = response?.data || {};
+        aclEnforce.value = Boolean(data.enforce);
+        aclRules.value = data.rules || {};
+    } catch (err) {
+        ToastUtils.error(err?.message || t("rns_filesync.error"));
+    }
+}
+
+async function startService() {
+    busy.value = true;
+    try {
+        if (!status.running && syncDirectory.value) {
+            await window.api.patch(apiPath("/filesync/settings"), {
+                sync_directory: syncDirectory.value,
+                monitor: monitor.value,
+                announce_interval: announceInterval.value,
             });
-            bind("filesync.peer.connected", async () => {
-                await this.refreshPeers();
-                await this.refreshStatus();
-            });
-            bind("filesync.peer.disconnected", async () => {
-                await this.refreshPeers();
-                await this.refreshStatus();
-            });
-            bind("filesync.file.updated", async () => {
-                await this.refreshFileManager();
-                ToastUtils.info(this.$t("rns_filesync.file_updated"));
-            });
-            bind("filesync.file.deleted", async () => {
-                await this.refreshFileManager();
-                ToastUtils.info(this.$t("rns_filesync.file_deleted"));
-            });
-            bind("filesync.error", (payload) => {
-                const detail = payload?.error || payload?.message || "";
-                ToastUtils.error(`${this.$t("rns_filesync.error")}${detail ? ": " + detail : ""}`);
-            });
-        },
-        formatFileSize(bytes) {
-            return Utils.formatBytes(bytes || 0);
-        },
-        peerStatusLabel(peer) {
-            const raw = peer?.status;
-            if (raw === 1 || raw === "connected" || raw === true) {
-                return this.$t("rns_filesync.peer_connected");
-            }
-            if (raw === 0 || raw === "disconnected" || raw === false) {
-                return this.$t("rns_filesync.peer_disconnected");
-            }
-            return raw != null ? String(raw) : this.$t("rns_filesync.peer_unknown");
-        },
-        openDirectoryBrowser() {
-            if (this.status.running) {
-                ToastUtils.warning(this.$t("rns_filesync.stop_before_change_folder"));
-                return;
-            }
-            this.directoryBrowserOpen = true;
-        },
-        async useSharedFolder() {
-            if (this.status.running) {
-                ToastUtils.warning(this.$t("rns_filesync.stop_before_change_folder"));
-                return;
-            }
-            const bridge = typeof window !== "undefined" ? window.MeshChatXAndroid : null;
-            if (bridge && typeof bridge.hasAllFilesAccess === "function") {
-                let hasAccess;
-                try {
-                    hasAccess = Boolean(bridge.hasAllFilesAccess());
-                } catch {
-                    hasAccess = false;
-                }
-                if (!hasAccess && typeof bridge.requestAllFilesAccess === "function") {
-                    const requestStarted = bridge.requestAllFilesAccess();
-                    if (requestStarted !== false) {
-                        ToastUtils.info(this.$t("rns_filesync.shared_folder_permission_needed"));
-                    }
-                    return;
-                }
-            }
-            this.busy = true;
-            try {
-                const response = await window.api.get(apiPath("/filesync/shared-directory-suggestion"));
-                const path = String(response?.data?.path || "").trim();
-                if (!path) {
-                    ToastUtils.error(this.$t("rns_filesync.error"));
-                    return;
-                }
-                this.syncDirectory = path;
-                ToastUtils.success(this.$t("rns_filesync.shared_folder_selected"));
-            } catch (err) {
-                ToastUtils.error(err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-            }
-        },
-        onDirectorySelected(path) {
-            const cleaned = String(path || "").trim();
-            if (!cleaned) {
-                return;
-            }
-            this.syncDirectory = cleaned;
-            ToastUtils.success(this.$t("rns_filesync.folder_selected"));
-        },
-        async openSyncFolder() {
-            const path = String(this.syncDirectory || "").trim();
-            if (!path) {
-                return;
-            }
-            const ok = await DesktopUtils.openDirectoryOrCopy(path, () =>
-                ToastUtils.success(this.$t("rns_filesync.path_copied"))
-            );
-            if (!ok) {
-                ToastUtils.info(path);
-            }
-        },
-        async refreshAll() {
-            await Promise.all([this.refreshStatus(), this.refreshPeers(), this.refreshAcl()]);
-            await this.refreshFileManager();
-        },
-        async refreshFileManager() {
-            const manager = this.$refs.fileManager;
-            if (manager && typeof manager.refresh === "function") {
-                await manager.refresh();
-            }
-        },
-        async refreshStatus() {
-            try {
-                const response = await window.api.get(apiPath("/filesync/status"));
-                const status = response?.data || {};
-                this.status = status;
-                if (status.sync_directory) {
-                    this.syncDirectory = status.sync_directory;
-                }
-                if (typeof status.announce_interval === "number") {
-                    this.announceInterval = status.announce_interval;
-                }
-                if (typeof status.monitor === "boolean") {
-                    this.monitor = status.monitor;
-                }
-            } catch (err) {
-                ToastUtils.error(err?.message || this.$t("rns_filesync.error"));
-            }
-        },
-        async refreshPeers() {
-            try {
-                const response = await window.api.get(apiPath("/filesync/peers"));
-                const data = response?.data || {};
-                this.peers = Array.isArray(data.peers) ? data.peers : [];
-            } catch (err) {
-                ToastUtils.error(err?.message || this.$t("rns_filesync.error"));
-            }
-        },
-        async refreshAcl() {
-            try {
-                const response = await window.api.get(apiPath("/filesync/acl"));
-                const data = response?.data || {};
-                this.aclEnforce = Boolean(data.enforce);
-                this.aclRules = data.rules || {};
-            } catch (err) {
-                ToastUtils.error(err?.message || this.$t("rns_filesync.error"));
-            }
-        },
-        async startService() {
-            this.busy = true;
-            try {
-                if (!this.status.running && this.syncDirectory) {
-                    await window.api.patch(apiPath("/filesync/settings"), {
-                        sync_directory: this.syncDirectory,
-                        monitor: this.monitor,
-                        announce_interval: this.announceInterval,
-                    });
-                }
-                await window.api.post(apiPath("/filesync/start"), {
-                    sync_directory: this.syncDirectory || undefined,
-                    monitor: this.monitor,
-                    announce_interval: this.announceInterval,
-                });
-                ToastUtils.success(this.$t("rns_filesync.started"));
-                await this.refreshAll();
-            } catch (err) {
-                ToastUtils.error(err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-            }
-        },
-        async stopService() {
-            this.busy = true;
-            try {
-                await window.api.post(apiPath("/filesync/stop"), {});
-                ToastUtils.success(this.$t("rns_filesync.stopped"));
-                await this.refreshAll();
-            } catch (err) {
-                ToastUtils.error(err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-            }
-        },
-        async announceNow() {
-            this.busy = true;
-            try {
-                await window.api.post(apiPath("/filesync/announce"), {});
-                ToastUtils.success(this.$t("rns_filesync.announced"));
-            } catch (err) {
-                ToastUtils.error(err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-            }
-        },
-        async connectPeer() {
-            this.busy = true;
-            try {
-                await window.api.post(apiPath("/filesync/connect"), {
-                    identity_hash: this.connectHash,
-                });
-                ToastUtils.success(this.$t("rns_filesync.connected"));
-                this.connectHash = "";
-                await this.refreshPeers();
-                await this.refreshStatus();
-            } catch (err) {
-                ToastUtils.error(err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-            }
-        },
-        async disconnectPeer(peerId) {
-            this.busy = true;
-            try {
-                await window.api.post(apiPath("/filesync/disconnect"), {
-                    peer_id: peerId,
-                });
-                ToastUtils.success(this.$t("rns_filesync.disconnected"));
-                await this.refreshPeers();
-                await this.refreshStatus();
-            } catch (err) {
-                ToastUtils.error(err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-            }
-        },
-        async browsePeer() {
-            this.busy = true;
-            try {
-                const response = await window.api.post(apiPath("/filesync/browse"), {
-                    peer_id: this.browsePeerId,
-                });
-                const data = response?.data || {};
-                this.remoteFiles = Array.isArray(data.files) ? data.files : [];
-                ToastUtils.success(this.$t("rns_filesync.browse_done"));
-            } catch (err) {
-                this.remoteFiles = [];
-                ToastUtils.error(err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-            }
-        },
-        async downloadFile(path) {
-            this.busy = true;
-            try {
-                await window.api.post(apiPath("/filesync/download"), {
-                    peer_id: this.browsePeerId,
-                    path,
-                });
-                ToastUtils.info(this.$t("rns_filesync.download_started"));
-            } catch (err) {
-                ToastUtils.error(err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-            }
-        },
-        async grantAcl() {
-            const perms = [];
-            if (this.aclRead) perms.push("read");
-            if (this.aclWrite) perms.push("write");
-            if (this.aclDelete) perms.push("delete");
-            this.busy = true;
-            try {
-                await window.api.post(apiPath("/filesync/acl"), {
-                    identity_hash: this.aclHash,
-                    perms,
-                    enforce: this.aclEnforce,
-                });
-                ToastUtils.success(this.$t("rns_filesync.acl_updated"));
-                this.aclHash = "";
-                await this.refreshAcl();
-            } catch (err) {
-                ToastUtils.error(err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-            }
-        },
-        async saveEnforce() {
-            this.busy = true;
-            try {
-                await window.api.post(apiPath("/filesync/acl"), {
-                    enforce: this.aclEnforce,
-                });
-                ToastUtils.success(this.$t("rns_filesync.acl_updated"));
-                await this.refreshAcl();
-            } catch (err) {
-                ToastUtils.error(err?.message || this.$t("rns_filesync.error"));
-            } finally {
-                this.busy = false;
-            }
-        },
-        async copyHash(hash) {
-            try {
-                await navigator.clipboard.writeText(hash);
-                ToastUtils.success(this.$t("rns_filesync.copied"));
-            } catch {
-                ToastUtils.error(this.$t("rns_filesync.error"));
-            }
-        },
-    },
-};
+        }
+        await window.api.post(apiPath("/filesync/start"), {
+            sync_directory: syncDirectory.value || undefined,
+            monitor: monitor.value,
+            announce_interval: announceInterval.value,
+        });
+        ToastUtils.success(t("rns_filesync.started"));
+        await refreshAll();
+    } catch (err) {
+        ToastUtils.error(err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function stopService() {
+    busy.value = true;
+    try {
+        await window.api.post(apiPath("/filesync/stop"), {});
+        ToastUtils.success(t("rns_filesync.stopped"));
+        await refreshAll();
+    } catch (err) {
+        ToastUtils.error(err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function announceNow() {
+    busy.value = true;
+    try {
+        await window.api.post(apiPath("/filesync/announce"), {});
+        ToastUtils.success(t("rns_filesync.announced"));
+    } catch (err) {
+        ToastUtils.error(err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function connectPeer() {
+    busy.value = true;
+    try {
+        await window.api.post(apiPath("/filesync/connect"), {
+            identity_hash: connectHash.value,
+        });
+        ToastUtils.success(t("rns_filesync.connected"));
+        connectHash.value = "";
+        await refreshPeers();
+        await refreshStatus();
+    } catch (err) {
+        ToastUtils.error(err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function disconnectPeer(peerId) {
+    busy.value = true;
+    try {
+        await window.api.post(apiPath("/filesync/disconnect"), {
+            peer_id: peerId,
+        });
+        ToastUtils.success(t("rns_filesync.disconnected"));
+        await refreshPeers();
+        await refreshStatus();
+    } catch (err) {
+        ToastUtils.error(err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function browsePeer() {
+    busy.value = true;
+    try {
+        const response = await window.api.post(apiPath("/filesync/browse"), {
+            peer_id: browsePeerId.value,
+        });
+        const data = response?.data || {};
+        remoteFiles.value = Array.isArray(data.files) ? data.files : [];
+        ToastUtils.success(t("rns_filesync.browse_done"));
+    } catch (err) {
+        remoteFiles.value = [];
+        ToastUtils.error(err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function downloadFile(path) {
+    busy.value = true;
+    try {
+        await window.api.post(apiPath("/filesync/download"), {
+            peer_id: browsePeerId.value,
+            path,
+        });
+        ToastUtils.info(t("rns_filesync.download_started"));
+    } catch (err) {
+        ToastUtils.error(err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function grantAcl() {
+    const perms = [];
+    if (aclRead.value) perms.push("read");
+    if (aclWrite.value) perms.push("write");
+    if (aclDelete.value) perms.push("delete");
+    busy.value = true;
+    try {
+        await window.api.post(apiPath("/filesync/acl"), {
+            identity_hash: aclHash.value,
+            perms,
+            enforce: aclEnforce.value,
+        });
+        ToastUtils.success(t("rns_filesync.acl_updated"));
+        aclHash.value = "";
+        await refreshAcl();
+    } catch (err) {
+        ToastUtils.error(err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function saveEnforce() {
+    busy.value = true;
+    try {
+        await window.api.post(apiPath("/filesync/acl"), {
+            enforce: aclEnforce.value,
+        });
+        ToastUtils.success(t("rns_filesync.acl_updated"));
+        await refreshAcl();
+    } catch (err) {
+        ToastUtils.error(err?.message || t("rns_filesync.error"));
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function copyHash(hash) {
+    try {
+        await navigator.clipboard.writeText(hash);
+        ToastUtils.success(t("rns_filesync.copied"));
+    } catch {
+        ToastUtils.error(t("rns_filesync.error"));
+    }
+}
+
+defineExpose({
+    syncDirectory,
+    activeTab,
+    directoryBrowserOpen,
+    openDirectoryBrowser,
+    onDirectorySelected,
+    useSharedFolder,
+    status,
+    startService,
+    connectHash,
+    connectPeer,
+    browsePeerId,
+    browsePeer,
+    remoteFiles,
+    downloadFile,
+    aclRules,
+    aclRows,
+    lastProgress,
+    lastProgressLabel,
+});
 </script>

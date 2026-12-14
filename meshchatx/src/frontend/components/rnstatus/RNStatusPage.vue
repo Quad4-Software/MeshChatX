@@ -465,7 +465,9 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
 import ManagementIdentityPicker from "../tools/ManagementIdentityPicker.vue";
@@ -475,327 +477,362 @@ import GlobalEmitter from "../../js/GlobalEmitter";
 import { EMITTER_EVENTS, WS_EVENTS } from "../../js/constants";
 import * as rnstatusApi from "../../js/api/rnstatus.js";
 
-export default {
-    name: "RNStatusPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-        ManagementIdentityPicker,
-    },
-    data() {
-        return {
-            isLoading: false,
-            reloadingRns: false,
-            interfaces: [],
-            linkCount: null,
-            includeLinkStats: false,
-            showAll: false,
-            sorting: "",
-            blackholeEnabled: null,
-            blackholeSources: [],
-            blackholeCount: 0,
-            remoteHash: "",
-            identityPath: "",
-            remoteTimeout: 15,
-            activeRemoteHash: "",
-            transportId: "",
-            networkId: "",
-            probeResponder: "",
-            transportUptimeStr: "",
-            totals: null,
-            totalsAnnounces: null,
-            totalsPathRequests: null,
-            totalsFiltered: null,
-            totalsLinks: null,
-            queues: null,
-            rnsVersion: "",
-            activeLinkCount: null,
-            rssStr: "",
-            pathTable: null,
-            storage: null,
+defineOptions({ name: "RNStatusPage" });
+
+const { t } = useI18n({ useScope: "global" });
+
+const isLoading = ref(false);
+const reloadingRns = ref(false);
+const interfaces = ref([]);
+const linkCount = ref(null);
+const includeLinkStats = ref(false);
+const showAll = ref(false);
+const sorting = ref("");
+const blackholeEnabled = ref(null);
+const blackholeSources = ref([]);
+const blackholeCount = ref(0);
+const remoteHash = ref("");
+const identityPath = ref("");
+const remoteTimeout = ref(15);
+const activeRemoteHash = ref("");
+const transportId = ref("");
+const networkId = ref("");
+const probeResponder = ref("");
+const transportUptimeStr = ref("");
+const totals = ref(null);
+const totalsAnnounces = ref(null);
+const totalsPathRequests = ref(null);
+const totalsFiltered = ref(null);
+const totalsLinks = ref(null);
+const queues = ref(null);
+const rnsVersion = ref("");
+const activeLinkCount = ref(null);
+const rssStr = ref("");
+const pathTable = ref(null);
+const storage = ref(null);
+
+const hasSummary = computed(
+    () =>
+        linkCount.value !== null ||
+        Boolean(transportUptimeStr.value) ||
+        Boolean(totals.value) ||
+        blackholeEnabled.value !== null ||
+        Boolean(rnsVersion.value) ||
+        Boolean(rssStr.value)
+);
+
+const queueRows = computed(() => {
+    const queueList = queues.value?.queues;
+    if (!Array.isArray(queueList)) {
+        return [];
+    }
+    const labels = {
+        total: t("rnstatus.queue_total"),
+        data: t("rnstatus.queue_data"),
+        announce: t("rnstatus.queue_announce"),
+        path_request: t("rnstatus.queue_path_request"),
+        ingress_limiter: t("rnstatus.queue_ingress_limiter"),
+    };
+    return queueList.map((queue) => ({
+        key: queue.name,
+        label: labels[queue.name] || queue.name,
+        pressure: queue.pressure,
+        packets: queue.packets,
+        dropped: queue.dropped,
+    }));
+});
+
+const i2pInterfaces = computed(() =>
+    (interfaces.value || []).filter(
+        (iface) => iface.i2p_b32 || iface.i2p_connectable === true || iface.i2p_connectable === false
+    )
+);
+
+function onWebsocketReconnected() {
+    refreshStatus();
+}
+
+function formatInt(value) {
+    if (value === null || value === undefined) {
+        return "";
+    }
+    const n = Number(value);
+    if (Number.isNaN(n)) {
+        return String(value);
+    }
+    return n.toLocaleString();
+}
+
+function ifaceStatRows(iface) {
+    const rows = [];
+    const add = (key, value) => {
+        if (value === undefined || value === null || value === "") {
+            return;
+        }
+        rows.push({ key, label: t(`rnstatus.${key}`), value });
+    };
+    add("mode", iface.mode);
+    add("bitrate", iface.bitrate);
+    add("rx_bytes", iface.rx_bytes_str);
+    add("tx_bytes", iface.tx_bytes_str);
+    add("rx_speed", iface.rx_speed_str);
+    add("tx_speed", iface.tx_speed_str);
+    if (iface.clients !== undefined) {
+        add("clients", formatInt(iface.clients));
+    }
+    if (iface.peers !== undefined) {
+        add("peers", `${formatInt(iface.peers)} ${t("rnstatus.peers_reachable")}`);
+    }
+    add("noise_floor", iface.noise_floor);
+    add("interference", iface.interference);
+    add("interference_last", iface.interference_last);
+    add("cpu_load", iface.cpu_load);
+    add("cpu_temp", iface.cpu_temp);
+    add("memory_load", iface.mem_load);
+    if (iface.battery_percent !== undefined) {
+        const battery = `${formatInt(iface.battery_percent)}%`;
+        add("battery", iface.battery_state ? `${battery} (${iface.battery_state})` : battery);
+    }
+    add("network", iface.network_name);
+    if (iface.incoming_announce_frequency !== undefined) {
+        add("incoming_announces", `${iface.incoming_announce_frequency}/s`);
+    }
+    if (iface.outgoing_announce_frequency !== undefined) {
+        add("outgoing_announces", `${iface.outgoing_announce_frequency}/s`);
+    }
+    if (iface.incoming_pr_frequency !== undefined) {
+        add("path_requests_in", `${iface.incoming_pr_frequency}/s`);
+    }
+    if (iface.outgoing_pr_frequency !== undefined) {
+        add("path_requests_out", `${iface.outgoing_pr_frequency}/s`);
+    }
+    add("held_announces", iface.held_announces);
+    add("announce_queue", iface.announce_queue);
+    add("announce_totals", iface.announce_totals);
+    add("path_request_totals", iface.path_request_totals);
+    add("announce_rx_bytes", iface.announce_rx_bytes_str);
+    add("announce_tx_bytes", iface.announce_tx_bytes_str);
+    add("path_rx_bytes", iface.path_rx_bytes_str);
+    add("path_tx_bytes", iface.path_tx_bytes_str);
+    if (iface.announce_flow_rx_pct !== undefined) {
+        add("announce_flow_rx", t("rnstatus.flow_share", { pct: iface.announce_flow_rx_pct }));
+    }
+    if (iface.announce_flow_tx_pct !== undefined) {
+        add("announce_flow_tx", t("rnstatus.flow_share", { pct: iface.announce_flow_tx_pct }));
+    }
+    if (iface.path_flow_rx_pct !== undefined) {
+        add("path_flow_rx", t("rnstatus.flow_share", { pct: iface.path_flow_rx_pct }));
+    }
+    if (iface.path_flow_tx_pct !== undefined) {
+        add("path_flow_tx", t("rnstatus.flow_share", { pct: iface.path_flow_tx_pct }));
+    }
+    add("announce_rate_limits", iface.announce_rate_limits);
+    add("violations", iface.violations);
+    add("filter_hits", iface.filter_hits);
+    if (iface.announce_filtered !== undefined) {
+        add("announce_filtered", `${iface.announce_filtered} ${t("rnstatus.filtered_suffix")}`);
+    }
+    if (iface.filtered_tx_bytes_str !== undefined || iface.filtered_rx_bytes_str !== undefined) {
+        const ftx = [iface.filtered_tx_bytes_str, iface.filtered_tx_speed_str].filter(Boolean).join(" ");
+        const frx = [iface.filtered_rx_bytes_str, iface.filtered_rx_speed_str].filter(Boolean).join(" ");
+        add("filtered_traffic", `↑ ${ftx} ↓ ${frx}`);
+    }
+    add("tunnel_id", iface.tunnel_id);
+    add("remote_transport_id", iface.remote_transport_id);
+    add("remote_implementation", iface.remote_implementation);
+    add("remote_costs", iface.remote_costs);
+    if (Array.isArray(iface.blocked_ip_list) && iface.blocked_ip_list.length > 0) {
+        add("blocked_ip_list", iface.blocked_ip_list.join(", "));
+    }
+    if (iface.airtime) {
+        add("airtime", `${iface.airtime.short}% (15s), ${iface.airtime.long}% (1h)`);
+    }
+    if (iface.channel_load) {
+        add("channel_load", `${iface.channel_load.short}% (15s), ${iface.channel_load.long}% (1h)`);
+    }
+    add("i2p_tunnel", iface.i2p_tunnel_state);
+    add("switch_id", iface.switch_id);
+    add("endpoint_id", iface.endpoint_id);
+    add("via_switch", iface.via_switch_id);
+    add("access_ifac", iface.ifac_access);
+    add("parent_interface", iface.parent_interface);
+    add("autoconnect_source", iface.autoconnect_source);
+    add("blocked_ips", iface.blocked_ips);
+    add("burst", iface.burst);
+    add("path_burst", iface.path_burst);
+    return rows;
+}
+
+function clearRemote() {
+    remoteHash.value = "";
+    activeRemoteHash.value = "";
+    refreshStatus();
+}
+
+async function copyText(value) {
+    if (!value) {
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(value);
+        ToastUtils.success(t("common.copied"));
+    } catch {
+        ToastUtils.error(t("common.failed_to_copy"));
+    }
+}
+
+function onReloadStatus(json) {
+    reloadingRns.value = json.in_progress !== false;
+    if (json.in_progress === false && json.level !== "error") {
+        refreshStatus();
+    }
+}
+
+function onWebsocketMessage(message) {
+    let json;
+    try {
+        if (message && typeof message === "object" && typeof message.type === "string" && message.data === undefined) {
+            json = message;
+        } else {
+            const raw = typeof message === "string" ? message : message?.data;
+            json = typeof raw === "string" ? JSON.parse(raw) : message;
+        }
+    } catch {
+        return;
+    }
+    if (!json || typeof json !== "object" || typeof json.type !== "string") {
+        return;
+    }
+    if (json.type === "reticulum_reload_status") {
+        return onReloadStatus(json);
+    }
+}
+
+async function refreshStatus() {
+    if (reloadingRns.value) {
+        return;
+    }
+    isLoading.value = true;
+    try {
+        const params = {
+            include_link_stats: includeLinkStats.value,
+            show_all: showAll.value,
         };
-    },
-    computed: {
-        hasSummary() {
-            return (
-                this.linkCount !== null ||
-                Boolean(this.transportUptimeStr) ||
-                Boolean(this.totals) ||
-                this.blackholeEnabled !== null ||
-                Boolean(this.rnsVersion) ||
-                Boolean(this.rssStr)
-            );
-        },
-        queueRows() {
-            const queues = this.queues?.queues;
-            if (!Array.isArray(queues)) {
-                return [];
+        if (sorting.value) {
+            params.sorting = sorting.value;
+        }
+        const remote = (remoteHash.value || "").trim();
+        if (remote) {
+            params.remote = remote;
+            if (identityPath.value) {
+                params.identity_path = identityPath.value;
             }
-            const labels = {
-                total: this.$t("rnstatus.queue_total"),
-                data: this.$t("rnstatus.queue_data"),
-                announce: this.$t("rnstatus.queue_announce"),
-                path_request: this.$t("rnstatus.queue_path_request"),
-                ingress_limiter: this.$t("rnstatus.queue_ingress_limiter"),
-            };
-            return queues.map((queue) => ({
-                key: queue.name,
-                label: labels[queue.name] || queue.name,
-                pressure: queue.pressure,
-                packets: queue.packets,
-                dropped: queue.dropped,
-            }));
-        },
-        i2pInterfaces() {
-            return (this.interfaces || []).filter(
-                (iface) => iface.i2p_b32 || iface.i2p_connectable === true || iface.i2p_connectable === false
-            );
-        },
-    },
-    watch: {
-        sorting() {
-            if (!this.reloadingRns) {
-                this.refreshStatus();
+            if (remoteTimeout.value) {
+                params.timeout = remoteTimeout.value;
             }
-        },
-        includeLinkStats() {
-            if (!this.reloadingRns) {
-                this.refreshStatus();
-            }
-        },
-        showAll() {
-            if (!this.reloadingRns) {
-                this.refreshStatus();
-            }
-        },
-    },
-    mounted() {
-        onWsEvent(WS_EVENTS.RETICULUM_RELOAD_STATUS, this.onReloadStatus);
-        GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-        this.refreshStatus();
-    },
-    beforeUnmount() {
-        offWsEvent(WS_EVENTS.RETICULUM_RELOAD_STATUS, this.onReloadStatus);
-        GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-    },
-    methods: {
-        onWebsocketReconnected() {
-            this.refreshStatus();
-        },
-        formatInt(value) {
-            if (value === null || value === undefined) {
-                return "";
-            }
-            const n = Number(value);
-            if (Number.isNaN(n)) {
-                return String(value);
-            }
-            return n.toLocaleString();
-        },
-        ifaceStatRows(iface) {
-            const rows = [];
-            const add = (key, value) => {
-                if (value === undefined || value === null || value === "") {
-                    return;
-                }
-                rows.push({ key, label: this.$t(`rnstatus.${key}`), value });
-            };
-            add("mode", iface.mode);
-            add("bitrate", iface.bitrate);
-            add("rx_bytes", iface.rx_bytes_str);
-            add("tx_bytes", iface.tx_bytes_str);
-            add("rx_speed", iface.rx_speed_str);
-            add("tx_speed", iface.tx_speed_str);
-            if (iface.clients !== undefined) {
-                add("clients", this.formatInt(iface.clients));
-            }
-            if (iface.peers !== undefined) {
-                add("peers", `${this.formatInt(iface.peers)} ${this.$t("rnstatus.peers_reachable")}`);
-            }
-            add("noise_floor", iface.noise_floor);
-            add("interference", iface.interference);
-            add("interference_last", iface.interference_last);
-            add("cpu_load", iface.cpu_load);
-            add("cpu_temp", iface.cpu_temp);
-            add("memory_load", iface.mem_load);
-            if (iface.battery_percent !== undefined) {
-                const battery = `${this.formatInt(iface.battery_percent)}%`;
-                add("battery", iface.battery_state ? `${battery} (${iface.battery_state})` : battery);
-            }
-            add("network", iface.network_name);
-            if (iface.incoming_announce_frequency !== undefined) {
-                add("incoming_announces", `${iface.incoming_announce_frequency}/s`);
-            }
-            if (iface.outgoing_announce_frequency !== undefined) {
-                add("outgoing_announces", `${iface.outgoing_announce_frequency}/s`);
-            }
-            if (iface.incoming_pr_frequency !== undefined) {
-                add("path_requests_in", `${iface.incoming_pr_frequency}/s`);
-            }
-            if (iface.outgoing_pr_frequency !== undefined) {
-                add("path_requests_out", `${iface.outgoing_pr_frequency}/s`);
-            }
-            add("held_announces", iface.held_announces);
-            add("announce_queue", iface.announce_queue);
-            add("announce_totals", iface.announce_totals);
-            add("path_request_totals", iface.path_request_totals);
-            add("announce_rx_bytes", iface.announce_rx_bytes_str);
-            add("announce_tx_bytes", iface.announce_tx_bytes_str);
-            add("path_rx_bytes", iface.path_rx_bytes_str);
-            add("path_tx_bytes", iface.path_tx_bytes_str);
-            if (iface.announce_flow_rx_pct !== undefined) {
-                add("announce_flow_rx", this.$t("rnstatus.flow_share", { pct: iface.announce_flow_rx_pct }));
-            }
-            if (iface.announce_flow_tx_pct !== undefined) {
-                add("announce_flow_tx", this.$t("rnstatus.flow_share", { pct: iface.announce_flow_tx_pct }));
-            }
-            if (iface.path_flow_rx_pct !== undefined) {
-                add("path_flow_rx", this.$t("rnstatus.flow_share", { pct: iface.path_flow_rx_pct }));
-            }
-            if (iface.path_flow_tx_pct !== undefined) {
-                add("path_flow_tx", this.$t("rnstatus.flow_share", { pct: iface.path_flow_tx_pct }));
-            }
-            add("announce_rate_limits", iface.announce_rate_limits);
-            add("violations", iface.violations);
-            add("filter_hits", iface.filter_hits);
-            if (iface.announce_filtered !== undefined) {
-                add("announce_filtered", `${iface.announce_filtered} ${this.$t("rnstatus.filtered_suffix")}`);
-            }
-            if (iface.filtered_tx_bytes_str !== undefined || iface.filtered_rx_bytes_str !== undefined) {
-                const ftx = [iface.filtered_tx_bytes_str, iface.filtered_tx_speed_str].filter(Boolean).join(" ");
-                const frx = [iface.filtered_rx_bytes_str, iface.filtered_rx_speed_str].filter(Boolean).join(" ");
-                add("filtered_traffic", `↑ ${ftx} ↓ ${frx}`);
-            }
-            add("tunnel_id", iface.tunnel_id);
-            add("remote_transport_id", iface.remote_transport_id);
-            add("remote_implementation", iface.remote_implementation);
-            add("remote_costs", iface.remote_costs);
-            if (Array.isArray(iface.blocked_ip_list) && iface.blocked_ip_list.length > 0) {
-                add("blocked_ip_list", iface.blocked_ip_list.join(", "));
-            }
-            if (iface.airtime) {
-                add("airtime", `${iface.airtime.short}% (15s), ${iface.airtime.long}% (1h)`);
-            }
-            if (iface.channel_load) {
-                add("channel_load", `${iface.channel_load.short}% (15s), ${iface.channel_load.long}% (1h)`);
-            }
-            add("i2p_tunnel", iface.i2p_tunnel_state);
-            add("switch_id", iface.switch_id);
-            add("endpoint_id", iface.endpoint_id);
-            add("via_switch", iface.via_switch_id);
-            add("access_ifac", iface.ifac_access);
-            add("parent_interface", iface.parent_interface);
-            add("autoconnect_source", iface.autoconnect_source);
-            add("blocked_ips", iface.blocked_ips);
-            add("burst", iface.burst);
-            add("path_burst", iface.path_burst);
-            return rows;
-        },
-        clearRemote() {
-            this.remoteHash = "";
-            this.activeRemoteHash = "";
-            this.refreshStatus();
-        },
-        async copyText(value) {
-            if (!value) {
-                return;
-            }
-            try {
-                await navigator.clipboard.writeText(value);
-                ToastUtils.success(this.$t("common.copied"));
-            } catch {
-                ToastUtils.error(this.$t("common.failed_to_copy"));
-            }
-        },
-        onReloadStatus(json) {
-            this.reloadingRns = json.in_progress !== false;
-            if (json.in_progress === false && json.level !== "error") {
-                this.refreshStatus();
-            }
-        },
-        onWebsocketMessage(message) {
-            let json;
-            try {
-                if (
-                    message &&
-                    typeof message === "object" &&
-                    typeof message.type === "string" &&
-                    message.data === undefined
-                ) {
-                    json = message;
-                } else {
-                    const raw = typeof message === "string" ? message : message?.data;
-                    json = typeof raw === "string" ? JSON.parse(raw) : message;
-                }
-            } catch {
-                return;
-            }
-            if (!json || typeof json !== "object" || typeof json.type !== "string") {
-                return;
-            }
-            if (json.type === "reticulum_reload_status") {
-                return this.onReloadStatus(json);
-            }
-        },
-        async refreshStatus() {
-            if (this.reloadingRns) {
-                return;
-            }
-            this.isLoading = true;
-            try {
-                const params = {
-                    include_link_stats: this.includeLinkStats,
-                    show_all: this.showAll,
-                };
-                if (this.sorting) {
-                    params.sorting = this.sorting;
-                }
-                const remote = (this.remoteHash || "").trim();
-                if (remote) {
-                    params.remote = remote;
-                    if (this.identityPath) {
-                        params.identity_path = this.identityPath;
-                    }
-                    if (this.remoteTimeout) {
-                        params.timeout = this.remoteTimeout;
-                    }
-                }
-                const response = await rnstatusApi.listRnstatus({ params });
-                const data = response.data || {};
-                this.interfaces = data.interfaces || [];
-                this.linkCount = data.link_count;
-                this.blackholeEnabled = data.blackhole_enabled;
-                this.blackholeSources = data.blackhole_sources || [];
-                this.blackholeCount = data.blackhole_count || 0;
-                this.activeRemoteHash = data.remote || "";
-                this.transportId = data.transport_id || "";
-                this.networkId = data.network_id || "";
-                this.probeResponder = data.probe_responder || "";
-                this.transportUptimeStr = data.transport_uptime_str || "";
-                this.totals = data.totals || null;
-                this.totalsAnnounces = data.totals?.announces || null;
-                this.totalsPathRequests = data.totals?.path_requests || null;
-                this.totalsFiltered = data.totals?.filtered || null;
-                this.totalsLinks = data.totals?.links || null;
-                this.queues = data.queues || null;
-                this.rnsVersion = data.rns_version || "";
-                this.pathTable = data.path_table || null;
-                this.storage = data.storage || null;
-                this.activeLinkCount =
-                    data.active_link_count === undefined || data.active_link_count === null
-                        ? null
-                        : data.active_link_count;
-                this.rssStr = data.rss_str || "";
-            } catch (e) {
-                console.error(e);
-                const detail = e?.response?.data?.message || e?.message || "";
-                ToastUtils.error(
-                    detail ? `${this.$t("rnstatus.failed_refresh")}: ${detail}` : this.$t("rnstatus.failed_refresh")
-                );
-            } finally {
-                this.isLoading = false;
-            }
-        },
-    },
-};
+        }
+        const response = await rnstatusApi.listRnstatus({ params });
+        const data = response.data || {};
+        interfaces.value = data.interfaces || [];
+        linkCount.value = data.link_count;
+        blackholeEnabled.value = data.blackhole_enabled;
+        blackholeSources.value = data.blackhole_sources || [];
+        blackholeCount.value = data.blackhole_count || 0;
+        activeRemoteHash.value = data.remote || "";
+        transportId.value = data.transport_id || "";
+        networkId.value = data.network_id || "";
+        probeResponder.value = data.probe_responder || "";
+        transportUptimeStr.value = data.transport_uptime_str || "";
+        totals.value = data.totals || null;
+        totalsAnnounces.value = data.totals?.announces || null;
+        totalsPathRequests.value = data.totals?.path_requests || null;
+        totalsFiltered.value = data.totals?.filtered || null;
+        totalsLinks.value = data.totals?.links || null;
+        queues.value = data.queues || null;
+        rnsVersion.value = data.rns_version || "";
+        pathTable.value = data.path_table || null;
+        storage.value = data.storage || null;
+        activeLinkCount.value =
+            data.active_link_count === undefined || data.active_link_count === null ? null : data.active_link_count;
+        rssStr.value = data.rss_str || "";
+    } catch (e) {
+        console.error(e);
+        const detail = e?.response?.data?.message || e?.message || "";
+        ToastUtils.error(detail ? `${t("rnstatus.failed_refresh")}: ${detail}` : t("rnstatus.failed_refresh"));
+    } finally {
+        isLoading.value = false;
+    }
+}
+
+watch(sorting, () => {
+    if (!reloadingRns.value) {
+        refreshStatus();
+    }
+});
+
+watch(includeLinkStats, () => {
+    if (!reloadingRns.value) {
+        refreshStatus();
+    }
+});
+
+watch(showAll, () => {
+    if (!reloadingRns.value) {
+        refreshStatus();
+    }
+});
+
+onMounted(() => {
+    onWsEvent(WS_EVENTS.RETICULUM_RELOAD_STATUS, onReloadStatus);
+    GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    refreshStatus();
+});
+
+onBeforeUnmount(() => {
+    offWsEvent(WS_EVENTS.RETICULUM_RELOAD_STATUS, onReloadStatus);
+    GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+});
+
+defineExpose({
+    isLoading,
+    reloadingRns,
+    interfaces,
+    linkCount,
+    includeLinkStats,
+    showAll,
+    sorting,
+    blackholeEnabled,
+    blackholeSources,
+    blackholeCount,
+    remoteHash,
+    identityPath,
+    remoteTimeout,
+    activeRemoteHash,
+    transportId,
+    networkId,
+    probeResponder,
+    transportUptimeStr,
+    totals,
+    totalsAnnounces,
+    totalsPathRequests,
+    totalsFiltered,
+    totalsLinks,
+    queues,
+    rnsVersion,
+    activeLinkCount,
+    rssStr,
+    pathTable,
+    storage,
+    hasSummary,
+    queueRows,
+    i2pInterfaces,
+    onWebsocketReconnected,
+    formatInt,
+    ifaceStatRows,
+    clearRemote,
+    copyText,
+    onReloadStatus,
+    onWebsocketMessage,
+    refreshStatus,
+});
 </script>

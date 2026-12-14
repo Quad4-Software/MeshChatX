@@ -716,7 +716,12 @@ describe("RelayChatPage.vue", () => {
     });
 
     it("openMemberDm resolves the LXMF address and navigates to messages", async () => {
-        const wrapper = mountPage();
+        const push = vi.fn();
+        const globals = mountToolsPageGlobals();
+        const wrapper = mount(RelayChatPage, {
+            global: { ...globals, mocks: { $router: { push } } },
+        });
+        mountedWrappers.push(wrapper);
         const lxmfHash = "d".repeat(64);
         window.api.get.mockImplementation((url) => {
             if (url === "/api/v1/identity/" + "e".repeat(64) + "/lxmf-address") {
@@ -726,8 +731,6 @@ describe("RelayChatPage.vue", () => {
             }
             return Promise.resolve({ data: {} });
         });
-        const push = vi.fn();
-        wrapper.vm.$router = { push };
 
         await wrapper.vm.openMemberDm({ hash: "e".repeat(64), name: "carol" });
         expect(push).toHaveBeenCalledWith({ name: "messages", params: { destinationHash: lxmfHash } });
@@ -735,14 +738,17 @@ describe("RelayChatPage.vue", () => {
     });
 
     it("openMemberDm requests a path when the LXMF address has none", async () => {
-        const wrapper = mountPage();
+        const push = vi.fn();
+        const globals = mountToolsPageGlobals();
+        const wrapper = mount(RelayChatPage, {
+            global: { ...globals, mocks: { $router: { push } } },
+        });
+        mountedWrappers.push(wrapper);
         const lxmfHash = "f".repeat(64);
         window.api.get.mockResolvedValue({
             data: { lxmf_destination_hash: lxmfHash, has_path: false },
         });
         window.api.post.mockResolvedValue({ data: {} });
-        const push = vi.fn();
-        wrapper.vm.$router = { push };
 
         await wrapper.vm.openMemberDm({ hash: "1".repeat(64), name: "dan" });
         expect(window.api.post).toHaveBeenCalledWith(`/api/v1/destination/${lxmfHash}/path`);

@@ -139,383 +139,381 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { useTranslateUi } from "../../../js/localeLoader.js";
 import MaterialDesignIcon from "../../MaterialDesignIcon.vue";
 import { apiPath } from "../../../js/constants";
 import * as telephoneApi from "../../../js/api/telephone.js";
 import ToastUtils from "../../../js/ToastUtils";
 import { decodeAudioArrayBuffer, ensureAudioContextRunning } from "../../../js/audioContextUtils.js";
 
-export default {
-    name: "RingtoneEditor",
-    components: {
-        MaterialDesignIcon,
+defineOptions({ name: "RingtoneEditor" });
+
+const props = defineProps({
+    ringtone: {
+        type: Object,
+        required: true,
     },
-    props: {
-        ringtone: {
-            type: Object,
-            required: true,
-        },
-    },
-    emits: ["close", "saved"],
-    data() {
-        return {
-            loading: true,
-            saving: false,
-            audioBuffer: null,
-            audioContext: null,
-            sourceNode: null,
-            startTime: 0,
-            endTime: 0,
-            totalDuration: 0,
-            isPlaying: false,
-            playbackStartTime: 0,
-            playbackStartOffset: 0,
-            progressPercent: 0,
-            animationFrame: null,
-            dragging: null,
-            saveAsNew: false,
-        };
-    },
-    computed: {
-        startPercent() {
-            return (this.startTime / this.totalDuration) * 100 || 0;
-        },
-        endPercent() {
-            return (this.endTime / this.totalDuration) * 100 || 100;
-        },
-    },
-    mounted() {
-        this.loadAudio();
-        window.addEventListener("mousemove", this.handleDragging);
-        window.addEventListener("mouseup", this.stopDragging);
-        window.addEventListener("resize", this.drawWaveform);
-    },
-    beforeUnmount() {
-        this._unmounted = true;
-        this.stopPlayback();
-        window.removeEventListener("mousemove", this.handleDragging);
-        window.removeEventListener("mouseup", this.stopDragging);
-        window.removeEventListener("resize", this.drawWaveform);
-        if (this.audioContext) {
-            this.audioContext.close();
+});
+
+const emit = defineEmits(["close", "saved"]);
+
+const t = useTranslateUi();
+
+const loading = ref(true);
+const saving = ref(false);
+const audioBuffer = ref(null);
+const audioContext = ref(null);
+const sourceNode = ref(null);
+const startTime = ref(0);
+const endTime = ref(0);
+const totalDuration = ref(0);
+const isPlaying = ref(false);
+const playbackStartTime = ref(0);
+const playbackStartOffset = ref(0);
+const progressPercent = ref(0);
+let animationFrame = null;
+const dragging = ref(null);
+const saveAsNew = ref(false);
+const waveform = ref(null);
+let unmounted = false;
+
+const startPercent = computed(() => (startTime.value / totalDuration.value) * 100 || 0);
+const endPercent = computed(() => (endTime.value / totalDuration.value) * 100 || 100);
+
+function drawWaveform() {
+    const canvas = waveform.value;
+    if (!canvas || !audioBuffer.value) return;
+
+    const ctx = canvas.getContext("2d");
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+
+    canvas.width = width * window.devicePixelRatio;
+    canvas.height = height * window.devicePixelRatio;
+    ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+    const data = audioBuffer.value.getChannelData(0);
+    const step = Math.ceil(data.length / width);
+    const amp = height / 2;
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.beginPath();
+    ctx.moveTo(0, amp);
+
+    ctx.strokeStyle = isDarkMode() ? "#3f3f46" : "#e4e4e7";
+    ctx.lineWidth = 1;
+
+    for (let i = 0; i < width; i++) {
+        let min = 1.0;
+        let max = -1.0;
+        for (let j = 0; j < step; j++) {
+            const datum = data[i * step + j];
+            if (datum < min) min = datum;
+            if (datum > max) max = datum;
         }
-    },
-    methods: {
-        async loadAudio() {
-            try {
-                this.loading = true;
-                const response = await window.api.get(apiPath(`/telephone/ringtones/${this.ringtone.id}/audio`), {
-                    responseType: "arraybuffer",
-                });
-                const arrayBuffer = response.data;
+        ctx.moveTo(i, amp + min * amp);
+        ctx.lineTo(i, amp + max * amp);
+    }
+    ctx.stroke();
 
-                this.audioBuffer = await decodeAudioArrayBuffer(arrayBuffer);
-                if (this._unmounted) return;
+    const startX = (startTime.value / totalDuration.value) * width;
+    const endX = (endTime.value / totalDuration.value) * width;
 
-                this.totalDuration = this.audioBuffer.duration;
-                this.startTime = 0;
-                this.endTime = this.totalDuration;
+    ctx.beginPath();
+    ctx.strokeStyle = "#3b82f6";
+    ctx.lineWidth = 1.5;
+    for (let i = Math.floor(startX); i < Math.ceil(endX); i++) {
+        let min = 1.0;
+        let max = -1.0;
+        for (let j = 0; j < step; j++) {
+            const datum = data[i * step + j];
+            if (datum < min) min = datum;
+            if (datum > max) max = datum;
+        }
+        ctx.moveTo(i, amp + min * amp);
+        ctx.lineTo(i, amp + max * amp);
+    }
+    ctx.stroke();
+}
 
-                this.$nextTick(() => {
-                    this.drawWaveform();
-                });
-            } catch (e) {
-                console.error("Failed to load audio:", e);
-                ToastUtils.error(this.$t("call.failed_load_audio_edit"));
-                this.$emit("close");
-            } finally {
-                this.loading = false;
+function isDarkMode() {
+    return document.documentElement.classList.contains("dark");
+}
+
+function formatTime(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = (seconds % 60).toFixed(2);
+    return `${mins}:${secs.padStart(5, "0")}`;
+}
+
+function startDragging(type) {
+    dragging.value = type;
+}
+
+function stopDragging() {
+    dragging.value = null;
+    drawWaveform();
+}
+
+function handleDragging(e) {
+    if (!dragging.value) return;
+
+    const canvas = waveform.value;
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
+    const time = (x / rect.width) * totalDuration.value;
+
+    if (dragging.value === "start") {
+        startTime.value = Math.min(time, endTime.value - 0.1);
+    } else if (dragging.value === "end") {
+        endTime.value = Math.max(time, startTime.value + 0.1);
+    }
+}
+
+function handleWaveformClick(e) {
+    const canvas = waveform.value;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const time = (x / rect.width) * totalDuration.value;
+
+    if (time < startTime.value) {
+        startTime.value = time;
+    } else if (time > endTime.value) {
+        endTime.value = time;
+    }
+    drawWaveform();
+}
+
+function togglePlay() {
+    if (isPlaying.value) {
+        stopPlayback();
+    } else {
+        startPlayback();
+    }
+}
+
+function ensurePlaybackContext() {
+    if (audioContext.value) {
+        return audioContext.value;
+    }
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    if (typeof AudioContextCtor !== "function") {
+        return null;
+    }
+    try {
+        audioContext.value = new AudioContextCtor();
+    } catch {
+        return null;
+    }
+    return audioContext.value;
+}
+
+function stopPlayback() {
+    if (sourceNode.value) {
+        sourceNode.value.stop();
+        sourceNode.value = null;
+    }
+    isPlaying.value = false;
+    progressPercent.value = 0;
+    cancelAnimationFrame(animationFrame);
+}
+
+function updateProgress() {
+    if (!isPlaying.value || !audioContext.value) return;
+
+    const elapsed = audioContext.value.currentTime - playbackStartTime.value;
+    const currentTime = playbackStartOffset.value + elapsed;
+    progressPercent.value = (currentTime / totalDuration.value) * 100;
+
+    if (currentTime >= endTime.value) {
+        stopPlayback();
+        return;
+    }
+
+    animationFrame = requestAnimationFrame(updateProgress);
+}
+
+async function startPlayback() {
+    if (!audioBuffer.value) return;
+
+    try {
+        stopPlayback();
+
+        const ctx = ensurePlaybackContext();
+        const running = await ensureAudioContextRunning(ctx);
+        if (!running) {
+            return;
+        }
+
+        const node = running.createBufferSource();
+        node.buffer = audioBuffer.value;
+        node.connect(running.destination);
+
+        playbackStartOffset.value = startTime.value;
+        playbackStartTime.value = running.currentTime;
+
+        node.start(0, startTime.value, endTime.value - startTime.value);
+        sourceNode.value = node;
+        isPlaying.value = true;
+
+        node.onended = () => {
+            isPlaying.value = false;
+            progressPercent.value = 0;
+            cancelAnimationFrame(animationFrame);
+        };
+
+        updateProgress();
+    } catch (error) {
+        console.error("RingtoneEditor: playback failed:", error);
+    }
+}
+
+function audioBufferToWav(buffer) {
+    const numOfChan = buffer.numberOfChannels;
+    const length = buffer.length * numOfChan * 2 + 44;
+    const buffer_arr = new ArrayBuffer(length);
+    const view = new DataView(buffer_arr);
+    const channels = [];
+    let i;
+    let sample;
+    let offset = 0;
+    let pos = 0;
+
+    const setUint16 = (data) => {
+        view.setUint16(pos, data, true);
+        pos += 2;
+    };
+
+    const setUint32 = (data) => {
+        view.setUint32(pos, data, true);
+        pos += 4;
+    };
+
+    const writeString = (string) => {
+        for (let j = 0; j < string.length; j++) {
+            view.setUint8(pos + j, string.charCodeAt(j));
+        }
+        pos += string.length;
+    };
+
+    writeString("RIFF");
+    setUint32(length - 8);
+    writeString("WAVE");
+    writeString("fmt ");
+    setUint32(16);
+    setUint16(1);
+    setUint16(numOfChan);
+    setUint32(buffer.sampleRate);
+    setUint32(buffer.sampleRate * 2 * numOfChan);
+    setUint16(numOfChan * 2);
+    setUint16(16);
+    writeString("data");
+    setUint32(length - pos - 4);
+
+    for (i = 0; i < buffer.numberOfChannels; i++) channels.push(buffer.getChannelData(i));
+
+    while (pos < length) {
+        for (i = 0; i < numOfChan; i++) {
+            sample = Math.max(-1, Math.min(1, channels[i][offset]));
+            sample = (sample < 0 ? sample * 0x8000 : sample * 0x7fff) | 0;
+            view.setInt16(pos, sample, true);
+            pos += 2;
+        }
+        offset++;
+    }
+
+    return new Blob([buffer_arr], { type: "audio/wav" });
+}
+
+async function save() {
+    try {
+        saving.value = true;
+
+        const sampleRate = audioBuffer.value.sampleRate;
+        const startSample = Math.floor(startTime.value * sampleRate);
+        const endSample = Math.floor(endTime.value * sampleRate);
+        const frameCount = endSample - startSample;
+
+        const offlineCtx = new OfflineAudioContext(audioBuffer.value.numberOfChannels, frameCount, sampleRate);
+
+        const trimmedBuffer = offlineCtx.createBuffer(audioBuffer.value.numberOfChannels, frameCount, sampleRate);
+
+        for (let channel = 0; channel < audioBuffer.value.numberOfChannels; channel++) {
+            const data = audioBuffer.value.getChannelData(channel);
+            const trimmedData = trimmedBuffer.getChannelData(channel);
+            for (let idx = 0; idx < frameCount; idx++) {
+                trimmedData[idx] = data[startSample + idx];
             }
-        },
-        drawWaveform() {
-            const canvas = this.$refs.waveform;
-            if (!canvas || !this.audioBuffer) return;
+        }
 
-            const ctx = canvas.getContext("2d");
-            const width = canvas.clientWidth;
-            const height = canvas.clientHeight;
+        const blob = audioBufferToWav(trimmedBuffer);
 
-            // Set canvas internal resolution
-            canvas.width = width * window.devicePixelRatio;
-            canvas.height = height * window.devicePixelRatio;
-            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        const formData = new FormData();
+        const filename = saveAsNew.value ? `edited_${props.ringtone.filename}` : props.ringtone.filename;
 
-            const data = this.audioBuffer.getChannelData(0);
-            const step = Math.ceil(data.length / width);
-            const amp = height / 2;
+        formData.append("file", blob, filename);
 
-            ctx.clearRect(0, 0, width, height);
-            ctx.beginPath();
-            ctx.moveTo(0, amp);
+        await telephoneApi.uploadRingtones(formData, {
+            headers: { "Content-Type": "multipart/form-data" },
+        });
 
-            // Draw a nice modern waveform
-            ctx.strokeStyle = this.isDarkMode() ? "#3f3f46" : "#e4e4e7";
-            ctx.lineWidth = 1;
+        ToastUtils.success(t("call.ringtone_saved"));
+        emit("saved");
+        emit("close");
+    } catch (e) {
+        console.error("Failed to save ringtone:", e);
+        ToastUtils.error(t("call.failed_save_ringtone"));
+    } finally {
+        saving.value = false;
+    }
+}
 
-            for (let i = 0; i < width; i++) {
-                let min = 1.0;
-                let max = -1.0;
-                for (let j = 0; j < step; j++) {
-                    const datum = data[i * step + j];
-                    if (datum < min) min = datum;
-                    if (datum > max) max = datum;
-                }
-                ctx.moveTo(i, amp + min * amp);
-                ctx.lineTo(i, amp + max * amp);
-            }
-            ctx.stroke();
+async function loadAudio() {
+    try {
+        loading.value = true;
+        const response = await window.api.get(apiPath(`/telephone/ringtones/${props.ringtone.id}/audio`), {
+            responseType: "arraybuffer",
+        });
+        const arrayBuffer = response.data;
 
-            // Highlight the selected range
-            const startX = (this.startTime / this.totalDuration) * width;
-            const endX = (this.endTime / this.totalDuration) * width;
+        audioBuffer.value = await decodeAudioArrayBuffer(arrayBuffer);
+        if (unmounted) return;
 
-            ctx.beginPath();
-            ctx.strokeStyle = "#3b82f6";
-            ctx.lineWidth = 1.5;
-            for (let i = Math.floor(startX); i < Math.ceil(endX); i++) {
-                let min = 1.0;
-                let max = -1.0;
-                for (let j = 0; j < step; j++) {
-                    const datum = data[i * step + j];
-                    if (datum < min) min = datum;
-                    if (datum > max) max = datum;
-                }
-                ctx.moveTo(i, amp + min * amp);
-                ctx.lineTo(i, amp + max * amp);
-            }
-            ctx.stroke();
-        },
-        isDarkMode() {
-            return document.documentElement.classList.contains("dark");
-        },
-        formatTime(seconds) {
-            const mins = Math.floor(seconds / 60);
-            const secs = (seconds % 60).toFixed(2);
-            return `${mins}:${secs.padStart(5, "0")}`;
-        },
-        startDragging(type) {
-            this.dragging = type;
-        },
-        stopDragging() {
-            this.dragging = null;
-            this.drawWaveform();
-        },
-        handleDragging(e) {
-            if (!this.dragging) return;
+        totalDuration.value = audioBuffer.value.duration;
+        startTime.value = 0;
+        endTime.value = totalDuration.value;
 
-            const canvas = this.$refs.waveform;
-            const rect = canvas.getBoundingClientRect();
-            const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
-            const time = (x / rect.width) * this.totalDuration;
+        nextTick(() => {
+            drawWaveform();
+        });
+    } catch (e) {
+        console.error("Failed to load audio:", e);
+        ToastUtils.error(t("call.failed_load_audio_edit"));
+        emit("close");
+    } finally {
+        loading.value = false;
+    }
+}
 
-            if (this.dragging === "start") {
-                this.startTime = Math.min(time, this.endTime - 0.1);
-            } else if (this.dragging === "end") {
-                this.endTime = Math.max(time, this.startTime + 0.1);
-            }
-        },
-        handleWaveformClick(e) {
-            const canvas = this.$refs.waveform;
-            const rect = canvas.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const time = (x / rect.width) * this.totalDuration;
+onMounted(() => {
+    loadAudio();
+    window.addEventListener("mousemove", handleDragging);
+    window.addEventListener("mouseup", stopDragging);
+    window.addEventListener("resize", drawWaveform);
+});
 
-            // If click is outside selection, move nearest boundary
-            if (time < this.startTime) {
-                this.startTime = time;
-            } else if (time > this.endTime) {
-                this.endTime = time;
-            } else {
-                // If click is inside, maybe we can use it to seek preview
-                // but for now let's just keep it simple
-            }
-            this.drawWaveform();
-        },
-        togglePlay() {
-            if (this.isPlaying) {
-                this.stopPlayback();
-            } else {
-                this.startPlayback();
-            }
-        },
-        async startPlayback() {
-            if (!this.audioBuffer) return;
-
-            try {
-                this.stopPlayback();
-
-                const ctx = this.ensurePlaybackContext();
-                const running = await ensureAudioContextRunning(ctx);
-                if (!running) {
-                    return;
-                }
-
-                this.sourceNode = running.createBufferSource();
-                this.sourceNode.buffer = this.audioBuffer;
-                this.sourceNode.connect(running.destination);
-
-                this.playbackStartOffset = this.startTime;
-                this.playbackStartTime = running.currentTime;
-
-                this.sourceNode.start(0, this.startTime, this.endTime - this.startTime);
-                this.isPlaying = true;
-
-                this.sourceNode.onended = () => {
-                    this.isPlaying = false;
-                    this.progressPercent = 0;
-                    cancelAnimationFrame(this.animationFrame);
-                };
-
-                this.updateProgress();
-            } catch (error) {
-                console.error("RingtoneEditor: playback failed:", error);
-            }
-        },
-        ensurePlaybackContext() {
-            if (this.audioContext) {
-                return this.audioContext;
-            }
-            const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
-            if (typeof AudioContextCtor !== "function") {
-                return null;
-            }
-            try {
-                this.audioContext = new AudioContextCtor();
-            } catch {
-                return null;
-            }
-            return this.audioContext;
-        },
-        stopPlayback() {
-            if (this.sourceNode) {
-                this.sourceNode.stop();
-                this.sourceNode = null;
-            }
-            this.isPlaying = false;
-            this.progressPercent = 0;
-            cancelAnimationFrame(this.animationFrame);
-        },
-        updateProgress() {
-            if (!this.isPlaying || !this.audioContext) return;
-
-            const elapsed = this.audioContext.currentTime - this.playbackStartTime;
-            const currentTime = this.playbackStartOffset + elapsed;
-            this.progressPercent = (currentTime / this.totalDuration) * 100;
-
-            if (currentTime >= this.endTime) {
-                this.stopPlayback();
-                return;
-            }
-
-            this.animationFrame = requestAnimationFrame(this.updateProgress);
-        },
-        async save() {
-            try {
-                this.saving = true;
-
-                // Create a trimmed version of the audio
-                const sampleRate = this.audioBuffer.sampleRate;
-                const startSample = Math.floor(this.startTime * sampleRate);
-                const endSample = Math.floor(this.endTime * sampleRate);
-                const frameCount = endSample - startSample;
-
-                const offlineCtx = new OfflineAudioContext(this.audioBuffer.numberOfChannels, frameCount, sampleRate);
-
-                const trimmedBuffer = offlineCtx.createBuffer(
-                    this.audioBuffer.numberOfChannels,
-                    frameCount,
-                    sampleRate
-                );
-
-                for (let channel = 0; channel < this.audioBuffer.numberOfChannels; channel++) {
-                    const data = this.audioBuffer.getChannelData(channel);
-                    const trimmedData = trimmedBuffer.getChannelData(channel);
-                    for (let i = 0; i < frameCount; i++) {
-                        trimmedData[i] = data[startSample + i];
-                    }
-                }
-
-                // Convert AudioBuffer to WAV blob
-                const blob = this.audioBufferToWav(trimmedBuffer);
-
-                const formData = new FormData();
-                const filename = this.saveAsNew ? `edited_${this.ringtone.filename}` : this.ringtone.filename;
-
-                formData.append("file", blob, filename);
-
-                await telephoneApi.uploadRingtones(formData, {
-                    headers: { "Content-Type": "multipart/form-data" },
-                });
-
-                ToastUtils.success(this.$t("call.ringtone_saved"));
-                this.$emit("saved");
-                this.$emit("close");
-            } catch (e) {
-                console.error("Failed to save ringtone:", e);
-                ToastUtils.error(this.$t("call.failed_save_ringtone"));
-            } finally {
-                this.saving = false;
-            }
-        },
-        audioBufferToWav(buffer) {
-            const numOfChan = buffer.numberOfChannels;
-            const length = buffer.length * numOfChan * 2 + 44;
-            const buffer_arr = new ArrayBuffer(length);
-            const view = new DataView(buffer_arr);
-            const channels = [];
-            let i;
-            let sample;
-            let offset = 0;
-            let pos = 0;
-
-            const setUint16 = (data) => {
-                view.setUint16(pos, data, true);
-                pos += 2;
-            };
-
-            const setUint32 = (data) => {
-                view.setUint32(pos, data, true);
-                pos += 4;
-            };
-
-            const writeString = (string) => {
-                for (let i = 0; i < string.length; i++) {
-                    view.setUint8(pos + i, string.charCodeAt(i));
-                }
-                pos += string.length;
-            };
-
-            writeString("RIFF");
-            setUint32(length - 8);
-            writeString("WAVE");
-            writeString("fmt ");
-            setUint32(16);
-            setUint16(1);
-            setUint16(numOfChan);
-            setUint32(buffer.sampleRate);
-            setUint32(buffer.sampleRate * 2 * numOfChan);
-            setUint16(numOfChan * 2);
-            setUint16(16);
-            writeString("data");
-            setUint32(length - pos - 4);
-
-            for (i = 0; i < buffer.numberOfChannels; i++) channels.push(buffer.getChannelData(i));
-
-            while (pos < length) {
-                for (i = 0; i < numOfChan; i++) {
-                    sample = Math.max(-1, Math.min(1, channels[i][offset]));
-                    sample = (sample < 0 ? sample * 0x8000 : sample * 0x7fff) | 0;
-                    view.setInt16(pos, sample, true);
-                    pos += 2;
-                }
-                offset++;
-            }
-
-            return new Blob([buffer_arr], { type: "audio/wav" });
-        },
-    },
-};
+onBeforeUnmount(() => {
+    unmounted = true;
+    stopPlayback();
+    window.removeEventListener("mousemove", handleDragging);
+    window.removeEventListener("mouseup", stopDragging);
+    window.removeEventListener("resize", drawWaveform);
+    if (audioContext.value) {
+        audioContext.value.close();
+    }
+});
 </script>
 
 <style scoped>

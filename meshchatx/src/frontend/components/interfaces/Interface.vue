@@ -202,7 +202,9 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, toRef } from "vue";
+import { useTranslateUi } from "../../js/localeLoader.js";
 import DialogUtils from "../../js/DialogUtils";
 import Utils from "../../js/Utils";
 import DropDownMenuItem from "../DropDownMenuItem.vue";
@@ -210,228 +212,268 @@ import IconButton from "../IconButton.vue";
 import DropDownMenu from "../DropDownMenu.vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 
-export default {
-    name: "Interface",
-    components: {
-        DropDownMenu,
-        IconButton,
-        DropDownMenuItem,
-        MaterialDesignIcon,
+defineOptions({ name: "Interface" });
+
+const props = defineProps({
+    iface: {
+        type: Object,
+        required: true,
     },
-    props: {
-        iface: {
-            type: Object,
-            required: true,
-        },
-        isReticulumRunning: {
-            type: Boolean,
-            default: true,
-        },
+    isReticulumRunning: {
+        type: Boolean,
+        default: true,
     },
-    emits: ["enable", "disable", "edit", "export", "delete", "reload", "share"],
-    data() {
-        return {};
-    },
-    computed: {
-        iconName() {
-            switch (this.iface.type) {
-                case "AutoInterface":
-                    return "home-automation";
-                case "RNodeInterface":
-                    return this.iface.port && this.iface.port.startsWith("tcp://") ? "lan-connect" : "radio-tower";
-                case "RNodeMultiInterface":
-                    return "access-point-network";
-                case "TCPClientInterface":
-                    return "lan-connect";
-                case "TCPServerInterface":
-                    return "lan";
-                case "UDPInterface":
-                    return "wan";
-                case "SerialInterface":
-                    return "usb-port";
-                case "KISSInterface":
-                case "AX25KISSInterface":
-                    return "antenna";
-                case "I2PInterface":
-                    return "eye";
-                case "PipeInterface":
-                    return "pipe";
-                case "HTTPInterface":
-                    return "web";
-                case "AwareInterface":
-                    return "wifi-tethering";
-                default:
-                    return "server-network";
-            }
-        },
-        description() {
-            if (this.iface.type === "TCPClientInterface") {
-                return `${this.iface.target_host}:${this.iface.target_port}`;
-            }
-            if (this.iface.type === "HTTPInterface") {
-                const tunnelMode = String(this.iface.mode || "").toLowerCase();
-                if (tunnelMode === "server") {
-                    return `HTTP ${this.iface.listen_host || "0.0.0.0"}:${this.iface.listen_port}`;
-                }
-                return this.iface.server_url || "HTTP tunnel client";
-            }
-            if (this.iface.type === "TCPServerInterface" || this.iface.type === "UDPInterface") {
-                return `${this.iface.listen_ip}:${this.iface.listen_port}`;
-            }
-            if (this.iface.type === "SerialInterface") {
-                return `${this.iface.port} @ ${this.iface.speed || "9600"}bps`;
-            }
-            if (this.iface.type === "RNodeInterface" && this.iface.port && this.iface.port.startsWith("tcp://")) {
-                return `RNode over IP @ ${this.iface.port.replace("tcp://", "")}`;
-            }
-            if (this.iface.type === "AutoInterface") {
-                return "Auto-detect Ethernet and Wi-Fi peers";
-            }
-            if (this.iface.type === "AwareInterface") {
-                const role = String(this.iface.mode || "subscribe").toLowerCase();
-                const peers = this.iface.peers;
-                return `WiFi Aware (${role}${peers != null && peers !== "" ? `, max ${peers} peers` : ""})`;
-            }
-            if (this.iface.type === "BackboneInterface") {
-                if (this.isBackboneIfacTunnel) {
-                    return "Backbone (IFAC tunnel)";
-                }
-                const remote = this.iface.remote || this.iface.target_host;
-                const port = this.iface.target_port ?? this.iface.listen_port;
-                if (remote && port != null && port !== "") {
-                    return `${remote}:${port}`;
-                }
-                const listenIp = this.iface.listen_ip;
-                if ((listenIp || listenIp === "") && port != null && port !== "") {
-                    return `${listenIp || "0.0.0.0"}:${port}`;
-                }
-                return "Backbone (public relay)";
-            }
-            return this.iface.description || "Custom interface";
-        },
-        statusChipClass() {
-            return this.isInterfaceEnabled(this.iface)
-                ? "inline-flex items-center rounded-full bg-sem-success/15 text-sem-success px-2 py-0.5 text-xs font-semibold"
-                : "inline-flex items-center rounded-full bg-sem-danger/15 text-sem-danger px-2 py-0.5 text-xs font-semibold";
-        },
-        ifaceLinkStatusKey() {
-            const v = this.normalizedIfaceLinkUp;
-            if (v === true) return "up";
-            if (v === false) return "down";
-            return null;
-        },
-        ifaceLinkStatusLabel() {
-            const key = this.ifaceLinkStatusKey;
-            if (key === "up") return this.$t("interface.link_up");
-            if (key === "down") return this.$t("interface.link_down");
-            return this.$t("interface.link_unknown");
-        },
-        ifaceLinkStatusChipClass() {
-            const key = this.ifaceLinkStatusKey;
-            if (key === "up") {
-                return "inline-flex items-center rounded-full bg-sem-success/15 text-sem-success px-2 py-0.5 text-xs font-semibold";
-            }
-            if (key === "down") {
-                return "inline-flex items-center rounded-full bg-sem-warning/15 text-sem-warning px-2 py-0.5 text-xs font-semibold";
-            }
-            return "inline-flex items-center rounded-full bg-sem-surface-muted text-sem-fg-muted px-2 py-0.5 text-xs font-semibold";
-        },
-        normalizedIfaceLinkUp() {
-            if (!this.isReticulumRunning || !this.isInterfaceEnabled(this.iface)) {
-                return null;
-            }
-            const st = this.iface._stats;
-            if (!st || typeof st !== "object") {
-                // If stats are missing, the interface is likely detached or
-                // not yet initialised, so show down rather than unknown.
-                return false;
-            }
-            if ("status" in st) {
-                const s = st.status;
-                if (s === true) return true;
-                if (s === false) return false;
-                if (typeof s === "string") {
-                    const t = s.toLowerCase();
-                    if (t === "up") return true;
-                    if (t === "down") return false;
-                }
-            }
-            if (st.connected === true || st.online === true) return true;
-            if (st.connected === false || st.online === false) return false;
-            return null;
-        },
-        canRestart() {
-            // RNS 1.5.5 live reload only applies while the interface is
-            // attached. a missing stats entry means it is detached or down.
-            return this.isReticulumRunning && this.isInterfaceEnabled(this.iface) && this.iface._stats != null;
-        },
-        isBackboneIfacTunnel() {
-            if (this.iface.type !== "BackboneInterface") {
-                return false;
-            }
-            if (this.iface._stats?.ifac_signature) {
-                return true;
-            }
-            return Boolean(
-                this.iface.passphrase || this.iface.network_name || this.iface.ifac_netname || this.iface.ifac_netkey
-            );
-        },
-    },
-    methods: {
-        onIFACSignatureClick: function (ifacSignature) {
-            DialogUtils.alert(ifacSignature);
-        },
-        isDiscoverable() {
-            const value = this.iface.discoverable;
-            if (typeof value === "string") {
-                return ["true", "yes", "1", "on"].includes(value.toLowerCase());
-            }
-            return Boolean(value);
-        },
-        isInterfaceEnabled: function (iface) {
-            return Utils.isInterfaceEnabled(iface);
-        },
-        enableInterface() {
-            this.$emit("enable");
-        },
-        disableInterface() {
-            this.$emit("disable");
-        },
-        editInterface() {
-            this.$emit("edit");
-        },
-        exportInterface() {
-            this.$emit("export");
-        },
-        shareInterface() {
-            this.$emit("share");
-        },
-        deleteInterface() {
-            this.$emit("delete");
-        },
-        reloadInterface() {
-            this.$emit("reload");
-        },
-        formatBitsPerSecond: function (bits) {
-            return Utils.formatBitsPerSecond(bits);
-        },
-        formatBytes: function (bytes) {
-            return Utils.formatBytes(bytes);
-        },
-        formatFrequency(hz) {
-            return Utils.formatFrequency(hz);
-        },
-        isIfaceStatBytesZero(field) {
-            const st = this.iface._stats;
-            if (!st) {
-                return false;
-            }
-            const raw = st[field];
-            const n = raw == null ? 0 : Number(raw);
-            return (Number.isFinite(n) ? n : 0) === 0;
-        },
-    },
-};
+});
+
+const emit = defineEmits(["enable", "disable", "edit", "export", "delete", "reload", "share"]);
+
+const t = useTranslateUi();
+
+const showRestartBanner = false;
+
+const iface = toRef(props, "iface");
+const isReticulumRunning = toRef(props, "isReticulumRunning");
+
+const iconName = computed(() => {
+    switch (iface.value.type) {
+        case "AutoInterface":
+            return "home-automation";
+        case "RNodeInterface":
+            return iface.value.port && iface.value.port.startsWith("tcp://") ? "lan-connect" : "radio-tower";
+        case "RNodeMultiInterface":
+            return "access-point-network";
+        case "TCPClientInterface":
+            return "lan-connect";
+        case "TCPServerInterface":
+            return "lan";
+        case "UDPInterface":
+            return "wan";
+        case "SerialInterface":
+            return "usb-port";
+        case "KISSInterface":
+        case "AX25KISSInterface":
+            return "antenna";
+        case "I2PInterface":
+            return "eye";
+        case "PipeInterface":
+            return "pipe";
+        case "HTTPInterface":
+            return "web";
+        case "AwareInterface":
+            return "wifi-tethering";
+        default:
+            return "server-network";
+    }
+});
+
+const description = computed(() => {
+    const ifaceVal = iface.value;
+    if (ifaceVal.type === "TCPClientInterface") {
+        return `${ifaceVal.target_host}:${ifaceVal.target_port}`;
+    }
+    if (ifaceVal.type === "HTTPInterface") {
+        const tunnelMode = String(ifaceVal.mode || "").toLowerCase();
+        if (tunnelMode === "server") {
+            return `HTTP ${ifaceVal.listen_host || "0.0.0.0"}:${ifaceVal.listen_port}`;
+        }
+        return ifaceVal.server_url || "HTTP tunnel client";
+    }
+    if (ifaceVal.type === "TCPServerInterface" || ifaceVal.type === "UDPInterface") {
+        return `${ifaceVal.listen_ip}:${ifaceVal.listen_port}`;
+    }
+    if (ifaceVal.type === "SerialInterface") {
+        return `${ifaceVal.port} @ ${ifaceVal.speed || "9600"}bps`;
+    }
+    if (ifaceVal.type === "RNodeInterface" && ifaceVal.port && ifaceVal.port.startsWith("tcp://")) {
+        return `RNode over IP @ ${ifaceVal.port.replace("tcp://", "")}`;
+    }
+    if (ifaceVal.type === "AutoInterface") {
+        return "Auto-detect Ethernet and Wi-Fi peers";
+    }
+    if (ifaceVal.type === "AwareInterface") {
+        const role = String(ifaceVal.mode || "subscribe").toLowerCase();
+        const peers = ifaceVal.peers;
+        return `WiFi Aware (${role}${peers != null && peers !== "" ? `, max ${peers} peers` : ""})`;
+    }
+    if (ifaceVal.type === "BackboneInterface") {
+        if (isBackboneIfacTunnel.value) {
+            return "Backbone (IFAC tunnel)";
+        }
+        const remote = ifaceVal.remote || ifaceVal.target_host;
+        const port = ifaceVal.target_port ?? ifaceVal.listen_port;
+        if (remote && port != null && port !== "") {
+            return `${remote}:${port}`;
+        }
+        const listenIp = ifaceVal.listen_ip;
+        if ((listenIp || listenIp === "") && port != null && port !== "") {
+            return `${listenIp || "0.0.0.0"}:${port}`;
+        }
+        return "Backbone (public relay)";
+    }
+    return ifaceVal.description || "Custom interface";
+});
+
+const statusChipClass = computed(() => {
+    return isInterfaceEnabled(iface.value)
+        ? "inline-flex items-center rounded-full bg-sem-success/15 text-sem-success px-2 py-0.5 text-xs font-semibold"
+        : "inline-flex items-center rounded-full bg-sem-danger/15 text-sem-danger px-2 py-0.5 text-xs font-semibold";
+});
+
+const normalizedIfaceLinkUp = computed(() => {
+    if (!isReticulumRunning.value || !isInterfaceEnabled(iface.value)) {
+        return null;
+    }
+    const st = iface.value._stats;
+    if (!st || typeof st !== "object") {
+        return false;
+    }
+    if ("status" in st) {
+        const s = st.status;
+        if (s === true) return true;
+        if (s === false) return false;
+        if (typeof s === "string") {
+            const tVal = s.toLowerCase();
+            if (tVal === "up") return true;
+            if (tVal === "down") return false;
+        }
+    }
+    if (st.connected === true || st.online === true) return true;
+    if (st.connected === false || st.online === false) return false;
+    return null;
+});
+
+const ifaceLinkStatusKey = computed(() => {
+    const v = normalizedIfaceLinkUp.value;
+    if (v === true) return "up";
+    if (v === false) return "down";
+    return null;
+});
+
+const ifaceLinkStatusLabel = computed(() => {
+    const key = ifaceLinkStatusKey.value;
+    if (key === "up") return t("interface.link_up");
+    if (key === "down") return t("interface.link_down");
+    return t("interface.link_unknown");
+});
+
+const ifaceLinkStatusChipClass = computed(() => {
+    const key = ifaceLinkStatusKey.value;
+    if (key === "up") {
+        return "inline-flex items-center rounded-full bg-sem-success/15 text-sem-success px-2 py-0.5 text-xs font-semibold";
+    }
+    if (key === "down") {
+        return "inline-flex items-center rounded-full bg-sem-warning/15 text-sem-warning px-2 py-0.5 text-xs font-semibold";
+    }
+    return "inline-flex items-center rounded-full bg-sem-surface-muted text-sem-fg-muted px-2 py-0.5 text-xs font-semibold";
+});
+
+const canRestart = computed(() => {
+    return isReticulumRunning.value && isInterfaceEnabled(iface.value) && iface.value._stats != null;
+});
+
+const isBackboneIfacTunnel = computed(() => {
+    if (iface.value.type !== "BackboneInterface") {
+        return false;
+    }
+    if (iface.value._stats?.ifac_signature) {
+        return true;
+    }
+    return Boolean(
+        iface.value.passphrase || iface.value.network_name || iface.value.ifac_netname || iface.value.ifac_netkey
+    );
+});
+
+function onIFACSignatureClick(ifacSignature) {
+    DialogUtils.alert(ifacSignature);
+}
+
+function isDiscoverable() {
+    const value = iface.value.discoverable;
+    if (typeof value === "string") {
+        return ["true", "yes", "1", "on"].includes(value.toLowerCase());
+    }
+    return Boolean(value);
+}
+
+function isInterfaceEnabled(ifaceVal) {
+    return Utils.isInterfaceEnabled(ifaceVal);
+}
+
+function enableInterface() {
+    emit("enable");
+}
+
+function disableInterface() {
+    emit("disable");
+}
+
+function editInterface() {
+    emit("edit");
+}
+
+function exportInterface() {
+    emit("export");
+}
+
+function shareInterface() {
+    emit("share");
+}
+
+function deleteInterface() {
+    emit("delete");
+}
+
+function reloadInterface() {
+    emit("reload");
+}
+
+function formatBitsPerSecond(bits) {
+    return Utils.formatBitsPerSecond(bits);
+}
+
+function formatBytes(bytes) {
+    return Utils.formatBytes(bytes);
+}
+
+function formatFrequency(hz) {
+    return Utils.formatFrequency(hz);
+}
+
+function isIfaceStatBytesZero(field) {
+    const st = iface.value._stats;
+    if (!st) {
+        return false;
+    }
+    const raw = st[field];
+    const n = raw == null ? 0 : Number(raw);
+    return (Number.isFinite(n) ? n : 0) === 0;
+}
+
+defineExpose({
+    reloadInterface,
+    enableInterface,
+    disableInterface,
+    editInterface,
+    exportInterface,
+    shareInterface,
+    deleteInterface,
+    isInterfaceEnabled,
+    isDiscoverable,
+    onIFACSignatureClick,
+    formatBitsPerSecond,
+    formatBytes,
+    formatFrequency,
+    isIfaceStatBytesZero,
+    iconName,
+    description,
+    statusChipClass,
+    ifaceLinkStatusKey,
+    ifaceLinkStatusLabel,
+    ifaceLinkStatusChipClass,
+    normalizedIfaceLinkUp,
+    canRestart,
+    isBackboneIfacTunnel,
+});
 </script>
 
 <style scoped>

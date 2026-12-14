@@ -424,7 +424,7 @@ describe("App.vue sidebar identity label and announce control", () => {
 
         const tickBefore = wrapper.vm.lastAnnouncedTick;
         wrapper.vm.startShellPollIntervals();
-        await vi.advanceTimersByTimeAsync(1000);
+        await vi.advanceTimersByTimeAsync(3000);
         expect(wrapper.vm.lastAnnouncedTick).toBe(tickBefore + 1);
     });
 

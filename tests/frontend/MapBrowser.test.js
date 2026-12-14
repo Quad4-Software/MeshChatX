@@ -245,9 +245,9 @@ describe("MapBrowser.vue", () => {
 
     it("deactivated and activated toggle isRouteActive", async () => {
         const wrapper = await mountBrowser();
-        wrapper.vm.$options.deactivated.call(wrapper.vm);
+        wrapper.vm.deactivateMapRoute();
         expect(wrapper.vm.isRouteActive).toBe(false);
-        wrapper.vm.$options.activated.call(wrapper.vm);
+        wrapper.vm.activateMapRoute();
         expect(wrapper.vm.isRouteActive).toBe(true);
     });
 

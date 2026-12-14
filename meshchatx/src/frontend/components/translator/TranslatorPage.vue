@@ -22,7 +22,7 @@
                         </p>
                         <div class="flex flex-wrap items-center gap-2">
                             <input
-                                ref="pack-file-input"
+                                ref="packFileInput"
                                 type="file"
                                 accept=".zip,.tar,.tar.gz,.tgz"
                                 class="hidden"
@@ -241,7 +241,10 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
+import { useI18n } from "vue-i18n";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
 import * as TranslationService from "../../js/TranslationService.js";
@@ -257,324 +260,366 @@ import {
     pairsToSyncForGroup,
 } from "../../js/translation/pairGroups.js";
 
-export default {
-    name: "TranslatorPage",
-    components: { MaterialDesignIcon, ToolsPageHeader },
-    data() {
-        return {
-            packs: [],
-            sourceLang: "",
-            targetLang: "",
-            inputText: "",
-            outputText: "",
-            isTranslating: false,
-            isImporting: false,
-            showCatalog: false,
-            catalogPairs: [],
-            catalogError: null,
-            isLoadingCatalog: false,
-            downloadingPairs: {},
-            isDownloadingAll: false,
-            catalogSearch: "",
-            fetchError: null,
-            error: null,
-        };
-    },
-    computed: {
-        canTranslate() {
-            return this.inputText.trim() && this.sourceLang && this.targetLang && this.sourceLang !== this.targetLang;
-        },
-        installedPairs() {
-            return this.packs.map((p) => ({
-                pair: p.pair,
-                from: p.from || p.pair.slice(0, 2),
-                to: p.to || p.pair.slice(2, 4),
-            }));
-        },
-        installedPairSet() {
-            return new Set(this.packs.map((p) => p.pair));
-        },
-        catalogPairMap() {
-            return catalogByPair(this.catalogPairs);
-        },
-        installedPackMap() {
-            return installedByPair(this.packs);
-        },
-        groupedInstalled() {
-            return mergeInstalledGroups(this.packs).sort((a, b) =>
-                this.installedGroupTitle(a).localeCompare(this.installedGroupTitle(b), undefined, {
-                    sensitivity: "base",
-                })
-            );
-        },
-        mergedCatalog() {
-            return mergeCatalogGroups(this.catalogPairs).sort((a, b) =>
-                this.groupLabel(a).localeCompare(this.groupLabel(b), undefined, {
-                    sensitivity: "base",
-                })
-            );
-        },
-        filteredCatalog() {
-            const query = (this.catalogSearch || "").trim().toLowerCase();
-            if (!query) {
-                return this.mergedCatalog;
+defineOptions({ name: "TranslatorPage" });
+
+const { t } = useI18n({ useScope: "global" });
+const route = useRoute();
+
+const packFileInput = ref(null);
+const packs = ref([]);
+const sourceLang = ref("");
+const targetLang = ref("");
+const inputText = ref("");
+const outputText = ref("");
+const isTranslating = ref(false);
+const isImporting = ref(false);
+const showCatalog = ref(false);
+const catalogPairs = ref([]);
+const catalogError = ref(null);
+const isLoadingCatalog = ref(false);
+const downloadingPairs = ref({});
+const isDownloadingAll = ref(false);
+const catalogSearch = ref("");
+const fetchError = ref(null);
+const error = ref(null);
+
+const canTranslate = computed(
+    () => inputText.value.trim() && sourceLang.value && targetLang.value && sourceLang.value !== targetLang.value
+);
+
+const installedPairs = computed(() =>
+    packs.value.map((p) => ({
+        pair: p.pair,
+        from: p.from || p.pair.slice(0, 2),
+        to: p.to || p.pair.slice(2, 4),
+    }))
+);
+
+const installedPairSet = computed(() => new Set(packs.value.map((p) => p.pair)));
+
+const catalogPairMap = computed(() => catalogByPair(catalogPairs.value));
+
+const installedPackMap = computed(() => installedByPair(packs.value));
+
+function groupLabel(group) {
+    const fromName = languageName(group.from);
+    const toName = languageName(group.to);
+    return group.directions.length > 1 ? `${fromName} <-> ${toName}` : `${fromName} -> ${toName}`;
+}
+
+const groupedInstalled = computed(() =>
+    mergeInstalledGroups(packs.value).sort((a, b) =>
+        groupLabel(a).localeCompare(groupLabel(b), undefined, {
+            sensitivity: "base",
+        })
+    )
+);
+
+const mergedCatalog = computed(() =>
+    mergeCatalogGroups(catalogPairs.value).sort((a, b) =>
+        groupLabel(a).localeCompare(groupLabel(b), undefined, {
+            sensitivity: "base",
+        })
+    )
+);
+
+const filteredCatalog = computed(() => {
+    const query = (catalogSearch.value || "").trim().toLowerCase();
+    if (!query) {
+        return mergedCatalog.value;
+    }
+    return mergedCatalog.value.filter((group) => {
+        if (group.directions.some((pair) => pair.includes(query))) {
+            return true;
+        }
+        return groupLabel(group).toLowerCase().includes(query);
+    });
+});
+
+const languageOptions = computed(() => {
+    const userLocale = (navigator.language || "en").slice(0, 2);
+    let displayNames;
+    try {
+        displayNames = new Intl.DisplayNames([userLocale], { type: "language" });
+    } catch {
+        displayNames = { of: (code) => code };
+    }
+    const codes = new Set();
+    for (const p of installedPairs.value) {
+        codes.add(p.from);
+        codes.add(p.to);
+    }
+    const opts = Array.from(codes).map((code) => ({
+        value: code,
+        label: displayNames.of(code) || code,
+    }));
+    return opts.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
+});
+
+const sourceOptions = computed(() => languageOptions.value);
+const targetOptions = computed(() => languageOptions.value);
+
+async function loadPacks() {
+    try {
+        packs.value = await TranslationService.listPacks();
+        guessDefaultLanguages();
+    } catch (e) {
+        console.error("Failed to load packs:", e);
+        error.value = t("translator.load_packs_failed");
+    }
+}
+
+function guessDefaultLanguages() {
+    if (!packs.value.length) {
+        return;
+    }
+    const first = packs.value[0];
+    sourceLang.value = first.from || first.pair.slice(0, 2);
+    targetLang.value = first.to || first.pair.slice(2, 4);
+    if (sourceLang.value === targetLang.value) {
+        const diff = packs.value.find((p) => (p.from || p.pair.slice(0, 2)) !== (p.to || p.pair.slice(2, 4)));
+        if (diff) {
+            sourceLang.value = diff.from || diff.pair.slice(0, 2);
+            targetLang.value = diff.to || diff.pair.slice(2, 4);
+        }
+    }
+}
+
+function languageName(code) {
+    const userLocale = (navigator.language || "en").slice(0, 2);
+    try {
+        return new Intl.DisplayNames([userLocale], { type: "language" }).of(code) || code;
+    } catch {
+        return code;
+    }
+}
+
+function installedGroupTitle(group) {
+    return groupLabel(group);
+}
+
+function groupCatalogAction(group) {
+    return groupCatalogUiState(group, installedPairSet.value, installedPackMap.value, catalogPairMap.value);
+}
+
+function isGroupDownloading(group) {
+    return Boolean(downloadingPairs.value[group.key]);
+}
+
+async function downloadGroup(group) {
+    if (isGroupDownloading(group)) {
+        return;
+    }
+    const toFetch = pairsToSyncForGroup(group, installedPairSet.value, installedPackMap.value, catalogPairMap.value);
+    if (!toFetch.length) {
+        return;
+    }
+    downloadingPairs.value = { ...downloadingPairs.value, [group.key]: true };
+    fetchError.value = null;
+    const failed = [];
+    try {
+        for (const pair of toFetch) {
+            try {
+                await TranslationService.downloadPack(pair);
+            } catch (e) {
+                console.error(`Failed to download pack ${pair}:`, e);
+                failed.push(pair);
             }
-            return this.mergedCatalog.filter((group) => {
-                if (group.directions.some((pair) => pair.includes(query))) {
-                    return true;
-                }
-                return this.groupLabel(group).toLowerCase().includes(query);
+        }
+        if (failed.length) {
+            fetchError.value = t("translator.download_failed", {
+                pair: failed.map((p) => p.toUpperCase()).join(", "),
             });
-        },
-        languageOptions() {
-            const userLocale = (navigator.language || "en").slice(0, 2);
-            let displayNames;
-            try {
-                displayNames = new Intl.DisplayNames([userLocale], { type: "language" });
-            } catch {
-                displayNames = { of: (code) => code };
-            }
-            const codes = new Set();
-            for (const p of this.installedPairs) {
-                codes.add(p.from);
-                codes.add(p.to);
-            }
-            const opts = Array.from(codes).map((code) => ({
-                value: code,
-                label: displayNames.of(code) || code,
-            }));
-            return opts.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
-        },
-        sourceOptions() {
-            return this.languageOptions;
-        },
-        targetOptions() {
-            return this.languageOptions;
-        },
-    },
-    mounted() {
-        this.loadPacks();
-        const q = this.$route?.query;
-        if (q?.text) {
-            this.inputText = String(q.text);
         }
-        if (q?.source && q?.target) {
-            this.sourceLang = String(q.source);
-            this.targetLang = String(q.target);
+        await loadPacks();
+    } finally {
+        const next = { ...downloadingPairs.value };
+        delete next[group.key];
+        downloadingPairs.value = next;
+    }
+}
+
+async function toggleCatalog() {
+    if (showCatalog.value) {
+        showCatalog.value = false;
+        return;
+    }
+    showCatalog.value = true;
+    if (catalogPairs.value.length || isLoadingCatalog.value) {
+        return;
+    }
+    isLoadingCatalog.value = true;
+    catalogError.value = null;
+    try {
+        catalogPairs.value = await TranslationService.fetchCatalog();
+    } catch (e) {
+        console.error("Failed to load pack catalog:", e);
+        catalogError.value = t("translator.catalog_failed");
+    } finally {
+        isLoadingCatalog.value = false;
+    }
+}
+
+async function downloadAll() {
+    if (isDownloadingAll.value) {
+        return;
+    }
+    isDownloadingAll.value = true;
+    fetchError.value = null;
+    try {
+        const result = await TranslationService.downloadAllPacks();
+        if (result?.failed?.length) {
+            fetchError.value = t("translator.download_failed_some", {
+                count: result.failed.length,
+            });
         }
-    },
-    methods: {
-        async loadPacks() {
-            try {
-                this.packs = await TranslationService.listPacks();
-                this.guessDefaultLanguages();
-            } catch (e) {
-                console.error("Failed to load packs:", e);
-                this.error = this.$t("translator.load_packs_failed");
-            }
-        },
-        guessDefaultLanguages() {
-            if (!this.packs.length) {
-                return;
-            }
-            const first = this.packs[0];
-            this.sourceLang = first.from || first.pair.slice(0, 2);
-            this.targetLang = first.to || first.pair.slice(2, 4);
-            if (this.sourceLang === this.targetLang) {
-                const diff = this.packs.find((p) => (p.from || p.pair.slice(0, 2)) !== (p.to || p.pair.slice(2, 4)));
-                if (diff) {
-                    this.sourceLang = diff.from || diff.pair.slice(0, 2);
-                    this.targetLang = diff.to || diff.pair.slice(2, 4);
-                }
-            }
-        },
-        packLabel(pack) {
-            const userLocale = (navigator.language || "en").slice(0, 2);
-            let displayNames;
-            try {
-                displayNames = new Intl.DisplayNames([userLocale], { type: "language" });
-            } catch {
-                displayNames = { of: (code) => code };
-            }
-            const from = pack.from || pack.pair.slice(0, 2);
-            const to = pack.to || pack.pair.slice(2, 4);
-            return `${displayNames.of(from) || from} -> ${displayNames.of(to) || to}`;
-        },
-        languageName(code) {
-            const userLocale = (navigator.language || "en").slice(0, 2);
-            try {
-                return new Intl.DisplayNames([userLocale], { type: "language" }).of(code) || code;
-            } catch {
-                return code;
-            }
-        },
-        groupLabel(group) {
-            const fromName = this.languageName(group.from);
-            const toName = this.languageName(group.to);
-            return group.directions.length > 1 ? `${fromName} <-> ${toName}` : `${fromName} -> ${toName}`;
-        },
-        installedGroupPairCodes,
-        installedGroupVersionLabel,
-        installedGroupTitle(group) {
-            return this.groupLabel(group);
-        },
-        groupCatalogAction(group) {
-            return groupCatalogUiState(group, this.installedPairSet, this.installedPackMap, this.catalogPairMap);
-        },
-        isGroupDownloading(group) {
-            return Boolean(this.downloadingPairs[group.key]);
-        },
-        async downloadGroup(group) {
-            if (this.isGroupDownloading(group)) {
-                return;
-            }
-            const toFetch = pairsToSyncForGroup(
-                group,
-                this.installedPairSet,
-                this.installedPackMap,
-                this.catalogPairMap
-            );
-            if (!toFetch.length) {
-                return;
-            }
-            this.downloadingPairs = { ...this.downloadingPairs, [group.key]: true };
-            this.fetchError = null;
-            const failed = [];
-            try {
-                for (const pair of toFetch) {
-                    try {
-                        await TranslationService.downloadPack(pair);
-                    } catch (e) {
-                        console.error(`Failed to download pack ${pair}:`, e);
-                        failed.push(pair);
-                    }
-                }
-                if (failed.length) {
-                    this.fetchError = this.$t("translator.download_failed", {
-                        pair: failed.map((p) => p.toUpperCase()).join(", "),
-                    });
-                }
-                await this.loadPacks();
-            } finally {
-                const next = { ...this.downloadingPairs };
-                delete next[group.key];
-                this.downloadingPairs = next;
-            }
-        },
-        async toggleCatalog() {
-            if (this.showCatalog) {
-                this.showCatalog = false;
-                return;
-            }
-            this.showCatalog = true;
-            if (this.catalogPairs.length || this.isLoadingCatalog) {
-                return;
-            }
-            this.isLoadingCatalog = true;
-            this.catalogError = null;
-            try {
-                this.catalogPairs = await TranslationService.fetchCatalog();
-            } catch (e) {
-                console.error("Failed to load pack catalog:", e);
-                this.catalogError = this.$t("translator.catalog_failed");
-            } finally {
-                this.isLoadingCatalog = false;
-            }
-        },
-        async downloadAll() {
-            if (this.isDownloadingAll) {
-                return;
-            }
-            this.isDownloadingAll = true;
-            this.fetchError = null;
-            try {
-                const result = await TranslationService.downloadAllPacks();
-                if (result?.failed?.length) {
-                    this.fetchError = this.$t("translator.download_failed_some", {
-                        count: result.failed.length,
-                    });
-                }
-                await this.loadPacks();
-            } catch (e) {
-                console.error("Failed to download packs:", e);
-                this.fetchError = this.$t("translator.download_failed_all");
-            } finally {
-                this.isDownloadingAll = false;
-            }
-        },
-        selectPackFile() {
-            this.$refs["pack-file-input"].click();
-        },
-        async onPackFileSelected(event) {
-            const file = event.target.files?.[0];
-            if (!file) {
-                return;
-            }
-            this.isImporting = true;
-            this.error = null;
-            try {
-                await TranslationService.importPack(file);
-                await this.loadPacks();
-            } catch (e) {
-                console.error("Pack import failed:", e);
-                this.error = String(e.message || e);
-            } finally {
-                this.isImporting = false;
-                event.target.value = "";
-            }
-        },
-        async removePack(pair) {
-            try {
-                await TranslationService.removePack(pair);
-                await this.loadPacks();
-            } catch (e) {
-                console.error("Pack removal failed:", e);
-                this.error = String(e.message || e);
-            }
-        },
-        async removeInstalledGroup(group) {
-            for (const dir of group.directions) {
-                try {
-                    await TranslationService.removePack(dir.pair);
-                } catch (e) {
-                    console.error(`Pack removal failed for ${dir.pair}:`, e);
-                    this.error = String(e.message || e);
-                    break;
-                }
-            }
-            await this.loadPacks();
-        },
-        swapLanguages() {
-            [this.sourceLang, this.targetLang] = [this.targetLang, this.sourceLang];
-        },
-        async runTranslate() {
-            if (!this.canTranslate) {
-                return;
-            }
-            this.isTranslating = true;
-            this.error = null;
-            this.outputText = "";
-            try {
-                const result = await TranslationService.translate({
-                    from: this.sourceLang,
-                    to: this.targetLang,
-                    text: this.inputText,
-                });
-                this.outputText = result?.target?.text || "";
-            } catch (e) {
-                console.error("Translation failed:", e);
-                this.error = this.$t("translator.translation_failed");
-            } finally {
-                this.isTranslating = false;
-            }
-        },
-        async copyOutput() {
-            try {
-                await copyTextToClipboard(this.outputText);
-            } catch (e) {
-                console.error("Copy failed:", e);
-            }
-        },
-    },
-};
+        await loadPacks();
+    } catch (e) {
+        console.error("Failed to download packs:", e);
+        fetchError.value = t("translator.download_failed_all");
+    } finally {
+        isDownloadingAll.value = false;
+    }
+}
+
+function selectPackFile() {
+    packFileInput.value?.click();
+}
+
+async function onPackFileSelected(event) {
+    const file = event.target.files?.[0];
+    if (!file) {
+        return;
+    }
+    isImporting.value = true;
+    error.value = null;
+    try {
+        await TranslationService.importPack(file);
+        await loadPacks();
+    } catch (e) {
+        console.error("Pack import failed:", e);
+        error.value = String(e.message || e);
+    } finally {
+        isImporting.value = false;
+        event.target.value = "";
+    }
+}
+
+async function removePack(pair) {
+    try {
+        await TranslationService.removePack(pair);
+        await loadPacks();
+    } catch (e) {
+        console.error("Pack removal failed:", e);
+        error.value = String(e.message || e);
+    }
+}
+
+async function removeInstalledGroup(group) {
+    for (const dir of group.directions) {
+        try {
+            await TranslationService.removePack(dir.pair);
+        } catch (e) {
+            console.error(`Pack removal failed for ${dir.pair}:`, e);
+            error.value = String(e.message || e);
+            break;
+        }
+    }
+    await loadPacks();
+}
+
+function swapLanguages() {
+    [sourceLang.value, targetLang.value] = [targetLang.value, sourceLang.value];
+}
+
+async function runTranslate() {
+    if (!canTranslate.value) {
+        return;
+    }
+    isTranslating.value = true;
+    error.value = null;
+    outputText.value = "";
+    try {
+        const result = await TranslationService.translate({
+            from: sourceLang.value,
+            to: targetLang.value,
+            text: inputText.value,
+        });
+        outputText.value = result?.target?.text || "";
+    } catch (e) {
+        console.error("Translation failed:", e);
+        error.value = t("translator.translation_failed");
+    } finally {
+        isTranslating.value = false;
+    }
+}
+
+async function copyOutput() {
+    try {
+        await copyTextToClipboard(outputText.value);
+    } catch (e) {
+        console.error("Copy failed:", e);
+    }
+}
+
+onMounted(() => {
+    loadPacks();
+    const q = route?.query;
+    if (q?.text) {
+        inputText.value = String(q.text);
+    }
+    if (q?.source && q?.target) {
+        sourceLang.value = String(q.source);
+        targetLang.value = String(q.target);
+    }
+});
+
+defineExpose({
+    packs,
+    sourceLang,
+    targetLang,
+    inputText,
+    outputText,
+    isTranslating,
+    isImporting,
+    showCatalog,
+    catalogPairs,
+    catalogError,
+    isLoadingCatalog,
+    downloadingPairs,
+    isDownloadingAll,
+    catalogSearch,
+    fetchError,
+    error,
+    canTranslate,
+    installedPairs,
+    installedPairSet,
+    catalogPairMap,
+    installedPackMap,
+    groupedInstalled,
+    mergedCatalog,
+    filteredCatalog,
+    languageOptions,
+    sourceOptions,
+    targetOptions,
+    loadPacks,
+    guessDefaultLanguages,
+    languageName,
+    groupLabel,
+    installedGroupPairCodes,
+    installedGroupVersionLabel,
+    installedGroupTitle,
+    groupCatalogAction,
+    isGroupDownloading,
+    downloadGroup,
+    toggleCatalog,
+    downloadAll,
+    selectPackFile,
+    onPackFileSelected,
+    removePack,
+    removeInstalledGroup,
+    swapLanguages,
+    runTranslate,
+    copyOutput,
+});
 </script>

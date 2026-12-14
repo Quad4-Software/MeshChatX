@@ -439,9 +439,17 @@ describe("CallPage.vue", () => {
         await wrapper.vm.$nextTick();
         wrapper.vm.config = { telephone_web_audio_enabled: true };
         wrapper.vm.activeCall = { status: 6 };
-        const stop = vi.spyOn(wrapper.vm, "stopWebAudio");
+        const wsClose = vi.fn();
+        wrapper.vm.audioWs = {
+            close: wsClose,
+            onopen: null,
+            onmessage: null,
+            onerror: null,
+            onclose: null,
+        };
         await wrapper.vm.ensureWebAudio({ enabled: false });
-        expect(stop).toHaveBeenCalled();
+        expect(wsClose).toHaveBeenCalled();
+        expect(wrapper.vm.audioWs).toBeNull();
     });
 
     it("ensureWebAudio stops when no active call despite server enabled", async () => {
@@ -449,9 +457,17 @@ describe("CallPage.vue", () => {
         await wrapper.vm.$nextTick();
         wrapper.vm.config = { telephone_web_audio_enabled: false };
         wrapper.vm.activeCall = null;
-        const stop = vi.spyOn(wrapper.vm, "stopWebAudio");
+        const wsClose = vi.fn();
+        wrapper.vm.audioWs = {
+            close: wsClose,
+            onopen: null,
+            onmessage: null,
+            onerror: null,
+            onclose: null,
+        };
         await wrapper.vm.ensureWebAudio({ enabled: true });
-        expect(stop).toHaveBeenCalled();
+        expect(wsClose).toHaveBeenCalled();
+        expect(wrapper.vm.audioWs).toBeNull();
     });
 
     it("ensureWebAudio starts when server enabled and call active even if config flag false", async () => {
@@ -459,10 +475,21 @@ describe("CallPage.vue", () => {
         await wrapper.vm.$nextTick();
         wrapper.vm.config = { telephone_web_audio_enabled: false };
         wrapper.vm.activeCall = { status: 6 };
-        const start = vi.spyOn(wrapper.vm, "startWebAudio").mockResolvedValue(undefined);
-        await wrapper.vm.ensureWebAudio({ enabled: true, frame_ms: 48 });
-        expect(start).toHaveBeenCalled();
-        expect(wrapper.vm.audioFrameMs).toBe(48);
+        const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] });
+        Object.defineProperty(navigator, "mediaDevices", {
+            configurable: true,
+            value: {
+                getUserMedia,
+                enumerateDevices: vi.fn().mockResolvedValue([]),
+            },
+        });
+        try {
+            await wrapper.vm.ensureWebAudio({ enabled: true, frame_ms: 48 });
+            expect(getUserMedia).toHaveBeenCalled();
+            expect(wrapper.vm.audioFrameMs).toBe(48);
+        } finally {
+            Reflect.deleteProperty(navigator, "mediaDevices");
+        }
     });
 
     it("ensureWebAudio starts when bridge enabled and call active", async () => {
@@ -470,10 +497,21 @@ describe("CallPage.vue", () => {
         await wrapper.vm.$nextTick();
         wrapper.vm.config = { telephone_web_audio_enabled: true };
         wrapper.vm.activeCall = { status: 6 };
-        const start = vi.spyOn(wrapper.vm, "startWebAudio").mockResolvedValue(undefined);
-        await wrapper.vm.ensureWebAudio({ enabled: true, frame_ms: 48 });
-        expect(start).toHaveBeenCalled();
-        expect(wrapper.vm.audioFrameMs).toBe(48);
+        const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] });
+        Object.defineProperty(navigator, "mediaDevices", {
+            configurable: true,
+            value: {
+                getUserMedia,
+                enumerateDevices: vi.fn().mockResolvedValue([]),
+            },
+        });
+        try {
+            await wrapper.vm.ensureWebAudio({ enabled: true, frame_ms: 48 });
+            expect(getUserMedia).toHaveBeenCalled();
+            expect(wrapper.vm.audioFrameMs).toBe(48);
+        } finally {
+            Reflect.deleteProperty(navigator, "mediaDevices");
+        }
     });
 
     it("ensureWebAudio stops when no active call", async () => {
@@ -481,9 +519,17 @@ describe("CallPage.vue", () => {
         await wrapper.vm.$nextTick();
         wrapper.vm.config = { telephone_web_audio_enabled: true };
         wrapper.vm.activeCall = null;
-        const stop = vi.spyOn(wrapper.vm, "stopWebAudio");
+        const wsClose = vi.fn();
+        wrapper.vm.audioWs = {
+            close: wsClose,
+            onopen: null,
+            onmessage: null,
+            onerror: null,
+            onclose: null,
+        };
         await wrapper.vm.ensureWebAudio({ enabled: true });
-        expect(stop).toHaveBeenCalled();
+        expect(wsClose).toHaveBeenCalled();
+        expect(wrapper.vm.audioWs).toBeNull();
     });
 
     it("onToggleWebAudio enabling without active call still runs microphone preflight", async () => {
@@ -491,11 +537,25 @@ describe("CallPage.vue", () => {
         await flushPromises();
         wrapper.vm.config = { telephone_web_audio_enabled: false };
         wrapper.vm.activeCall = null;
-        const permit = vi.spyOn(wrapper.vm, "requestAudioPermission").mockResolvedValue(true);
-        const patch = vi.spyOn(wrapper.vm, "updateConfig").mockResolvedValue(undefined);
-        await wrapper.vm.onToggleWebAudio(true);
-        expect(permit).toHaveBeenCalled();
-        expect(patch).toHaveBeenCalledWith({ telephone_web_audio_enabled: true });
+        const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] });
+        Object.defineProperty(navigator, "mediaDevices", {
+            configurable: true,
+            value: {
+                getUserMedia,
+                enumerateDevices: vi.fn().mockResolvedValue([]),
+            },
+        });
+        const patch = vi.spyOn(window.api, "patch").mockResolvedValue({
+            data: { config: { telephone_web_audio_enabled: true } },
+        });
+        try {
+            await wrapper.vm.onToggleWebAudio(true);
+            expect(getUserMedia).toHaveBeenCalled();
+            expect(patch).toHaveBeenCalledWith(expect.any(String), { telephone_web_audio_enabled: true });
+        } finally {
+            Reflect.deleteProperty(navigator, "mediaDevices");
+            patch.mockRestore();
+        }
     });
 
     it("onToggleWebAudio enabling during active call runs microphone preflight", async () => {
@@ -503,13 +563,26 @@ describe("CallPage.vue", () => {
         await flushPromises();
         wrapper.vm.config = { telephone_web_audio_enabled: false };
         wrapper.vm.activeCall = { status: 6 };
-        const permit = vi.spyOn(wrapper.vm, "requestAudioPermission").mockResolvedValue(true);
-        const patch = vi.spyOn(wrapper.vm, "updateConfig").mockResolvedValue(undefined);
-        const start = vi.spyOn(wrapper.vm, "startWebAudio").mockResolvedValue(undefined);
-        await wrapper.vm.onToggleWebAudio(true);
-        expect(permit).toHaveBeenCalled();
-        expect(patch).toHaveBeenCalledWith({ telephone_web_audio_enabled: true });
-        expect(start).toHaveBeenCalled();
+        const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] });
+        Object.defineProperty(navigator, "mediaDevices", {
+            configurable: true,
+            value: {
+                getUserMedia,
+                enumerateDevices: vi.fn().mockResolvedValue([]),
+            },
+        });
+        const patch = vi.spyOn(window.api, "patch").mockResolvedValue({
+            data: { config: { telephone_web_audio_enabled: true } },
+        });
+        try {
+            await wrapper.vm.onToggleWebAudio(true);
+            expect(getUserMedia).toHaveBeenCalled();
+            expect(patch).toHaveBeenCalledWith(expect.any(String), { telephone_web_audio_enabled: true });
+            expect(wrapper.vm.webAudioMicReady).toBe(true);
+        } finally {
+            Reflect.deleteProperty(navigator, "mediaDevices");
+            patch.mockRestore();
+        }
     });
 
     it("getUserMediaWithMicFallback clears stale device id and retries wide open", async () => {
@@ -681,11 +754,10 @@ describe("CallPage.vue", () => {
         try {
             wrapper.vm.config = { telephone_web_audio_enabled: false };
             wrapper.vm.activeCall = { status: 6 };
-            const bind = vi.spyOn(wrapper.vm, "_bindAndroidNativeTelephone");
             await wrapper.vm.startWebAudio();
             expect(window.MeshChatXAndroid.startTelephoneNativeAudio).toHaveBeenCalled();
-            expect(bind).toHaveBeenCalled();
             expect(wrapper.vm.useAndroidNativeTelephone).toBe(true);
+            expect(wrapper.vm.androidNativeTelephoneListener).toBeTypeOf("function");
         } finally {
             delete window.MeshChatXAndroid;
         }
@@ -696,8 +768,17 @@ describe("CallPage.vue", () => {
         await flushPromises();
         wrapper.vm.config = { telephone_web_audio_enabled: true };
         wrapper.vm.activeCall = { status: 6 };
-        const updateConfig = vi.spyOn(wrapper.vm, "updateConfig").mockResolvedValue(undefined);
-        const stopWebAudio = vi.spyOn(wrapper.vm, "stopWebAudio");
+        const wsClose = vi.fn();
+        wrapper.vm.audioWs = {
+            close: wsClose,
+            onopen: null,
+            onmessage: null,
+            onerror: null,
+            onclose: null,
+        };
+        const patch = vi.spyOn(window.api, "patch").mockResolvedValue({
+            data: { config: { telephone_web_audio_enabled: false } },
+        });
         const mediaDevicesDescriptor = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
         Object.defineProperty(navigator, "mediaDevices", {
             configurable: true,
@@ -707,9 +788,11 @@ describe("CallPage.vue", () => {
         try {
             await wrapper.vm.startWebAudio();
             expect(wrapper.vm.config.telephone_web_audio_enabled).toBe(false);
-            expect(updateConfig).toHaveBeenCalledWith({ telephone_web_audio_enabled: false });
-            expect(stopWebAudio).toHaveBeenCalled();
+            expect(patch).toHaveBeenCalledWith(expect.any(String), { telephone_web_audio_enabled: false });
+            expect(wsClose).toHaveBeenCalled();
+            expect(wrapper.vm.audioWs).toBeNull();
         } finally {
+            patch.mockRestore();
             if (mediaDevicesDescriptor) {
                 Object.defineProperty(navigator, "mediaDevices", mediaDevicesDescriptor);
             } else {
@@ -814,16 +897,17 @@ describe("CallPage.vue", () => {
     it("getContacts maps telephone contacts list and hydrates visuals", async () => {
         const wrapper = mountCallPage();
         await flushPromises();
-        const hydrate = vi.spyOn(wrapper.vm, "hydrateContactVisuals");
+        const hash = "ab".repeat(16);
+        wrapper.vm.activeCall = { remote_identity_hash: hash };
         axiosMock.get.mockResolvedValueOnce({
             data: {
-                contacts: [{ id: 1, name: "Sam", remote_identity_hash: "ab".repeat(16) }],
+                contacts: [{ id: 1, name: "Sam", remote_identity_hash: hash, custom_image: "avatar.png" }],
                 total_count: 2,
             },
         });
         await wrapper.vm.getContacts();
         expect(wrapper.vm.contacts[0].name).toBe("Sam");
-        expect(hydrate).toHaveBeenCalled();
+        expect(wrapper.vm.activeCall.custom_image).toBe("avatar.png");
     });
 
     it("getVoicemails maps voicemails and unread_count", async () => {

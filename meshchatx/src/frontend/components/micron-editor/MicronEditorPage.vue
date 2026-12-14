@@ -266,8 +266,9 @@
     </div>
 </template>
 
-<script>
-import { getCurrentInstance } from "vue";
+<script setup>
+import { ref, watch, nextTick, onMounted, onBeforeUnmount, getCurrentInstance } from "vue";
+import { useI18n } from "vue-i18n";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import MicronParser from "../../js/MicronParser.js";
 import { micronStorage } from "../../js/MicronStorage";
@@ -285,6 +286,8 @@ import { EMITTER_EVENTS } from "../../js/constants";
 import * as pageNodesApi from "../../js/api/pageNodes.js";
 import { useMicronPublish } from "../../js/micron/useMicronPublish.js";
 
+defineOptions({ name: "MicronEditorPage" });
+
 const NOMAD_DESTINATION_HASH = /^[a-fA-F0-9]{32}$/;
 
 const IMAGE_MIME_EXTENSIONS = {
@@ -299,608 +302,633 @@ const IMAGE_MIME_EXTENSIONS = {
 };
 const IMAGE_ALLOWED_EXTENSIONS = new Set(Object.values(IMAGE_MIME_EXTENSIONS));
 const MAX_EDITOR_IMAGE_BYTES = 8 * 1024 * 1024;
-// Same-node image refs in micron markup look like :/media/name.png or
-// :/file/name.webp. A leading destination hash makes them remote.
 const LOCAL_IMAGE_REF_REGEX = /(?<![0-9a-fA-F]):\/(media|file)\/([A-Za-z0-9._-]+)/g;
 
-export default {
-    name: "MicronEditorPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-        PublishSiteModal,
-    },
-    setup() {
-        const inst = getCurrentInstance();
-        return {
-            ...useMicronPublish({
-                t: (key, params) => inst?.proxy.$t(key, params),
-                pushRoute: (payload) => inst?.proxy.$router.push(payload),
-                getActiveTab: () => inst?.proxy.tabs[inst?.proxy.activeTabIndex],
-                uploadImages: (node, contents) => inst?.proxy.uploadLocalImagesToNode(node, contents),
-            }),
+const inst = getCurrentInstance();
+
+let t;
+try {
+    ({ t } = useI18n({ useScope: "global" }));
+} catch {
+    t = (key, params) => {
+        const proxyT = inst?.proxy?.$t;
+        if (typeof proxyT === "function") {
+            return proxyT(key, params);
+        }
+        return key;
+    };
+}
+
+const routerHolder = { current: null };
+
+function pushRoute(payload) {
+    const r = routerHolder.current ?? inst?.proxy?.$router;
+    return r?.push?.(payload);
+}
+
+const tabs = ref([]);
+const activeTabIndex = ref(0);
+const renderedContent = ref("");
+const showEditor = ref(true);
+const isMobileView = ref(false);
+const storageKey = "micron_editor_content";
+const editingTabIndex = ref(-1);
+const editingTabName = ref("");
+const dragTabIndex = ref(-1);
+const dragOverTabIndex = ref(-1);
+const useWasm = ref(false);
+const wasmReady = ref(false);
+const wasmBundled = isMicronWasmBundled();
+const wasmLoading = ref(false);
+const localImages = ref({});
+const imageDragOver = ref(false);
+const storageSaveFailed = ref(false);
+
+const imageInputRef = ref(null);
+const editorRef = ref(null);
+const previewRef = ref(null);
+const tabInput = ref(null);
+
+const {
+    showPublishMenu,
+    showPublishSiteModal,
+    pageNodes,
+    publishBusy,
+    lastPublished,
+    togglePublishMenu,
+    pageBaseWithExtension,
+    isUnsetMicronTabName,
+    resolvePublishPageBase,
+    openPublishedInNomadNet,
+    createMeshServerAndPublish,
+    publishToNode,
+    openPublishSite,
+    buildSiteIndexPage,
+    publishSite,
+} = useMicronPublish({
+    t: (key, params) => t(key, params),
+    pushRoute,
+    getActiveTab: () => tabs.value[activeTabIndex.value],
+    uploadImages: (node, contents) => uploadLocalImagesToNode(node, contents),
+});
+
+watch(activeTabIndex, () => {
+    renderActiveTab();
+});
+
+function handleResize() {
+    isMobileView.value = window.innerWidth < 768;
+    if (!isMobileView.value) {
+        showEditor.value = true;
+    }
+}
+
+function handleInput() {
+    renderActiveTab();
+    saveContent();
+}
+
+function onInsertImageClick() {
+    imageInputRef.value?.click();
+}
+
+function onImageFilePicked(event) {
+    const files = [...(event.target?.files || [])];
+    event.target.value = "";
+    if (files.length > 0) {
+        addImageFiles(files);
+    }
+}
+
+function onEditorPaste(event) {
+    const items = event.clipboardData?.items || [];
+    const files = [];
+    for (const item of items) {
+        if (item.kind !== "file") {
+            continue;
+        }
+        const file = item.getAsFile();
+        if (file && isSupportedImageFile(file)) {
+            files.push(file);
+        }
+    }
+    if (files.length > 0) {
+        event.preventDefault();
+        addImageFiles(files);
+    }
+}
+
+function onEditorDragOver(event) {
+    const types = event.dataTransfer?.types || [];
+    if ([...types].includes("Files")) {
+        imageDragOver.value = true;
+    }
+}
+
+function onEditorDragLeave(event) {
+    if (event.relatedTarget && event.currentTarget.contains(event.relatedTarget)) {
+        return;
+    }
+    imageDragOver.value = false;
+}
+
+function onEditorDrop(event) {
+    imageDragOver.value = false;
+    const dropped = [...(event.dataTransfer?.files || [])];
+    if (dropped.length === 0) {
+        return;
+    }
+    const images = dropped.filter((file) => isSupportedImageFile(file));
+    if (images.length === 0) {
+        ToastUtils.warning(t("tools.micron_editor.image_not_supported", { name: dropped[0].name || "file" }));
+        return;
+    }
+    addImageFiles(images);
+}
+
+function sanitizeImageFileName(file) {
+    const mimeExt = IMAGE_MIME_EXTENSIONS[String(file.type || "").toLowerCase()] || ".png";
+    let base = String(file.name || "")
+        .split(/[\\/]/)
+        .pop()
+        .trim()
+        .replace(/[^A-Za-z0-9._-]+/g, "_")
+        .replace(/^[._]+/, "")
+        .slice(0, 80);
+    const dot = base.lastIndexOf(".");
+    const ext = dot >= 0 ? base.slice(dot).toLowerCase() : "";
+    if (!IMAGE_ALLOWED_EXTENSIONS.has(ext)) {
+        const stem = dot >= 0 ? base.slice(0, dot) : base;
+        base = `${stem || "image"}${mimeExt}`;
+    }
+    return base || `image${mimeExt}`;
+}
+
+function dedupeImageName(name) {
+    const dot = name.lastIndexOf(".");
+    const stem = dot >= 0 ? name.slice(0, dot) : name;
+    const ext = dot >= 0 ? name.slice(dot) : "";
+    let candidate = name;
+    let counter = 2;
+    while (localImages.value[`media/${candidate}`]) {
+        candidate = `${stem}-${counter}${ext}`;
+        counter++;
+    }
+    return candidate;
+}
+
+function isSupportedImageFile(file) {
+    if (!file) {
+        return false;
+    }
+    if (IMAGE_MIME_EXTENSIONS[String(file.type || "").toLowerCase()]) {
+        return true;
+    }
+    const name = String(file.name || "");
+    const dot = name.lastIndexOf(".");
+    if (dot < 0) {
+        return false;
+    }
+    return IMAGE_ALLOWED_EXTENSIONS.has(name.slice(dot).toLowerCase());
+}
+
+async function addImageFiles(files) {
+    for (const file of files) {
+        if (!isSupportedImageFile(file)) {
+            ToastUtils.warning(t("tools.micron_editor.image_not_supported", { name: file.name || "file" }));
+            continue;
+        }
+        if (file.size > MAX_EDITOR_IMAGE_BYTES) {
+            ToastUtils.warning(
+                t("tools.micron_editor.image_too_large", {
+                    name: file.name || "image",
+                    max: Utils.formatBytes(MAX_EDITOR_IMAGE_BYTES),
+                })
+            );
+            continue;
+        }
+        const name = dedupeImageName(sanitizeImageFileName(file));
+        const path = `media/${name}`;
+        const record = { path, name, type: file.type, size: file.size, blob: file };
+        try {
+            await micronStorage.saveImage(record);
+        } catch (error) {
+            console.warn("Failed to persist editor image:", error);
+        }
+        localImages.value = {
+            ...localImages.value,
+            [path]: { ...record, objectUrl: URL.createObjectURL(file) },
         };
-    },
-    data() {
-        return {
-            tabs: [],
-            activeTabIndex: 0,
-            renderedContent: "",
-            showEditor: true,
-            isMobileView: false,
-            storageKey: "micron_editor_content",
-            editingTabIndex: -1,
-            editingTabName: "",
-            dragTabIndex: -1,
-            dragOverTabIndex: -1,
-            useWasm: false,
-            wasmReady: false,
-            wasmBundled: isMicronWasmBundled(),
-            wasmLoading: false,
-            localImages: {},
-            imageDragOver: false,
-            storageSaveFailed: false,
-        };
-    },
-    watch: {
-        activeTabIndex() {
-            this.renderActiveTab();
-        },
-    },
-    async mounted() {
-        GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        await this.loadContent();
-        await this.loadLocalImages();
-        this.handleResize();
-        window.addEventListener("resize", this.handleResize);
-        this.renderActiveTab();
-    },
-    beforeUnmount() {
-        GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        window.removeEventListener("resize", this.handleResize);
-        this.revokeLocalImageUrls();
-    },
-    methods: {
-        async onIdentitySwitched() {
-            try {
-                localStorage.removeItem(this.storageKey);
-            } catch {
-                // ignore
+        insertImageMarkup(record);
+        ToastUtils.success(t("tools.micron_editor.image_added", { name }));
+    }
+}
+
+function imageAltFromName(name) {
+    const alt = String(name || "")
+        .replace(/\.[^.]+$/, "")
+        .replace(/[`[\]]/g, " ")
+        .replace(/[_-]+/g, " ")
+        .trim();
+    return alt || "image";
+}
+
+function insertImageMarkup(asset) {
+    const alt = imageAltFromName(asset.name);
+    insertTextAtCursor(`\`[${alt}\`:/${asset.path}\`img=1;s=${asset.size}]`, true);
+}
+
+function insertTextAtCursor(text, block = false) {
+    const tab = tabs.value[activeTabIndex.value];
+    if (!tab) {
+        return;
+    }
+    const el = editorRef.value;
+    const content = tab.content || "";
+    let start = content.length;
+    let end = content.length;
+    if (el) {
+        start = el.selectionStart ?? content.length;
+        end = el.selectionEnd ?? start;
+    }
+    let insert = text;
+    if (block) {
+        if (start > 0 && !content.slice(0, start).endsWith("\n")) {
+            insert = "\n" + insert;
+        }
+        if (end < content.length && !content.slice(end).startsWith("\n")) {
+            insert = insert + "\n";
+        }
+    }
+    tab.content = content.slice(0, start) + insert + content.slice(end);
+    const caret = start + insert.length;
+    nextTick(() => {
+        const textarea = editorRef.value;
+        if (textarea) {
+            textarea.focus();
+            textarea.setSelectionRange(caret, caret);
+        }
+    });
+    handleInput();
+}
+
+function normalizeLocalImageKey(rawPath) {
+    let p = String(rawPath || "").trim();
+    if (!p || /^[0-9a-fA-F]{32}:/.test(p)) {
+        return null;
+    }
+    p = p.split("`")[0].split("?")[0].split("#")[0];
+    if (p.startsWith(":")) {
+        p = p.slice(1);
+    }
+    if (p.startsWith("/")) {
+        p = p.slice(1);
+    }
+    if ((!p.startsWith("media/") && !p.startsWith("file/")) || p.includes("..")) {
+        return null;
+    }
+    return p;
+}
+
+function applyLocalImagesToPreview() {
+    const container = previewRef.value;
+    if (!container) {
+        return;
+    }
+    for (const el of container.querySelectorAll(".mu-image")) {
+        const key = normalizeLocalImageKey(
+            el.getAttribute("data-mu-image-path") || el.getAttribute("data-mu-image-url")
+        );
+        const asset = key ? localImages.value[key] : null;
+        if (!asset?.objectUrl) {
+            continue;
+        }
+        const img = el.querySelector(".mu-image-output");
+        if (img) {
+            img.src = asset.objectUrl;
+            img.removeAttribute("hidden");
+        }
+        const load = el.querySelector('.mu-image-action[data-mu-image-action="load"]');
+        if (load) {
+            load.textContent = t("tools.micron_editor.image_local_loaded");
+            load.setAttribute("data-mu-image-action", "view");
+        }
+        const size = el.querySelector(".mu-image-size");
+        if (size && !size.textContent) {
+            size.textContent = Utils.formatBytes(asset.size);
+        }
+    }
+}
+
+async function loadLocalImages() {
+    const map = {};
+    try {
+        const records = await micronStorage.loadImages();
+        for (const rec of records || []) {
+            if (!rec?.path || !rec?.blob) {
+                continue;
             }
-            try {
-                await micronStorage.clearAll();
-            } catch {
-                // ignore
-            }
-            this.revokeLocalImageUrls();
-            this.tabs = [this.createDefaultTab(), this.createGuideTab(Date.now() + 1)];
-            this.activeTabIndex = 0;
-            try {
-                await micronStorage.saveTabs(this.tabs);
-            } catch {
-                // ignore
-            }
-            this.renderActiveTab();
-        },
-        handleResize() {
-            this.isMobileView = window.innerWidth < 768;
-            if (!this.isMobileView) {
-                this.showEditor = true;
-            }
-        },
-        handleInput() {
-            this.renderActiveTab();
-            this.saveContent();
-        },
-        onInsertImageClick() {
-            this.$refs.imageInputRef?.click();
-        },
-        onImageFilePicked(event) {
-            const files = [...(event.target?.files || [])];
-            event.target.value = "";
-            if (files.length > 0) {
-                this.addImageFiles(files);
-            }
-        },
-        onEditorPaste(event) {
-            const items = event.clipboardData?.items || [];
-            const files = [];
-            for (const item of items) {
-                if (item.kind !== "file") {
-                    continue;
-                }
-                const file = item.getAsFile();
-                if (file && this.isSupportedImageFile(file)) {
-                    files.push(file);
-                }
-            }
-            if (files.length > 0) {
-                event.preventDefault();
-                this.addImageFiles(files);
-            }
-        },
-        onEditorDragOver(event) {
-            const types = event.dataTransfer?.types || [];
-            if ([...types].includes("Files")) {
-                this.imageDragOver = true;
-            }
-        },
-        onEditorDragLeave(event) {
-            if (event.relatedTarget && event.currentTarget.contains(event.relatedTarget)) {
-                return;
-            }
-            this.imageDragOver = false;
-        },
-        onEditorDrop(event) {
-            this.imageDragOver = false;
-            const dropped = [...(event.dataTransfer?.files || [])];
-            if (dropped.length === 0) {
-                return;
-            }
-            const images = dropped.filter((file) => this.isSupportedImageFile(file));
-            if (images.length === 0) {
-                ToastUtils.warning(
-                    this.$t("tools.micron_editor.image_not_supported", { name: dropped[0].name || "file" })
-                );
-                return;
-            }
-            this.addImageFiles(images);
-        },
-        sanitizeImageFileName(file) {
-            const mimeExt = IMAGE_MIME_EXTENSIONS[String(file.type || "").toLowerCase()] || ".png";
-            let base = String(file.name || "")
-                .split(/[\\/]/)
-                .pop()
-                .trim()
-                .replace(/[^A-Za-z0-9._-]+/g, "_")
-                .replace(/^[._]+/, "")
-                .slice(0, 80);
-            const dot = base.lastIndexOf(".");
-            const ext = dot >= 0 ? base.slice(dot).toLowerCase() : "";
-            if (!IMAGE_ALLOWED_EXTENSIONS.has(ext)) {
-                const stem = dot >= 0 ? base.slice(0, dot) : base;
-                base = `${stem || "image"}${mimeExt}`;
-            }
-            return base || `image${mimeExt}`;
-        },
-        dedupeImageName(name) {
-            const dot = name.lastIndexOf(".");
-            const stem = dot >= 0 ? name.slice(0, dot) : name;
-            const ext = dot >= 0 ? name.slice(dot) : "";
-            let candidate = name;
-            let counter = 2;
-            while (this.localImages[`media/${candidate}`]) {
-                candidate = `${stem}-${counter}${ext}`;
-                counter++;
-            }
-            return candidate;
-        },
-        isSupportedImageFile(file) {
-            if (!file) {
-                return false;
-            }
-            if (IMAGE_MIME_EXTENSIONS[String(file.type || "").toLowerCase()]) {
-                return true;
-            }
-            const name = String(file.name || "");
-            const dot = name.lastIndexOf(".");
-            if (dot < 0) {
-                return false;
-            }
-            return IMAGE_ALLOWED_EXTENSIONS.has(name.slice(dot).toLowerCase());
-        },
-        async addImageFiles(files) {
-            for (const file of files) {
-                if (!this.isSupportedImageFile(file)) {
-                    ToastUtils.warning(
-                        this.$t("tools.micron_editor.image_not_supported", { name: file.name || "file" })
-                    );
-                    continue;
-                }
-                if (file.size > MAX_EDITOR_IMAGE_BYTES) {
-                    ToastUtils.warning(
-                        this.$t("tools.micron_editor.image_too_large", {
-                            name: file.name || "image",
-                            max: Utils.formatBytes(MAX_EDITOR_IMAGE_BYTES),
-                        })
-                    );
-                    continue;
-                }
-                const name = this.dedupeImageName(this.sanitizeImageFileName(file));
-                const path = `media/${name}`;
-                const record = { path, name, type: file.type, size: file.size, blob: file };
-                try {
-                    await micronStorage.saveImage(record);
-                } catch (error) {
-                    console.warn("Failed to persist editor image:", error);
-                }
-                this.localImages = {
-                    ...this.localImages,
-                    [path]: { ...record, objectUrl: URL.createObjectURL(file) },
-                };
-                this.insertImageMarkup(record);
-                ToastUtils.success(this.$t("tools.micron_editor.image_added", { name }));
-            }
-        },
-        imageAltFromName(name) {
-            const alt = String(name || "")
-                .replace(/\.[^.]+$/, "")
-                .replace(/[`[\]]/g, " ")
-                .replace(/[_-]+/g, " ")
-                .trim();
-            return alt || "image";
-        },
-        insertImageMarkup(asset) {
-            const alt = this.imageAltFromName(asset.name);
-            this.insertTextAtCursor(`\`[${alt}\`:/${asset.path}\`img=1;s=${asset.size}]`, true);
-        },
-        insertTextAtCursor(text, block = false) {
-            const tab = this.tabs[this.activeTabIndex];
-            if (!tab) {
-                return;
-            }
-            const el = this.$refs.editorRef;
-            const content = tab.content || "";
-            let start = content.length;
-            let end = content.length;
-            if (el) {
-                start = el.selectionStart ?? content.length;
-                end = el.selectionEnd ?? start;
-            }
-            let insert = text;
-            if (block) {
-                if (start > 0 && !content.slice(0, start).endsWith("\n")) {
-                    insert = "\n" + insert;
-                }
-                if (end < content.length && !content.slice(end).startsWith("\n")) {
-                    insert = insert + "\n";
-                }
-            }
-            tab.content = content.slice(0, start) + insert + content.slice(end);
-            const caret = start + insert.length;
-            this.$nextTick(() => {
-                const textarea = this.$refs.editorRef;
-                if (textarea) {
-                    textarea.focus();
-                    textarea.setSelectionRange(caret, caret);
-                }
-            });
-            this.handleInput();
-        },
-        normalizeLocalImageKey(rawPath) {
-            let p = String(rawPath || "").trim();
-            if (!p || /^[0-9a-fA-F]{32}:/.test(p)) {
-                return null;
-            }
-            p = p.split("`")[0].split("?")[0].split("#")[0];
-            if (p.startsWith(":")) {
-                p = p.slice(1);
-            }
-            if (p.startsWith("/")) {
-                p = p.slice(1);
-            }
-            if ((!p.startsWith("media/") && !p.startsWith("file/")) || p.includes("..")) {
-                return null;
-            }
-            return p;
-        },
-        applyLocalImagesToPreview() {
-            const container = this.$refs.previewRef;
-            if (!container) {
-                return;
-            }
-            for (const el of container.querySelectorAll(".mu-image")) {
-                const key = this.normalizeLocalImageKey(
-                    el.getAttribute("data-mu-image-path") || el.getAttribute("data-mu-image-url")
-                );
-                const asset = key ? this.localImages[key] : null;
-                if (!asset?.objectUrl) {
-                    continue;
-                }
-                const img = el.querySelector(".mu-image-output");
-                if (img) {
-                    img.src = asset.objectUrl;
-                    img.removeAttribute("hidden");
-                }
-                const load = el.querySelector('.mu-image-action[data-mu-image-action="load"]');
-                if (load) {
-                    load.textContent = this.$t("tools.micron_editor.image_local_loaded");
-                    load.setAttribute("data-mu-image-action", "view");
-                }
-                const size = el.querySelector(".mu-image-size");
-                if (size && !size.textContent) {
-                    size.textContent = Utils.formatBytes(asset.size);
-                }
-            }
-        },
-        async loadLocalImages() {
-            const map = {};
-            try {
-                const records = await micronStorage.loadImages();
-                for (const rec of records || []) {
-                    if (!rec?.path || !rec?.blob) {
-                        continue;
-                    }
-                    map[rec.path] = {
-                        path: rec.path,
-                        name: rec.name || rec.path.split("/").pop(),
-                        type: rec.type || rec.blob.type || "application/octet-stream",
-                        size: rec.size != null ? rec.size : rec.blob.size,
-                        blob: rec.blob,
-                        objectUrl: URL.createObjectURL(rec.blob),
-                    };
-                }
-            } catch (error) {
-                console.warn("Failed to load editor images:", error);
-            }
-            this.localImages = map;
-        },
-        revokeLocalImageUrls() {
-            for (const asset of Object.values(this.localImages || {})) {
-                if (asset?.objectUrl) {
-                    URL.revokeObjectURL(asset.objectUrl);
-                }
-            }
-            this.localImages = {};
-        },
-        collectLocalImageAssets(contents) {
-            const found = new Map();
-            for (const content of contents || []) {
-                if (!content) {
-                    continue;
-                }
-                for (const match of String(content).matchAll(LOCAL_IMAGE_REF_REGEX)) {
-                    const key = `${match[1]}/${match[2]}`;
-                    const asset = this.localImages[key];
-                    if (asset?.blob) {
-                        found.set(key, asset);
-                    }
-                }
-            }
-            return [...found.values()];
-        },
-        async uploadLocalImagesToNode(node, contents) {
-            const assets = this.collectLocalImageAssets(contents);
-            let failed = 0;
-            for (const asset of assets) {
-                try {
-                    const formData = new FormData();
-                    formData.append("file", asset.blob, asset.name);
-                    await pageNodesApi.createFiles(node.node_id, formData, {
-                        headers: { "Content-Type": "multipart/form-data" },
-                    });
-                } catch (error) {
-                    console.warn(`Failed to upload image ${asset.name}:`, error);
-                    failed++;
-                }
-            }
-            if (failed > 0) {
-                ToastUtils.warning(
-                    this.$t("tools.micron_editor.publish_images_failed", {
-                        failed,
-                        total: assets.length,
-                        server: node.name || "",
-                    })
-                );
-            }
-            return { uploaded: assets.length - failed, failed };
-        },
-        openExternalHttpUrl(url) {
-            if (!url) {
-                return;
-            }
-            window.open(url, "_blank", "noopener,noreferrer");
-        },
-        openNomadDestination(destination) {
-            const raw = String(destination || "")
-                .trim()
-                .replace(/^nomadnetwork:\/\//i, "")
-                .replace(/^lxmf:\/\//i, "");
-            if (!raw) {
-                return;
-            }
-            const httpHref = LinkUtils.httpUrlHrefOrNull(raw);
-            if (httpHref) {
-                this.openExternalHttpUrl(httpHref);
-                return;
-            }
-            const [hash, ...pathParts] = raw.split(":");
-            if (!NOMAD_DESTINATION_HASH.test(hash)) {
-                return;
-            }
-            const pathPart = pathParts.join(":") || "/page/index.mu";
-            const pagePath = pathPart.split("`")[0].split("?")[0];
-            this.$router.push({
-                name: "nomadnetwork",
-                params: { destinationHash: hash },
-                query: { path: pagePath },
-            });
-        },
-        onPreviewClick(event) {
-            handleRichHtmlLinkClick(event, {
-                scrollRoot: this.$refs.previewRef,
-                onNomadUrl: (url) => this.openNomadDestination(url),
-                onOpenNode: (destination) => this.openNomadDestination(destination),
-            });
-        },
-        renderActiveTab() {
-            if (this.tabs.length === 0 || !this.tabs[this.activeTabIndex]) {
-                this.renderedContent = "";
-                return;
-            }
-            try {
-                const parser = new MicronParser(true);
-                this.renderedContent = parser.convertMicronToHtml(
-                    this.tabs[this.activeTabIndex].content,
-                    {},
-                    { useWasm: this.useWasm && this.wasmReady }
-                );
-            } catch (error) {
-                console.error("Error rendering micron:", error);
-                const msg = String(error?.message ?? error ?? "unknown error")
-                    .replace(/&/g, "&amp;")
-                    .replace(/</g, "&lt;")
-                    .replace(/>/g, "&gt;")
-                    .replace(/"/g, "&quot;");
-                this.renderedContent = `<p style="color: red;">Error rendering: ${msg}</p>`;
-            }
-            this.$nextTick(() => this.applyLocalImagesToPreview());
-        },
-        toggleView() {
-            this.showEditor = !this.showEditor;
-        },
-        async toggleWasmEngine() {
-            if (!this.wasmBundled) return;
-            if (this.useWasm) {
-                this.useWasm = false;
-                this.renderActiveTab();
-                return;
-            }
-            this.wasmLoading = true;
-            try {
-                const ready = await preloadNomadMicronWasm();
-                this.wasmReady = ready === true && typeof globalThis.micronConvert === "function";
-                if (this.wasmReady) {
-                    this.useWasm = true;
-                    this.renderActiveTab();
-                }
-            } finally {
-                this.wasmLoading = false;
-            }
-        },
-        async saveContent() {
-            try {
-                await micronStorage.saveTabs(this.tabs);
-                this.storageSaveFailed = false;
-            } catch (error) {
-                console.warn("Failed to save content to IndexedDB:", error);
-                if (!this.storageSaveFailed) {
-                    this.storageSaveFailed = true;
-                    ToastUtils.error(this.$t("app.sync_error_generic"));
-                }
-            }
-        },
-        async loadContent() {
-            try {
-                const savedTabs = await micronStorage.loadTabs();
-                if (savedTabs && savedTabs.length > 0) {
-                    this.tabs = savedTabs;
-                } else {
-                    // Try to migrate from localStorage
-                    const oldContent = localStorage.getItem(this.storageKey);
-                    if (oldContent) {
-                        this.tabs = [
-                            {
-                                id: Date.now(),
-                                name: this.$t("tools.micron_editor.main_tab"),
-                                content: oldContent,
-                            },
-                            this.createGuideTab(Date.now() + 1),
-                        ];
-                        localStorage.removeItem(this.storageKey);
-                        await micronStorage.saveTabs(this.tabs);
-                    } else {
-                        this.tabs = [this.createDefaultTab(), this.createGuideTab(Date.now() + 1)];
-                        await micronStorage.saveTabs(this.tabs);
-                    }
-                }
-            } catch (error) {
-                console.warn("Failed to load content from IndexedDB:", error);
-                this.tabs = [this.createDefaultTab(), this.createGuideTab(Date.now() + 1)];
-            }
-            this.activeTabIndex = 0;
-        },
-        createDefaultTab() {
-            return {
-                id: Date.now(),
-                name: this.$t("tools.micron_editor.main_tab"),
-                content: this.getDefaultContent(),
+            map[rec.path] = {
+                path: rec.path,
+                name: rec.name || rec.path.split("/").pop(),
+                type: rec.type || rec.blob.type || "application/octet-stream",
+                size: rec.size != null ? rec.size : rec.blob.size,
+                blob: rec.blob,
+                objectUrl: URL.createObjectURL(rec.blob),
             };
-        },
-        createGuideTab(id = Date.now()) {
-            return {
-                id: id,
-                name: this.$t("tools.micron_editor.guide_tab"),
-                content: this.getGuideContent(),
-            };
-        },
-        addTab() {
-            const newTab = {
-                id: Date.now(),
-                name: `${this.$t("tools.micron_editor.new_tab")} ${this.tabs.length + 1}`,
-                content: "",
-            };
-            this.tabs.push(newTab);
-            this.activeTabIndex = this.tabs.length - 1;
-            this.saveContent();
-        },
-        onTabDragStart(index) {
-            this.dragTabIndex = index;
-        },
-        onTabDrop(index) {
-            const from = this.dragTabIndex;
-            this.dragTabIndex = -1;
-            this.dragOverTabIndex = -1;
-            if (from < 0 || from === index) {
-                return;
+        }
+    } catch (error) {
+        console.warn("Failed to load editor images:", error);
+    }
+    localImages.value = map;
+}
+
+function revokeLocalImageUrls() {
+    for (const asset of Object.values(localImages.value || {})) {
+        if (asset?.objectUrl) {
+            URL.revokeObjectURL(asset.objectUrl);
+        }
+    }
+    localImages.value = {};
+}
+
+function collectLocalImageAssets(contents) {
+    const found = new Map();
+    for (const content of contents || []) {
+        if (!content) {
+            continue;
+        }
+        for (const match of String(content).matchAll(LOCAL_IMAGE_REF_REGEX)) {
+            const key = `${match[1]}/${match[2]}`;
+            const asset = localImages.value[key];
+            if (asset?.blob) {
+                found.set(key, asset);
             }
-            this.moveTab(from, index);
-        },
-        moveTab(from, to) {
-            if (from === to || from < 0 || to < 0 || from >= this.tabs.length || to >= this.tabs.length) {
-                return;
-            }
-            const [moved] = this.tabs.splice(from, 1);
-            this.tabs.splice(to, 0, moved);
-            if (this.activeTabIndex === from) {
-                this.activeTabIndex = to;
-            } else if (from < this.activeTabIndex && to >= this.activeTabIndex) {
-                this.activeTabIndex -= 1;
-            } else if (from > this.activeTabIndex && to <= this.activeTabIndex) {
-                this.activeTabIndex += 1;
-            }
-            this.saveContent();
-        },
-        async removeTab(index) {
-            if (await DialogUtils.confirm(this.$t("tools.micron_editor.confirm_delete_tab"))) {
-                this.tabs.splice(index, 1);
-                if (this.activeTabIndex >= this.tabs.length) {
-                    this.activeTabIndex = Math.max(0, this.tabs.length - 1);
-                }
-                this.saveContent();
-            }
-        },
-        startEditingTab(index) {
-            this.editingTabIndex = index;
-            this.editingTabName = this.tabs[index].name;
-            this.$nextTick(() => {
-                if (this.$refs.tabInput && this.$refs.tabInput[0]) {
-                    this.$refs.tabInput[0].focus();
-                }
+        }
+    }
+    return [...found.values()];
+}
+
+async function uploadLocalImagesToNode(node, contents) {
+    const assets = collectLocalImageAssets(contents);
+    let failed = 0;
+    for (const asset of assets) {
+        try {
+            const formData = new FormData();
+            formData.append("file", asset.blob, asset.name);
+            await pageNodesApi.createFiles(node.node_id, formData, {
+                headers: { "Content-Type": "multipart/form-data" },
             });
-        },
-        finishEditingTab() {
-            if (this.editingTabIndex !== -1) {
-                if (this.editingTabName.trim()) {
-                    this.tabs[this.editingTabIndex].name = this.editingTabName.trim();
-                }
-                this.editingTabIndex = -1;
-                this.saveContent();
+        } catch (error) {
+            console.warn(`Failed to upload image ${asset.name}:`, error);
+            failed++;
+        }
+    }
+    if (failed > 0) {
+        ToastUtils.warning(
+            t("tools.micron_editor.publish_images_failed", {
+                failed,
+                total: assets.length,
+                server: node.name || "",
+            })
+        );
+    }
+    return { uploaded: assets.length - failed, failed };
+}
+
+function openExternalHttpUrl(url) {
+    if (!url) {
+        return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+}
+
+function openNomadDestination(destination) {
+    const raw = String(destination || "")
+        .trim()
+        .replace(/^nomadnetwork:\/\//i, "")
+        .replace(/^lxmf:\/\//i, "");
+    if (!raw) {
+        return;
+    }
+    const httpHref = LinkUtils.httpUrlHrefOrNull(raw);
+    if (httpHref) {
+        openExternalHttpUrl(httpHref);
+        return;
+    }
+    const [hash, ...pathParts] = raw.split(":");
+    if (!NOMAD_DESTINATION_HASH.test(hash)) {
+        return;
+    }
+    const pathPart = pathParts.join(":") || "/page/index.mu";
+    const pagePath = pathPart.split("`")[0].split("?")[0];
+    pushRoute({
+        name: "nomadnetwork",
+        params: { destinationHash: hash },
+        query: { path: pagePath },
+    });
+}
+
+function onPreviewClick(event) {
+    handleRichHtmlLinkClick(event, {
+        scrollRoot: previewRef.value,
+        onNomadUrl: (url) => openNomadDestination(url),
+        onOpenNode: (destination) => openNomadDestination(destination),
+    });
+}
+
+function renderActiveTab() {
+    if (tabs.value.length === 0 || !tabs.value[activeTabIndex.value]) {
+        renderedContent.value = "";
+        return;
+    }
+    try {
+        const parser = new MicronParser(true);
+        renderedContent.value = parser.convertMicronToHtml(
+            tabs.value[activeTabIndex.value].content,
+            {},
+            { useWasm: useWasm.value && wasmReady.value }
+        );
+    } catch (error) {
+        console.error("Error rendering micron:", error);
+        const msg = String(error?.message ?? error ?? "unknown error")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        renderedContent.value = `<p style="color: red;">Error rendering: ${msg}</p>`;
+    }
+    nextTick(() => applyLocalImagesToPreview());
+}
+
+function toggleView() {
+    showEditor.value = !showEditor.value;
+}
+
+async function toggleWasmEngine() {
+    if (!wasmBundled) return;
+    if (useWasm.value) {
+        useWasm.value = false;
+        renderActiveTab();
+        return;
+    }
+    wasmLoading.value = true;
+    try {
+        const ready = await preloadNomadMicronWasm();
+        wasmReady.value = ready === true && typeof globalThis.micronConvert === "function";
+        if (wasmReady.value) {
+            useWasm.value = true;
+            renderActiveTab();
+        }
+    } finally {
+        wasmLoading.value = false;
+    }
+}
+
+async function saveContent() {
+    try {
+        await micronStorage.saveTabs(tabs.value);
+        storageSaveFailed.value = false;
+    } catch (error) {
+        console.warn("Failed to save content to IndexedDB:", error);
+        if (!storageSaveFailed.value) {
+            storageSaveFailed.value = true;
+            ToastUtils.error(t("app.sync_error_generic"));
+        }
+    }
+}
+
+async function loadContent() {
+    try {
+        const savedTabs = await micronStorage.loadTabs();
+        if (savedTabs && savedTabs.length > 0) {
+            tabs.value = savedTabs;
+        } else {
+            const oldContent = localStorage.getItem(storageKey);
+            if (oldContent) {
+                tabs.value = [
+                    {
+                        id: Date.now(),
+                        name: t("tools.micron_editor.main_tab"),
+                        content: oldContent,
+                    },
+                    createGuideTab(Date.now() + 1),
+                ];
+                localStorage.removeItem(storageKey);
+                await micronStorage.saveTabs(tabs.value);
+            } else {
+                tabs.value = [createDefaultTab(), createGuideTab(Date.now() + 1)];
+                await micronStorage.saveTabs(tabs.value);
             }
-        },
-        async resetAll() {
-            if (await DialogUtils.confirm(this.$t("tools.micron_editor.confirm_reset"))) {
-                await micronStorage.clearAll();
-                this.revokeLocalImageUrls();
-                this.tabs = [this.createDefaultTab(), this.createGuideTab(Date.now() + 1)];
-                this.activeTabIndex = 0;
-                this.renderActiveTab();
-                await this.saveContent();
-            }
-        },
-        getDefaultContent() {
-            const b = "`";
-            return `${b}Ffd0
+        }
+    } catch (error) {
+        console.warn("Failed to load content from IndexedDB:", error);
+        tabs.value = [createDefaultTab(), createGuideTab(Date.now() + 1)];
+    }
+    activeTabIndex.value = 0;
+}
+
+function createDefaultTab() {
+    return {
+        id: Date.now(),
+        name: t("tools.micron_editor.main_tab"),
+        content: getDefaultContent(),
+    };
+}
+
+function createGuideTab(id = Date.now()) {
+    return {
+        id: id,
+        name: t("tools.micron_editor.guide_tab"),
+        content: getGuideContent(),
+    };
+}
+
+function addTab() {
+    const newTab = {
+        id: Date.now(),
+        name: `${t("tools.micron_editor.new_tab")} ${tabs.value.length + 1}`,
+        content: "",
+    };
+    tabs.value.push(newTab);
+    activeTabIndex.value = tabs.value.length - 1;
+    saveContent();
+}
+
+function onTabDragStart(index) {
+    dragTabIndex.value = index;
+}
+
+function onTabDrop(index) {
+    const from = dragTabIndex.value;
+    dragTabIndex.value = -1;
+    dragOverTabIndex.value = -1;
+    if (from < 0 || from === index) {
+        return;
+    }
+    moveTab(from, index);
+}
+
+function moveTab(from, to) {
+    if (from === to || from < 0 || to < 0 || from >= tabs.value.length || to >= tabs.value.length) {
+        return;
+    }
+    const [moved] = tabs.value.splice(from, 1);
+    tabs.value.splice(to, 0, moved);
+    if (activeTabIndex.value === from) {
+        activeTabIndex.value = to;
+    } else if (from < activeTabIndex.value && to >= activeTabIndex.value) {
+        activeTabIndex.value -= 1;
+    } else if (from > activeTabIndex.value && to <= activeTabIndex.value) {
+        activeTabIndex.value += 1;
+    }
+    saveContent();
+}
+
+async function removeTab(index) {
+    if (await DialogUtils.confirm(t("tools.micron_editor.confirm_delete_tab"))) {
+        tabs.value.splice(index, 1);
+        if (activeTabIndex.value >= tabs.value.length) {
+            activeTabIndex.value = Math.max(0, tabs.value.length - 1);
+        }
+        saveContent();
+    }
+}
+
+function startEditingTab(index) {
+    editingTabIndex.value = index;
+    editingTabName.value = tabs.value[index].name;
+    nextTick(() => {
+        const raw = tabInput.value;
+        const el = Array.isArray(raw) ? raw[0] : raw;
+        el?.focus();
+    });
+}
+
+function finishEditingTab() {
+    if (editingTabIndex.value !== -1) {
+        if (editingTabName.value.trim()) {
+            tabs.value[editingTabIndex.value].name = editingTabName.value.trim();
+        }
+        editingTabIndex.value = -1;
+        saveContent();
+    }
+}
+
+async function resetAll() {
+    if (await DialogUtils.confirm(t("tools.micron_editor.confirm_reset"))) {
+        await micronStorage.clearAll();
+        revokeLocalImageUrls();
+        tabs.value = [createDefaultTab(), createGuideTab(Date.now() + 1)];
+        activeTabIndex.value = 0;
+        renderActiveTab();
+        await saveContent();
+    }
+}
+
+function getDefaultContent() {
+    const b = "`";
+    return `${b}Ffd0
 ${b}=
             _                                                           _
            (_)                                                         (_)
@@ -920,7 +948,7 @@ Micron is a lightweight, terminal-friendly monospace markup format used in Retic
 
 Micron supports sections, dividers, links, partials, anchors, tables, folding headings, and dynamic input fields for low-bandwidth mesh pages.
 
-Open the ${b}!${this.$t("tools.micron_editor.guide_tab")}${b}! tab for the full reference, or use ${b}+${b} to add another file.
+Open the ${b}!${t("tools.micron_editor.guide_tab")}${b}! tab for the full reference, or use ${b}+${b} to add another file.
 
 ${b}!With Micron, you can${b}${b}:
 
@@ -958,10 +986,11 @@ ${b}=
 This is a literal block
 ${b}=
 `;
-        },
-        getGuideContent() {
-            const b = "`";
-            return `-∿
+}
+
+function getGuideContent() {
+    const b = "`";
+    return `-∿
 <
 
 ${b}c${b}!Hello!${b}! This is output from ${b}*micron${b}*
@@ -1506,15 +1535,82 @@ To display literal content, for example source-code, or blocks of text that shou
 
 ${b}=
 `;
-        },
-        downloadFile() {
-            const content = this.tabs[this.activeTabIndex].content;
-            const blob = new Blob([content], { type: "text/plain" });
-            const name = `${this.tabs[this.activeTabIndex].name.replace(/\s+/g, "_")}.mu`;
-            DownloadUtils.downloadFile(name, blob);
-        },
+}
+
+function downloadFile() {
+    const content = tabs.value[activeTabIndex.value].content;
+    const blob = new Blob([content], { type: "text/plain" });
+    const name = `${tabs.value[activeTabIndex.value].name.replace(/\s+/g, "_")}.mu`;
+    DownloadUtils.downloadFile(name, blob);
+}
+
+async function onIdentitySwitched() {
+    try {
+        localStorage.removeItem(storageKey);
+    } catch {
+        // ignore
+    }
+    try {
+        await micronStorage.clearAll();
+    } catch {
+        // ignore
+    }
+    revokeLocalImageUrls();
+    tabs.value = [createDefaultTab(), createGuideTab(Date.now() + 1)];
+    activeTabIndex.value = 0;
+    try {
+        await micronStorage.saveTabs(tabs.value);
+    } catch {
+        // ignore
+    }
+    renderActiveTab();
+}
+
+onMounted(async () => {
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    await loadContent();
+    await loadLocalImages();
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    renderActiveTab();
+});
+
+onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    window.removeEventListener("resize", handleResize);
+    revokeLocalImageUrls();
+});
+
+defineExpose({
+    tabs,
+    activeTabIndex,
+    renderedContent,
+    showEditor,
+    isMobileView,
+    localImages,
+    lastPublished,
+    showPublishSiteModal,
+    renderActiveTab,
+    isUnsetMicronTabName,
+    resolvePublishPageBase,
+    publishToNode,
+    createMeshServerAndPublish,
+    pageBaseWithExtension,
+    moveTab,
+    buildSiteIndexPage,
+    publishSite,
+    onIdentitySwitched,
+    addImageFiles,
+    dedupeImageName,
+    sanitizeImageFileName,
+    collectLocalImageAssets,
+    get $router() {
+        return routerHolder.current ?? inst?.proxy?.$router;
     },
-};
+    set $router(v) {
+        routerHolder.current = v;
+    },
+});
 </script>
 
 <style scoped>

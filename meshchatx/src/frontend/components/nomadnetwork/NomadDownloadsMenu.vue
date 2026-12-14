@@ -150,7 +150,9 @@
     </span>
 </template>
 
-<script>
+<script setup>
+import { computed, nextTick, ref, watch } from "vue";
+import { useTranslateUi } from "../../js/localeLoader.js";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import Utils from "../../js/Utils";
 import {
@@ -163,195 +165,192 @@ import {
     formatDownloadEta,
 } from "../../js/nomadnet/nomadDownloadsManager.js";
 
+defineOptions({ name: "NomadDownloadsMenu" });
+
+defineProps({
+    buttonClass: {
+        type: String,
+        default: "",
+    },
+    floating: {
+        type: Boolean,
+        default: false,
+    },
+});
+
+const t = useTranslateUi();
+
 const RING_LENGTH = 2 * Math.PI * 15;
 
-export default {
-    name: "NomadDownloadsMenu",
-    components: { MaterialDesignIcon },
-    props: {
-        buttonClass: {
-            type: String,
-            default: "",
-        },
-        floating: {
-            type: Boolean,
-            default: false,
-        },
-    },
-    data() {
-        return {
-            open: false,
-            menuTop: 36,
-            menuRight: 8,
-        };
-    },
-    computed: {
-        items() {
-            void nomadDownloads.now;
-            return nomadDownloads.items;
-        },
-        menuNonce() {
-            return nomadDownloads.menuNonce;
-        },
-        activeItems() {
-            return this.items.filter((item) => this.isActive(item));
-        },
-        activeCount() {
-            return this.activeItems.length;
-        },
-        failedCount() {
-            return this.items.filter((item) => item.status === "failed").length;
-        },
-        finishedCount() {
-            return this.items.filter((item) => !this.isActive(item)).length;
-        },
-        leadProgress() {
-            if (this.activeItems.length === 0) {
-                return 0;
-            }
-            const latest = this.activeItems.reduce((best, item) => (item.updatedAt > best.updatedAt ? item : best));
-            return Math.max(0, Math.min(1, Number(latest.progress) || 0));
-        },
-        ringLength() {
-            return RING_LENGTH;
-        },
-        ringOffset() {
-            return RING_LENGTH * (1 - this.leadProgress);
-        },
-        buttonTitle() {
-            if (this.activeCount > 0) {
-                return this.$t("nomadnet.downloads_active_count", { count: this.activeCount });
-            }
-            return this.$t("nomadnet.downloads_menu");
-        },
-    },
-    watch: {
-        menuNonce(value, previous) {
-            if (value !== previous && this.items.length > 0) {
-                this.openMenu();
-            }
-        },
-    },
-    methods: {
-        cancelNomadDownload,
-        retryNomadDownload,
-        dismissNomadDownload,
-        clearFinishedNomadDownloads,
-        isActive(item) {
-            return item.status === "downloading" || item.status === "queued";
-        },
-        canRetry(item) {
-            return item.status === "failed" || item.status === "cancelled";
-        },
-        percent(item) {
-            return Math.max(0, Math.min(100, Math.round((Number(item.progress) || 0) * 100)));
-        },
-        rowIcon(item) {
-            if (item.status === "failed") {
-                return "alert-circle";
-            }
-            if (item.status === "complete") {
-                return "check-circle";
-            }
-            if (item.status === "cancelled") {
-                return "close-circle";
-            }
-            return "download";
-        },
-        rowIconClass(item) {
-            if (item.status === "failed") {
-                return "text-sem-danger";
-            }
-            if (item.status === "complete") {
-                return "text-sem-success";
-            }
-            return "text-sem-fg-muted";
-        },
-        phaseLabel(phase) {
-            if (phase === "finding_path") {
-                return this.$t("nomadnet.load_phase_finding_path");
-            }
-            if (phase === "establishing_link") {
-                return this.$t("nomadnet.load_phase_establishing_link");
-            }
-            if (phase === "requesting_page") {
-                return this.$t("nomadnet.download_phase_requesting");
-            }
-            if (phase === "transferring") {
-                return this.$t("nomadnet.download_phase_transferring");
-            }
-            return "";
-        },
-        rowStatus(item) {
-            if (item.status === "failed") {
-                return this.$t("nomadnet.download_failed_reason", { reason: this.failureLabel(item.failureReason) });
-            }
-            if (item.status === "complete") {
-                return this.$t("nomadnet.download_complete");
-            }
-            if (item.status === "cancelled") {
-                return this.$t("nomadnet.download_cancelled");
-            }
-            if (item.status === "queued") {
-                return this.$t("nomadnet.download_status_queued");
-            }
-            const parts = [`${this.percent(item)}%`];
-            if (item.bytesPerSecond) {
-                parts.push(Utils.formatBytesPerSecond(item.bytesPerSecond));
-            }
-            const eta = displayDownloadEta(item, nomadDownloads.now);
-            if (eta == null) {
-                const phase = this.phaseLabel(item.phase);
-                parts.push(phase || this.$t("nomadnet.download_time_unknown"));
-            } else {
-                parts.push(this.$t("nomadnet.download_time_left", { time: formatDownloadEta(eta) }));
-            }
-            return parts.join(" · ");
-        },
-        failureLabel(reason) {
-            if (reason === "websocket_not_connected") {
-                return this.$t("nomadnet.websocket_not_connected");
-            }
-            if (reason === "file_not_found") {
-                return this.$t("nomadnet.download_file_not_found");
-            }
-            if (reason === "file_too_large") {
-                return this.$t("nomadnet.download_file_too_large");
-            }
-            if (reason === "request_failed") {
-                return this.$t("nomadnet.download_request_failed");
-            }
-            if (reason === "save_failed") {
-                return this.$t("nomadnet.download_save_failed");
-            }
-            if (reason === "identity_switched") {
-                return this.$t("nomadnet.download_identity_switched");
-            }
-            return reason || this.$t("nomadnet.download_failed");
-        },
-        toggle() {
-            if (this.open) {
-                this.close();
-                return;
-            }
-            this.openMenu();
-        },
-        openMenu() {
-            this.open = true;
-            this.$nextTick(() => this.positionMenu());
-        },
-        close() {
-            this.open = false;
-        },
-        positionMenu() {
-            const button = this.$refs.button;
-            if (!button || typeof button.getBoundingClientRect !== "function") {
-                return;
-            }
-            const rect = button.getBoundingClientRect();
-            this.menuTop = rect.bottom + 4;
-            this.menuRight = Math.max(8, window.innerWidth - rect.right);
-        },
-    },
-};
+const open = ref(false);
+const menuTop = ref(36);
+const menuRight = ref(8);
+const button = ref(null);
+
+const items = computed(() => {
+    void nomadDownloads.now;
+    return nomadDownloads.items;
+});
+
+const menuNonce = computed(() => nomadDownloads.menuNonce);
+
+function isActive(item) {
+    return item.status === "downloading" || item.status === "queued";
+}
+
+const activeItems = computed(() => items.value.filter((item) => isActive(item)));
+
+const activeCount = computed(() => activeItems.value.length);
+
+const failedCount = computed(() => items.value.filter((item) => item.status === "failed").length);
+
+const finishedCount = computed(() => items.value.filter((item) => !isActive(item)).length);
+
+const leadProgress = computed(() => {
+    if (activeItems.value.length === 0) {
+        return 0;
+    }
+    const latest = activeItems.value.reduce((best, item) => (item.updatedAt > best.updatedAt ? item : best));
+    return Math.max(0, Math.min(1, Number(latest.progress) || 0));
+});
+
+const ringLength = computed(() => RING_LENGTH);
+
+const ringOffset = computed(() => RING_LENGTH * (1 - leadProgress.value));
+
+const buttonTitle = computed(() => {
+    if (activeCount.value > 0) {
+        return t("nomadnet.downloads_active_count", { count: activeCount.value });
+    }
+    return t("nomadnet.downloads_menu");
+});
+
+watch(menuNonce, (value, previous) => {
+    if (value !== previous && items.value.length > 0) {
+        openMenu();
+    }
+});
+
+function canRetry(item) {
+    return item.status === "failed" || item.status === "cancelled";
+}
+
+function percent(item) {
+    return Math.max(0, Math.min(100, Math.round((Number(item.progress) || 0) * 100)));
+}
+
+function rowIcon(item) {
+    if (item.status === "failed") {
+        return "alert-circle";
+    }
+    if (item.status === "complete") {
+        return "check-circle";
+    }
+    if (item.status === "cancelled") {
+        return "close-circle";
+    }
+    return "download";
+}
+
+function rowIconClass(item) {
+    if (item.status === "failed") {
+        return "text-sem-danger";
+    }
+    if (item.status === "complete") {
+        return "text-sem-success";
+    }
+    return "text-sem-fg-muted";
+}
+
+function phaseLabel(phase) {
+    if (phase === "finding_path") {
+        return t("nomadnet.load_phase_finding_path");
+    }
+    if (phase === "establishing_link") {
+        return t("nomadnet.load_phase_establishing_link");
+    }
+    if (phase === "requesting_page") {
+        return t("nomadnet.download_phase_requesting");
+    }
+    if (phase === "transferring") {
+        return t("nomadnet.download_phase_transferring");
+    }
+    return "";
+}
+
+function failureLabel(reason) {
+    if (reason === "websocket_not_connected") {
+        return t("nomadnet.websocket_not_connected");
+    }
+    if (reason === "file_not_found") {
+        return t("nomadnet.download_file_not_found");
+    }
+    if (reason === "file_too_large") {
+        return t("nomadnet.download_file_too_large");
+    }
+    if (reason === "request_failed") {
+        return t("nomadnet.download_request_failed");
+    }
+    if (reason === "save_failed") {
+        return t("nomadnet.download_save_failed");
+    }
+    if (reason === "identity_switched") {
+        return t("nomadnet.download_identity_switched");
+    }
+    return reason || t("nomadnet.download_failed");
+}
+
+function rowStatus(item) {
+    if (item.status === "failed") {
+        return t("nomadnet.download_failed_reason", { reason: failureLabel(item.failureReason) });
+    }
+    if (item.status === "complete") {
+        return t("nomadnet.download_complete");
+    }
+    if (item.status === "cancelled") {
+        return t("nomadnet.download_cancelled");
+    }
+    if (item.status === "queued") {
+        return t("nomadnet.download_status_queued");
+    }
+    const parts = [`${percent(item)}%`];
+    if (item.bytesPerSecond) {
+        parts.push(Utils.formatBytesPerSecond(item.bytesPerSecond));
+    }
+    const eta = displayDownloadEta(item, nomadDownloads.now);
+    if (eta == null) {
+        const phase = phaseLabel(item.phase);
+        parts.push(phase || t("nomadnet.download_time_unknown"));
+    } else {
+        parts.push(t("nomadnet.download_time_left", { time: formatDownloadEta(eta) }));
+    }
+    return parts.join(" · ");
+}
+
+function toggle() {
+    if (open.value) {
+        close();
+        return;
+    }
+    openMenu();
+}
+
+function openMenu() {
+    open.value = true;
+    nextTick(() => positionMenu());
+}
+
+function close() {
+    open.value = false;
+}
+
+function positionMenu() {
+    const el = button.value;
+    if (!el || typeof el.getBoundingClientRect !== "function") {
+        return;
+    }
+    const rect = el.getBoundingClientRect();
+    menuTop.value = rect.bottom + 4;
+    menuRight.value = Math.max(8, window.innerWidth - rect.right);
+}
 </script>

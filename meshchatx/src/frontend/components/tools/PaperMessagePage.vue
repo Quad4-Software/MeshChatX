@@ -263,7 +263,9 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import QRCode from "qrcode";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import WebSocketConnection from "../../js/WebSocketConnection";
@@ -280,283 +282,219 @@ import ToolsPageHeader from "./ToolsPageHeader.vue";
 import { onWsEvent, offWsEvent } from "../../js/registries/wsEventRegistry";
 import { apiPath, WS_EVENTS } from "../../js/constants";
 
-export default {
-    name: "PaperMessagePage",
-    components: { MaterialDesignIcon, ToolsPageHeader },
-    data() {
-        return {
-            destinationHash: "",
-            title: "",
-            content: "",
-            isGenerating: false,
-            generatedUri: null,
-            ingestUri: "",
-            isSending: false,
-            isIngestScannerModalOpen: false,
-            ingestScannerError: null,
-            ingestScannerStream: null,
-            ingestScannerAnimationFrame: null,
-            generateTimeout: null,
-        };
-    },
-    computed: {
-        canGenerate() {
-            return this.destinationHash.length === 32 && this.content.length > 0;
-        },
-        cameraSupported() {
-            return isCameraSupported();
-        },
-    },
-    mounted() {
-        onWsEvent(WS_EVENTS.LXM_GENERATE_PAPER_URI_RESULT, this.onGeneratePaperUriResult);
-        onWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, this.onIngestUriResult);
-    },
-    beforeUnmount() {
-        offWsEvent(WS_EVENTS.LXM_GENERATE_PAPER_URI_RESULT, this.onGeneratePaperUriResult);
-        offWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, this.onIngestUriResult);
-        this.isIngestScannerModalOpen = false;
-        this.stopIngestScanner();
-        clearTimeout(this.generateTimeout);
-    },
-    methods: {
-        onGeneratePaperUriResult(json) {
-            this.isGenerating = false;
-            clearTimeout(this.generateTimeout);
-            if (json.status === "success") {
-                this.generatedUri = json.uri;
-                this.$nextTick(() => {
-                    this.renderQRCode();
-                });
-            } else {
-                ToastUtils.error(json.message);
-            }
-        },
-        onIngestUriResult(json) {
-            if (json.status === "success") {
-                this.ingestUri = "";
-            }
-        },
-        async generatePaperMessage() {
-            if (!this.canGenerate) return;
+defineOptions({ name: "PaperMessagePage" });
 
-            this.isGenerating = true;
-            this.generatedUri = null;
+const { t } = useI18n({ useScope: "global" });
 
-            const sent = WebSocketConnection.send(
-                JSON.stringify({
-                    type: "lxm.generate_paper_uri",
-                    destination_hash: this.destinationHash,
-                    content: this.content,
-                    title: this.title,
-                })
-            );
-            if (!sent) {
-                this.isGenerating = false;
-                ToastUtils.error(this.$t("messages.failed_generate_paper_uri"));
+const qrcode = ref(null);
+const ingestScannerVideo = ref(null);
+const destinationHash = ref("");
+const title = ref("");
+const content = ref("");
+const isGenerating = ref(false);
+const generatedUri = ref(null);
+const ingestUri = ref("");
+const isSending = ref(false);
+const isIngestScannerModalOpen = ref(false);
+const ingestScannerError = ref(null);
+const ingestScannerStream = ref(null);
+const ingestScannerAnimationFrame = ref(null);
+const generateTimeout = ref(null);
+
+const canGenerate = computed(() => destinationHash.value.length === 32 && content.value.length > 0);
+const cameraSupported = computed(() => isCameraSupported());
+
+function onGeneratePaperUriResult(json) {
+    isGenerating.value = false;
+    clearTimeout(generateTimeout.value);
+    if (json.status === "success") {
+        generatedUri.value = json.uri;
+        nextTick(() => {
+            renderQRCode();
+        });
+    } else {
+        ToastUtils.error(json.message);
+    }
+}
+
+function onIngestUriResult(json) {
+    if (json.status === "success") {
+        ingestUri.value = "";
+    }
+}
+
+async function generatePaperMessage() {
+    if (!canGenerate.value) return;
+
+    isGenerating.value = true;
+    generatedUri.value = null;
+
+    const sent = WebSocketConnection.send(
+        JSON.stringify({
+            type: "lxm.generate_paper_uri",
+            destination_hash: destinationHash.value,
+            content: content.value,
+            title: title.value,
+        })
+    );
+    if (!sent) {
+        isGenerating.value = false;
+        ToastUtils.error(t("messages.failed_generate_paper_uri"));
+        return;
+    }
+    clearTimeout(generateTimeout.value);
+    generateTimeout.value = setTimeout(() => {
+        isGenerating.value = false;
+    }, 30000);
+}
+
+async function renderQRCode() {
+    if (!generatedUri.value || !qrcode.value) return;
+
+    try {
+        await QRCode.toCanvas(qrcode.value, generatedUri.value, {
+            width: 256,
+            margin: 2,
+            color: {
+                dark: "#000000",
+                light: "#ffffff",
+            },
+            errorCorrectionLevel: "L",
+        });
+
+        const el = qrcode.value;
+        if (el) {
+            el.style.maxWidth = "100%";
+            el.style.height = "auto";
+            el.classList.add("rounded-lg");
+        }
+    } catch (err) {
+        console.error("Failed to render QR code:", err);
+        ToastUtils.error(t("messages.failed_render_qr"));
+    }
+}
+
+async function ingestPaperMessage() {
+    if (!ingestUri.value) return;
+
+    WebSocketConnection.send(
+        JSON.stringify({
+            type: "lxm.ingest_uri",
+            uri: ingestUri.value,
+        })
+    );
+}
+
+async function pasteFromClipboard() {
+    try {
+        ingestUri.value = await navigator.clipboard.readText();
+    } catch {
+        ToastUtils.error(t("messages.failed_read_clipboard"));
+    }
+}
+
+async function openIngestScannerModal() {
+    ingestScannerError.value = null;
+    isIngestScannerModalOpen.value = true;
+    await nextTick();
+    await startIngestScanner();
+}
+
+function closeIngestScannerModal() {
+    isIngestScannerModalOpen.value = false;
+    stopIngestScanner();
+}
+
+async function startIngestScanner() {
+    if (!cameraSupported.value) {
+        ingestScannerError.value = t("messages.camera_not_supported");
+        return;
+    }
+    try {
+        const stream = await startCameraStream();
+        ingestScannerStream.value = stream;
+        const video = ingestScannerVideo.value;
+        if (!(await attachStreamToVideo(stream, video))) {
+            ingestScannerError.value = t("messages.camera_failed");
+            stopIngestScanner();
+            return;
+        }
+        detectIngestQrLoop();
+    } catch (e) {
+        ingestScannerError.value = describeCameraError(e);
+    }
+}
+
+function detectIngestQrLoop() {
+    if (!isIngestScannerModalOpen.value) return;
+    const video = ingestScannerVideo.value;
+    decodeQrFromVideo(video)
+        .then((qr) => {
+            if (!isIngestScannerModalOpen.value) {
                 return;
             }
-            // A dropped reply must not leave the button disabled forever.
-            clearTimeout(this.generateTimeout);
-            this.generateTimeout = setTimeout(() => {
-                this.isGenerating = false;
-            }, 30000);
-        },
-        async renderQRCode() {
-            if (!this.generatedUri || !this.$refs.qrcode) return;
-
-            try {
-                await QRCode.toCanvas(this.$refs.qrcode, this.generatedUri, {
-                    width: 256,
-                    margin: 2,
-                    color: {
-                        dark: "#000000",
-                        light: "#ffffff",
-                    },
-                    errorCorrectionLevel: "L",
-                });
-
-                const el = this.$refs.qrcode;
-                if (el) {
-                    el.style.maxWidth = "100%";
-                    el.style.height = "auto";
-                    el.classList.add("rounded-lg");
-                }
-            } catch (err) {
-                console.error("Failed to render QR code:", err);
-                ToastUtils.error(this.$t("messages.failed_render_qr"));
-            }
-        },
-        async ingestPaperMessage() {
-            if (!this.ingestUri) return;
-
-            WebSocketConnection.send(
-                JSON.stringify({
-                    type: "lxm.ingest_uri",
-                    uri: this.ingestUri,
-                })
-            );
-        },
-        async pasteFromClipboard() {
-            try {
-                this.ingestUri = await navigator.clipboard.readText();
-            } catch {
-                ToastUtils.error(this.$t("messages.failed_read_clipboard"));
-            }
-        },
-        async openIngestScannerModal() {
-            this.ingestScannerError = null;
-            this.isIngestScannerModalOpen = true;
-            await this.$nextTick();
-            await this.startIngestScanner();
-        },
-        closeIngestScannerModal() {
-            this.isIngestScannerModalOpen = false;
-            this.stopIngestScanner();
-        },
-        async startIngestScanner() {
-            if (!this.cameraSupported) {
-                this.ingestScannerError = this.$t("messages.camera_not_supported");
+            if (!qr) {
+                ingestScannerAnimationFrame.value = requestAnimationFrame(() => detectIngestQrLoop());
                 return;
             }
-            try {
-                const stream = await startCameraStream();
-                this.ingestScannerStream = stream;
-                const video = this.$refs.ingestScannerVideo;
-                if (!(await attachStreamToVideo(stream, video))) {
-                    this.ingestScannerError = this.$t("messages.camera_failed");
-                    this.stopIngestScanner();
-                    return;
-                }
-                this.detectIngestQrLoop();
-            } catch (e) {
-                this.ingestScannerError = this.describeCameraError(e);
-            }
-        },
-        detectIngestQrLoop() {
-            if (!this.isIngestScannerModalOpen) return;
-            const video = this.$refs.ingestScannerVideo;
-            decodeQrFromVideo(video)
-                .then((qr) => {
-                    if (!this.isIngestScannerModalOpen) {
-                        return;
-                    }
-                    if (!qr) {
-                        this.ingestScannerAnimationFrame = requestAnimationFrame(() => this.detectIngestQrLoop());
-                        return;
-                    }
-                    if (!/^lxm(a|f)?:\/\//i.test(qr)) {
-                        ToastUtils.error(this.$t("messages.invalid_qr_uri"));
-                        this.ingestScannerAnimationFrame = requestAnimationFrame(() => this.detectIngestQrLoop());
-                        return;
-                    }
-                    this.ingestUri = qr;
-                    this.closeIngestScannerModal();
-                    this.ingestPaperMessage();
-                })
-                .catch(() => {
-                    if (this.isIngestScannerModalOpen) {
-                        this.ingestScannerAnimationFrame = requestAnimationFrame(() => this.detectIngestQrLoop());
-                    }
-                });
-        },
-        stopIngestScanner() {
-            if (this.ingestScannerAnimationFrame) {
-                cancelAnimationFrame(this.ingestScannerAnimationFrame);
-                this.ingestScannerAnimationFrame = null;
-            }
-            if (this.ingestScannerStream) {
-                this.ingestScannerStream.getTracks().forEach((track) => track.stop());
-                this.ingestScannerStream = null;
-            }
-        },
-        describeCameraError(error) {
-            return describeQrCameraError(error, {
-                permissionDenied: this.$t("messages.camera_permission_denied"),
-                notFound: this.$t("messages.camera_not_found"),
-                failed: this.$t("messages.camera_failed"),
-            });
-        },
-        async copyUri() {
-            try {
-                await navigator.clipboard.writeText(this.generatedUri);
-                ToastUtils.success(this.$t("messages.uri_copied"));
-            } catch {
-                ToastUtils.error(this.$t("messages.failed_copy_uri"));
-            }
-        },
-        downloadQRCode() {
-            const canvas = this.$refs.qrcode;
-            if (!canvas) return;
-
-            const dataUrl = canvas.toDataURL("image/png");
-            if (dataUrl) {
-                const link = document.createElement("a");
-                link.download = `lxmf-paper-message-${Date.now()}.png`;
-                link.href = dataUrl;
-                link.click();
-            }
-        },
-        async sendPaperMessage() {
-            if (!this.destinationHash || !this.generatedUri) return;
-
-            try {
-                this.isSending = true;
-
-                // build lxmf message
-                const lxmf_message = {
-                    destination_hash: this.destinationHash,
-                    content: `Please scan the attached Paper Message or manually ingest this URI: ${this.generatedUri}`,
-                    fields: {},
-                };
-
-                // get data url from canvas if available
-                const canvas = this.$refs.qrcode;
-                if (canvas) {
-                    const dataUrl = canvas.toDataURL("image/png");
-                    const imageBytes = dataUrl.split(",")[1];
-                    lxmf_message.fields.image = {
-                        image_type: "png",
-                        image_bytes: imageBytes,
-                        name: "paper_message_qr.png",
-                    };
-                }
-
-                // send message
-                const response = await window.api.post(apiPath("/lxmf-messages/send"), {
-                    delivery_method: "opportunistic",
-                    lxmf_message: lxmf_message,
-                });
-
-                if (response.data.lxmf_message) {
-                    ToastUtils.success(this.$t("messages.paper_message_sent"));
-                    this.generatedUri = null;
-                    this.destinationHash = "";
-                    this.content = "";
-                    this.title = "";
-                } else {
-                    ToastUtils.error(response.data.message || "Failed to send paper message");
-                }
-            } catch (err) {
-                console.error("Failed to send paper message:", err);
-                ToastUtils.error(this.$t("messages.failed_send_paper"));
-            } finally {
-                this.isSending = false;
-            }
-        },
-        printQRCode() {
-            const canvas = this.$refs.qrcode;
-            if (!canvas) return;
-
-            const dataUrl = canvas.toDataURL("image/png");
-            if (!dataUrl) return;
-
-            const printWindow = window.open("", "_blank");
-            if (!printWindow) {
-                ToastUtils.error("Pop-up blocked. Please allow pop-ups to print.");
+            if (!/^lxm(a|f)?:\/\//i.test(qr)) {
+                ToastUtils.error(t("messages.invalid_qr_uri"));
+                ingestScannerAnimationFrame.value = requestAnimationFrame(() => detectIngestQrLoop());
                 return;
             }
+            ingestUri.value = qr;
+            closeIngestScannerModal();
+            ingestPaperMessage();
+        })
+        .catch(() => {
+            if (isIngestScannerModalOpen.value) {
+                ingestScannerAnimationFrame.value = requestAnimationFrame(() => detectIngestQrLoop());
+            }
+        });
+}
 
-            printWindow.document.write(`
+function stopIngestScanner() {
+    if (ingestScannerAnimationFrame.value) {
+        cancelAnimationFrame(ingestScannerAnimationFrame.value);
+        ingestScannerAnimationFrame.value = null;
+    }
+    if (ingestScannerStream.value) {
+        ingestScannerStream.value.getTracks().forEach((track) => track.stop());
+        ingestScannerStream.value = null;
+    }
+}
+
+function describeCameraError(error) {
+    return describeQrCameraError(error, {
+        permissionDenied: t("messages.camera_permission_denied"),
+        notFound: t("messages.camera_not_found"),
+        failed: t("messages.camera_failed"),
+    });
+}
+
+async function copyUri() {
+    try {
+        await navigator.clipboard.writeText(generatedUri.value);
+        ToastUtils.success(t("messages.uri_copied"));
+    } catch {
+        ToastUtils.error(t("messages.failed_copy_uri"));
+    }
+}
+
+function printQRCode() {
+    const canvas = qrcode.value;
+    if (!canvas) return;
+
+    const dataUrl = canvas.toDataURL("image/png");
+    if (!dataUrl) return;
+
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+        ToastUtils.error("Pop-up blocked. Please allow pop-ups to print.");
+        return;
+    }
+
+    printWindow.document.write(`
                 <html>
                     <head>
                         <title>LXMF Paper Message</title>
@@ -570,16 +508,118 @@ export default {
                     <body>
                         <h1>LXMF Paper Message</h1>
                         <img src="${Utils.escapeHtml(dataUrl)}" />
-                        <div class="hash">Recipient: ${Utils.escapeHtml(this.destinationHash)}</div>
+                        <div class="hash">Recipient: ${Utils.escapeHtml(destinationHash.value)}</div>
                         <p>Scan this code with an LXMF-compatible app to read the message.</p>
                         <script>window.onload = () => { window.print(); window.close(); }</scr' + 'ipt>
                     </body>
                 </html>
             `);
-            printWindow.document.close();
-        },
-    },
-};
+    printWindow.document.close();
+}
+
+function downloadQRCode() {
+    const canvas = qrcode.value;
+    if (!canvas) return;
+
+    const dataUrl = canvas.toDataURL("image/png");
+    if (dataUrl) {
+        const link = document.createElement("a");
+        link.download = `lxmf-paper-message-${Date.now()}.png`;
+        link.href = dataUrl;
+        link.click();
+    }
+}
+
+async function sendPaperMessage() {
+    if (!destinationHash.value || !generatedUri.value) return;
+
+    try {
+        isSending.value = true;
+
+        const lxmf_message = {
+            destination_hash: destinationHash.value,
+            content: `Please scan the attached Paper Message or manually ingest this URI: ${generatedUri.value}`,
+            fields: {},
+        };
+
+        const canvas = qrcode.value;
+        if (canvas) {
+            const dataUrl = canvas.toDataURL("image/png");
+            const imageBytes = dataUrl.split(",")[1];
+            lxmf_message.fields.image = {
+                image_type: "png",
+                image_bytes: imageBytes,
+                name: "paper_message_qr.png",
+            };
+        }
+
+        const response = await window.api.post(apiPath("/lxmf-messages/send"), {
+            delivery_method: "opportunistic",
+            lxmf_message: lxmf_message,
+        });
+
+        if (response.data.lxmf_message) {
+            ToastUtils.success(t("messages.paper_message_sent"));
+            generatedUri.value = null;
+            destinationHash.value = "";
+            content.value = "";
+            title.value = "";
+        } else {
+            ToastUtils.error(response.data.message || "Failed to send paper message");
+        }
+    } catch (err) {
+        console.error("Failed to send paper message:", err);
+        ToastUtils.error(t("messages.failed_send_paper"));
+    } finally {
+        isSending.value = false;
+    }
+}
+
+onMounted(() => {
+    onWsEvent(WS_EVENTS.LXM_GENERATE_PAPER_URI_RESULT, onGeneratePaperUriResult);
+    onWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, onIngestUriResult);
+});
+
+onBeforeUnmount(() => {
+    offWsEvent(WS_EVENTS.LXM_GENERATE_PAPER_URI_RESULT, onGeneratePaperUriResult);
+    offWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, onIngestUriResult);
+    isIngestScannerModalOpen.value = false;
+    stopIngestScanner();
+    clearTimeout(generateTimeout.value);
+});
+
+defineExpose({
+    destinationHash,
+    title,
+    content,
+    isGenerating,
+    generatedUri,
+    ingestUri,
+    isSending,
+    isIngestScannerModalOpen,
+    ingestScannerError,
+    ingestScannerStream,
+    ingestScannerAnimationFrame,
+    generateTimeout,
+    canGenerate,
+    cameraSupported,
+    onGeneratePaperUriResult,
+    onIngestUriResult,
+    generatePaperMessage,
+    renderQRCode,
+    ingestPaperMessage,
+    pasteFromClipboard,
+    openIngestScannerModal,
+    closeIngestScannerModal,
+    startIngestScanner,
+    detectIngestQrLoop,
+    stopIngestScanner,
+    describeCameraError,
+    copyUri,
+    printQRCode,
+    downloadQRCode,
+    sendPaperMessage,
+});
 </script>
 
 <style scoped>

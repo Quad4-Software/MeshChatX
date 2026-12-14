@@ -384,7 +384,9 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
 import Utils from "../../js/Utils";
@@ -392,247 +394,270 @@ import { apiPath } from "../../js/constants";
 
 const POLL_MS = 3000;
 
-export default {
-    name: "TrafficPage",
-    components: { MaterialDesignIcon, ToolsPageHeader },
-    data() {
-        return {
-            data: null,
-            error: null,
-            isLoading: false,
-            isRefreshing: false,
-            pollTimer: null,
-            paused: false,
-            sparkHover: null,
-        };
-    },
-    computed: {
-        hints() {
-            return this.data?.hints || [];
-        },
-        componentRows() {
-            return this.data?.components || [];
-        },
-        peerRows() {
-            return this.data?.peers || [];
-        },
-        // Both series share one vertical scale so their heights compare
-        // honestly. Per-series scaling made a trickle look like a flood.
-        sparkGeometry() {
-            const rows = this.data?.history || [];
-            if (rows.length < 2) {
-                return { tx: null, rx: null, areaTx: null, areaRx: null, max: 1, rows };
-            }
-            let max = 1;
-            for (const row of rows) {
-                max = Math.max(max, row.tx_bps || 0, row.rx_bps || 0);
-            }
-            const points = (field) =>
-                rows
-                    .map((row, i) => {
-                        const x = (i / (rows.length - 1)) * 320;
-                        const y = 78 - ((row[field] || 0) / max) * 72;
-                        return `${x.toFixed(1)},${y.toFixed(1)}`;
-                    })
-                    .join(" ");
-            const tx = points("tx_bps");
-            const rx = points("rx_bps");
-            return {
-                tx,
-                rx,
-                areaTx: `0,79 ${tx} 320,79`,
-                areaRx: `0,79 ${rx} 320,79`,
-                max,
-                rows,
-            };
-        },
-        sparklineTx() {
-            return this.sparkGeometry.tx;
-        },
-        sparklineRx() {
-            return this.sparkGeometry.rx;
-        },
-        sparkAreaTx() {
-            return this.sparkGeometry.areaTx;
-        },
-        sparkAreaRx() {
-            return this.sparkGeometry.areaRx;
-        },
-        transferRows() {
-            return this.data?.transfers || [];
-        },
-        componentLabels() {
-            const map = {};
-            for (const row of this.data?.components || []) {
-                if (row.id) {
-                    map[row.id] = row.label || row.id;
-                }
-            }
-            return map;
-        },
-        peersNote() {
-            const total = this.data?.peers_total || 0;
-            const shown = this.peerRows.length;
-            if (!total || total <= shown) {
-                return "";
-            }
-            return this.$t("traffic.peers_note", { shown, total });
-        },
-        sparkTooltipStyle() {
-            const pct = this.sparkHover?.pct ?? 0;
-            let translate = "-50%";
-            if (pct < 18) {
-                translate = "0";
-            } else if (pct > 82) {
-                translate = "-100%";
-            }
-            return {
-                left: `${pct}%`,
-                transform: `translateX(${translate})`,
-            };
-        },
-        sparkHoverLeftPct() {
-            return `${((this.sparkHover?.x ?? 0) / 320) * 100}%`;
-        },
-        sparkHoverTxPct() {
-            return `${((this.sparkHover?.yTx ?? 0) / 80) * 100}%`;
-        },
-        sparkHoverRxPct() {
-            return `${((this.sparkHover?.yRx ?? 0) / 80) * 100}%`;
-        },
-        lastUpdatedLabel() {
-            const t = this.data?.updated_at;
-            if (!t) return "";
-            const ago = Math.max(0, Math.round(Date.now() / 1000 - t));
-            return this.$t("traffic.updated_seconds_ago", { s: ago });
-        },
-    },
-    async mounted() {
-        await this.refresh();
-        this.pollTimer = setInterval(() => {
-            if (this.paused) {
-                return;
-            }
-            // A hidden tab has no reader: skip the poll instead of paying
-            // for a full payload every interval.
-            if (typeof document !== "undefined" && document.hidden) {
-                return;
-            }
-            this.refresh();
-        }, POLL_MS);
-    },
-    beforeUnmount() {
-        if (this.pollTimer) {
-            clearInterval(this.pollTimer);
-            this.pollTimer = null;
+defineOptions({ name: "TrafficPage" });
+
+const { t } = useI18n({ useScope: "global" });
+
+const data = ref(null);
+const error = ref(null);
+const isLoading = ref(false);
+const isRefreshing = ref(false);
+const pollTimer = ref(null);
+const paused = ref(false);
+const sparkHover = ref(null);
+
+const hints = computed(() => data.value?.hints || []);
+const componentRows = computed(() => data.value?.components || []);
+const peerRows = computed(() => data.value?.peers || []);
+
+const sparkGeometry = computed(() => {
+    const rows = data.value?.history || [];
+    if (rows.length < 2) {
+        return { tx: null, rx: null, areaTx: null, areaRx: null, max: 1, rows };
+    }
+    let max = 1;
+    for (const row of rows) {
+        max = Math.max(max, row.tx_bps || 0, row.rx_bps || 0);
+    }
+    const points = (field) =>
+        rows
+            .map((row, i) => {
+                const x = (i / (rows.length - 1)) * 320;
+                const y = 78 - ((row[field] || 0) / max) * 72;
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+            })
+            .join(" ");
+    const txLine = points("tx_bps");
+    const rxLine = points("rx_bps");
+    return {
+        tx: txLine,
+        rx: rxLine,
+        areaTx: `0,79 ${txLine} 320,79`,
+        areaRx: `0,79 ${rxLine} 320,79`,
+        max,
+        rows,
+    };
+});
+
+const sparklineTx = computed(() => sparkGeometry.value.tx);
+const sparklineRx = computed(() => sparkGeometry.value.rx);
+const sparkAreaTx = computed(() => sparkGeometry.value.areaTx);
+const sparkAreaRx = computed(() => sparkGeometry.value.areaRx);
+const transferRows = computed(() => data.value?.transfers || []);
+
+const componentLabels = computed(() => {
+    const map = {};
+    for (const row of data.value?.components || []) {
+        if (row.id) {
+            map[row.id] = row.label || row.id;
         }
-    },
-    methods: {
-        async refresh(manual = false) {
-            if (this.isLoading) return;
-            this.isLoading = true;
-            if (manual) {
-                this.isRefreshing = true;
-            }
-            try {
-                const response = await window.api.get(apiPath("/reticulum/traffic"));
-                this.data = response?.data || null;
-                this.error = null;
-            } catch {
-                this.error = this.$t("traffic.load_failed");
-            } finally {
-                this.isLoading = false;
-                this.isRefreshing = false;
-            }
-        },
-        sparkPeak(field) {
-            const rows = this.data?.history || [];
-            if (!rows.length) return 0;
-            return Math.max(...rows.map((r) => r[field] || 0));
-        },
-        onSparkMove(event) {
-            const rows = this.sparkGeometry.rows;
-            if (rows.length < 2) {
-                this.sparkHover = null;
-                return;
-            }
-            const svg = event.currentTarget;
-            const rect = svg?.getBoundingClientRect?.();
-            if (!rect || !rect.width) {
-                return;
-            }
-            const touch = event.touches && event.touches[0];
-            const clientX = touch ? touch.clientX : event.clientX;
-            if (typeof clientX !== "number") {
-                return;
-            }
-            const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-            const index = Math.round(ratio * (rows.length - 1));
-            const row = rows[index];
-            if (!row) {
-                return;
-            }
-            const max = this.sparkGeometry.max;
-            const y = (value) => 78 - ((value || 0) / max) * 72;
-            const at = row.t
-                ? new Date(row.t * 1000).toLocaleTimeString()
-                : this.$t("traffic.updated_seconds_ago", { s: 0 });
-            this.sparkHover = {
-                index,
-                pct: ratio * 100,
-                x: (index / (rows.length - 1)) * 320,
-                yTx: y(row.tx_bps),
-                yRx: y(row.rx_bps),
-                tx_bps: row.tx_bps || 0,
-                rx_bps: row.rx_bps || 0,
-                time: at,
-                topLabel: row.top ? this.componentLabel(row.top) : "",
-            };
-        },
-        onSparkLeave() {
-            this.sparkHover = null;
-        },
-        componentLabel(id) {
-            if (!id) {
-                return "";
-            }
-            const key = `traffic.components.${id}`;
-            const translated = this.$t(key);
-            return translated === key ? this.componentLabels[id] || id : translated;
-        },
-        togglePause() {
-            this.paused = !this.paused;
-        },
-        dirRate(up, down) {
-            return `${this.formatRate(up || 0)} / ${this.formatRate(down || 0)}`;
-        },
-        dataRate(row, dir) {
-            // interface payload = total minus announce and propagated bytes
-            const total = dir === "tx" ? row.tx_bps || 0 : row.rx_bps || 0;
-            const overhead =
-                (dir === "tx" ? row.announce_tx_bps || 0 : row.announce_rx_bps || 0) +
-                (dir === "tx" ? row.propagated_tx_bps || 0 : row.propagated_rx_bps || 0);
-            return Math.max(0, total - overhead);
-        },
-        peerComponentLabels(row) {
-            const comps = row.components || {};
-            return Object.keys(comps)
-                .filter((k) => comps[k] && (comps[k].tx || comps[k].rx))
-                .map((k) => this.componentLabel(k))
-                .join(", ");
-        },
-        formatBytes(value) {
-            return Utils.formatBytes(value || 0);
-        },
-        formatRate(value) {
-            return Utils.formatBytesPerSecond(value || 0);
-        },
-        hintText(hint) {
-            const key = `traffic.hints.${hint.id}`;
-            const params = hint.params || {};
-            const translated = this.$t(key, params);
-            return translated === key ? hint.id : translated;
-        },
-    },
-};
+    }
+    return map;
+});
+
+const peersNote = computed(() => {
+    const total = data.value?.peers_total || 0;
+    const shown = peerRows.value.length;
+    if (!total || total <= shown) {
+        return "";
+    }
+    return t("traffic.peers_note", { shown, total });
+});
+
+const sparkTooltipStyle = computed(() => {
+    const pct = sparkHover.value?.pct ?? 0;
+    let translate = "-50%";
+    if (pct < 18) {
+        translate = "0";
+    } else if (pct > 82) {
+        translate = "-100%";
+    }
+    return {
+        left: `${pct}%`,
+        transform: `translateX(${translate})`,
+    };
+});
+
+const sparkHoverLeftPct = computed(() => `${((sparkHover.value?.x ?? 0) / 320) * 100}%`);
+const sparkHoverTxPct = computed(() => `${((sparkHover.value?.yTx ?? 0) / 80) * 100}%`);
+const sparkHoverRxPct = computed(() => `${((sparkHover.value?.yRx ?? 0) / 80) * 100}%`);
+
+const lastUpdatedLabel = computed(() => {
+    const updatedAt = data.value?.updated_at;
+    if (!updatedAt) return "";
+    const ago = Math.max(0, Math.round(Date.now() / 1000 - updatedAt));
+    return t("traffic.updated_seconds_ago", { s: ago });
+});
+
+async function refresh(manual = false) {
+    if (isLoading.value) return;
+    isLoading.value = true;
+    if (manual) {
+        isRefreshing.value = true;
+    }
+    try {
+        const response = await window.api.get(apiPath("/reticulum/traffic"));
+        data.value = response?.data || null;
+        error.value = null;
+    } catch {
+        error.value = t("traffic.load_failed");
+    } finally {
+        isLoading.value = false;
+        isRefreshing.value = false;
+    }
+}
+
+function sparkPeak(field) {
+    const rows = data.value?.history || [];
+    if (!rows.length) return 0;
+    return Math.max(...rows.map((r) => r[field] || 0));
+}
+
+function onSparkMove(event) {
+    const rows = sparkGeometry.value.rows;
+    if (rows.length < 2) {
+        sparkHover.value = null;
+        return;
+    }
+    const svg = event.currentTarget;
+    const rect = svg?.getBoundingClientRect?.();
+    if (!rect || !rect.width) {
+        return;
+    }
+    const touch = event.touches && event.touches[0];
+    const clientX = touch ? touch.clientX : event.clientX;
+    if (typeof clientX !== "number") {
+        return;
+    }
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const index = Math.round(ratio * (rows.length - 1));
+    const row = rows[index];
+    if (!row) {
+        return;
+    }
+    const max = sparkGeometry.value.max;
+    const y = (value) => 78 - ((value || 0) / max) * 72;
+    const at = row.t ? new Date(row.t * 1000).toLocaleTimeString() : t("traffic.updated_seconds_ago", { s: 0 });
+    sparkHover.value = {
+        index,
+        pct: ratio * 100,
+        x: (index / (rows.length - 1)) * 320,
+        yTx: y(row.tx_bps),
+        yRx: y(row.rx_bps),
+        tx_bps: row.tx_bps || 0,
+        rx_bps: row.rx_bps || 0,
+        time: at,
+        topLabel: row.top ? componentLabel(row.top) : "",
+    };
+}
+
+function onSparkLeave() {
+    sparkHover.value = null;
+}
+
+function componentLabel(id) {
+    if (!id) {
+        return "";
+    }
+    const key = `traffic.components.${id}`;
+    const translated = t(key);
+    return translated === key ? componentLabels.value[id] || id : translated;
+}
+
+function togglePause() {
+    paused.value = !paused.value;
+}
+
+function dirRate(up, down) {
+    return `${formatRate(up || 0)} / ${formatRate(down || 0)}`;
+}
+
+function dataRate(row, dir) {
+    const total = dir === "tx" ? row.tx_bps || 0 : row.rx_bps || 0;
+    const overhead =
+        (dir === "tx" ? row.announce_tx_bps || 0 : row.announce_rx_bps || 0) +
+        (dir === "tx" ? row.propagated_tx_bps || 0 : row.propagated_rx_bps || 0);
+    return Math.max(0, total - overhead);
+}
+
+function peerComponentLabels(row) {
+    const comps = row.components || {};
+    return Object.keys(comps)
+        .filter((k) => comps[k] && (comps[k].tx || comps[k].rx))
+        .map((k) => componentLabel(k))
+        .join(", ");
+}
+
+function formatBytes(value) {
+    return Utils.formatBytes(value || 0);
+}
+
+function formatRate(value) {
+    return Utils.formatBytesPerSecond(value || 0);
+}
+
+function hintText(hint) {
+    const key = `traffic.hints.${hint.id}`;
+    const params = hint.params || {};
+    const translated = t(key, params);
+    return translated === key ? hint.id : translated;
+}
+
+onMounted(async () => {
+    await refresh();
+    pollTimer.value = setInterval(() => {
+        if (paused.value) {
+            return;
+        }
+        if (typeof document !== "undefined" && document.hidden) {
+            return;
+        }
+        refresh();
+    }, POLL_MS);
+});
+
+onBeforeUnmount(() => {
+    if (pollTimer.value) {
+        clearInterval(pollTimer.value);
+        pollTimer.value = null;
+    }
+});
+
+defineExpose({
+    data,
+    error,
+    isLoading,
+    isRefreshing,
+    pollTimer,
+    paused,
+    sparkHover,
+    hints,
+    componentRows,
+    peerRows,
+    sparkGeometry,
+    sparklineTx,
+    sparklineRx,
+    sparkAreaTx,
+    sparkAreaRx,
+    transferRows,
+    componentLabels,
+    peersNote,
+    sparkTooltipStyle,
+    sparkHoverLeftPct,
+    sparkHoverTxPct,
+    sparkHoverRxPct,
+    lastUpdatedLabel,
+    refresh,
+    sparkPeak,
+    onSparkMove,
+    onSparkLeave,
+    componentLabel,
+    togglePause,
+    dirRate,
+    dataRate,
+    peerComponentLabels,
+    formatBytes,
+    formatRate,
+    hintText,
+});
 </script>

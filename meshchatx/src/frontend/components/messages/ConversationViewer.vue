@@ -576,7 +576,7 @@
                                 </div>
                                 <textarea
                                     id="message-input"
-                                    ref="message-input"
+                                    ref="messageInput"
                                     v-model="newMessageText"
                                     :readonly="isTranslatingMessage"
                                     class="composer-textarea bg-transparent border-0 text-sem-fg text-sm block flex-1 min-w-0 px-2 py-2.5 resize-none transition-all placeholder:text-sem-fg-muted min-h-[40px] max-h-[200px] overflow-y-auto leading-snug focus:outline-none focus:ring-0"
@@ -690,7 +690,7 @@
                                         @drop.prevent.stop="onStickerPanelDrop"
                                     >
                                         <input
-                                            ref="sticker-upload-input"
+                                            ref="stickerUploadInput"
                                             type="file"
                                             accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,video/webm,application/x-tgsticker,.png,.jpg,.jpeg,.gif,.webp,.bmp,.webm,.tgs"
                                             multiple
@@ -769,7 +769,7 @@
                                         @drop.prevent.stop="onGifPanelDrop"
                                     >
                                         <input
-                                            ref="gif-upload-input"
+                                            ref="gifUploadInput"
                                             type="file"
                                             accept="image/gif,image/webp,.gif,.webp"
                                             multiple
@@ -930,7 +930,7 @@
                         <!-- hidden AddImageButton keeps the addImage(quality) API the
                              paperclip menu calls; its own button is not shown. -->
                         <div class="hidden">
-                            <AddImageButton ref="add-image-button" @add-image="onImageSelected" />
+                            <AddImageButton ref="addImageButton" @add-image="onImageSelected" />
                         </div>
                     </div>
                 </div>
@@ -938,9 +938,9 @@
         </div>
 
         <!-- hidden file input for selecting files -->
-        <input ref="file-input" type="file" multiple style="display: none" @change="onFileInputChange" />
+        <input ref="fileInput" type="file" multiple style="display: none" @change="onFileInputChange" />
         <!-- hidden video input for the mobile attachments menu -->
-        <input ref="video-input" type="file" accept="video/*" style="display: none" @change="onFileInputChange" />
+        <input ref="videoInput" type="file" accept="video/*" style="display: none" @change="onFileInputChange" />
 
         <!-- Message Context Menu (Teleport to body to avoid overflow clipping) -->
         <Teleport to="body">
@@ -1212,7 +1212,7 @@
                     </div>
                     <input
                         id="compose-input"
-                        ref="compose-input"
+                        ref="composeInput"
                         v-model="composeAddress"
                         :readonly="isTranslatingMessage"
                         type="text"
@@ -1671,9 +1671,7 @@
     </Transition>
 </template>
 
-<script>
-import { getCurrentInstance } from "vue";
-import { mapStores } from "pinia";
+<script setup>
 import { useConfigStore } from "../../js/stores/configStore";
 import { useUnreadStore } from "../../js/stores/unreadStore";
 import { useIdentityStore } from "../../js/stores/identityStore";
@@ -1799,6218 +1797,7097 @@ import { apiPath, EMITTER_EVENTS, STORAGE_KEYS, WS_EVENTS } from "../../js/const
 import * as gifsApi from "../../js/api/gifs.js";
 import * as lxmfMessagesApi from "../../js/api/lxmfMessages.js";
 import * as stickersApi from "../../js/api/stickers.js";
+import { getUiI18n, useTranslateUi } from "../../js/localeLoader.js";
+import {
+    computed,
+    getCurrentInstance,
+    isRef,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    reactive,
+    ref,
+    unref,
+    watch,
+} from "vue";
+defineOptions({ name: "ConversationViewer" });
+const props = defineProps({
+    config: {
+        type: Object,
+        required: false,
+        default: null,
+    },
+    myLxmfAddressHash: {
+        type: String,
+        required: false,
+        default: "",
+    },
+    selectedPeer: {
+        default: null,
+        validator(value) {
+            return value == null || (typeof value === "object" && !Array.isArray(value));
+        },
+    },
+    conversations: {
+        type: Array,
+        required: true,
+    },
+});
+const emit = defineEmits([
+    "close",
+    "reload-conversations",
+    "update:selectedPeer",
+    "update-peer-tracking",
+    "outbound-compose-enqueued",
+]);
+let _outboundQueue;
+let _outboundJobsByPendingHash;
+let _retryingPendingHashes;
+let _freshInboundFlowTimers;
+let _flowMsgListState;
+let _composerOverlayObserver;
+let _onWindowResize;
+let _visualViewport;
+let _markReadTarget;
+let _unmounted;
+let _paintedFirstPageFromCache;
+let _sendMessageChain;
+let _openConversationScrollPinTimer;
+let _markReadQueued;
+let _audioDecodeInFlight;
+let _audioLoadIdle;
+let _audioLoadTimer;
+let _chatHeadTrimQueued;
 
-export default {
-    name: "ConversationViewer",
-    components: {
-        AddImageButton,
-        ContextMenuDivider,
-        ContextMenuItem,
-        ContextMenuPanel,
-        ConversationPeerHeader,
-        MaterialDesignIcon,
-        SendMessageButton,
-        AddAudioButton,
-        AudioWaveformPlayer,
-        PaperMessageModal,
-        ShareContactModal,
-        ConversationImageModal,
-        LxmfUserIcon,
-        ConversationMessageEntry,
-        ConversationMessageListVirtual,
-        Skeleton,
-        StickerView,
-        InViewAnimatedImg,
-        TelemetryHistoryModal,
+const instance = getCurrentInstance();
+const ownerInstance = instance;
+let exposedSetupState = null;
+function callSpiable(name, fallback, ...args) {
+    const vm = ownerInstance?.proxy;
+    if (vm && typeof vm[name] === "function") {
+        return vm[name](...args);
+    }
+    const fn = exposedSetupState?.[name] ?? fallback;
+    return fn.apply(exposedSetupState ?? undefined, args);
+}
+function resolveRouter() {
+    return (getCurrentInstance() ?? ownerInstance)?.proxy?.$router;
+}
+function resolveRoute() {
+    return (getCurrentInstance() ?? ownerInstance)?.proxy?.$route;
+}
+const configStore = useConfigStore();
+const t = useTranslateUi();
+const conversationPeerHeader = ref(null);
+const composeInput = ref(null);
+const videoInput = ref(null);
+const fileInput = ref(null);
+const addImageButton = ref(null);
+const gifUploadInput = ref(null);
+const stickerUploadInput = ref(null);
+const messageInput = ref(null);
+const messagesScroll = ref(null);
+const messageListVirtual = ref(null);
+const reactionPickerPanel = ref(null);
+const composerOverlay = ref(null);
+const imageModal = ref(null);
+const peerPathSnapshot = ref(null);
+const deliveryHelptipCache = reactive({});
+const peerPathLoading = ref(false);
+const peerPathWarming = ref(false);
+const peerPathRequestSequence = ref(0);
+const selectedPeerLxmfStampInfo = ref(null);
+const selectedPeerSignalMetrics = ref(null);
+const pathfinderInProgress = ref(false);
+const lxmfMessagesRequestSequence = ref(0);
+const chatItems = ref([]);
+const displayGroupsNewestFirst = ref(null);
+const displayGroupsCachePeerItemCount = ref(-1);
+const displayGroupsCacheSignature = ref("");
+const isLoadingPrevious = ref(false);
+const loadPreviousInFlight = ref(0);
+const hasMorePrevious = ref(true);
+const chatWindowTailTrimmed = ref(false);
+const freshInboundFlowKeys = ref(new Set());
+const newMessageDeliveryMethod = ref(null);
+const newMessageText = ref("");
+const newMessageImages = ref([]);
+const newMessageImageUrls = ref([]);
+const newMessageTelemetry = ref(null);
+const newMessageFiles = ref([]);
+const pendingSendAsCommandOrRequest = ref(false);
+const showLocationActionMenu = ref(false);
+const showMobileAttachmentMenu = ref(false);
+const mobileImageQualityOpen = ref(false);
+const isTranslatingMessage = ref(false);
+const autoScrollOnNewMessage = ref(true);
+const composeAddress = ref("");
+const isComposeInputFocused = ref(false);
+const selectedComposeSuggestionIndex = ref(-1);
+const isShareContactModalOpen = ref(false);
+const contacts = ref([]);
+const contactsSearch = ref("");
+const lxmfMessageAudioAttachmentCache = reactive({});
+const lxmfMessageAudioAttachmentOrder = ref([]);
+const isDownloadingAudio = reactive({});
+const expandedMessageInfo = ref(null);
+const isSelectedPeerBlocked = ref(false);
+const isStrangerPeer = ref(false);
+const strangerBannerDismissed = ref(false);
+const isGeneratingPaperMessage = ref(false);
+const paperGenerateTimeout = ref(null);
+const generatedPaperMessageUri = ref(null);
+const isPaperMessageResultModalOpen = ref(false);
+const lxmfAudioModeToCodec2ModeMap = reactive({
+    // https://github.com/markqvist/LXMF/blob/master/LXMF/LXMF.py#L21
+    0x01: "450PWB", // AM_CODEC2_450PWB
+    0x02: "450", // AM_CODEC2_450
+    0x03: "700C", // AM_CODEC2_700C
+    0x04: "1200", // AM_CODEC2_1200
+    0x05: "1300", // AM_CODEC2_1300
+    0x06: "1400", // AM_CODEC2_1400
+    0x07: "1600", // AM_CODEC2_1600
+    0x08: "2400", // AM_CODEC2_2400
+    0x09: "3200", // AM_CODEC2_3200
+});
+const isPaperMessageModalOpen = ref(false);
+const paperMessageHash = ref(null);
+const isRawMessageModalOpen = ref(false);
+const rawMessageData = ref(null);
+const hasTranslator = ref(false);
+const translatorLanguages = ref([]);
+const translateTargetBarOpen = ref(false);
+const peerTranslateAuto = ref(false);
+const translateTargetModalValue = ref("en");
+const translateTargetModalContext = ref(null);
+const isTranslateTargetModalWorking = ref(false);
+const bubbleTranslateBarIgnoreOutsideUntil = ref(0);
+const messageBubbleTranslation = reactive({});
+const propagationNodeStatus = ref(null);
+const propagationSyncResult = ref(null);
+const propagationSyncState = ref(null);
+const propagationStatusInterval = ref(null);
+const showTelemetryInChat = ref(false);
+const isTelemetryHistoryModalOpen = ref(false);
+const replyingTo = ref(null);
+const messageContextMenu = reactive({
+    show: false,
+    x: 0,
+    y: 0,
+    chatItem: null,
+    justOpened: false,
+    openedFromBubble: false,
+});
+const lxmfReactionEmojis = ref(LXMF_REACTION_EMOJIS);
+const reactionPickerChatItem = ref(null);
+const reactionPickerPos = ref(null);
+const reactionDragState = ref(null);
+const reactionDragCleanup = ref(null);
+const reactionSendInFlight = ref(null);
+const userStickers = ref([]);
+const userStickerPacks = ref([]);
+const activeStickerPackId = ref(null);
+const isStickerPickerOpen = ref(false);
+const emojiStickerTab = ref("emoji");
+const emojiPickerDataUrl = ref(emojiPickerEnDataUrl);
+const stickerDropActive = ref(false);
+const composerImageDropActive = ref(false);
+const isStickerUploading = ref(false);
+const userGifs = ref([]);
+const gifDropActive = ref(false);
+const isGifUploading = ref(false);
+const now = ref(Date.now());
+const updateTimer = ref(null);
+const sendStatusUiMs = ref(Date.now());
+const sendStatusTickInterval = ref(null);
+const windowWidth = ref(typeof window !== "undefined" ? window.innerWidth : 1024);
+const keyboardInsetPx = ref(0);
+const composerOverlayHeight = ref(72);
+const peerHeaderCompact = ref(false);
+const peerHeaderResizeObserver = ref(null);
+const scrollBottomGen = ref(0);
+const prevScrollWantedLoadPrevious = ref(false);
+const initialLoadActive = ref(false);
+const messagesViewportReady = ref(true);
+const openConversationScrollObserver = ref(null);
+const conversationOpenPinUntil = ref(0);
+let onWindowResize = null;
+
+const __useImageModal = useImageModal({
+    onOpened: () => imageModal.value?.focusOverlay?.(),
+    onDownload: (chatItem) => downloadMessageImage(chatItem),
+    onCopyToClipboard: (chatItem) => copyMessageImageToClipboard(chatItem),
+});
+const {
+    imageModalUrl,
+    imageModalGallery,
+    imageModalGalleryChatItems,
+    imageModalChatItem,
+    imageModalIndex,
+    openImage,
+    closeImageModal,
+    imageModalActiveChatItem,
+    onImageModalContextMenu,
+    downloadImageModalCurrent,
+    copyImageModalCurrentToClipboard,
+    imageModalNavigate,
+    imageModalContextMenu,
+} = __useImageModal;
+const __useAudioAttachment = useAudioAttachment({
+    t,
+    isMeshChatXAndroid: () => isMeshChatXAndroid(),
+    androidNativeWavAttachmentAllowed: () => androidNativeWavAttachmentAllowed(),
+});
+const {
+    newMessageAudio,
+    isRecordingAudioAttachment,
+    audioAttachmentMicrophoneRecorder,
+    audioAttachmentMicrophoneRecorderCodec,
+    audioAttachmentRecordingStartedAt,
+    audioAttachmentRecordingDuration,
+    audioAttachmentRecordingTimer,
+    androidNativeOpusAttachment,
+    startRecordingAudioAttachment,
+    stopRecordingAudioAttachment,
+    revokeNewMessageAudioPreview,
+    removeAudioAttachment,
+    buildAudioRecordingFailureMessage,
+} = __useAudioAttachment;
+const __useMessageDrafts = useMessageDrafts({
+    getIdentityKey: () => _draftIdentityKey(),
+    getNewMessageText: () => newMessageText.value ?? "",
+    setDraftText: (text) => {
+        newMessageText.value = text;
+        nextTick(() => adjustTextareaHeight());
     },
-    props: {
-        config: {
-            type: Object,
-            required: false,
-            default: null,
-        },
-        myLxmfAddressHash: {
-            type: String,
-            required: false,
-            default: "",
-        },
-        selectedPeer: {
-            default: null,
-            validator(value) {
-                return value == null || (typeof value === "object" && !Array.isArray(value));
-            },
-        },
-        conversations: {
-            type: Array,
-            required: true,
-        },
-    },
-    emits: [
-        "close",
-        "reload-conversations",
-        "update:selectedPeer",
-        "update-peer-tracking",
-        "outbound-compose-enqueued",
-    ],
-    setup() {
-        const inst = getCurrentInstance();
+    onError: () => ToastUtils.warning(t("app.sync_error_generic")),
+});
+const { lastDraftIdentityKey, identityScope, loadDraft, saveDraft } = __useMessageDrafts;
+const __usePaperIngest = usePaperIngest({
+    getIdentityKey: () => _draftIdentityKey(),
+    t,
+});
+const {
+    pendingPaperIngestMessageHash,
+    pendingPaperIngests,
+    ingestedPaperMessageHashes,
+    reloadIngestedPaperMessageHashes,
+    isPaperMessageIngested,
+    ingestPaperMessage,
+    onLxmIngestUriResultEvent,
+} = __usePaperIngest;
+
+const visibleStickers = computed(() => {
+    if (activeStickerPackId.value === null) {
+        return userStickers.value;
+    }
+    return userStickers.value.filter((s) => s.pack_id === activeStickerPackId.value);
+});
+const compactPeerActions = computed(() => {
+    return windowWidth.value < 640 || peerHeaderCompact.value;
+});
+const selectedPeerPath = computed(() => {
+    return peerPathSnapshot.value?.path ?? null;
+});
+const compactSendLayout = computed(() => {
+    return windowWidth.value < 640 || peerHeaderCompact.value;
+});
+const emojiPickerThemeClass = computed(() => {
+    void useConfigStore().config?.theme;
+    return useConfigStore().config?.theme === "dark" ? "dark" : "light";
+});
+const reactionPickerStyle = computed(() => {
+    if (reactionPickerPos.value) {
         return {
-            ...useImageModal({
-                onOpened: () => inst?.proxy.$refs.imageModal?.focusOverlay?.(),
-                onDownload: (chatItem) => inst?.proxy.downloadMessageImage(chatItem),
-                onCopyToClipboard: (chatItem) => inst?.proxy.copyMessageImageToClipboard(chatItem),
-            }),
-            ...useAudioAttachment({
-                t: (key) => inst?.proxy.$t(key),
-                isMeshChatXAndroid: () => inst?.proxy.isMeshChatXAndroid(),
-                androidNativeWavAttachmentAllowed: () => inst?.proxy.androidNativeWavAttachmentAllowed(),
-            }),
-            ...useMessageDrafts({
-                getIdentityKey: () => inst?.proxy._draftIdentityKey(),
-                getNewMessageText: () => inst?.proxy.newMessageText ?? "",
-                setDraftText: (text) => {
-                    if (inst) {
-                        inst.proxy.newMessageText = text;
-                        inst.proxy.$nextTick(() => inst.proxy.adjustTextareaHeight());
-                    }
-                },
-                onError: () => ToastUtils.warning(inst?.proxy.$t("app.sync_error_generic")),
-            }),
-            ...usePaperIngest({
-                getIdentityKey: () => inst?.proxy._draftIdentityKey(),
-                t: (key) => inst?.proxy.$t(key),
-            }),
+            left: reactionPickerPos.value.x + "px",
+            top: reactionPickerPos.value.y + "px",
+            position: "fixed",
         };
-    },
-    data() {
-        return {
-            peerPathSnapshot: null,
-            deliveryHelptipCache: {},
-            peerPathLoading: false,
-            peerPathWarming: false,
-            peerPathRequestSequence: 0,
-            selectedPeerLxmfStampInfo: null,
-            selectedPeerSignalMetrics: null,
-            pathfinderInProgress: false,
+    }
+    return {
+        bottom: "0.5rem",
+        left: "50%",
+        transform: "translateX(-50%)",
+    };
+});
+const isRawMessageBodyOversized = computed(() => {
+    return isStringTooLargeForInlineDisplay(rawMessageData.value?.content);
+});
+const rawMessageBodyCharCount = computed(() => {
+    const c = rawMessageData.value?.content;
+    return typeof c === "string" ? c.length : 0;
+});
+const rawMessageJsonPreviewPretty = computed(() => {
+    if (!rawMessageData.value) {
+        return "";
+    }
+    const d = { ...rawMessageData.value };
+    const c = d.content;
+    if (typeof c === "string" && c.length > MESSAGE_BODY_MAX_DISPLAY_CHARS) {
+        d.content = `[Omitted ${c.length} characters. Use Copy full text above]`;
+    }
+    // Pending outbound placeholders can carry data: preview URLs in
+    // fields. Cap the blob so a multi-MB string never hits the <pre>.
+    const fieldsJson = JSON.stringify(d.fields ?? null);
+    if (fieldsJson.length > MESSAGE_BODY_MAX_DISPLAY_CHARS) {
+        d.fields = `[Omitted ${fieldsJson.length} characters of field data]`;
+    }
+    try {
+        return JSON.stringify(d, null, 2);
+    } catch {
+        return "";
+    }
+});
+const rawMessageHasStoredPath = computed(() => {
+    const d = rawMessageData.value;
+    if (!d) {
+        return false;
+    }
+    const hops = d.path_hops_at_send;
+    const iface = d.path_interface_at_send;
+    return hops != null || (iface != null && iface !== "");
+});
+const usesThemeOutboundBubbleColor = computed(() => {
+    const c = useConfigStore().config?.message_outbound_bubble_color;
+    if (c == null || String(c).trim() === "") {
+        return true;
+    }
+    return String(c).trim().toLowerCase() === "#4f46e5";
+});
+const usesThemeFailedBubbleColor = computed(() => {
+    const c = useConfigStore().config?.message_failed_bubble_color;
+    if (c == null || String(c).trim() === "") {
+        return true;
+    }
+    const hex = String(c).trim().toLowerCase();
+    return hex === "#ef4444" || hex === "#dc2626";
+});
+const usesThemeWaitingBubbleColor = computed(() => {
+    const c = useConfigStore().config?.message_waiting_bubble_color;
+    if (c == null || String(c).trim() === "") {
+        return true;
+    }
+    const hex = String(c).trim().toLowerCase();
+    return hex === "#e5e7eb" || hex === "#3f3f46";
+});
+const bubbleStyles = computed(() => {
+    void useConfigStore().detailedOutboundSendStatus;
+    void useConfigStore().messageTimestampGroupingEnabled;
+    void sendStatusUiMs.value;
+    void usesThemeOutboundBubbleColor.value;
+    void usesThemeFailedBubbleColor.value;
+    void usesThemeWaitingBubbleColor.value;
+    void useConfigStore().config?.theme;
+    const useThemeOutbound = usesThemeOutboundBubbleColor.value;
+    return (chatItem) => {
+        const styles = {};
+        const cfg = useConfigStore().config;
+        const m = chatItem.lxmf_message;
+        const isFailed = ["cancelled", "failed"].includes(m.state);
 
-            lxmfMessagesRequestSequence: 0,
-            chatItems: [],
-            displayGroupsNewestFirst: null,
-            displayGroupsCachePeerItemCount: -1,
-            displayGroupsCacheSignature: "",
-
-            isLoadingPrevious: false,
-            loadPreviousInFlight: 0,
-            hasMorePrevious: true,
-            chatWindowTailTrimmed: false,
-            freshInboundFlowKeys: new Set(),
-
-            newMessageDeliveryMethod: null,
-            newMessageText: "",
-            newMessageImages: [],
-            newMessageImageUrls: [],
-            newMessageTelemetry: null,
-            newMessageFiles: [],
-            pendingSendAsCommandOrRequest: false,
-            showLocationActionMenu: false,
-            showMobileAttachmentMenu: false,
-            mobileImageQualityOpen: false,
-            isTranslatingMessage: false,
-            autoScrollOnNewMessage: true,
-            composeAddress: "",
-            isComposeInputFocused: false,
-            selectedComposeSuggestionIndex: -1,
-
-            isShareContactModalOpen: false,
-            contacts: [],
-            contactsSearch: "",
-
-            lxmfMessageAudioAttachmentCache: {},
-            lxmfMessageAudioAttachmentOrder: [],
-            isDownloadingAudio: {},
-            expandedMessageInfo: null,
-            isSelectedPeerBlocked: false,
-            isStrangerPeer: false,
-            strangerBannerDismissed: false,
-            isGeneratingPaperMessage: false,
-            paperGenerateTimeout: null,
-            generatedPaperMessageUri: null,
-            isPaperMessageResultModalOpen: false,
-            lxmfAudioModeToCodec2ModeMap: {
-                // https://github.com/markqvist/LXMF/blob/master/LXMF/LXMF.py#L21
-                0x01: "450PWB", // AM_CODEC2_450PWB
-                0x02: "450", // AM_CODEC2_450
-                0x03: "700C", // AM_CODEC2_700C
-                0x04: "1200", // AM_CODEC2_1200
-                0x05: "1300", // AM_CODEC2_1300
-                0x06: "1400", // AM_CODEC2_1400
-                0x07: "1600", // AM_CODEC2_1600
-                0x08: "2400", // AM_CODEC2_2400
-                0x09: "3200", // AM_CODEC2_3200
-            },
-            isPaperMessageModalOpen: false,
-            paperMessageHash: null,
-            isRawMessageModalOpen: false,
-            rawMessageData: null,
-            hasTranslator: false,
-            translatorLanguages: [],
-            translateTargetBarOpen: false,
-            peerTranslateAuto: false,
-            translateTargetModalValue: "en",
-            translateTargetModalContext: null,
-            isTranslateTargetModalWorking: false,
-            bubbleTranslateBarIgnoreOutsideUntil: 0,
-            messageBubbleTranslation: {},
-            propagationNodeStatus: null,
-            propagationSyncResult: null,
-            propagationSyncState: null,
-            propagationStatusInterval: null,
-
-            showTelemetryInChat: false,
-            isTelemetryHistoryModalOpen: false,
-            replyingTo: null,
-            messageContextMenu: {
-                show: false,
-                x: 0,
-                y: 0,
-                chatItem: null,
-                justOpened: false,
-                openedFromBubble: false,
-            },
-            lxmfReactionEmojis: LXMF_REACTION_EMOJIS,
-            reactionPickerChatItem: null,
-            reactionPickerPos: null,
-            reactionDragState: null,
-            reactionDragCleanup: null,
-            reactionSendInFlight: null,
-            userStickers: [],
-            userStickerPacks: [],
-            activeStickerPackId: null,
-            isStickerPickerOpen: false,
-            emojiStickerTab: "emoji",
-            emojiPickerDataUrl: emojiPickerEnDataUrl,
-            stickerDropActive: false,
-            composerImageDropActive: false,
-            isStickerUploading: false,
-            userGifs: [],
-            gifDropActive: false,
-            isGifUploading: false,
-            now: Date.now(),
-            updateTimer: null,
-            sendStatusUiMs: Date.now(),
-            sendStatusTickInterval: null,
-            windowWidth: typeof window !== "undefined" ? window.innerWidth : 1024,
-            keyboardInsetPx: 0,
-            composerOverlayHeight: 72,
-            peerHeaderCompact: false,
-            peerHeaderResizeObserver: null,
-            scrollBottomGen: 0,
-            prevScrollWantedLoadPrevious: false,
-            initialLoadActive: false,
-            messagesViewportReady: true,
-            openConversationScrollObserver: null,
-            conversationOpenPinUntil: 0,
-        };
-    },
-    computed: {
-        ...mapStores(useConfigStore),
-        visibleStickers() {
-            if (this.activeStickerPackId === null) {
-                return this.userStickers;
-            }
-            return this.userStickers.filter((s) => s.pack_id === this.activeStickerPackId);
-        },
-        compactPeerActions() {
-            return this.windowWidth < 640 || this.peerHeaderCompact;
-        },
-        selectedPeerPath() {
-            return this.peerPathSnapshot?.path ?? null;
-        },
-        compactSendLayout() {
-            return this.windowWidth < 640 || this.peerHeaderCompact;
-        },
-        emojiPickerThemeClass() {
-            void useConfigStore().config?.theme;
-            return useConfigStore().config?.theme === "dark" ? "dark" : "light";
-        },
-        reactionPickerStyle() {
-            if (this.reactionPickerPos) {
-                return {
-                    left: this.reactionPickerPos.x + "px",
-                    top: this.reactionPickerPos.y + "px",
-                    position: "fixed",
-                };
-            }
-            return {
-                bottom: "0.5rem",
-                left: "50%",
-                transform: "translateX(-50%)",
-            };
-        },
-        isRawMessageBodyOversized() {
-            return isStringTooLargeForInlineDisplay(this.rawMessageData?.content);
-        },
-        rawMessageBodyCharCount() {
-            const c = this.rawMessageData?.content;
-            return typeof c === "string" ? c.length : 0;
-        },
-        rawMessageJsonPreviewPretty() {
-            if (!this.rawMessageData) {
-                return "";
-            }
-            const d = { ...this.rawMessageData };
-            const c = d.content;
-            if (typeof c === "string" && c.length > MESSAGE_BODY_MAX_DISPLAY_CHARS) {
-                d.content = `[Omitted ${c.length} characters. Use Copy full text above]`;
-            }
-            // Pending outbound placeholders can carry data: preview URLs in
-            // fields. Cap the blob so a multi-MB string never hits the <pre>.
-            const fieldsJson = JSON.stringify(d.fields ?? null);
-            if (fieldsJson.length > MESSAGE_BODY_MAX_DISPLAY_CHARS) {
-                d.fields = `[Omitted ${fieldsJson.length} characters of field data]`;
-            }
-            try {
-                return JSON.stringify(d, null, 2);
-            } catch {
-                return "";
-            }
-        },
-        rawMessageHasStoredPath() {
-            const d = this.rawMessageData;
-            if (!d) {
-                return false;
-            }
-            const hops = d.path_hops_at_send;
-            const iface = d.path_interface_at_send;
-            return hops != null || (iface != null && iface !== "");
-        },
-        usesThemeOutboundBubbleColor() {
-            const c = useConfigStore().config?.message_outbound_bubble_color;
-            if (c == null || String(c).trim() === "") {
-                return true;
-            }
-            return String(c).trim().toLowerCase() === "#4f46e5";
-        },
-        usesThemeFailedBubbleColor() {
-            const c = useConfigStore().config?.message_failed_bubble_color;
-            if (c == null || String(c).trim() === "") {
-                return true;
-            }
-            const hex = String(c).trim().toLowerCase();
-            return hex === "#ef4444" || hex === "#dc2626";
-        },
-        usesThemeWaitingBubbleColor() {
-            const c = useConfigStore().config?.message_waiting_bubble_color;
-            if (c == null || String(c).trim() === "") {
-                return true;
-            }
-            const hex = String(c).trim().toLowerCase();
-            return hex === "#e5e7eb" || hex === "#3f3f46";
-        },
-        bubbleStyles() {
-            void useConfigStore().detailedOutboundSendStatus;
-            void useConfigStore().messageTimestampGroupingEnabled;
-            void this.sendStatusUiMs;
-            void this.usesThemeOutboundBubbleColor;
-            void this.usesThemeFailedBubbleColor;
-            void this.usesThemeWaitingBubbleColor;
-            void useConfigStore().config?.theme;
-            const useThemeOutbound = this.usesThemeOutboundBubbleColor;
-            return (chatItem) => {
-                const styles = {};
-                const cfg = useConfigStore().config;
-                const m = chatItem.lxmf_message;
-                const isFailed = ["cancelled", "failed"].includes(m.state);
-
-                if (isFailed) {
-                    if (this.usesThemeFailedBubbleColor) {
-                        styles["background-color"] = "var(--mc-bubble-failed)";
-                        styles["color"] = "var(--mc-bubble-failed-text)";
-                    } else {
-                        const color = cfg?.message_failed_bubble_color || "#ef4444";
-                        styles["background-color"] = color;
-                        styles["color"] = "#ffffff";
-                    }
-                } else if (chatItem.is_outbound) {
-                    if (chatItem.lxmf_message?._pendingPathfinding) {
-                        if (this.usesThemeWaitingBubbleColor) {
-                            styles["background-color"] = "var(--mc-bubble-waiting)";
-                            styles["color"] = "var(--mc-bubble-waiting-text)";
-                            styles["border"] = "1px solid var(--mc-border)";
-                            return styles;
-                        }
-                        const raw = cfg?.message_waiting_bubble_color;
-                        let hex = raw != null && String(raw).trim() !== "" ? String(raw).trim() : "#e5e7eb";
-                        if (cfg?.theme === "dark" && /^#e5e7eb$/i.test(hex)) {
-                            hex = "#3f3f46";
-                        }
-                        styles["background-color"] = hex;
-                        styles["color"] = this.pickTextColorForBubbleBackground(hex);
-                        styles["border"] = this.waitingBubbleBorderForHex(hex);
-                        return styles;
-                    }
-                    if (useThemeOutbound) {
-                        return {};
-                    }
-                    const color = cfg?.message_outbound_bubble_color || "#4f46e5";
-                    styles["background-color"] = color;
-                    styles["color"] = "#ffffff";
-                } else if (cfg?.message_inbound_bubble_color) {
-                    styles["background-color"] = cfg.message_inbound_bubble_color;
-                }
-
-                return styles;
-            };
-        },
-        messageIconStyle() {
-            const size = Number(this.config?.message_icon_size) || 28;
-            return {
-                width: `${size}px`,
-                height: `${size}px`,
-                minWidth: `${size}px`,
-                minHeight: `${size}px`,
-            };
-        },
-        sendMessagePathfindingTooltip() {
-            if (useConfigStore().detailedOutboundSendStatus) {
-                return this.$t("messages.send_pathfinding_tooltip");
-            }
-            return this.$t("messages.sending_ellipsis");
-        },
-        composeInputPlaceholder() {
-            void this.newMessageDeliveryMethod;
-            const dm = this.newMessageDeliveryMethod;
-            if (dm === "direct") {
-                return this.$t("messages.compose_hint_direct");
-            }
-            if (dm === "propagated") {
-                return this.$t("messages.compose_hint_propagated");
-            }
-            if (dm === "opportunistic") {
-                return this.$t("messages.compose_hint_opportunistic");
-            }
-            return this.$t("messages.compose_hint_automatic");
-        },
-        composerChromeStyle() {
-            const bottomPad = this.keyboardInsetPx > 0 ? Math.max(10, this.keyboardInsetPx) : null;
-            if (bottomPad != null) {
-                return { paddingBottom: `${bottomPad}px` };
-            }
-            return {
-                paddingBottom: "max(0.625rem, env(safe-area-inset-bottom, 0px))",
-            };
-        },
-        // The composer overlays the message list, so the list content gets
-        // bottom padding matching the measured overlay height and the scroll
-        // button floats just above it.
-        composerContentPad() {
-            return `${this.composerOverlayHeight + 8}px`;
-        },
-        scrollFabBottom() {
-            return `${this.composerOverlayHeight + 10}px`;
-        },
-        propagationSyncOverlayIcon() {
-            if (this.isSyncingPropagationNode) {
-                return "sync";
-            }
-            if (this.propagationSyncResult === "success") {
-                return "check-circle";
-            }
-            if (this.propagationSyncResult === "error") {
-                return "alert-circle";
-            }
-            return "sync";
-        },
-        isSyncingPropagationNode() {
-            return this.propagationSyncState === "syncing";
-        },
-        blockedDestinations() {
-            return useIdentityStore().blockedDestinations;
-        },
-        showUnknownContactBanner() {
-            return useConfigStore().config?.show_unknown_contact_banner !== false;
-        },
-        warnOnStrangerLinksEnabled() {
-            return useConfigStore().config?.warn_on_stranger_links !== false;
-        },
-        filteredContacts() {
-            if (!this.contactsSearch) return this.contacts;
-            const s = this.contactsSearch.toLowerCase();
-            return this.contacts.filter(
-                (c) =>
-                    (c?.name || "").toLowerCase().includes(s) ||
-                    (c?.remote_identity_hash || "").toLowerCase().includes(s)
-            );
-        },
-        isMobile() {
-            return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-        },
-        latestConversations() {
-            return this.conversations.slice(0, 4);
-        },
-        composeSuggestions() {
-            if (!this.isComposeInputFocused) return [];
-
-            const search = this.composeAddress.toLowerCase().trim();
-            const suggestions = [];
-            const seenHashes = new Set();
-
-            // 1. Check contacts
-            this.contacts.forEach((c) => {
-                const hash = c?.remote_identity_hash;
-                if (!hash || seenHashes.has(hash)) {
-                    return;
-                }
-                const name = c?.name || "";
-                if (!search || name.toLowerCase().includes(search) || String(hash).toLowerCase().includes(search)) {
-                    suggestions.push({
-                        name: name,
-                        hash: hash,
-                        type: "contact",
-                        icon: "account",
-                    });
-                    seenHashes.add(hash);
-                }
-            });
-
-            // 2. Check recent conversations
-            this.conversations.forEach((c) => {
-                const hash = c?.destination_hash;
-                if (!hash || seenHashes.has(hash)) {
-                    return;
-                }
-                const name = c?.custom_display_name ?? c?.display_name ?? "";
-                if (
-                    !search ||
-                    String(name).toLowerCase().includes(search) ||
-                    String(hash).toLowerCase().includes(search)
-                ) {
-                    suggestions.push({
-                        name: name,
-                        hash: hash,
-                        type: "recent",
-                        icon: "history",
-                    });
-                    seenHashes.add(hash);
-                }
-            });
-
-            return suggestions.slice(0, 10);
-        },
-        canSendMessage() {
-            if (this.pendingSendAsCommandOrRequest && this.selectedPeer) {
-                return true;
-            }
-            // can send if message text is present
-            const messageText = this.newMessageText.trim();
-            const hasText = messageText != null && messageText !== "";
-
-            // or if any attachments are present
-            const hasAttachments =
-                this.newMessageImages.length > 0 ||
-                this.newMessageAudio != null ||
-                this.newMessageFiles.length > 0 ||
-                this.newMessageTelemetry != null;
-
-            if (!hasText && !hasAttachments) {
-                return false;
-            }
-
-            return true;
-        },
-        canGeneratePaperMessage() {
-            // Paper URIs carry text content only. The backend drops empty
-            // payloads, so require real text rather than canSendMessage
-            // which also allows attachment-only compositions.
-            return Boolean(this.selectedPeer) && Boolean(this.newMessageText.trim()) && !this.isGeneratingPaperMessage;
-        },
-        selectedPeerChatItems() {
-            // get all chat items related to the selected peer
-            if (this.selectedPeer) {
-                const peer = (this.selectedPeer.destination_hash || "").toLowerCase();
-                const items = this.chatItems.filter((chatItem) => {
-                    if (chatItem.type === "lxmf_message") {
-                        const src = (chatItem.lxmf_message.source_hash || "").toLowerCase();
-                        const dst = (chatItem.lxmf_message.destination_hash || "").toLowerCase();
-                        const isFromSelectedPeer = src === peer;
-                        const isToSelectedPeer = dst === peer;
-
-                        if (!(isFromSelectedPeer || isToSelectedPeer)) return false;
-
-                        // filter telemetry if disabled
-                        if (!this.showTelemetryInChat && this.isTelemetryOnly(chatItem.lxmf_message)) {
-                            return false;
-                        }
-
-                        if (chatItem.lxmf_message.is_reaction) {
-                            return false;
-                        }
-
-                        if (!this.hasRenderableContent(chatItem.lxmf_message)) {
-                            return false;
-                        }
-
-                        return true;
-                    }
-
-                    return false;
-                });
-                return this._hideRedundantOutboundPendingItems(items);
-            }
-
-            // no peer, so no chat items!
-            return [];
-        },
-        selectedPeerTelemetryItems() {
-            if (!this.selectedPeer) return [];
-            const peer = (this.selectedPeer.destination_hash || "").toLowerCase();
-            return this.chatItems
-                .filter((chatItem) => {
-                    if (chatItem.type === "lxmf_message") {
-                        const src = (chatItem.lxmf_message.source_hash || "").toLowerCase();
-                        const dst = (chatItem.lxmf_message.destination_hash || "").toLowerCase();
-                        const isFromSelectedPeer = src === peer;
-                        const isToSelectedPeer = dst === peer;
-
-                        if (!(isFromSelectedPeer || isToSelectedPeer)) return false;
-
-                        return this.isTelemetryOnly(chatItem.lxmf_message);
-                    }
-                    return false;
-                })
-                .reverse();
-        },
-        selectedPeerChatDisplayGroups() {
-            if (this.displayGroupsNewestFirst !== null) {
-                return this.displayGroupsNewestFirst;
-            }
-            return this._buildDisplayGroupsNewestFirst(this.selectedPeerChatItems);
-        },
-        selectedPeerChatDisplayGroupsOldestFirst() {
-            return displayGroupsOldestFirst(this.selectedPeerChatDisplayGroups);
-        },
-        selectedPeerChatDisplayGroupsOldestFirstAugmented() {
-            void useConfigStore().messageTimestampGroupingEnabled;
-            const base = this.selectedPeerChatDisplayGroupsOldestFirst;
-            if (!useConfigStore().messageTimestampGroupingEnabled) {
-                return buildTimestampGroupedOldestFirst(base, { groupingEnabled: false });
-            }
-            return buildTimestampGroupedOldestFirst(base);
-        },
-        selectedPeerChatDisplayGroupsNewestFirstAugmented() {
-            const a = this.selectedPeerChatDisplayGroupsOldestFirstAugmented;
-            if (!a?.length) {
-                return [];
-            }
-            return a.slice().reverse();
-        },
-        conversationViewerSelf() {
-            return this;
-        },
-        useVirtualMessageList() {
-            const n = this.selectedPeerChatDisplayGroups.length;
-            if (n < MIN_VIRTUAL_DISPLAY_GROUPS) {
-                return false;
-            }
-            return useConfigStore().config?.message_list_virtualization !== false;
-        },
-        oldestMessageId() {
-            if (!this.selectedPeer) {
-                return null;
-            }
-            const peer = (this.selectedPeer.destination_hash || "").toLowerCase();
-            let minId = null;
-            for (const chatItem of this.chatItems) {
-                if (chatItem.type !== "lxmf_message") {
-                    continue;
-                }
-                const m = chatItem.lxmf_message;
-                const src = (m.source_hash || "").toLowerCase();
-                const dst = (m.destination_hash || "").toLowerCase();
-                if (src !== peer && dst !== peer) {
-                    continue;
-                }
-                const id = m.id;
-                if (id == null) {
-                    continue;
-                }
-                if (minId == null || id < minId) {
-                    minId = id;
-                }
-            }
-            return minId;
-        },
-        hasFailedOrCancelledMessages() {
-            return this.selectedPeerChatItems.some(
-                (item) => item.is_outbound && ["failed", "cancelled"].includes(item.lxmf_message?.state)
-            );
-        },
-        telemetryModalGradientSuffix() {
-            const h = this.selectedPeer?.destination_hash || "default";
-            return h.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "default";
-        },
-        translateTargetSelectOptions() {
-            const userLocale = (this.config?.locale || navigator.language || "en").slice(0, 2);
-            let displayNames;
-            try {
-                displayNames = new Intl.DisplayNames([userLocale], { type: "language" });
-            } catch {
-                displayNames = { of: (code) => code };
-            }
-            const opts = (this.translatorLanguages || []).map((l) => {
-                const pair = String(l.code || l.pair || "")
-                    .toLowerCase()
-                    .slice(0, 4);
-                const fromName = displayNames.of(l.from || pair.slice(0, 2)) || l.from;
-                const toName = displayNames.of(l.to || pair.slice(2, 4)) || l.to;
-                return {
-                    value: pair,
-                    label: `${fromName} -> ${toName}`,
-                    from: l.from || pair.slice(0, 2),
-                    to: l.to || pair.slice(2, 4),
-                };
-            });
-            return opts.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
-        },
-    },
-    watch: {
-        selectedPeer: {
-            handler(newPeer, oldPeer) {
-                this.messageBubbleTranslation = {};
-                this.cancelAutoLoadAudioAttachments();
-                if (oldPeer) {
-                    this.saveDraft(oldPeer.destination_hash, this.lastDraftIdentityKey || this._draftIdentityKey());
-                }
-                this.teardownPeerHeaderResizeObserver();
-                this.disconnectOpenConversationScrollObserver();
-                this.scrollBottomGen += 1;
-                // Invalidate in-flight page fetches for the old peer so a late
-                // response cannot merge or stash under the new peer's hash.
-                this.lxmfMessagesRequestSequence += 1;
-                this.autoScrollOnNewMessage = true;
-                this.messagesViewportReady = false;
-                if (!newPeer) {
-                    this.peerHeaderCompact = false;
-                }
-                this.checkIfSelectedPeerBlocked();
-                this.strangerBannerDismissed = false;
-                this.checkIfStrangerPeer();
-                this.prevScrollWantedLoadPrevious = false;
-                this.initialLoad();
-                this.$nextTick(() => {
-                    this.resetStaleConversationScrollSurface();
-                    this.bindComposerOverlayObserver();
-                });
-                if (newPeer) {
-                    this.loadDraft(newPeer.destination_hash);
-                    this.$nextTick(() => this.setupPeerHeaderResizeObserver());
-                }
-            },
-            immediate: true,
-        },
-        useVirtualMessageList: {
-            handler(value) {
-                if (!value && !this.initialLoadActive) {
-                    this.messagesViewportReady = true;
-                }
-            },
-        },
-        // Flow-mode entrance animation for inbound messages appended while
-        // the conversation is open. Switching peers re-primes the seen-key
-        // set so existing history never animates. The virtual list does its
-        // own tracking via the listKey prop.
-        selectedPeerChatDisplayGroupsOldestFirstAugmented: {
-            handler(groups) {
-                const peerKey = this.selectedPeer ? this.selectedPeer.destination_hash : "";
-                if (!this._flowMsgListState || this._flowMsgListState.peerKey !== peerKey) {
-                    this._flowMsgListState = {
-                        peerKey,
-                        known: new Set((groups || []).map((g) => g.key)),
-                    };
-                    this.clearFreshInboundFlowTimers();
-                    this.freshInboundFlowKeys = new Set();
-                    return;
-                }
-                const { fresh, nextKeys } = diffFreshInboundKeys(groups, this._flowMsgListState.known);
-                this._flowMsgListState.known = nextKeys;
-                if (!fresh.length) {
-                    return;
-                }
-                const merged = new Set(this.freshInboundFlowKeys);
-                fresh.forEach((k) => merged.add(k));
-                this.freshInboundFlowKeys = merged;
-                const timer = setTimeout(() => {
-                    this._freshInboundFlowTimers.delete(timer);
-                    const pruned = new Set(this.freshInboundFlowKeys);
-                    fresh.forEach((k) => pruned.delete(k));
-                    this.freshInboundFlowKeys = pruned;
-                }, 700);
-                this._freshInboundFlowTimers.add(timer);
-            },
-        },
-        showTelemetryInChat() {
-            this._invalidateDisplayGroupsCache();
-        },
-        newMessageText() {
-            this.$nextTick(() => {
-                this.adjustTextareaHeight();
-            });
-        },
-        config: {
-            handler() {
-                this.checkTranslator();
-            },
-            deep: true,
-        },
-        blockedDestinations: {
-            handler() {
-                this.checkIfSelectedPeerBlocked();
-            },
-            deep: true,
-        },
-        selectedPeerChatItems: {
-            async handler(items) {
-                const signature = this._displayGroupsCacheSignature(items);
-                const changed =
-                    this.displayGroupsNewestFirst === null || this.displayGroupsCacheSignature !== signature;
-                if (changed) {
-                    this.displayGroupsNewestFirst = this._buildDisplayGroupsNewestFirst(items);
-                    this.displayGroupsCacheSignature = signature;
-                    this.displayGroupsCachePeerItemCount = items.length;
-                    await this.processAudioForSelectedPeerChatItems();
-                }
-                this.$nextTick(() => this._scheduleOutboundSendStatusTick());
-            },
-            deep: true,
-        },
-    },
-    created() {
-        this._outboundQueue = createOutboundQueue((job) => this._executeOutboundSendJob(job));
-        this._outboundJobsByPendingHash = new Map();
-        this._retryingPendingHashes = new Set();
-        this._freshInboundFlowTimers = new Set();
-        this.sendStatusUiMs = Date.now();
-        this.lastDraftIdentityKey = this._draftIdentityKey();
-    },
-    mounted() {
-        this.updateTimer = setInterval(() => {
-            this.now = Date.now();
-        }, 30000); // Update every 30 seconds
-
-        // listen for websocket events
-        onWsEvent(WS_EVENTS.ANNOUNCE, this.onAnnounceEvent);
-        onWsEvent(WS_EVENTS.LXMF_DELIVERY, this.onLxmfDeliveryEvent);
-        onWsEvent(WS_EVENTS.LXMF_MESSAGE_CREATED, this.onLxmfMessageCreatedEvent);
-        onWsEvent(WS_EVENTS.LXMF_MESSAGE_STATE_UPDATED, this.onLxmfMessageStateUpdatedEvent);
-        onWsEvent(WS_EVENTS.LXMF_MESSAGE_DELETED, this.onLxmfMessageDeletedEvent);
-        onWsEvent(WS_EVENTS.LXM_GENERATE_PAPER_URI_RESULT, this.onGeneratePaperUriResultEvent);
-        onWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, this.onLxmIngestUriResultEvent);
-
-        // listen for compose new message event
-        GlobalEmitter.on(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE, this.onComposeNewMessageEvent);
-
-        // listen for contact updates to refresh stranger banner
-        GlobalEmitter.on(EMITTER_EVENTS.CONTACT_UPDATED, this.onContactUpdatedForBanner);
-
-        GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-
-        GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-
-        GlobalEmitter.on(EMITTER_EVENTS.PROPAGATION_SYNC_STATE, this.onPropagationSyncState);
-
-        this.reloadIngestedPaperMessageHashes();
-
-        // Track the floating composer height so the message list keeps enough
-        // bottom padding for it.
-        if (typeof ResizeObserver !== "undefined") {
-            this._composerOverlayObserver = new ResizeObserver((entries) => {
-                const el = entries[0] && entries[0].target;
-                if (el) {
-                    this.composerOverlayHeight = el.offsetHeight;
-                }
-            });
-            this.bindComposerOverlayObserver();
-        }
-
-        // check translator
-        this.checkTranslator();
-
-        // fetch contacts for suggestions
-        this.fetchContacts();
-
-        // Propagation sync chrome lives in App, and this page only triggers it.
-        this.propagationStatusInterval = null;
-
-        this._scheduleOutboundSendStatusTick();
-        this.loadUserStickers();
-
-        this._onWindowResize = () => {
-            this.windowWidth = window.innerWidth;
-            this.updateKeyboardInset();
-        };
-        window.addEventListener("resize", this._onWindowResize);
-        this._visualViewport = typeof window !== "undefined" ? window.visualViewport : null;
-        if (this._visualViewport) {
-            this._visualViewport.addEventListener("resize", this._onWindowResize);
-            this._visualViewport.addEventListener("scroll", this._onWindowResize);
-        }
-        this.updateKeyboardInset();
-    },
-    beforeUnmount() {
-        this.scrollBottomGen += 1;
-        if (this._composerOverlayObserver) {
-            this._composerOverlayObserver.disconnect();
-            this._composerOverlayObserver = null;
-        }
-        clearTimeout(this.paperGenerateTimeout);
-        this.clearFreshInboundFlowTimers();
-        this._cleanupReactionPickerDrag();
-        this.closeReactionPicker();
-        this.teardownPeerHeaderResizeObserver();
-        if (this.selectedPeer) {
-            this.saveDraft(this.selectedPeer.destination_hash, this.lastDraftIdentityKey || this._draftIdentityKey());
-        }
-        if (this._onWindowResize) {
-            window.removeEventListener("resize", this._onWindowResize);
-            if (this._visualViewport) {
-                this._visualViewport.removeEventListener("resize", this._onWindowResize);
-                this._visualViewport.removeEventListener("scroll", this._onWindowResize);
-                this._visualViewport = null;
-            }
-            this._onWindowResize = null;
-        }
-        if (this.updateTimer) {
-            clearInterval(this.updateTimer);
-        }
-        if (this.sendStatusTickInterval) {
-            clearInterval(this.sendStatusTickInterval);
-            this.sendStatusTickInterval = null;
-        }
-        // stop listening for websocket events
-        offWsEvent(WS_EVENTS.ANNOUNCE, this.onAnnounceEvent);
-        offWsEvent(WS_EVENTS.LXMF_DELIVERY, this.onLxmfDeliveryEvent);
-        offWsEvent(WS_EVENTS.LXMF_MESSAGE_CREATED, this.onLxmfMessageCreatedEvent);
-        offWsEvent(WS_EVENTS.LXMF_MESSAGE_STATE_UPDATED, this.onLxmfMessageStateUpdatedEvent);
-        offWsEvent(WS_EVENTS.LXMF_MESSAGE_DELETED, this.onLxmfMessageDeletedEvent);
-        offWsEvent(WS_EVENTS.LXM_GENERATE_PAPER_URI_RESULT, this.onGeneratePaperUriResultEvent);
-        offWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, this.onLxmIngestUriResultEvent);
-        GlobalEmitter.off(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE, this.onComposeNewMessageEvent);
-        GlobalEmitter.off(EMITTER_EVENTS.CONTACT_UPDATED, this.onContactUpdatedForBanner);
-        GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-        GlobalEmitter.off(EMITTER_EVENTS.PROPAGATION_SYNC_STATE, this.onPropagationSyncState);
-        if (this.propagationStatusInterval) {
-            clearInterval(this.propagationStatusInterval);
-        }
-        this.disconnectOpenConversationScrollObserver();
-        this.cancelAutoLoadAudioAttachments();
-        this._markReadTarget = null;
-        this.clearAudioAttachmentCache();
-        this.revokeNewMessageAudioPreview();
-        this._unmounted = true;
-        if (this._outboundJobsByPendingHash) {
-            this._outboundJobsByPendingHash.clear();
-        }
-        this._outboundQueue?.clear();
-        // Stop the recorder and release the mic. The resulting preview URL is
-        // revoked once the stop settles, even when the stop itself fails.
-        void Promise.resolve(this.stopRecordingAudioAttachment())
-            .catch((e) => console.error(e))
-            .finally(() => this.revokeNewMessageAudioPreview());
-    },
-    methods: {
-        updateKeyboardInset() {
-            const vv = this._visualViewport;
-            if (!vv || typeof window === "undefined") {
-                this.keyboardInsetPx = 0;
-                return;
-            }
-            const inset = Math.round(Math.max(0, window.innerHeight - vv.height - vv.offsetTop));
-            this.keyboardInsetPx = inset > 48 ? inset : 0;
-        },
-        clearAudioAttachmentCache() {
-            const cache = this.lxmfMessageAudioAttachmentCache || {};
-            for (const url of Object.values(cache)) {
-                if (typeof url === "string" && url.startsWith("blob:")) {
-                    try {
-                        URL.revokeObjectURL(url);
-                    } catch {
-                        /* ignore */
-                    }
-                }
-            }
-            this.lxmfMessageAudioAttachmentCache = {};
-            this.lxmfMessageAudioAttachmentOrder = [];
-        },
-        rememberAudioAttachment(hash, objectUrl) {
-            if (!hash || !objectUrl) {
-                return;
-            }
-            const maxEntries = 50;
-            const cache = this.lxmfMessageAudioAttachmentCache;
-            const order = this.lxmfMessageAudioAttachmentOrder;
-            if (cache[hash] && cache[hash] !== objectUrl) {
-                try {
-                    URL.revokeObjectURL(cache[hash]);
-                } catch {
-                    /* ignore */
-                }
-            }
-            cache[hash] = objectUrl;
-            const existing = order.indexOf(hash);
-            if (existing >= 0) {
-                order.splice(existing, 1);
-            }
-            order.push(hash);
-            while (order.length > maxEntries) {
-                const evictHash = order.shift();
-                const evictUrl = cache[evictHash];
-                delete cache[evictHash];
-                if (typeof evictUrl === "string" && evictUrl.startsWith("blob:")) {
-                    try {
-                        URL.revokeObjectURL(evictUrl);
-                    } catch {
-                        /* ignore */
-                    }
-                }
-            }
-        },
-        isMeshChatXAndroid() {
-            return (
-                window.MeshChatXAndroid &&
-                typeof window.MeshChatXAndroid.getPlatform === "function" &&
-                window.MeshChatXAndroid.getPlatform() === "android"
-            );
-        },
-        androidNativeWavAttachmentAllowed() {
-            const b = window.MeshChatXAndroid;
-            if (!b || typeof b.startNativeWavAttachment !== "function") {
-                return false;
-            }
-            if (typeof b.isNativeWavAttachmentAvailable === "function") {
-                return b.isNativeWavAttachmentAvailable() === true;
-            }
-            if (typeof b.isNativePcmAudioAvailable === "function") {
-                return b.isNativePcmAudioAvailable() === true;
-            }
-            return true;
-        },
-        setupPeerHeaderResizeObserver() {
-            this.teardownPeerHeaderResizeObserver();
-            const root = this.$refs.conversationPeerHeader;
-            const el = root && root.$el ? root.$el : root;
-            if (!el || typeof ResizeObserver === "undefined") {
-                return;
-            }
-            const threshold = 820;
-            const apply = (width) => {
-                this.peerHeaderCompact = width > 0 && width < threshold;
-            };
-            this.peerHeaderResizeObserver = new ResizeObserver((entries) => {
-                const w = entries[0]?.contentRect?.width ?? 0;
-                apply(w);
-            });
-            this.peerHeaderResizeObserver.observe(el);
-            apply(el.clientWidth);
-        },
-        teardownPeerHeaderResizeObserver() {
-            if (this.peerHeaderResizeObserver) {
-                this.peerHeaderResizeObserver.disconnect();
-                this.peerHeaderResizeObserver = null;
-            }
-        },
-        bindComposerOverlayObserver() {
-            const el = this.$refs.composerOverlay;
-            if (!el || !this._composerOverlayObserver) {
-                return;
-            }
-            this._composerOverlayObserver.disconnect();
-            this._composerOverlayObserver.observe(el);
-            this.composerOverlayHeight = el.offsetHeight || this.composerOverlayHeight;
-        },
-        renderMarkdown(text) {
-            return MarkdownRenderer.render(text);
-        },
-        messageMarkdownSingleEmoji(chatItem) {
-            const c = chatItem?.lxmf_message?.content;
-            if (!c) {
-                return false;
-            }
-            if (this.isMessageBodyTooLargeForDisplay(chatItem)) {
-                return false;
-            }
-            if (this.getParsedItems(chatItem)?.isOnlyPaperMessage) {
-                return false;
-            }
-            if (this.getParsedItems(chatItem)?.isOnlyMapLink) {
-                return false;
-            }
-            if (this.getParsedItems(chatItem)?.isOnlyRelayLink) {
-                return false;
-            }
-            if (this.shouldHideAutoImageCaption(chatItem)) {
-                return false;
-            }
-            return MarkdownRenderer.isSingleEmojiMessage(c);
-        },
-        messageMarkdownFontSizePx(chatItem) {
-            const base = Number(this.config?.message_font_size) || 14;
-            if (this.messageMarkdownSingleEmoji(chatItem)) {
-                return Math.round(base * 2.75);
-            }
-            return base;
-        },
-        async handleMessageClick(event) {
-            const hex32 = /^[a-fA-F0-9]{32}$/;
-            const routeName = this.$route.meta.isPopout ? "nomadnetwork-popout" : "nomadnetwork";
-            handleRichHtmlLinkClick(event, {
-                onNomadUrl: (url) => {
-                    const [hash, ...pathParts] = url.split(":");
-                    const path = pathParts.join(":");
-                    if (!hex32.test(hash)) {
-                        return;
-                    }
-                    this.$router.push({
-                        name: routeName,
-                        params: { destinationHash: hash },
-                        query: { path: path },
-                    });
-                },
-                onLxmfAddress: (address) => {
-                    this.$router.push({
-                        name: "messages",
-                        params: { destinationHash: address },
-                    });
-                },
-                openExternalHttp: async (safeHttp) => {
-                    if (this.isStrangerPeer && this.warnOnStrangerLinksEnabled) {
-                        const proceed = await DialogUtils.confirm(
-                            this.$t("messages.stranger_link_open_confirm", { url: safeHttp })
-                        );
-                        if (!proceed) {
-                            return;
-                        }
-                    }
-                    window.open(safeHttp, "_blank", "noopener,noreferrer");
-                },
-                onGeo: (geoText) => {
-                    this.openGeoOnMap(geoText);
-                },
-                onRrcUrl: (uri) => {
-                    this.openRelayShareFromParsed(parseRelayUri(uri));
-                },
-            });
-        },
-        async openGeoOnMap(geoText) {
-            try {
-                const { resolveGeoText } = await import("../../js/geoLinkify.js");
-                const point = await resolveGeoText(geoText);
-                if (!point) {
-                    ToastUtils.error(this.$t("map.geo_parse_failed"));
-                    return;
-                }
-                this.$router.push({
-                    name: "map",
-                    query: {
-                        lat: point.lat.toFixed(6),
-                        lon: point.lon.toFixed(6),
-                        zoom: "12",
-                        label: String(geoText).trim(),
-                    },
-                });
-            } catch {
-                ToastUtils.error(this.$t("map.geo_parse_failed"));
-            }
-        },
-        async updatePropagationNodeStatus() {
-            try {
-                const response = await window.api.get(apiPath("/lxmf/propagation-node/status"));
-                this.propagationNodeStatus = response.data.propagation_node_status;
-            } catch {
-                // do nothing on error
-            }
-        },
-        onPropagationSyncState(payload) {
-            this.propagationSyncState = payload?.syncing ? "syncing" : null;
-            this.propagationSyncResult = payload?.result ?? null;
-        },
-        async syncPropagationNode() {
-            GlobalEmitter.emit(EMITTER_EVENTS.SYNC_PROPAGATION_NODE);
-        },
-        async copyMyAddress() {
-            const ok = await copyTextToClipboard(this.myLxmfAddressHash);
-            if (ok) {
-                ToastUtils.success(this.$t("messages.address_copied"));
+        if (isFailed) {
+            if (usesThemeFailedBubbleColor.value) {
+                styles["background-color"] = "var(--mc-bubble-failed)";
+                styles["color"] = "var(--mc-bubble-failed-text)";
             } else {
-                ToastUtils.error(this.$t("messages.clipboard_write_unavailable"));
+                const color = cfg?.message_failed_bubble_color || "#ef4444";
+                styles["background-color"] = color;
+                styles["color"] = "#ffffff";
             }
-        },
-        focusComposeInput() {
-            this.$nextTick(() => {
-                const input = document.getElementById("compose-input");
-                if (input) {
-                    input.focus();
+        } else if (chatItem.is_outbound) {
+            if (chatItem.lxmf_message?._pendingPathfinding) {
+                if (usesThemeWaitingBubbleColor.value) {
+                    styles["background-color"] = "var(--mc-bubble-waiting)";
+                    styles["color"] = "var(--mc-bubble-waiting-text)";
+                    styles["border"] = "1px solid var(--mc-border)";
+                    return styles;
                 }
+                const raw = cfg?.message_waiting_bubble_color;
+                let hex = raw != null && String(raw).trim() !== "" ? String(raw).trim() : "#e5e7eb";
+                if (cfg?.theme === "dark" && /^#e5e7eb$/i.test(hex)) {
+                    hex = "#3f3f46";
+                }
+                styles["background-color"] = hex;
+                styles["color"] = pickTextColorForBubbleBackground(hex);
+                styles["border"] = waitingBubbleBorderForHex(hex);
+                return styles;
+            }
+            if (useThemeOutbound) {
+                return {};
+            }
+            const color = cfg?.message_outbound_bubble_color || "#4f46e5";
+            styles["background-color"] = color;
+            styles["color"] = "#ffffff";
+        } else if (cfg?.message_inbound_bubble_color) {
+            styles["background-color"] = cfg.message_inbound_bubble_color;
+        }
+
+        return styles;
+    };
+});
+const messageIconStyle = computed(() => {
+    const size = Number(props.config?.message_icon_size) || 28;
+    return {
+        width: `${size}px`,
+        height: `${size}px`,
+        minWidth: `${size}px`,
+        minHeight: `${size}px`,
+    };
+});
+const sendMessagePathfindingTooltip = computed(() => {
+    if (useConfigStore().detailedOutboundSendStatus) {
+        return t("messages.send_pathfinding_tooltip");
+    }
+    return t("messages.sending_ellipsis");
+});
+const composeInputPlaceholder = computed(() => {
+    void newMessageDeliveryMethod.value;
+    const dm = newMessageDeliveryMethod.value;
+    if (dm === "direct") {
+        return t("messages.compose_hint_direct");
+    }
+    if (dm === "propagated") {
+        return t("messages.compose_hint_propagated");
+    }
+    if (dm === "opportunistic") {
+        return t("messages.compose_hint_opportunistic");
+    }
+    return t("messages.compose_hint_automatic");
+});
+const composerChromeStyle = computed(() => {
+    const bottomPad = keyboardInsetPx.value > 0 ? Math.max(10, keyboardInsetPx.value) : null;
+    if (bottomPad != null) {
+        return { paddingBottom: `${bottomPad}px` };
+    }
+    return {
+        paddingBottom: "max(0.625rem, env(safe-area-inset-bottom, 0px))",
+    };
+});
+const composerContentPad = computed(() => {
+    return `${composerOverlayHeight.value + 8}px`;
+});
+const scrollFabBottom = computed(() => {
+    return `${composerOverlayHeight.value + 10}px`;
+});
+const propagationSyncOverlayIcon = computed(() => {
+    if (isSyncingPropagationNode.value) {
+        return "sync";
+    }
+    if (propagationSyncResult.value === "success") {
+        return "check-circle";
+    }
+    if (propagationSyncResult.value === "error") {
+        return "alert-circle";
+    }
+    return "sync";
+});
+const isSyncingPropagationNode = computed(() => {
+    return propagationSyncState.value === "syncing";
+});
+const blockedDestinations = computed(() => {
+    return useIdentityStore().blockedDestinations;
+});
+const showUnknownContactBanner = computed(() => {
+    return useConfigStore().config?.show_unknown_contact_banner !== false;
+});
+const warnOnStrangerLinksEnabled = computed(() => {
+    return useConfigStore().config?.warn_on_stranger_links !== false;
+});
+const filteredContacts = computed(() => {
+    if (!contactsSearch.value) return contacts.value;
+    const s = contactsSearch.value.toLowerCase();
+    return contacts.value.filter(
+        (c) => (c?.name || "").toLowerCase().includes(s) || (c?.remote_identity_hash || "").toLowerCase().includes(s)
+    );
+});
+const isMobile = computed(() => {
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+});
+const latestConversations = computed(() => {
+    return props.conversations.slice(0, 4);
+});
+const composeSuggestions = computed(() => {
+    if (!isComposeInputFocused.value) return [];
+
+    const search = composeAddress.value.toLowerCase().trim();
+    const suggestions = [];
+    const seenHashes = new Set();
+
+    // 1. Check contacts
+    contacts.value.forEach((c) => {
+        const hash = c?.remote_identity_hash;
+        if (!hash || seenHashes.has(hash)) {
+            return;
+        }
+        const name = c?.name || "";
+        if (!search || name.toLowerCase().includes(search) || String(hash).toLowerCase().includes(search)) {
+            suggestions.push({
+                name: name,
+                hash: hash,
+                type: "contact",
+                icon: "account",
+            });
+            seenHashes.add(hash);
+        }
+    });
+
+    // 2. Check recent conversations
+    props.conversations.forEach((c) => {
+        const hash = c?.destination_hash;
+        if (!hash || seenHashes.has(hash)) {
+            return;
+        }
+        const name = c?.custom_display_name ?? c?.display_name ?? "";
+        if (!search || String(name).toLowerCase().includes(search) || String(hash).toLowerCase().includes(search)) {
+            suggestions.push({
+                name: name,
+                hash: hash,
+                type: "recent",
+                icon: "history",
+            });
+            seenHashes.add(hash);
+        }
+    });
+
+    return suggestions.slice(0, 10);
+});
+const canSendMessage = computed(() => {
+    if (pendingSendAsCommandOrRequest.value && props.selectedPeer) {
+        return true;
+    }
+    // can send if message text is present
+    const messageText = newMessageText.value.trim();
+    const hasText = messageText != null && messageText !== "";
+
+    // or if any attachments are present
+    const hasAttachments =
+        newMessageImages.value.length > 0 ||
+        newMessageAudio.value != null ||
+        newMessageFiles.value.length > 0 ||
+        newMessageTelemetry.value != null;
+
+    if (!hasText && !hasAttachments) {
+        return false;
+    }
+
+    return true;
+});
+const canGeneratePaperMessage = computed(() => {
+    // Paper URIs carry text content only. The backend drops empty
+    // payloads, so require real text rather than canSendMessage
+    // which also allows attachment-only compositions.
+    return Boolean(props.selectedPeer) && Boolean(newMessageText.value.trim()) && !isGeneratingPaperMessage.value;
+});
+const selectedPeerChatItems = computed(() => {
+    // get all chat items related to the selected peer
+    if (props.selectedPeer) {
+        const peer = (props.selectedPeer.destination_hash || "").toLowerCase();
+        const items = chatItems.value.filter((chatItem) => {
+            if (chatItem.type === "lxmf_message") {
+                const src = (chatItem.lxmf_message.source_hash || "").toLowerCase();
+                const dst = (chatItem.lxmf_message.destination_hash || "").toLowerCase();
+                const isFromSelectedPeer = src === peer;
+                const isToSelectedPeer = dst === peer;
+
+                if (!(isFromSelectedPeer || isToSelectedPeer)) return false;
+
+                // filter telemetry if disabled
+                if (!showTelemetryInChat.value && isTelemetryOnly(chatItem.lxmf_message)) {
+                    return false;
+                }
+
+                if (chatItem.lxmf_message.is_reaction) {
+                    return false;
+                }
+
+                if (!hasRenderableContent(chatItem.lxmf_message)) {
+                    return false;
+                }
+
+                return true;
+            }
+
+            return false;
+        });
+        return _hideRedundantOutboundPendingItems(items);
+    }
+
+    // no peer, so no chat items!
+    return [];
+});
+const selectedPeerTelemetryItems = computed(() => {
+    if (!props.selectedPeer) return [];
+    const peer = (props.selectedPeer.destination_hash || "").toLowerCase();
+    return chatItems.value
+        .filter((chatItem) => {
+            if (chatItem.type === "lxmf_message") {
+                const src = (chatItem.lxmf_message.source_hash || "").toLowerCase();
+                const dst = (chatItem.lxmf_message.destination_hash || "").toLowerCase();
+                const isFromSelectedPeer = src === peer;
+                const isToSelectedPeer = dst === peer;
+
+                if (!(isFromSelectedPeer || isToSelectedPeer)) return false;
+
+                return isTelemetryOnly(chatItem.lxmf_message);
+            }
+            return false;
+        })
+        .reverse();
+});
+const selectedPeerChatDisplayGroups = computed(() => {
+    if (displayGroupsNewestFirst.value !== null) {
+        return displayGroupsNewestFirst.value;
+    }
+    return _buildDisplayGroupsNewestFirst(selectedPeerChatItems.value);
+});
+const selectedPeerChatDisplayGroupsOldestFirst = computed(() => {
+    return displayGroupsOldestFirst(selectedPeerChatDisplayGroups.value);
+});
+const selectedPeerChatDisplayGroupsOldestFirstAugmented = computed(() => {
+    void useConfigStore().messageTimestampGroupingEnabled;
+    const base = selectedPeerChatDisplayGroupsOldestFirst.value;
+    if (!useConfigStore().messageTimestampGroupingEnabled) {
+        return buildTimestampGroupedOldestFirst(base, { groupingEnabled: false });
+    }
+    return buildTimestampGroupedOldestFirst(base);
+});
+const selectedPeerChatDisplayGroupsNewestFirstAugmented = computed(() => {
+    const a = selectedPeerChatDisplayGroupsOldestFirstAugmented.value;
+    if (!a?.length) {
+        return [];
+    }
+    return a.slice().reverse();
+});
+const conversationViewerSelf = new Proxy(
+    {},
+    {
+        get(_target, prop) {
+            if (prop === "__v_isRef" || prop === "__v_isShallow") {
+                return false;
+            }
+            if (typeof prop === "string" && prop in props) {
+                return props[prop];
+            }
+            const setup = ownerInstance?.setupState;
+            if (typeof prop === "string" && setup && Object.prototype.hasOwnProperty.call(setup, prop)) {
+                const value = setup[prop];
+                if (typeof value === "function") {
+                    return value.bind(setup);
+                }
+                return isRef(value) ? value.value : value;
+            }
+            const exposed = exposedSetupState ?? ownerInstance?.proxy;
+            if (typeof prop === "string" && exposed && Object.prototype.hasOwnProperty.call(exposed, prop)) {
+                const value = exposed[prop];
+                if (typeof value === "function") {
+                    return value.bind(exposed);
+                }
+                return isRef(value) ? unref(value) : value;
+            }
+            return undefined;
+        },
+    }
+);
+const useVirtualMessageList = computed(() => {
+    const n = selectedPeerChatDisplayGroups.value.length;
+    if (n < MIN_VIRTUAL_DISPLAY_GROUPS) {
+        return false;
+    }
+    return useConfigStore().config?.message_list_virtualization !== false;
+});
+const oldestMessageId = computed(() => {
+    if (!props.selectedPeer) {
+        return null;
+    }
+    const peer = (props.selectedPeer.destination_hash || "").toLowerCase();
+    let minId = null;
+    for (const chatItem of chatItems.value) {
+        if (chatItem.type !== "lxmf_message") {
+            continue;
+        }
+        const m = chatItem.lxmf_message;
+        const src = (m.source_hash || "").toLowerCase();
+        const dst = (m.destination_hash || "").toLowerCase();
+        if (src !== peer && dst !== peer) {
+            continue;
+        }
+        const id = m.id;
+        if (id == null) {
+            continue;
+        }
+        if (minId == null || id < minId) {
+            minId = id;
+        }
+    }
+    return minId;
+});
+const hasFailedOrCancelledMessages = computed(() => {
+    return selectedPeerChatItems.value.some(
+        (item) => item.is_outbound && ["failed", "cancelled"].includes(item.lxmf_message?.state)
+    );
+});
+const telemetryModalGradientSuffix = computed(() => {
+    const h = props.selectedPeer?.destination_hash || "default";
+    return h.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "default";
+});
+const translateTargetSelectOptions = computed(() => {
+    const userLocale = (props.config?.locale || navigator.language || "en").slice(0, 2);
+    let displayNames;
+    try {
+        displayNames = new Intl.DisplayNames([userLocale], { type: "language" });
+    } catch {
+        displayNames = { of: (code) => code };
+    }
+    const opts = (translatorLanguages.value || []).map((l) => {
+        const pair = String(l.code || l.pair || "")
+            .toLowerCase()
+            .slice(0, 4);
+        const fromName = displayNames.of(l.from || pair.slice(0, 2)) || l.from;
+        const toName = displayNames.of(l.to || pair.slice(2, 4)) || l.to;
+        return {
+            value: pair,
+            label: `${fromName} -> ${toName}`,
+            from: l.from || pair.slice(0, 2),
+            to: l.to || pair.slice(2, 4),
+        };
+    });
+    return opts.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
+});
+
+watch(
+    () => props.selectedPeer,
+    (newPeer, oldPeer) => {
+        for (const key of Object.keys(messageBubbleTranslation)) {
+            delete messageBubbleTranslation[key];
+        }
+        cancelAutoLoadAudioAttachments();
+        if (oldPeer) {
+            saveDraft(oldPeer.destination_hash, lastDraftIdentityKey.value || _draftIdentityKey());
+        }
+        teardownPeerHeaderResizeObserver();
+        disconnectOpenConversationScrollObserver();
+        scrollBottomGen.value += 1;
+        // Invalidate in-flight page fetches for the old peer so a late
+        // response cannot merge or stash under the new peer's hash.
+        lxmfMessagesRequestSequence.value += 1;
+        autoScrollOnNewMessage.value = true;
+        messagesViewportReady.value = false;
+        if (!newPeer) {
+            peerHeaderCompact.value = false;
+        }
+        checkIfSelectedPeerBlocked();
+        strangerBannerDismissed.value = false;
+        checkIfStrangerPeer();
+        prevScrollWantedLoadPrevious.value = false;
+        void initialLoad();
+        nextTick(() => {
+            resetStaleConversationScrollSurface();
+            bindComposerOverlayObserver();
+        });
+        if (newPeer) {
+            loadDraft(newPeer.destination_hash);
+            nextTick(() => setupPeerHeaderResizeObserver());
+        }
+    },
+    { immediate: true }
+);
+watch(useVirtualMessageList, (value) => {
+    if (!value && !initialLoadActive.value) {
+        messagesViewportReady.value = true;
+    }
+});
+function onSelectedPeerChatDisplayGroupsOldestFirstAugmentedWatch(groups) {
+    const peerKey = props.selectedPeer ? props.selectedPeer.destination_hash : "";
+    if (!_flowMsgListState || _flowMsgListState.peerKey !== peerKey) {
+        _flowMsgListState = {
+            peerKey,
+            known: new Set((groups || []).map((g) => g.key)),
+        };
+        clearFreshInboundFlowTimers();
+        freshInboundFlowKeys.value = new Set();
+        return;
+    }
+    const { fresh, nextKeys } = diffFreshInboundKeys(groups, _flowMsgListState.known);
+    _flowMsgListState.known = nextKeys;
+    if (!fresh.length) {
+        return;
+    }
+    const merged = new Set(freshInboundFlowKeys.value);
+    fresh.forEach((k) => merged.add(k));
+    freshInboundFlowKeys.value = merged;
+    const timer = setTimeout(() => {
+        _freshInboundFlowTimers.delete(timer);
+        const pruned = new Set(freshInboundFlowKeys.value);
+        fresh.forEach((k) => pruned.delete(k));
+        freshInboundFlowKeys.value = pruned;
+    }, 700);
+    _freshInboundFlowTimers.add(timer);
+}
+
+watch(selectedPeerChatDisplayGroupsOldestFirstAugmented, onSelectedPeerChatDisplayGroupsOldestFirstAugmentedWatch);
+watch(showTelemetryInChat, () => {
+    _invalidateDisplayGroupsCache();
+});
+watch(newMessageText, () => {
+    nextTick(() => {
+        adjustTextareaHeight();
+    });
+});
+watch(
+    () => props.config,
+    () => {
+        checkTranslator();
+    },
+    { deep: true }
+);
+watch(
+    blockedDestinations,
+    () => {
+        checkIfSelectedPeerBlocked();
+    },
+    { deep: true }
+);
+watch(
+    selectedPeerChatItems,
+    async (items) => {
+        const signature = _displayGroupsCacheSignature(items);
+        const changed = displayGroupsNewestFirst.value === null || displayGroupsCacheSignature.value !== signature;
+        if (changed) {
+            displayGroupsNewestFirst.value = _buildDisplayGroupsNewestFirst(items);
+            displayGroupsCacheSignature.value = signature;
+            displayGroupsCachePeerItemCount.value = items.length;
+            await processAudioForSelectedPeerChatItems();
+        }
+        nextTick(() => _scheduleOutboundSendStatusTick());
+    },
+    { deep: true }
+);
+
+onMounted(() => {
+    exposedSetupState = ownerInstance?.setupState ?? getCurrentInstance()?.setupState ?? null;
+    updateTimer.value = setInterval(() => {
+        now.value = Date.now();
+    }, 30000); // Update every 30 seconds
+
+    // listen for websocket events
+    onWsEvent(WS_EVENTS.ANNOUNCE, onAnnounceEvent);
+    onWsEvent(WS_EVENTS.LXMF_DELIVERY, onLxmfDeliveryEvent);
+    onWsEvent(WS_EVENTS.LXMF_MESSAGE_CREATED, onLxmfMessageCreatedEvent);
+    onWsEvent(WS_EVENTS.LXMF_MESSAGE_STATE_UPDATED, onLxmfMessageStateUpdatedEvent);
+    onWsEvent(WS_EVENTS.LXMF_MESSAGE_DELETED, onLxmfMessageDeletedEvent);
+    onWsEvent(WS_EVENTS.LXM_GENERATE_PAPER_URI_RESULT, onGeneratePaperUriResultEvent);
+    onWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, onLxmIngestUriResultEvent);
+
+    // listen for compose new message event
+    GlobalEmitter.on(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE, onComposeNewMessageEvent);
+
+    // listen for contact updates to refresh stranger banner
+    GlobalEmitter.on(EMITTER_EVENTS.CONTACT_UPDATED, onContactUpdatedForBanner);
+
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+
+    GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+
+    GlobalEmitter.on(EMITTER_EVENTS.PROPAGATION_SYNC_STATE, onPropagationSyncState);
+
+    reloadIngestedPaperMessageHashes();
+
+    // Track the floating composer height so the message list keeps enough
+    // bottom padding for it.
+    if (typeof ResizeObserver !== "undefined") {
+        _composerOverlayObserver = new ResizeObserver((entries) => {
+            const el = entries[0] && entries[0].target;
+            if (el) {
+                composerOverlayHeight.value = el.offsetHeight;
+            }
+        });
+        bindComposerOverlayObserver();
+    }
+
+    // check translator
+    checkTranslator();
+
+    // fetch contacts for suggestions
+    fetchContacts();
+
+    // Propagation sync chrome lives in App, and this page only triggers it.
+    propagationStatusInterval.value = null;
+
+    _scheduleOutboundSendStatusTick();
+    loadUserStickers();
+
+    _onWindowResize = () => {
+        windowWidth.value = window.innerWidth;
+        updateKeyboardInset();
+    };
+    window.addEventListener("resize", _onWindowResize);
+    _visualViewport = typeof window !== "undefined" ? window.visualViewport : null;
+    if (_visualViewport) {
+        _visualViewport.addEventListener("resize", _onWindowResize);
+        _visualViewport.addEventListener("scroll", _onWindowResize);
+    }
+    updateKeyboardInset();
+});
+
+onBeforeUnmount(() => {
+    scrollBottomGen.value += 1;
+    if (_composerOverlayObserver) {
+        _composerOverlayObserver.disconnect();
+        _composerOverlayObserver = null;
+    }
+    clearTimeout(paperGenerateTimeout.value);
+    clearFreshInboundFlowTimers();
+    _cleanupReactionPickerDrag();
+    closeReactionPicker();
+    teardownPeerHeaderResizeObserver();
+    if (props.selectedPeer) {
+        saveDraft(props.selectedPeer.destination_hash, lastDraftIdentityKey.value || _draftIdentityKey());
+    }
+    if (_onWindowResize) {
+        window.removeEventListener("resize", _onWindowResize);
+        if (_visualViewport) {
+            _visualViewport.removeEventListener("resize", _onWindowResize);
+            _visualViewport.removeEventListener("scroll", _onWindowResize);
+            _visualViewport = null;
+        }
+        _onWindowResize = null;
+    }
+    if (updateTimer.value) {
+        clearInterval(updateTimer.value);
+    }
+    if (sendStatusTickInterval.value) {
+        clearInterval(sendStatusTickInterval.value);
+        sendStatusTickInterval.value = null;
+    }
+    // stop listening for websocket events
+    offWsEvent(WS_EVENTS.ANNOUNCE, onAnnounceEvent);
+    offWsEvent(WS_EVENTS.LXMF_DELIVERY, onLxmfDeliveryEvent);
+    offWsEvent(WS_EVENTS.LXMF_MESSAGE_CREATED, onLxmfMessageCreatedEvent);
+    offWsEvent(WS_EVENTS.LXMF_MESSAGE_STATE_UPDATED, onLxmfMessageStateUpdatedEvent);
+    offWsEvent(WS_EVENTS.LXMF_MESSAGE_DELETED, onLxmfMessageDeletedEvent);
+    offWsEvent(WS_EVENTS.LXM_GENERATE_PAPER_URI_RESULT, onGeneratePaperUriResultEvent);
+    offWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, onLxmIngestUriResultEvent);
+    GlobalEmitter.off(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE, onComposeNewMessageEvent);
+    GlobalEmitter.off(EMITTER_EVENTS.CONTACT_UPDATED, onContactUpdatedForBanner);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.off(EMITTER_EVENTS.PROPAGATION_SYNC_STATE, onPropagationSyncState);
+    if (propagationStatusInterval.value) {
+        clearInterval(propagationStatusInterval.value);
+    }
+    disconnectOpenConversationScrollObserver();
+    cancelAutoLoadAudioAttachments();
+    _markReadTarget = null;
+    callSpiable("clearAudioAttachmentCache", clearAudioAttachmentCache);
+    revokeNewMessageAudioPreview();
+    _unmounted = true;
+    if (_outboundJobsByPendingHash) {
+        _outboundJobsByPendingHash.clear();
+    }
+    _outboundQueue?.clear();
+    // Stop the recorder and release the mic. The resulting preview URL is
+    // revoked once the stop settles, even when the stop itself fails.
+    void Promise.resolve(stopRecordingAudioAttachment())
+        .catch((e) => console.error(e))
+        .finally(() => revokeNewMessageAudioPreview());
+});
+
+(() => {
+    _outboundQueue = createOutboundQueue((job) => _executeOutboundSendJob(job));
+    _outboundJobsByPendingHash = new Map();
+    _retryingPendingHashes = new Set();
+    _freshInboundFlowTimers = new Set();
+    sendStatusUiMs.value = Date.now();
+    lastDraftIdentityKey.value = _draftIdentityKey();
+})();
+
+function updateKeyboardInset() {
+    const vv = _visualViewport;
+    if (!vv || typeof window === "undefined") {
+        keyboardInsetPx.value = 0;
+        return;
+    }
+    const inset = Math.round(Math.max(0, window.innerHeight - vv.height - vv.offsetTop));
+    keyboardInsetPx.value = inset > 48 ? inset : 0;
+}
+
+function clearAudioAttachmentCache() {
+    const cache = lxmfMessageAudioAttachmentCache || {};
+    for (const url of Object.values(cache)) {
+        if (typeof url === "string" && url.startsWith("blob:")) {
+            try {
+                URL.revokeObjectURL(url);
+            } catch {
+                /* ignore */
+            }
+        }
+    }
+    for (const key of Object.keys(lxmfMessageAudioAttachmentCache)) {
+        delete lxmfMessageAudioAttachmentCache[key];
+    }
+    lxmfMessageAudioAttachmentOrder.value = [];
+}
+
+function rememberAudioAttachment(hash, objectUrl) {
+    if (!hash || !objectUrl) {
+        return;
+    }
+    const maxEntries = 50;
+    const cache = lxmfMessageAudioAttachmentCache;
+    const order = lxmfMessageAudioAttachmentOrder.value;
+    if (cache[hash] && cache[hash] !== objectUrl) {
+        try {
+            URL.revokeObjectURL(cache[hash]);
+        } catch {
+            /* ignore */
+        }
+    }
+    cache[hash] = objectUrl;
+    const existing = order.indexOf(hash);
+    if (existing >= 0) {
+        order.splice(existing, 1);
+    }
+    order.push(hash);
+    while (order.length > maxEntries) {
+        const evictHash = order.shift();
+        const evictUrl = cache[evictHash];
+        delete cache[evictHash];
+        if (typeof evictUrl === "string" && evictUrl.startsWith("blob:")) {
+            try {
+                URL.revokeObjectURL(evictUrl);
+            } catch {
+                /* ignore */
+            }
+        }
+    }
+}
+
+function isMeshChatXAndroid() {
+    return (
+        window.MeshChatXAndroid &&
+        typeof window.MeshChatXAndroid.getPlatform === "function" &&
+        window.MeshChatXAndroid.getPlatform() === "android"
+    );
+}
+
+function androidNativeWavAttachmentAllowed() {
+    const b = window.MeshChatXAndroid;
+    if (!b || typeof b.startNativeWavAttachment !== "function") {
+        return false;
+    }
+    if (typeof b.isNativeWavAttachmentAvailable === "function") {
+        return b.isNativeWavAttachmentAvailable() === true;
+    }
+    if (typeof b.isNativePcmAudioAvailable === "function") {
+        return b.isNativePcmAudioAvailable() === true;
+    }
+    return true;
+}
+
+function setupPeerHeaderResizeObserver() {
+    teardownPeerHeaderResizeObserver();
+    const root = conversationPeerHeader.value;
+    const el = root && root.$el ? root.$el : root;
+    if (!el || typeof ResizeObserver === "undefined") {
+        return;
+    }
+    const threshold = 820;
+    const apply = (width) => {
+        peerHeaderCompact.value = width > 0 && width < threshold;
+    };
+    peerHeaderResizeObserver.value = new ResizeObserver((entries) => {
+        const w = entries[0]?.contentRect?.width ?? 0;
+        apply(w);
+    });
+    peerHeaderResizeObserver.value.observe(el);
+    apply(el.clientWidth);
+}
+
+function teardownPeerHeaderResizeObserver() {
+    if (peerHeaderResizeObserver.value) {
+        peerHeaderResizeObserver.value.disconnect();
+        peerHeaderResizeObserver.value = null;
+    }
+}
+
+function bindComposerOverlayObserver() {
+    const el = composerOverlay.value;
+    if (!el || !_composerOverlayObserver) {
+        return;
+    }
+    _composerOverlayObserver.disconnect();
+    _composerOverlayObserver.observe(el);
+    composerOverlayHeight.value = el.offsetHeight || composerOverlayHeight.value;
+}
+
+function renderMarkdown(text) {
+    return MarkdownRenderer.render(text);
+}
+
+function messageMarkdownSingleEmoji(chatItem) {
+    const c = chatItem?.lxmf_message?.content;
+    if (!c) {
+        return false;
+    }
+    if (isMessageBodyTooLargeForDisplay(chatItem)) {
+        return false;
+    }
+    if (getParsedItems(chatItem)?.isOnlyPaperMessage) {
+        return false;
+    }
+    if (getParsedItems(chatItem)?.isOnlyMapLink) {
+        return false;
+    }
+    if (getParsedItems(chatItem)?.isOnlyRelayLink) {
+        return false;
+    }
+    if (shouldHideAutoImageCaption(chatItem)) {
+        return false;
+    }
+    return MarkdownRenderer.isSingleEmojiMessage(c);
+}
+
+function messageMarkdownFontSizePx(chatItem) {
+    const base = Number(props.config?.message_font_size) || 14;
+    if (messageMarkdownSingleEmoji(chatItem)) {
+        return Math.round(base * 2.75);
+    }
+    return base;
+}
+
+async function handleMessageClick(event) {
+    const hex32 = /^[a-fA-F0-9]{32}$/;
+    const routeName = resolveRoute().meta.isPopout ? "nomadnetwork-popout" : "nomadnetwork";
+    handleRichHtmlLinkClick(event, {
+        onNomadUrl: (url) => {
+            const [hash, ...pathParts] = url.split(":");
+            const path = pathParts.join(":");
+            if (!hex32.test(hash)) {
+                return;
+            }
+            resolveRouter().push({
+                name: routeName,
+                params: { destinationHash: hash },
+                query: { path: path },
             });
         },
-        async fetchContacts() {
-            try {
-                const response = await window.api.get(apiPath("/telephone/contacts"));
-                this.contacts = response.data?.contacts ?? (Array.isArray(response.data) ? response.data : []);
-            } catch (e) {
-                console.log("Failed to fetch contacts:", e);
-            }
+        onLxmfAddress: (address) => {
+            resolveRouter().push({
+                name: "messages",
+                params: { destinationHash: address },
+            });
         },
-        async checkTranslator() {
-            try {
-                const packs = await TranslationService.listPacks();
-                this.translatorLanguages = packs.map((p) => ({
-                    code: p.pair,
-                    from: p.from,
-                    to: p.to,
-                }));
-                const hadTranslator = this.hasTranslator;
-                this.hasTranslator = this.translatorLanguages.length > 0;
-                if (!hadTranslator && this.hasTranslator && this.selectedPeer && !this.initialLoadActive) {
-                    await this.hydrateBubbleTranslationsFromCache();
-                    this.autoTranslateLoadedInbound();
-                }
-            } catch (e) {
-                console.log("Failed to check translator:", e);
-                this.hasTranslator = false;
-                this.translatorLanguages = [];
-            }
-        },
-        normalizedLocaleCode(loc) {
-            if (loc == null) {
-                return "en";
-            }
-            const s = String(loc);
-            const t = s.split(/[-_]/)[0] || s;
-            const c = t.toLowerCase();
-            if (c.length < 2) {
-                return "en";
-            }
-            return c.slice(0, 2);
-        },
-        composeSourceLangForTranslate() {
-            return this.normalizedLocaleCode(this.config?.language || this.$i18n.locale) || "en";
-        },
-        _readSavedTranslateTargetLang() {
-            let v;
-            try {
-                v =
-                    localStorage.getItem(STORAGE_KEYS.TRANSLATE_TARGET_LANG) ||
-                    localStorage.getItem(STORAGE_KEYS.COMPOSE_TRANSLATE_TARGET_LANG);
-            } catch {
-                v = null;
-            }
-            if (!v) {
-                return null;
-            }
-            return String(v).toLowerCase().slice(0, 8);
-        },
-        _persistTranslateTargetLang(targetLang) {
-            const t = String(targetLang || "")
-                .toLowerCase()
-                .slice(0, 8);
-            if (!t) {
-                return;
-            }
-            try {
-                localStorage.setItem(STORAGE_KEYS.TRANSLATE_TARGET_LANG, t);
-                localStorage.setItem(STORAGE_KEYS.COMPOSE_TRANSLATE_TARGET_LANG, t);
-            } catch {
-                /* empty */
-            }
-        },
-        _messageTranslationCacheScope() {
-            const identity = this._draftIdentityKey();
-            const peer = this.selectedPeer?.destination_hash;
-            if (!peer) {
-                return "";
-            }
-            return `${identity}|${String(peer).toLowerCase()}`;
-        },
-        async hydrateBubbleTranslationsFromCache(items = null) {
-            const prefs = this._readPeerTranslatePrefs();
-            const pair = prefs?.pair;
-            if (!pair) {
-                return;
-            }
-            const scope = this._messageTranslationCacheScope();
-            if (!scope) {
-                return;
-            }
-            const list = Array.isArray(items) ? items : this.chatItems;
-            for (const item of list) {
-                if (item.is_outbound || !this.canShowCachedBubbleTranslation(item)) {
-                    continue;
-                }
-                const hash = item.lxmf_message?.hash;
-                if (!hash || this.messageBubbleTranslation[hash]) {
-                    continue;
-                }
-                const plain = this.copyableMessagePlainText(item);
-                if (!plain) {
-                    continue;
-                }
-                const contentFp = contentFingerprint(plain);
-                const cached = await getCachedTranslation({
-                    scope,
-                    messageHash: hash,
-                    pair,
-                    contentFp,
-                });
-                if (!cached?.translatedText) {
-                    continue;
-                }
-                const pairNorm = String(pair).toLowerCase().slice(0, 4);
-                this.messageBubbleTranslation[hash] = {
-                    loading: false,
-                    showOriginal: false,
-                    translatedText: cached.translatedText,
-                    resolvedSourceLang: cached.resolvedSourceLang || pairNorm.slice(0, 2),
-                    targetLang: cached.targetLang || pairNorm.slice(2, 4),
-                    source: "",
-                };
-            }
-        },
-        _peerTranslatePrefsKey() {
-            const h = this.selectedPeer?.destination_hash;
-            return h ? STORAGE_KEYS.PEER_TRANSLATE_PREFS_PREFIX + String(h).toLowerCase() : null;
-        },
-        _readPeerTranslatePrefs() {
-            const key = this._peerTranslatePrefsKey();
-            if (!key) {
-                return null;
-            }
-            try {
-                const parsed = JSON.parse(localStorage.getItem(key) || "null");
-                if (parsed && typeof parsed === "object") {
-                    return {
-                        pair:
-                            String(parsed.pair || "")
-                                .toLowerCase()
-                                .slice(0, 4) || null,
-                        auto: parsed.auto === true,
-                    };
-                }
-            } catch {
-                /* empty */
-            }
-            return null;
-        },
-        _persistPeerTranslatePrefs(pair, auto) {
-            const key = this._peerTranslatePrefsKey();
-            const pairNorm = String(pair || "")
-                .toLowerCase()
-                .slice(0, 4);
-            if (!key || !pairNorm) {
-                return;
-            }
-            try {
-                localStorage.setItem(key, JSON.stringify({ pair: pairNorm, auto: auto === true }));
-            } catch {
-                /* empty */
-            }
-        },
-        defaultTranslateTargetForModal() {
-            const opts = this.translateTargetSelectOptions;
-            if (!opts.length) {
-                return "en";
-            }
-            const fromStorage = this._readSavedTranslateTargetLang();
-            if (fromStorage && opts.some((o) => o.value === fromStorage)) {
-                return fromStorage;
-            }
-            return opts[0].value;
-        },
-        defaultBubbleTranslateTargetForModal() {
-            const opts = this.translateTargetSelectOptions;
-            const prefs = this._readPeerTranslatePrefs();
-            if (prefs?.pair && opts.some((o) => o.value === prefs.pair)) {
-                return prefs.pair;
-            }
-            return this.defaultTranslateTargetForModal();
-        },
-        _maybeAutoTranslateIncoming(chatItem) {
-            const prefs = this._readPeerTranslatePrefs();
-            if (!prefs?.auto || !prefs.pair || !this.hasTranslator) {
-                return;
-            }
-            if (!this.canTranslateMessageBubbleFromMenu(chatItem)) {
-                return;
-            }
-            void this.applyBubbleMessageTranslation(chatItem, prefs.pair, { silent: true });
-        },
-        autoTranslateLoadedInbound() {
-            const prefs = this._readPeerTranslatePrefs();
-            if (!prefs?.auto || !prefs.pair || !this.hasTranslator) {
-                return;
-            }
-            // Bounded burst: translate the newest inbound bubbles only so a
-            // long history does not queue hundreds of pack requests on open.
-            const pending = this.chatItems
-                .filter(
-                    (i) =>
-                        !i.is_outbound &&
-                        this.canTranslateMessageBubbleFromMenu(i) &&
-                        !this.messageBubbleTranslation[i.lxmf_message?.hash]
-                )
-                .slice(-15);
-            for (const item of pending) {
-                void this.applyBubbleMessageTranslation(item, prefs.pair, { silent: true });
-            }
-        },
-        _bubbleTranslateSourcePreview() {
-            return this.normalizedLocaleCode(this.config?.language || this.$i18n.locale) || "en";
-        },
-        onTranslateTargetBarClickOutside() {
-            if (this.isTranslateTargetModalWorking) {
-                return;
-            }
-            const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-            if (now < this.bubbleTranslateBarIgnoreOutsideUntil) {
-                return;
-            }
-            if (this.translateTargetModalContext?.type === "bubble") {
-                this.closeTranslateTargetModal();
-            }
-        },
-        async toggleComposeTranslateTargetBar() {
-            if (this.translateTargetBarOpen && this.translateTargetModalContext?.type === "compose") {
-                this.closeTranslateTargetModal();
-                return;
-            }
-            if (!this.newMessageText?.trim() || this.isTranslatingMessage) {
-                return;
-            }
-            if (!this.translatorLanguages || this.translatorLanguages.length === 0) {
-                await this.checkTranslator();
-            }
-            this.translateTargetModalContext = { type: "compose" };
-            this.translateTargetModalValue = this.defaultTranslateTargetForModal();
-            this.translateTargetBarOpen = true;
-        },
-        openBubbleTranslateFromContextMenu() {
-            const chatItem = this.messageContextMenu.chatItem;
-            this.messageContextMenu.show = false;
-            if (!chatItem || !this.canTranslateMessageBubbleFromMenu(chatItem)) {
-                return;
-            }
-            const doOpen = async () => {
-                if (!this.translatorLanguages || this.translatorLanguages.length === 0) {
-                    await this.checkTranslator();
-                }
-                if (!this.canTranslateMessageBubbleFromMenu(chatItem)) {
+        openExternalHttp: async (safeHttp) => {
+            if (isStrangerPeer.value && warnOnStrangerLinksEnabled.value) {
+                const proceed = await DialogUtils.confirm(t("messages.stranger_link_open_confirm", { url: safeHttp }));
+                if (!proceed) {
                     return;
                 }
-                const t = typeof performance !== "undefined" ? performance.now() : Date.now();
-                this.bubbleTranslateBarIgnoreOutsideUntil = t + 500;
-                this.translateTargetModalContext = { type: "bubble", chatItem };
-                this.translateTargetModalValue = this.defaultBubbleTranslateTargetForModal();
-                this.peerTranslateAuto = this._readPeerTranslatePrefs()?.auto === true;
-                this.translateTargetBarOpen = true;
+            }
+            window.open(safeHttp, "_blank", "noopener,noreferrer");
+        },
+        onGeo: (geoText) => {
+            openGeoOnMap(geoText);
+        },
+        onRrcUrl: (uri) => {
+            openRelayShareFromParsed(parseRelayUri(uri));
+        },
+    });
+}
+
+async function openGeoOnMap(geoText) {
+    try {
+        const { resolveGeoText } = await import("../../js/geoLinkify.js");
+        const point = await resolveGeoText(geoText);
+        if (!point) {
+            ToastUtils.error(t("map.geo_parse_failed"));
+            return;
+        }
+        resolveRouter().push({
+            name: "map",
+            query: {
+                lat: point.lat.toFixed(6),
+                lon: point.lon.toFixed(6),
+                zoom: "12",
+                label: String(geoText).trim(),
+            },
+        });
+    } catch {
+        ToastUtils.error(t("map.geo_parse_failed"));
+    }
+}
+
+async function updatePropagationNodeStatus() {
+    try {
+        const response = await window.api.get(apiPath("/lxmf/propagation-node/status"));
+        propagationNodeStatus.value = response.data.propagation_node_status;
+    } catch {
+        // do nothing on error
+    }
+}
+
+function onPropagationSyncState(payload) {
+    propagationSyncState.value = payload?.syncing ? "syncing" : null;
+    propagationSyncResult.value = payload?.result ?? null;
+}
+
+async function syncPropagationNode() {
+    GlobalEmitter.emit(EMITTER_EVENTS.SYNC_PROPAGATION_NODE);
+}
+
+async function copyMyAddress() {
+    const ok = await copyTextToClipboard(props.myLxmfAddressHash);
+    if (ok) {
+        ToastUtils.success(t("messages.address_copied"));
+    } else {
+        ToastUtils.error(t("messages.clipboard_write_unavailable"));
+    }
+}
+
+function focusComposeInput() {
+    nextTick(() => {
+        const input = document.getElementById("compose-input");
+        if (input) {
+            input.focus();
+        }
+    });
+}
+
+async function fetchContacts() {
+    try {
+        const response = await window.api.get(apiPath("/telephone/contacts"));
+        contacts.value = response.data?.contacts ?? (Array.isArray(response.data) ? response.data : []);
+    } catch (e) {
+        console.log("Failed to fetch contacts:", e);
+    }
+}
+
+async function checkTranslator() {
+    try {
+        const packs = await TranslationService.listPacks();
+        translatorLanguages.value = packs.map((p) => ({
+            code: p.pair,
+            from: p.from,
+            to: p.to,
+        }));
+        const hadTranslator = hasTranslator.value;
+        hasTranslator.value = translatorLanguages.value.length > 0;
+        if (!hadTranslator && hasTranslator.value && props.selectedPeer && !initialLoadActive.value) {
+            await hydrateBubbleTranslationsFromCache();
+            autoTranslateLoadedInbound();
+        }
+    } catch (e) {
+        console.log("Failed to check translator:", e);
+        hasTranslator.value = false;
+        translatorLanguages.value = [];
+    }
+}
+
+function normalizedLocaleCode(loc) {
+    if (loc == null) {
+        return "en";
+    }
+    const s = String(loc);
+    const t = s.split(/[-_]/)[0] || s;
+    const c = t.toLowerCase();
+    if (c.length < 2) {
+        return "en";
+    }
+    return c.slice(0, 2);
+}
+
+function composeSourceLangForTranslate() {
+    return normalizedLocaleCode(props.config?.language || getUiI18n().locale) || "en";
+}
+
+function _readSavedTranslateTargetLang() {
+    let v;
+    try {
+        v =
+            localStorage.getItem(STORAGE_KEYS.TRANSLATE_TARGET_LANG) ||
+            localStorage.getItem(STORAGE_KEYS.COMPOSE_TRANSLATE_TARGET_LANG);
+    } catch {
+        v = null;
+    }
+    if (!v) {
+        return null;
+    }
+    return String(v).toLowerCase().slice(0, 8);
+}
+
+function _persistTranslateTargetLang(targetLang) {
+    const t = String(targetLang || "")
+        .toLowerCase()
+        .slice(0, 8);
+    if (!t) {
+        return;
+    }
+    try {
+        localStorage.setItem(STORAGE_KEYS.TRANSLATE_TARGET_LANG, t);
+        localStorage.setItem(STORAGE_KEYS.COMPOSE_TRANSLATE_TARGET_LANG, t);
+    } catch {
+        /* empty */
+    }
+}
+
+function _messageTranslationCacheScope() {
+    const identity = _draftIdentityKey();
+    const peer = props.selectedPeer?.destination_hash;
+    if (!peer) {
+        return "";
+    }
+    return `${identity}|${String(peer).toLowerCase()}`;
+}
+
+async function hydrateBubbleTranslationsFromCache(items = null) {
+    const prefs = _readPeerTranslatePrefs();
+    const pair = prefs?.pair;
+    if (!pair) {
+        return;
+    }
+    const scope = _messageTranslationCacheScope();
+    if (!scope) {
+        return;
+    }
+    const list = Array.isArray(items) ? items : chatItems.value;
+    for (const item of list) {
+        if (item.is_outbound || !canShowCachedBubbleTranslation(item)) {
+            continue;
+        }
+        const hash = item.lxmf_message?.hash;
+        if (!hash || messageBubbleTranslation[hash]) {
+            continue;
+        }
+        const plain = copyableMessagePlainText(item);
+        if (!plain) {
+            continue;
+        }
+        const contentFp = contentFingerprint(plain);
+        const cached = await getCachedTranslation({
+            scope,
+            messageHash: hash,
+            pair,
+            contentFp,
+        });
+        if (!cached?.translatedText) {
+            continue;
+        }
+        const pairNorm = String(pair).toLowerCase().slice(0, 4);
+        messageBubbleTranslation[hash] = {
+            loading: false,
+            showOriginal: false,
+            translatedText: cached.translatedText,
+            resolvedSourceLang: cached.resolvedSourceLang || pairNorm.slice(0, 2),
+            targetLang: cached.targetLang || pairNorm.slice(2, 4),
+            source: "",
+        };
+    }
+}
+
+function _peerTranslatePrefsKey() {
+    const h = props.selectedPeer?.destination_hash;
+    return h ? STORAGE_KEYS.PEER_TRANSLATE_PREFS_PREFIX + String(h).toLowerCase() : null;
+}
+
+function _readPeerTranslatePrefs() {
+    const key = _peerTranslatePrefsKey();
+    if (!key) {
+        return null;
+    }
+    try {
+        const parsed = JSON.parse(localStorage.getItem(key) || "null");
+        if (parsed && typeof parsed === "object") {
+            return {
+                pair:
+                    String(parsed.pair || "")
+                        .toLowerCase()
+                        .slice(0, 4) || null,
+                auto: parsed.auto === true,
             };
-            queueMicrotask(() => {
-                void doOpen();
+        }
+    } catch {
+        /* empty */
+    }
+    return null;
+}
+
+function _persistPeerTranslatePrefs(pair, auto) {
+    const key = _peerTranslatePrefsKey();
+    const pairNorm = String(pair || "")
+        .toLowerCase()
+        .slice(0, 4);
+    if (!key || !pairNorm) {
+        return;
+    }
+    try {
+        localStorage.setItem(key, JSON.stringify({ pair: pairNorm, auto: auto === true }));
+    } catch {
+        /* empty */
+    }
+}
+
+function defaultTranslateTargetForModal() {
+    const opts = translateTargetSelectOptions.value;
+    if (!opts.length) {
+        return "en";
+    }
+    const fromStorage = _readSavedTranslateTargetLang();
+    if (fromStorage && opts.some((o) => o.value === fromStorage)) {
+        return fromStorage;
+    }
+    return opts[0].value;
+}
+
+function defaultBubbleTranslateTargetForModal() {
+    const opts = translateTargetSelectOptions.value;
+    const prefs = _readPeerTranslatePrefs();
+    if (prefs?.pair && opts.some((o) => o.value === prefs.pair)) {
+        return prefs.pair;
+    }
+    return defaultTranslateTargetForModal();
+}
+
+function _maybeAutoTranslateIncoming(chatItem) {
+    const prefs = _readPeerTranslatePrefs();
+    if (!prefs?.auto || !prefs.pair || !hasTranslator.value) {
+        return;
+    }
+    if (!canTranslateMessageBubbleFromMenu(chatItem)) {
+        return;
+    }
+    void applyBubbleMessageTranslation(chatItem, prefs.pair, { silent: true });
+}
+
+function autoTranslateLoadedInbound() {
+    const prefs = _readPeerTranslatePrefs();
+    if (!prefs?.auto || !prefs.pair || !hasTranslator.value) {
+        return;
+    }
+    // Bounded burst: translate the newest inbound bubbles only so a
+    // long history does not queue hundreds of pack requests on open.
+    const pending = chatItems.value
+        .filter(
+            (i) =>
+                !i.is_outbound &&
+                canTranslateMessageBubbleFromMenu(i) &&
+                !messageBubbleTranslation[i.lxmf_message?.hash]
+        )
+        .slice(-15);
+    for (const item of pending) {
+        void applyBubbleMessageTranslation(item, prefs.pair, { silent: true });
+    }
+}
+
+function _bubbleTranslateSourcePreview() {
+    return normalizedLocaleCode(props.config?.language || getUiI18n().locale) || "en";
+}
+
+function onTranslateTargetBarClickOutside() {
+    if (isTranslateTargetModalWorking.value) {
+        return;
+    }
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (now < bubbleTranslateBarIgnoreOutsideUntil.value) {
+        return;
+    }
+    if (translateTargetModalContext.value?.type === "bubble") {
+        closeTranslateTargetModal();
+    }
+}
+
+async function toggleComposeTranslateTargetBar() {
+    if (translateTargetBarOpen.value && translateTargetModalContext.value?.type === "compose") {
+        closeTranslateTargetModal();
+        return;
+    }
+    if (!newMessageText.value?.trim() || isTranslatingMessage.value) {
+        return;
+    }
+    if (!translatorLanguages.value || translatorLanguages.value.length === 0) {
+        await checkTranslator();
+    }
+    translateTargetModalContext.value = { type: "compose" };
+    translateTargetModalValue.value = defaultTranslateTargetForModal();
+    translateTargetBarOpen.value = true;
+}
+
+function openBubbleTranslateFromContextMenu() {
+    const chatItem = messageContextMenu.chatItem;
+    messageContextMenu.show = false;
+    if (!chatItem || !canTranslateMessageBubbleFromMenu(chatItem)) {
+        return;
+    }
+    const doOpen = async () => {
+        if (!translatorLanguages.value || translatorLanguages.value.length === 0) {
+            await checkTranslator();
+        }
+        if (!canTranslateMessageBubbleFromMenu(chatItem)) {
+            return;
+        }
+        const t = typeof performance !== "undefined" ? performance.now() : Date.now();
+        bubbleTranslateBarIgnoreOutsideUntil.value = t + 500;
+        translateTargetModalContext.value = { type: "bubble", chatItem };
+        translateTargetModalValue.value = defaultBubbleTranslateTargetForModal();
+        peerTranslateAuto.value = _readPeerTranslatePrefs()?.auto === true;
+        translateTargetBarOpen.value = true;
+    };
+    queueMicrotask(() => {
+        void doOpen();
+    });
+}
+
+function closeTranslateTargetModal() {
+    if (isTranslateTargetModalWorking.value) {
+        return;
+    }
+    translateTargetBarOpen.value = false;
+    translateTargetModalContext.value = null;
+}
+
+async function confirmTranslateTargetModal() {
+    if (isTranslateTargetModalWorking.value || !translateTargetSelectOptions.value.length) {
+        return;
+    }
+    const targetLang = translateTargetModalValue.value;
+    const ctx = translateTargetModalContext.value;
+    if (!ctx) {
+        return;
+    }
+    isTranslateTargetModalWorking.value = true;
+    try {
+        _persistTranslateTargetLang(targetLang);
+        if (ctx.type === "compose") {
+            await applyComposeTranslation(targetLang);
+        } else if (ctx.type === "bubble" && ctx.chatItem) {
+            await applyBubbleMessageTranslation(ctx.chatItem, targetLang);
+            _persistPeerTranslatePrefs(targetLang, peerTranslateAuto.value);
+            if (peerTranslateAuto.value) {
+                autoTranslateLoadedInbound();
+            }
+        }
+        translateTargetBarOpen.value = false;
+        translateTargetModalContext.value = null;
+    } catch (e) {
+        console.error(e);
+    } finally {
+        isTranslateTargetModalWorking.value = false;
+    }
+}
+
+function canShowCachedBubbleTranslation(chatItem) {
+    if (!chatItem || chatItem.lxmf_message?.is_reaction) {
+        return false;
+    }
+    const t = copyableMessagePlainText(chatItem);
+    if (!t) {
+        return false;
+    }
+    if (isMessageBodyTooLargeForDisplay(chatItem)) {
+        return false;
+    }
+    return true;
+}
+
+function canTranslateMessageBubbleFromMenu(chatItem) {
+    return hasTranslator.value && canShowCachedBubbleTranslation(chatItem);
+}
+
+async function applyComposeTranslation(targetPair) {
+    if (!newMessageText.value?.trim()) {
+        return;
+    }
+    if (!hasTranslator.value) {
+        return;
+    }
+    const pair = String(targetPair).toLowerCase().slice(0, 4);
+    const source = pair.slice(0, 2);
+    const target = pair.slice(2, 4);
+    isTranslatingMessage.value = true;
+    try {
+        const result = await TranslationService.translate({
+            from: source,
+            to: target,
+            text: newMessageText.value,
+        });
+        if (result?.target?.text) {
+            newMessageText.value = result.target.text;
+            nextTick(() => {
+                adjustTextareaHeight();
             });
-        },
-        closeTranslateTargetModal() {
-            if (this.isTranslateTargetModalWorking) {
-                return;
-            }
-            this.translateTargetBarOpen = false;
-            this.translateTargetModalContext = null;
-        },
-        async confirmTranslateTargetModal() {
-            if (this.isTranslateTargetModalWorking || !this.translateTargetSelectOptions.length) {
-                return;
-            }
-            const targetLang = this.translateTargetModalValue;
-            const ctx = this.translateTargetModalContext;
-            if (!ctx) {
-                return;
-            }
-            this.isTranslateTargetModalWorking = true;
-            try {
-                this._persistTranslateTargetLang(targetLang);
-                if (ctx.type === "compose") {
-                    await this.applyComposeTranslation(targetLang);
-                } else if (ctx.type === "bubble" && ctx.chatItem) {
-                    await this.applyBubbleMessageTranslation(ctx.chatItem, targetLang);
-                    this._persistPeerTranslatePrefs(targetLang, this.peerTranslateAuto);
-                    if (this.peerTranslateAuto) {
-                        this.autoTranslateLoadedInbound();
-                    }
-                }
-                this.translateTargetBarOpen = false;
-                this.translateTargetModalContext = null;
-            } catch (e) {
-                console.error(e);
-            } finally {
-                this.isTranslateTargetModalWorking = false;
-            }
-        },
-        canShowCachedBubbleTranslation(chatItem) {
-            if (!chatItem || chatItem.lxmf_message?.is_reaction) {
-                return false;
-            }
-            const t = this.copyableMessagePlainText(chatItem);
-            if (!t) {
-                return false;
-            }
-            if (this.isMessageBodyTooLargeForDisplay(chatItem)) {
-                return false;
-            }
-            return true;
-        },
-        canTranslateMessageBubbleFromMenu(chatItem) {
-            return this.hasTranslator && this.canShowCachedBubbleTranslation(chatItem);
-        },
-        async applyComposeTranslation(targetPair) {
-            if (!this.newMessageText?.trim()) {
-                return;
-            }
-            if (!this.hasTranslator) {
-                return;
-            }
-            const pair = String(targetPair).toLowerCase().slice(0, 4);
-            const source = pair.slice(0, 2);
-            const target = pair.slice(2, 4);
-            this.isTranslatingMessage = true;
-            try {
-                const result = await TranslationService.translate({
-                    from: source,
-                    to: target,
-                    text: this.newMessageText,
-                });
-                if (result?.target?.text) {
-                    this.newMessageText = result.target.text;
-                    this.$nextTick(() => {
-                        this.adjustTextareaHeight();
-                    });
-                }
-            } catch (e) {
-                console.error("Translation failed:", e);
-                ToastUtils.error(this.$t("messages.translation_failed"));
-                throw e;
-            } finally {
-                this.isTranslatingMessage = false;
-            }
-        },
-        async applyBubbleMessageTranslation(chatItem, targetPair, options = {}) {
-            const hash = chatItem?.lxmf_message?.hash;
-            const text = this.copyableMessagePlainText(chatItem);
-            if (!hash || !text) {
-                return;
-            }
-            if (!this.hasTranslator) {
-                return;
-            }
-            const pair = String(targetPair).toLowerCase().slice(0, 4);
-            const source = pair.slice(0, 2);
-            const target = pair.slice(2, 4);
-            const scope = this._messageTranslationCacheScope();
-            const contentFp = contentFingerprint(text);
-            if (scope) {
-                const cached = await getCachedTranslation({
-                    scope,
-                    messageHash: hash,
-                    pair,
-                    contentFp,
-                });
-                if (cached?.translatedText) {
-                    this.messageBubbleTranslation[hash] = {
-                        loading: false,
-                        showOriginal: false,
-                        translatedText: cached.translatedText,
-                        resolvedSourceLang: cached.resolvedSourceLang || source,
-                        targetLang: cached.targetLang || target,
-                        source: "",
-                    };
-                    return;
-                }
-            }
-            this.messageBubbleTranslation[hash] = {
-                loading: true,
+        }
+    } catch (e) {
+        console.error("Translation failed:", e);
+        ToastUtils.error(t("messages.translation_failed"));
+        throw e;
+    } finally {
+        isTranslatingMessage.value = false;
+    }
+}
+
+async function applyBubbleMessageTranslation(chatItem, targetPair, options = {}) {
+    const hash = chatItem?.lxmf_message?.hash;
+    const text = copyableMessagePlainText(chatItem);
+    if (!hash || !text) {
+        return;
+    }
+    if (!hasTranslator.value) {
+        return;
+    }
+    const pair = String(targetPair).toLowerCase().slice(0, 4);
+    const source = pair.slice(0, 2);
+    const target = pair.slice(2, 4);
+    const scope = _messageTranslationCacheScope();
+    const contentFp = contentFingerprint(text);
+    if (scope) {
+        const cached = await getCachedTranslation({
+            scope,
+            messageHash: hash,
+            pair,
+            contentFp,
+        });
+        if (cached?.translatedText) {
+            messageBubbleTranslation[hash] = {
+                loading: false,
                 showOriginal: false,
-                translatedText: "",
-                resolvedSourceLang: source,
-                targetLang: target,
+                translatedText: cached.translatedText,
+                resolvedSourceLang: cached.resolvedSourceLang || source,
+                targetLang: cached.targetLang || target,
                 source: "",
             };
-            try {
-                const result = await TranslationService.translate({
-                    from: source,
-                    to: target,
-                    text,
-                });
-                const translatedText = result?.target?.text || "";
-                this.messageBubbleTranslation[hash] = {
-                    loading: false,
-                    showOriginal: false,
-                    translatedText,
-                    resolvedSourceLang: source,
-                    targetLang: target,
-                    source: "",
-                };
-                if (scope && translatedText) {
-                    await putCachedTranslation({
-                        scope,
-                        messageHash: hash,
-                        pair,
-                        contentFp,
-                        translatedText,
-                        targetLang: target,
-                        resolvedSourceLang: source,
-                    });
-                }
-            } catch (e) {
-                delete this.messageBubbleTranslation[hash];
-                console.error("Translation failed:", e);
-                if (!options.silent) {
-                    ToastUtils.error(this.$t("messages.translation_failed"));
-                }
-            }
-        },
-        setBubbleMessageShowOriginal(hash, show) {
-            const t = this.messageBubbleTranslation[hash];
-            if (!t || !t.translatedText) {
-                return;
-            }
-            this.messageBubbleTranslation[hash] = {
-                ...t,
-                showOriginal: show,
-            };
-        },
-        bubbleViewModel(chatItem) {
-            const c = chatItem.lxmf_message?.content;
-            if (!c) {
-                return { kind: "html", textForRender: "", singleEmoji: false, showFooter: false };
-            }
-            const h = chatItem.lxmf_message.hash;
-            const tr = this.messageBubbleTranslation[h];
-            if (tr?.loading) {
-                return { kind: "loading" };
-            }
-            const hasTr = tr && tr.translatedText;
-            const showingTranslated = hasTr && !tr.showOriginal;
-            const textForRender = showingTranslated ? tr.translatedText : c;
-            let singleEmoji = this.messageMarkdownSingleEmoji(chatItem);
-            if (showingTranslated) {
-                singleEmoji =
-                    !this.isMessageBodyTooLargeForDisplay(chatItem) &&
-                    MarkdownRenderer.isSingleEmojiMessage(tr.translatedText);
-            }
-            return {
-                kind: "html",
-                textForRender,
-                isTranslatedView: showingTranslated,
-                showFooter: Boolean(hasTr),
-                showOriginalLink: hasTr && !tr.showOriginal,
-                showTranslationLink: hasTr && tr.showOriginal,
-                fromCode: (tr && tr.resolvedSourceLang) || "-",
-                toCode: (tr && tr.targetLang) || "-",
-                messageHash: h,
-                singleEmoji,
-            };
-        },
-        bubbleMessageBodyFontSizePx(vm) {
-            const base = Number(this.config?.message_font_size) || 14;
-            if (vm && vm.singleEmoji) {
-                return Math.round(base * 2.75);
-            }
-            return base;
-        },
-        async translateMessage() {
-            this.translateTargetModalValue = this.defaultTranslateTargetForModal();
-            await this.applyComposeTranslation(this.translateTargetModalValue);
-        },
-        adjustTextareaHeight() {
-            const textarea = this.$refs["message-input"];
-            if (textarea) {
-                textarea.style.height = "auto";
-                textarea.style.height = Math.min(textarea.scrollHeight, 200) + "px";
-            }
-        },
-        checkIfSelectedPeerBlocked() {
-            if (!this.selectedPeer) {
-                this.isSelectedPeerBlocked = false;
-                return;
-            }
-            this.isSelectedPeerBlocked = useIdentityStore().blockedDestinations.some(
-                (b) => b.destination_hash === this.selectedPeer.destination_hash
-            );
-        },
-        onContactUpdatedForBanner(data) {
-            if (this.selectedPeer?.destination_hash === data?.remote_identity_hash) {
-                this.isStrangerPeer = false;
-                this.strangerBannerDismissed = true;
-            }
-        },
-        async checkIfStrangerPeer() {
-            if (!this.selectedPeer) {
-                this.isStrangerPeer = false;
-                return;
-            }
-            if (this.selectedPeer.is_contact || this.selectedPeer.contact_image) {
-                this.isStrangerPeer = false;
-                return;
-            }
-            const peerHash = this.selectedPeer.destination_hash;
-            try {
-                const response = await window.api.get(apiPath(`/telephone/contacts/check/${peerHash}`));
-                // The peer can switch while the check is in flight.
-                if (this.selectedPeer?.destination_hash !== peerHash) {
-                    return;
-                }
-                this.isStrangerPeer = !response.data.is_contact;
-            } catch {
-                if (this.selectedPeer?.destination_hash === peerHash) {
-                    this.isStrangerPeer = !this.selectedPeer.is_contact && !this.selectedPeer.contact_image;
-                }
-            }
-        },
-        async addStrangerAsContact() {
-            if (!this.selectedPeer) return;
-            const displayName = this.selectedPeer.custom_display_name ?? this.selectedPeer.display_name ?? "Unknown";
-            const hash = this.selectedPeer.destination_hash;
-            try {
-                const checkResponse = await window.api.get(apiPath(`/telephone/contacts/check/${hash}`));
-                if (checkResponse.data?.id) {
-                    this.isStrangerPeer = false;
-                    this.strangerBannerDismissed = true;
-                    return;
-                }
-
-                await window.api.post(apiPath("/telephone/contacts"), {
-                    name: displayName,
-                    lxmf_address: hash,
-                    remote_identity_hash: this.selectedPeer.identity_hash || undefined,
-                });
-                this.isStrangerPeer = false;
-                this.strangerBannerDismissed = true;
-                GlobalEmitter.emit(EMITTER_EVENTS.CONTACT_UPDATED, {
-                    remote_identity_hash: this.selectedPeer.identity_hash || hash,
-                });
-                this.$emit("reload-conversations");
-                ToastUtils.success(this.$t("contacts.contact_added"));
-            } catch (e) {
-                console.error("Failed to add contact:", e);
-                ToastUtils.error(e.response?.data?.message || this.$t("messages.failed_add_contact"));
-            }
-        },
-        _draftIdentityKey() {
-            const hash = this.config?.identity_hash || this.myLxmfAddressHash || "";
-            return typeof hash === "string" && hash ? hash : "_";
-        },
-        onIdentitySwitched(json) {
-            const dest = this.selectedPeer?.destination_hash;
-            const previousKey = this.lastDraftIdentityKey || this._draftIdentityKey();
-            const nextKey =
-                typeof json?.identity_hash === "string" && json.identity_hash
-                    ? json.identity_hash
-                    : this._draftIdentityKey();
-            if (dest) {
-                this.saveDraft(dest, previousKey);
-            }
-            this.lxmfMessagesRequestSequence += 1;
-            // Queued sends were composed under the old identity. Dropping them
-            // keeps a pending job from transmitting as the new identity.
-            this._outboundQueue?.clear();
-            this.chatItems = [];
-            this.displayGroupsNewestFirst = null;
-            this.messageBubbleTranslation = {};
-            this.clearAudioAttachmentCache();
-            clearConversationPrefetchCache();
-            this.lastDraftIdentityKey = nextKey;
-            this.pendingPaperIngestMessageHash = null;
-            this.pendingPaperIngests = {};
-            this.reloadIngestedPaperMessageHashes();
-            if (this.selectedPeer) {
-                this.loadDraft(dest, nextKey);
-                this.initialLoad();
-            }
-        },
-        close() {
-            this.$emit("close");
-        },
-        _buildDisplayGroupsNewestFirst(items) {
-            return buildDisplayGroupsNewestFirst(items, (item) => this.canMergeImageIntoImageStrip(item));
-        },
-        _displayGroupsCacheSignature(items) {
-            if (!items?.length) {
-                return "";
-            }
-            return items
-                .map((item) => {
-                    const m = item?.lxmf_message;
-                    const hash = m?.hash || "";
-                    const state = m?.state || "";
-                    const outbound = item?.is_outbound ? "1" : "0";
-                    const image = m?.fields?.image ? "1" : "0";
-                    return `${hash}\u241f${state}\u241f${outbound}\u241f${image}`;
-                })
-                .join("\u241e");
-        },
-        _invalidateDisplayGroupsCache() {
-            this.displayGroupsNewestFirst = null;
-            this.displayGroupsCachePeerItemCount = -1;
-            this.displayGroupsCacheSignature = "";
-        },
-        _rebuildDisplayGroupsCache() {
-            const items = this.selectedPeerChatItems;
-            this.displayGroupsNewestFirst = this._buildDisplayGroupsNewestFirst(items);
-            this.displayGroupsCacheSignature = this._displayGroupsCacheSignature(items);
-            this.displayGroupsCachePeerItemCount = items.length;
-        },
-        getMessagesScrollElement() {
-            return this.$refs.messagesScroll ?? null;
-        },
-        onMessagesScroll(event) {
-            const element = event.target;
-            const nearBottom = isNearBottom(element);
-            this.autoScrollOnNewMessage = nearBottom;
-            if (!nearBottom) {
-                // Cancel open-conversation settle/pin. Attachment image decode and paper-message
-                // card growth fire ResizeObserver during the pin window and were yanking scroll
-                // back to the newest edge (often an image) after the user left the bottom.
-                this.cancelPendingScrollToBottom();
-            }
-
-            const wantLoad = shouldLoadPreviousMessages(element);
-            if (wantLoad && !this.prevScrollWantedLoadPrevious) {
-                this.loadPrevious();
-            }
-            this.prevScrollWantedLoadPrevious = wantLoad;
-
-            // A trimmed tail means the loaded window no longer reaches the newest
-            // message. Re-anchor on the latest page once the user scrolls back down.
-            if (nearBottom && this.chatWindowTailTrimmed && !this.initialLoadActive && !this.isLoadingPrevious) {
-                this.initialLoad();
-            }
-        },
-        async initialLoad() {
-            this.initialLoadActive = true;
-            this.messagesViewportReady = false;
-            this.chatItems = [];
-            this.displayGroupsNewestFirst = null;
-            this.messageBubbleTranslation = {};
-            this.isDownloadingAudio = {};
-            this.hasMorePrevious = true;
-            this.chatWindowTailTrimmed = false;
-            this.peerPathSnapshot = null;
-            this.peerPathLoading = false;
-            this.peerPathWarming = false;
-            this.selectedPeerLxmfStampInfo = null;
-            this.selectedPeerSignalMetrics = null;
-            if (!this.selectedPeer) {
-                this.initialLoadActive = false;
-                this.messagesViewportReady = true;
-                return;
-            }
-
-            await this.$nextTick();
-            this.resetStaleConversationScrollSurface();
-
-            this.refreshPeerPath({ warm: true });
-            this.getPeerLxmfStampInfo();
-            this.getPeerSignalMetrics();
-
-            // Force mark on open. Restored pane peers are slim objects without is_unread,
-            // so a non-force call skips and leaves the thread unread until re-click.
-            this.markConversationAsRead(this.selectedPeer, { force: true });
-
-            await this.loadPrevious();
-            this.reconcileOutboundPendingPlaceholders();
-
-            // A stashed or hover-prefetched first page can be older than the
-            // server state (messages sent or received while the pane was
-            // closed never reached this viewer). Merge anything newer now.
-            if (this._paintedFirstPageFromCache) {
-                this._paintedFirstPageFromCache = false;
-                this.softResyncOpenConversation();
-            }
-
-            await this.$nextTick();
-            await this.$nextTick();
-            await new Promise((resolve) => {
-                requestAnimationFrame(() => resolve());
+            return;
+        }
+    }
+    messageBubbleTranslation[hash] = {
+        loading: true,
+        showOriginal: false,
+        translatedText: "",
+        resolvedSourceLang: source,
+        targetLang: target,
+        source: "",
+    };
+    try {
+        const result = await TranslationService.translate({
+            from: source,
+            to: target,
+            text,
+        });
+        const translatedText = result?.target?.text || "";
+        messageBubbleTranslation[hash] = {
+            loading: false,
+            showOriginal: false,
+            translatedText,
+            resolvedSourceLang: source,
+            targetLang: target,
+            source: "",
+        };
+        if (scope && translatedText) {
+            await putCachedTranslation({
+                scope,
+                messageHash: hash,
+                pair,
+                contentFp,
+                translatedText,
+                targetLang: target,
+                resolvedSourceLang: source,
             });
+        }
+    } catch (e) {
+        delete messageBubbleTranslation[hash];
+        console.error("Translation failed:", e);
+        if (!options.silent) {
+            ToastUtils.error(t("messages.translation_failed"));
+        }
+    }
+}
 
-            this.initialLoadActive = false;
-            this.scrollMessagesToBottom({ pinAfter: true });
+function setBubbleMessageShowOriginal(hash, show) {
+    const t = messageBubbleTranslation[hash];
+    if (!t || !t.translatedText) {
+        return;
+    }
+    messageBubbleTranslation[hash] = {
+        ...t,
+        showOriginal: show,
+    };
+}
 
-            this.autoLoadAudioAttachments(this.chatItems);
-            await this.hydrateBubbleTranslationsFromCache();
-            this.autoTranslateLoadedInbound();
-        },
-        async loadPrevious() {
-            // Pagination requests must not overlap. Initial page loads (empty thread) must still run
-            // if a previous peer's fetch or a scroll load left isLoadingPrevious true, otherwise
-            // initialLoad clears chatItems and loadPrevious returns without fetching (empty UI).
-            if (this.isLoadingPrevious && this.oldestMessageId != null) {
-                return;
-            }
-            if (!this.hasMorePrevious && this.chatItems.length > 0) {
-                return;
-            }
+function bubbleViewModel(chatItem) {
+    const c = chatItem.lxmf_message?.content;
+    if (!c) {
+        return { kind: "html", textForRender: "", singleEmoji: false, showFooter: false };
+    }
+    const h = chatItem.lxmf_message.hash;
+    const tr = messageBubbleTranslation[h];
+    if (tr?.loading) {
+        return { kind: "loading" };
+    }
+    const hasTr = tr && tr.translatedText;
+    const showingTranslated = hasTr && !tr.showOriginal;
+    const textForRender = showingTranslated ? tr.translatedText : c;
+    let singleEmoji = messageMarkdownSingleEmoji(chatItem);
+    if (showingTranslated) {
+        singleEmoji =
+            !isMessageBodyTooLargeForDisplay(chatItem) && MarkdownRenderer.isSingleEmojiMessage(tr.translatedText);
+    }
+    return {
+        kind: "html",
+        textForRender,
+        isTranslatedView: showingTranslated,
+        showFooter: Boolean(hasTr),
+        showOriginalLink: hasTr && !tr.showOriginal,
+        showTranslationLink: hasTr && tr.showOriginal,
+        fromCode: (tr && tr.resolvedSourceLang) || "-",
+        toCode: (tr && tr.targetLang) || "-",
+        messageHash: h,
+        singleEmoji,
+    };
+}
 
-            // Pin the peer hash for this request: a peer switch mid-flight
-            // must not read the new peer's composer or stash under its hash.
-            const peerHash = this.selectedPeer?.destination_hash;
-            if (!peerHash) {
-                return;
-            }
+function bubbleMessageBodyFontSizePx(vm) {
+    const base = Number(props.config?.message_font_size) || 14;
+    if (vm && vm.singleEmoji) {
+        return Math.round(base * 2.75);
+    }
+    return base;
+}
 
-            this.loadPreviousInFlight += 1;
-            this.isLoadingPrevious = true;
+async function translateMessage() {
+    translateTargetModalValue.value = defaultTranslateTargetForModal();
+    await applyComposeTranslation(translateTargetModalValue.value);
+}
 
-            try {
-                const seq = ++this.lxmfMessagesRequestSequence;
+function adjustTextareaHeight() {
+    const textarea = messageInput.value;
+    if (textarea) {
+        textarea.style.height = "auto";
+        textarea.style.height = Math.min(textarea.scrollHeight, 200) + "px";
+    }
+}
 
-                const pageSize = CONVERSATION_MESSAGES_PAGE_SIZE;
-                // First page may have been warmed by a sidebar hover/focus prefetch.
-                const prefetched = this.oldestMessageId == null ? takeConversationPrefetch(peerHash) : null;
-                let response = prefetched ? await prefetched : null;
-                const paintedFromCache = Boolean(prefetched && response);
-                if (!response) {
-                    response = await lxmfMessagesApi.getConversation(peerHash, {
-                        params: {
-                            count: pageSize,
-                            order: "desc",
-                            after_id: this.oldestMessageId,
-                        },
-                    });
-                }
+function checkIfSelectedPeerBlocked() {
+    if (!props.selectedPeer) {
+        isSelectedPeerBlocked.value = false;
+        return;
+    }
+    isSelectedPeerBlocked.value = useIdentityStore().blockedDestinations.some(
+        (b) => b.destination_hash === props.selectedPeer.destination_hash
+    );
+}
 
-                if (seq !== this.lxmfMessagesRequestSequence) {
-                    return;
-                }
+function onContactUpdatedForBanner(data) {
+    if (props.selectedPeer?.destination_hash === data?.remote_identity_hash) {
+        isStrangerPeer.value = false;
+        strangerBannerDismissed.value = true;
+    }
+}
 
-                // Keep the newest page warm so re-opening this peer paints
-                // instantly. Live resync merges anything newer afterwards.
-                // Cached pages are not restashed here: that would renew the
-                // stale TTL. softResyncOpenConversation stashes the fresh page.
-                if (this.oldestMessageId == null && !paintedFromCache) {
-                    stashConversationFirstPage(peerHash, response.data);
-                }
-                if (paintedFromCache) {
-                    this._paintedFirstPageFromCache = true;
-                }
+async function checkIfStrangerPeer() {
+    if (!props.selectedPeer) {
+        isStrangerPeer.value = false;
+        return;
+    }
+    if (props.selectedPeer.is_contact || props.selectedPeer.contact_image) {
+        isStrangerPeer.value = false;
+        return;
+    }
+    const peerHash = props.selectedPeer.destination_hash;
+    try {
+        const response = await window.api.get(apiPath(`/telephone/contacts/check/${peerHash}`));
+        // The peer can switch while the check is in flight.
+        if (props.selectedPeer?.destination_hash !== peerHash) {
+            return;
+        }
+        isStrangerPeer.value = !response.data.is_contact;
+    } catch {
+        if (props.selectedPeer?.destination_hash === peerHash) {
+            isStrangerPeer.value = !props.selectedPeer.is_contact && !props.selectedPeer.contact_image;
+        }
+    }
+}
 
-                const chatItems = [];
-                const rawList = response.data?.lxmf_messages;
-                const lxmfMessages = mergeLxmfReactionRowsIntoMessages(
-                    Array.isArray(rawList) ? rawList : [],
-                    this.chatItems.map((c) => c?.lxmf_message)
-                );
-                const myHash = (this.myLxmfAddressHash || "").toLowerCase();
-                for (const lxmfMessage of lxmfMessages) {
-                    const src = (lxmfMessage.source_hash || "").toLowerCase();
-                    chatItems.push({
-                        type: "lxmf_message",
-                        is_outbound: myHash !== "" && myHash === src,
-                        lxmf_message: lxmfMessage,
-                    });
-                }
+async function addStrangerAsContact() {
+    if (!props.selectedPeer) return;
+    const displayName = props.selectedPeer.custom_display_name ?? props.selectedPeer.display_name ?? "Unknown";
+    const hash = props.selectedPeer.destination_hash;
+    try {
+        const checkResponse = await window.api.get(apiPath(`/telephone/contacts/check/${hash}`));
+        if (checkResponse.data?.id) {
+            isStrangerPeer.value = false;
+            strangerBannerDismissed.value = true;
+            return;
+        }
 
-                const scrollEl = this.$refs.messagesScroll;
-                const paging = this.chatItems.length > 0;
-                const needsAnchor = scrollEl && paging && this.oldestMessageId != null;
+        await window.api.post(apiPath("/telephone/contacts"), {
+            name: displayName,
+            lxmf_address: hash,
+            remote_identity_hash: props.selectedPeer.identity_hash || undefined,
+        });
+        isStrangerPeer.value = false;
+        strangerBannerDismissed.value = true;
+        GlobalEmitter.emit(EMITTER_EVENTS.CONTACT_UPDATED, {
+            remote_identity_hash: props.selectedPeer.identity_hash || hash,
+        });
+        emit("reload-conversations");
+        ToastUtils.success(t("contacts.contact_added"));
+    } catch (e) {
+        console.error("Failed to add contact:", e);
+        ToastUtils.error(e.response?.data?.message || t("messages.failed_add_contact"));
+    }
+}
 
-                if (needsAnchor) {
-                    scrollEl.style.overflowY = "hidden";
-                }
+function _draftIdentityKey() {
+    const hash = props.config?.identity_hash || props.myLxmfAddressHash || "";
+    return typeof hash === "string" && hash ? hash : "_";
+}
 
-                const prevScrollHeight = scrollEl ? scrollEl.scrollHeight : 0;
-                const prevScrollTop = scrollEl ? scrollEl.scrollTop : 0;
+function onIdentitySwitched(json) {
+    const dest = props.selectedPeer?.destination_hash;
+    const previousKey = lastDraftIdentityKey.value || _draftIdentityKey();
+    const nextKey =
+        typeof json?.identity_hash === "string" && json.identity_hash ? json.identity_hash : _draftIdentityKey();
+    if (dest) {
+        saveDraft(dest, previousKey);
+    }
+    lxmfMessagesRequestSequence.value += 1;
+    // Queued sends were composed under the old identity. Dropping them
+    // keeps a pending job from transmitting as the new identity.
+    _outboundQueue?.clear();
+    chatItems.value = [];
+    displayGroupsNewestFirst.value = null;
+    for (const key of Object.keys(messageBubbleTranslation)) {
+        delete messageBubbleTranslation[key];
+    }
+    callSpiable("clearAudioAttachmentCache", clearAudioAttachmentCache);
+    clearConversationPrefetchCache();
+    lastDraftIdentityKey.value = nextKey;
+    pendingPaperIngestMessageHash.value = null;
+    pendingPaperIngests.value = {};
+    reloadIngestedPaperMessageHashes();
+    if (props.selectedPeer) {
+        loadDraft(dest, nextKey);
+        callSpiable("initialLoad", initialLoad);
+    }
+}
 
-                const seenHashes = new Set(
-                    this.chatItems.map((c) => c.lxmf_message?.hash).filter((h) => h != null && h !== "")
-                );
-                const toPrepend = [];
-                for (const chatItem of chatItems) {
-                    const h = chatItem.lxmf_message?.hash;
-                    if (h && seenHashes.has(h)) {
-                        continue;
-                    }
-                    if (h) {
-                        seenHashes.add(h);
-                    }
-                    toPrepend.push(chatItem);
-                }
+function close() {
+    emit("close");
+}
 
-                if (toPrepend.length > 0) {
-                    toPrepend.reverse();
-                    const prevPeerItems = this.selectedPeerChatItems.slice();
-                    this.chatItems = toPrepend.concat(this.chatItems);
-                    const allPeerItems = this.selectedPeerChatItems;
-                    const newPeerItems = allPeerItems.slice(0, allPeerItems.length - prevPeerItems.length);
-                    if (this.displayGroupsNewestFirst !== null && prevPeerItems.length > 0) {
-                        this.displayGroupsNewestFirst = prependDisplayGroupsNewestFirst(
-                            this.displayGroupsNewestFirst,
-                            newPeerItems,
-                            (item) => this.canMergeImageIntoImageStrip(item)
-                        );
-                        this.displayGroupsCachePeerItemCount = allPeerItems.length;
-                        this.displayGroupsCacheSignature = this._displayGroupsCacheSignature(allPeerItems);
-                    } else {
-                        this._rebuildDisplayGroupsCache();
-                    }
-                }
+function _buildDisplayGroupsNewestFirst(items) {
+    return buildDisplayGroupsNewestFirst(items, (item) => canMergeImageIntoImageStrip(item));
+}
 
-                if (paging && toPrepend.length > 0) {
-                    await this.hydrateBubbleTranslationsFromCache(toPrepend);
-                }
+function _displayGroupsCacheSignature(items) {
+    if (!items?.length) {
+        return "";
+    }
+    return items
+        .map((item) => {
+            const m = item?.lxmf_message;
+            const hash = m?.hash || "";
+            const state = m?.state || "";
+            const outbound = item?.is_outbound ? "1" : "0";
+            const image = m?.fields?.image ? "1" : "0";
+            return `${hash}\u241f${state}\u241f${outbound}\u241f${image}`;
+        })
+        .join("\u241e");
+}
 
-                if (needsAnchor) {
-                    this.$nextTick(() => {
-                        const newScrollHeight = scrollEl.scrollHeight;
-                        const delta = newScrollHeight - prevScrollHeight;
-                        scrollEl.scrollTop = prevScrollTop + delta;
-                        scrollEl.style.overflowY = "";
-                        this._trimChatWindowTail();
-                    });
-                } else {
-                    this.$nextTick(() => this._trimChatWindowTail());
-                }
+function _invalidateDisplayGroupsCache() {
+    displayGroupsNewestFirst.value = null;
+    displayGroupsCachePeerItemCount.value = -1;
+    displayGroupsCacheSignature.value = "";
+}
 
-                if (chatItems.length < pageSize) {
-                    this.hasMorePrevious = false;
-                } else if (toPrepend.length === 0 && chatItems.length > 0) {
-                    // API returned a full page but every row was already in the UI (hash dedupe).
-                    // Continuing would repeat the same request forever.
-                    this.hasMorePrevious = false;
-                }
+function _rebuildDisplayGroupsCache() {
+    const items = selectedPeerChatItems.value;
+    displayGroupsNewestFirst.value = _buildDisplayGroupsNewestFirst(items);
+    displayGroupsCacheSignature.value = _displayGroupsCacheSignature(items);
+    displayGroupsCachePeerItemCount.value = items.length;
+}
 
-                this.autoLoadAudioAttachments(toPrepend);
-            } catch {
-                this.hasMorePrevious = false;
-            } finally {
-                this.loadPreviousInFlight = Math.max(0, this.loadPreviousInFlight - 1);
-                this.isLoadingPrevious = this.loadPreviousInFlight > 0;
-            }
-        },
-        // Live/optimistic append path. Keeps the window bounded for busy
-        // threads: oldest loaded entries drop past the cap and are refetched
-        // by loadPrevious. Scroll is re-anchored for readers in history.
-        _pushChatItem(chatItem) {
-            this.chatItems.push(chatItem);
-            if (this.chatItems.length <= MAX_CHAT_ITEMS || this._chatHeadTrimQueued) {
-                return;
-            }
-            this._chatHeadTrimQueued = true;
-            const scrollEl = this.$refs.messagesScroll;
-            const trimNow = () => {
-                this._chatHeadTrimQueued = false;
-                // Compute the drop live: pushes landing in the same tick must
-                // not each schedule a splice against a stale length, or a
-                // burst removes far more than the overflow.
-                const drop = this.chatItems.length - MAX_CHAT_ITEMS;
-                if (drop <= 0) {
-                    return;
-                }
-                if (!scrollEl) {
-                    this.chatItems.splice(0, drop);
-                    this._invalidateDisplayGroupsCache();
-                    return;
-                }
-                const prevScrollHeight = scrollEl.scrollHeight;
-                const prevScrollTop = scrollEl.scrollTop;
-                this.chatItems.splice(0, drop);
-                this._invalidateDisplayGroupsCache();
-                this.$nextTick(() => {
-                    scrollEl.scrollTop = Math.max(0, prevScrollTop - (prevScrollHeight - scrollEl.scrollHeight));
-                });
-            };
-            if (!scrollEl) {
-                trimNow();
-                return;
-            }
-            this.$nextTick(trimNow);
-        },
-        // Keeps the loaded window bounded during deep scroll-back. Dropped tail
-        // items are below the viewport, so scrollTop is unaffected. The next
-        // near-bottom scroll reloads the latest page via initialLoad.
-        _trimChatWindowTail() {
-            if (this.chatItems.length <= MAX_CHAT_ITEMS) {
-                return;
-            }
-            this.chatItems.splice(MAX_CHAT_ITEMS);
-            this.chatWindowTailTrimmed = true;
-            this._invalidateDisplayGroupsCache();
-        },
-        getParsedItems(chatItem) {
-            const content = chatItem.lxmf_message.content;
-            if (!content) return null;
+function getMessagesScrollElement() {
+    return messagesScroll.value ?? null;
+}
 
-            const items = {
-                contact: null,
-                paperMessage: null,
-                mapLink: null,
-            };
+function onMessagesScroll(event) {
+    const element = event.target;
+    const nearBottom = isNearBottom(element);
+    autoScrollOnNewMessage.value = nearBottom;
+    if (!nearBottom) {
+        // Cancel open-conversation settle/pin. Attachment image decode and paper-message
+        // card growth fire ResizeObserver during the pin window and were yanking scroll
+        // back to the newest edge (often an image) after the user left the bottom.
+        cancelPendingScrollToBottom();
+    }
 
-            // Parse contact: Contact: ivan <ca314c30b27eacec5f6ca6ac504e94c9> [LXMF: ...] [LXST: ...]
-            const contactMatch = content.match(
-                // eslint-disable-next-line security/detect-unsafe-regex -- bounded pattern, single-line contact header
-                /^Contact:\s+(.+?)\s+<([a-fA-F0-9]{32})>(?:\s+\[LXMF:\s+([a-fA-F0-9]{32})\])?(?:\s+\[LXST:\s+([a-fA-F0-9]{32})\])?(?:\s+\[ICON:\s*([a-zA-Z0-9_-]+)(?:;(#?[0-9a-fA-F]{3,8}))?(?:;(#?[0-9a-fA-F]{3,8}))?\])?/i
-            );
-            if (contactMatch) {
-                const contactHash = contactMatch[2];
-                const lxmfAddress = contactMatch[3];
-                const lxstAddress = contactMatch[4];
-                const embeddedIcon = contactMatch[5]
-                    ? {
-                          icon_name: contactMatch[5],
-                          foreground_colour: contactMatch[6] || "",
-                          background_colour: contactMatch[7] || "",
-                      }
-                    : null;
+    const wantLoad = shouldLoadPreviousMessages(element);
+    if (wantLoad && !prevScrollWantedLoadPrevious.value) {
+        loadPrevious();
+    }
+    prevScrollWantedLoadPrevious.value = wantLoad;
 
-                // try to find enriched info from existing conversations/peers
-                const existing = this.conversations.find(
-                    (c) =>
-                        c.destination_hash === contactHash ||
-                        c.destination_hash === lxmfAddress ||
-                        c.destination_hash === lxstAddress
-                );
+    // A trimmed tail means the loaded window no longer reaches the newest
+    // message. Re-anchor on the latest page once the user scrolls back down.
+    if (nearBottom && chatWindowTailTrimmed.value && !initialLoadActive.value && !isLoadingPrevious.value) {
+        callSpiable("initialLoad", initialLoad);
+    }
+}
 
-                items.contact = {
-                    name: contactMatch[1],
-                    hash: contactHash,
-                    lxmf_address: lxmfAddress,
-                    lxst_address: lxstAddress,
-                    custom_image: existing?.contact_image,
-                    lxmf_user_icon: existing?.lxmf_user_icon || embeddedIcon,
-                };
-                // if the message is only the contact payload, hide the raw text
-                // so it does not render above the contact card.
-                if (content.trim() === contactMatch[0].trim()) {
-                    items.isOnlyContact = true;
-                }
-            }
+async function initialLoad() {
+    initialLoadActive.value = true;
+    messagesViewportReady.value = false;
+    chatItems.value = [];
+    displayGroupsNewestFirst.value = null;
+    for (const key of Object.keys(messageBubbleTranslation)) {
+        delete messageBubbleTranslation[key];
+    }
+    for (const key of Object.keys(isDownloadingAudio)) {
+        delete isDownloadingAudio[key];
+    }
+    hasMorePrevious.value = true;
+    chatWindowTailTrimmed.value = false;
+    peerPathSnapshot.value = null;
+    peerPathLoading.value = false;
+    peerPathWarming.value = false;
+    selectedPeerLxmfStampInfo.value = null;
+    selectedPeerSignalMetrics.value = null;
+    if (!props.selectedPeer) {
+        initialLoadActive.value = false;
+        messagesViewportReady.value = true;
+        return;
+    }
 
-            // Parse paper message link
-            const paperMatch = content.match(/(lxm|lxmf):\/\/[a-zA-Z0-9+/=._-]+/i);
-            if (paperMatch) {
-                items.paperMessage = paperMatch[0];
-                // if content is only the paper message, or it already contains the detected text,
-                // we'll hide the raw content div to avoid double rendering.
-                const trimmedContent = content.trim();
-                if (trimmedContent === items.paperMessage || trimmedContent.includes("Paper Message detected")) {
-                    items.isOnlyPaperMessage = true;
-                }
-            }
+    await nextTick();
+    resetStaleConversationScrollSurface();
 
-            const mapUri = findMapUriInContent(content);
-            if (mapUri && !items.paperMessage) {
-                const parsed = parseMeshchatMapUri(mapUri);
-                if (parsed) {
-                    const kind = mapLinkKindFromMessage(content, parsed);
-                    let t = content.trim().replace(mapUri, "").trim();
-                    t = t
-                        .replace(/^MeshChatX\s+map\s+ping:\s*/i, "")
-                        .replace(/^MeshChatX\s+map:\s*/i, "")
-                        .trim();
-                    items.mapLink = { uri: mapUri, parsed, kind };
-                    if (t === "") {
-                        items.isOnlyMapLink = true;
-                    }
-                }
-            }
+    refreshPeerPath({ warm: true });
+    getPeerLxmfStampInfo();
+    getPeerSignalMetrics();
 
-            const relayUri = findRelayUriInContent(content);
-            if (relayUri && !items.paperMessage && !items.mapLink) {
-                const parsed = parseRelayUri(relayUri);
-                if (parsed) {
-                    let t = content.trim().replace(relayUri, "").trim();
-                    t = t
-                        .replace(/^MeshChatX\s+relay\s+room:\s*/i, "")
-                        .replace(/^MeshChatX\s+relay:\s*/i, "")
-                        .trim();
-                    items.relayLink = { uri: relayUri, parsed };
-                    if (t === "") {
-                        items.isOnlyRelayLink = true;
-                    }
-                }
-            }
+    // Force mark on open. Restored pane peers are slim objects without is_unread,
+    // so a non-force call skips and leaves the thread unread until re-click.
+    markConversationAsRead(props.selectedPeer, { force: true });
 
-            return items;
-        },
-        async addContact(name, hash, lxmf_address = null, lxst_address = null, icon = null) {
-            try {
-                // Check if contact already exists
-                const checkResponse = await window.api.get(apiPath(`/telephone/contacts/check/${hash}`));
-                if (checkResponse.data?.id) {
-                    ToastUtils.info(`${name} is already in your contacts`);
-                    return;
-                }
+    await loadPrevious();
+    reconcileOutboundPendingPlaceholders();
 
-                await window.api.post(apiPath("/telephone/contacts"), {
-                    name: name,
-                    remote_identity_hash: hash,
-                    lxmf_address: lxmf_address,
-                    lxst_address: lxst_address,
-                    icon: icon,
-                });
-                ToastUtils.success(`Added ${name} to contacts`);
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("messages.failed_add_contact"));
-            }
-        },
-        async generatePaperMessageFromComposition() {
-            if (!this.canGeneratePaperMessage) return;
+    // A stashed or hover-prefetched first page can be older than the
+    // server state (messages sent or received while the pane was
+    // closed never reached this viewer). Merge anything newer now.
+    if (_paintedFirstPageFromCache) {
+        _paintedFirstPageFromCache = false;
+        softResyncOpenConversation();
+    }
 
-            this.isGeneratingPaperMessage = true;
-            const sent = WebSocketConnection.send(
-                JSON.stringify({
-                    type: "lxm.generate_paper_uri",
-                    destination_hash: this.selectedPeer.destination_hash,
-                    content: this.newMessageText,
-                })
-            );
-            if (!sent) {
-                this.isGeneratingPaperMessage = false;
-                ToastUtils.error(this.$t("messages.failed_generate_paper_uri"));
-                return;
-            }
-            // The backend sends no result for invalid requests, so do not
-            // leave the flag set forever if the reply never arrives.
-            clearTimeout(this.paperGenerateTimeout);
-            this.paperGenerateTimeout = setTimeout(() => {
-                this.isGeneratingPaperMessage = false;
-            }, 30000);
-        },
-        async onAnnounceEvent(json) {
-            // update stamp info and signal metrics if an announce is received from the selected peer
-            if (json.announce.destination_hash === this.selectedPeer?.destination_hash) {
-                await this.refreshPeerPath({ warm: true });
-                await this.getPeerLxmfStampInfo();
-                await this.getPeerSignalMetrics();
-            }
-        },
-        async onWebsocketReconnected() {
-            if (!this.selectedPeer?.destination_hash) {
-                return;
-            }
-            await this.softResyncOpenConversation();
-            await this.refreshPeerPath({ warm: false });
-            await this.getPeerSignalMetrics();
-            await this.getPeerLxmfStampInfo();
-        },
-        async softResyncOpenConversation() {
-            const peerHash = this.selectedPeer?.destination_hash;
-            if (!peerHash) {
-                return;
-            }
-            try {
-                const seq = ++this.lxmfMessagesRequestSequence;
-                const pageSize = CONVERSATION_MESSAGES_PAGE_SIZE;
-                const response = await lxmfMessagesApi.getConversation(peerHash, {
-                    params: {
-                        count: pageSize,
-                        order: "desc",
-                    },
-                });
-                if (seq !== this.lxmfMessagesRequestSequence) {
-                    return;
-                }
-                if (!this._hexEqual(this.selectedPeer?.destination_hash, peerHash)) {
-                    return;
-                }
-                // Refresh the warm-start stash so the next open paints the
-                // page we just merged rather than an older snapshot.
-                stashConversationFirstPage(peerHash, response.data);
-                const rawList = response.data?.lxmf_messages;
-                const lxmfMessages = mergeLxmfReactionRowsIntoMessages(
-                    Array.isArray(rawList) ? rawList : [],
-                    this.chatItems.map((c) => c?.lxmf_message)
-                );
-                const myHash = (this.myLxmfAddressHash || "").toLowerCase();
-                let added = false;
-                // API returns newest-first. Apply oldest-first so append order stays chronological.
-                for (let i = lxmfMessages.length - 1; i >= 0; i--) {
-                    const lxmfMessage = lxmfMessages[i];
-                    if (!lxmfMessage?.hash) {
-                        continue;
-                    }
-                    if (lxmfMessage.is_reaction && lxmfMessage.reaction_to) {
-                        this.applyIncomingReaction(lxmfMessage);
-                        continue;
-                    }
-                    if (this.isLxmfMessageInUi(lxmfMessage.hash)) {
-                        this.onLxmfMessageUpdated(lxmfMessage);
-                        continue;
-                    }
-                    const src = (lxmfMessage.source_hash || "").toLowerCase();
-                    const isOutbound = myHash !== "" && myHash === src;
-                    if (isOutbound) {
-                        this.onLxmfMessageCreated(lxmfMessage);
-                    } else {
-                        this.onLxmfMessageReceived(lxmfMessage);
-                    }
-                    added = true;
-                }
-                this.reconcileOutboundPendingPlaceholders();
-                if (added && this.autoScrollOnNewMessage) {
-                    this.scrollMessagesToBottom();
-                }
-            } catch {
-                // REST resync is best-effort. Next delivery/WS event will catch up.
-            }
-        },
-        async onLxmfDeliveryEvent(json) {
-            this.onLxmfMessageReceived(json.lxmf_message);
-            await this.refreshPeerPath({ warm: false });
-            await this.getPeerSignalMetrics();
-        },
-        async onLxmfMessageCreatedEvent(json) {
-            this.onLxmfMessageCreated(json.lxmf_message);
-            await this.refreshPeerPath({ warm: false });
-        },
-        onLxmfMessageStateUpdatedEvent(json) {
-            this.onLxmfMessageUpdated(json.lxmf_message);
-        },
-        onLxmfMessageDeletedEvent(json) {
-            this.onLxmfMessageDeleted(json.hash);
-        },
-        onGeneratePaperUriResultEvent(json) {
-            this.isGeneratingPaperMessage = false;
-            clearTimeout(this.paperGenerateTimeout);
-            if (json.status === "success") {
-                this.generatedPaperMessageUri = json.uri;
-                this.isPaperMessageResultModalOpen = true;
-            } else {
-                ToastUtils.error(json.message);
-            }
-        },
-        openLXMFAddress() {
-            GlobalEmitter.emit(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE);
-        },
-        onComposeNewMessageEvent(destinationHash) {
-            if (!this.selectedPeer && !destinationHash) {
-                this.$nextTick(() => {
-                    const composeInput = document.getElementById("compose-input");
-                    if (composeInput) {
-                        composeInput.focus();
-                    }
-                });
-            }
-        },
-        async onComposeSubmit() {
-            if (!this.composeAddress || this.composeAddress.trim() === "") {
-                return;
-            }
-            let destinationHash = this.composeAddress.trim();
-            this.composeAddress = "";
-            await this.handleComposeAddress(destinationHash);
-        },
-        onComposeEnterPressed() {
-            if (
-                this.selectedComposeSuggestionIndex >= 0 &&
-                this.selectedComposeSuggestionIndex < this.composeSuggestions.length
-            ) {
-                const suggestion = this.composeSuggestions[this.selectedComposeSuggestionIndex];
-                this.selectComposeSuggestion(suggestion);
-            } else {
-                this.onComposeSubmit();
-            }
-        },
-        handleComposeInputUp() {
-            if (this.composeSuggestions.length > 0) {
-                if (this.selectedComposeSuggestionIndex > 0) {
-                    this.selectedComposeSuggestionIndex--;
-                } else {
-                    this.selectedComposeSuggestionIndex = this.composeSuggestions.length - 1;
-                }
-            }
-        },
-        handleComposeInputDown() {
-            if (this.composeSuggestions.length > 0) {
-                if (this.selectedComposeSuggestionIndex < this.composeSuggestions.length - 1) {
-                    this.selectedComposeSuggestionIndex++;
-                } else {
-                    this.selectedComposeSuggestionIndex = 0;
-                }
-            }
-        },
-        selectComposeSuggestion(suggestion) {
-            this.composeAddress = suggestion.hash;
-            this.isComposeInputFocused = false;
-            this.selectedComposeSuggestionIndex = -1;
-            this.onComposeSubmit();
-        },
-        onComposeInputBlur() {
-            // Delay blur to allow mousedown on suggestions
-            setTimeout(() => {
-                this.isComposeInputFocused = false;
-                this.selectedComposeSuggestionIndex = -1;
-            }, 200);
-        },
-        async handleComposeAddress(destinationHash) {
-            destinationHash = Utils.normalizeMeshchatHashHex(destinationHash);
-            if (destinationHash.length !== 32) {
-                DialogUtils.alert(this.$t("common.invalid_address"));
-                return;
-            }
-            GlobalEmitter.emit(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE, destinationHash);
-        },
-        normalizeLxmfMessage(msg, isOutbound) {
-            return normalizeLxmfMessageHelper(msg, isOutbound);
-        },
-        _hexEqual(a, b) {
-            return (a || "").toLowerCase() === (b || "").toLowerCase();
-        },
-        onLxmfMessageReceived(lxmfMessage) {
-            if (!this._hexEqual(lxmfMessage.source_hash, this.selectedPeer?.destination_hash)) {
-                return;
-            }
+    await nextTick();
+    await nextTick();
+    await new Promise((resolve) => {
+        requestAnimationFrame(() => resolve());
+    });
 
-            if (lxmfMessage.is_reaction && lxmfMessage.reaction_to) {
-                this.applyIncomingReaction(lxmfMessage);
-                return;
-            }
+    initialLoadActive.value = false;
+    scrollMessagesToBottom({ pinAfter: true });
 
-            // Delivery events and resync merges can repeat a message that is
-            // already rendered. Pushing it again would duplicate the bubble.
-            if (lxmfMessage.hash && this.isLxmfMessageInUi(lxmfMessage.hash)) {
-                return;
-            }
+    autoLoadAudioAttachments(chatItems.value);
+    await hydrateBubbleTranslationsFromCache();
+    autoTranslateLoadedInbound();
+}
 
-            const pushedItem = {
+async function loadPrevious() {
+    // Pagination requests must not overlap. Initial page loads (empty thread) must still run
+    // if a previous peer's fetch or a scroll load left isLoadingPrevious true, otherwise
+    // initialLoad clears chatItems and loadPrevious returns without fetching (empty UI).
+    if (isLoadingPrevious.value && oldestMessageId.value != null) {
+        return;
+    }
+    if (!hasMorePrevious.value && chatItems.value.length > 0) {
+        return;
+    }
+
+    // Pin the peer hash for this request: a peer switch mid-flight
+    // must not read the new peer's composer or stash under its hash.
+    const peerHash = props.selectedPeer?.destination_hash;
+    if (!peerHash) {
+        return;
+    }
+
+    loadPreviousInFlight.value += 1;
+    isLoadingPrevious.value = true;
+
+    try {
+        const seq = ++lxmfMessagesRequestSequence.value;
+
+        const pageSize = CONVERSATION_MESSAGES_PAGE_SIZE;
+        // First page may have been warmed by a sidebar hover/focus prefetch.
+        const prefetched = oldestMessageId.value == null ? takeConversationPrefetch(peerHash) : null;
+        let response = prefetched ? await prefetched : null;
+        const paintedFromCache = Boolean(prefetched && response);
+        if (!response) {
+            response = await lxmfMessagesApi.getConversation(peerHash, {
+                params: {
+                    count: pageSize,
+                    order: "desc",
+                    after_id: oldestMessageId.value,
+                },
+            });
+        }
+
+        if (seq !== lxmfMessagesRequestSequence.value) {
+            return;
+        }
+
+        // Keep the newest page warm so re-opening this peer paints
+        // instantly. Live resync merges anything newer afterwards.
+        // Cached pages are not restashed here: that would renew the
+        // stale TTL. softResyncOpenConversation stashes the fresh page.
+        if (oldestMessageId.value == null && !paintedFromCache) {
+            stashConversationFirstPage(peerHash, response.data);
+        }
+        if (paintedFromCache) {
+            _paintedFirstPageFromCache = true;
+        }
+
+        const pageChatItems = [];
+        const rawList = response.data?.lxmf_messages;
+        const lxmfMessages = mergeLxmfReactionRowsIntoMessages(
+            Array.isArray(rawList) ? rawList : [],
+            chatItems.value.map((c) => c?.lxmf_message)
+        );
+        const myHash = (props.myLxmfAddressHash || "").toLowerCase();
+        for (const lxmfMessage of lxmfMessages) {
+            const src = (lxmfMessage.source_hash || "").toLowerCase();
+            pageChatItems.push({
                 type: "lxmf_message",
-                is_outbound: false,
-                lxmf_message: this.normalizeLxmfMessage(lxmfMessage, false),
-            };
-            this._pushChatItem(pushedItem);
-            this._invalidateDisplayGroupsCache();
-            this._maybeAutoTranslateIncoming(pushedItem);
-
-            const conversation = this.findConversation(this.selectedPeer.destination_hash);
-            const target = conversation || this.selectedPeer;
-            if (target) {
-                this._scheduleMarkSelectedPeerRead(target);
-            }
-
-            if (this.autoScrollOnNewMessage) {
-                this.scrollMessagesToBottom();
-            }
-
-            this.autoLoadAudioAttachments();
-        },
-        _scheduleMarkSelectedPeerRead(target) {
-            // Force mark even when local is_unread is still false. Delivery bumps the
-            // nav badge from the server before the conversation list refreshes.
-            // A resync merges messages in one synchronous pass, so queueing on a
-            // microtask collapses the burst into a single POST.
-            this._markReadTarget = target;
-            if (this._markReadQueued) {
-                return;
-            }
-            this._markReadQueued = true;
-            void Promise.resolve().then(() => {
-                this._markReadQueued = false;
-                const pendingTarget = this._markReadTarget;
-                this._markReadTarget = null;
-                if (pendingTarget && !this._unmounted) {
-                    this.markConversationAsRead(pendingTarget, { force: true });
-                }
+                is_outbound: myHash !== "" && myHash === src,
+                lxmf_message: lxmfMessage,
             });
-        },
-        onLxmfMessageCreated(lxmfMessage) {
-            if (!this._hexEqual(lxmfMessage.destination_hash, this.selectedPeer?.destination_hash)) {
-                return;
-            }
+        }
 
-            if (lxmfMessage?.is_reaction && lxmfMessage.reaction_to) {
-                this.applyIncomingReaction(lxmfMessage);
-                return;
-            }
+        const scrollEl = messagesScroll.value;
+        const paging = chatItems.value.length > 0;
+        const needsAnchor = scrollEl && paging && oldestMessageId.value != null;
 
-            this.removeAllPendingOutboundPlaceholdersForPeer(lxmfMessage.destination_hash, lxmfMessage);
-            this.reconcileOutboundPendingPlaceholders(lxmfMessage);
+        if (needsAnchor) {
+            scrollEl.style.overflowY = "hidden";
+        }
 
-            if (!this.isLxmfMessageInUi(lxmfMessage.hash)) {
-                this._pushChatItem({
-                    type: "lxmf_message",
-                    lxmf_message: this.normalizeLxmfMessage(lxmfMessage, true),
-                    is_outbound: true,
-                });
-                this._invalidateDisplayGroupsCache();
-            }
+        const prevScrollHeight = scrollEl ? scrollEl.scrollHeight : 0;
+        const prevScrollTop = scrollEl ? scrollEl.scrollTop : 0;
 
-            this.autoLoadAudioAttachments();
-        },
-        onLxmfMessageUpdated(lxmfMessage) {
-            const lxmfMessageHash = lxmfMessage.hash;
-            const chatItemIndex = this.chatItems.findIndex((chatItem) =>
-                this._hexEqual(chatItem.lxmf_message?.hash, lxmfMessageHash)
-            );
-            if (chatItemIndex === -1) {
-                return;
+        const seenHashes = new Set(
+            chatItems.value.map((c) => c.lxmf_message?.hash).filter((h) => h != null && h !== "")
+        );
+        const toPrepend = [];
+        for (const chatItem of pageChatItems) {
+            const h = chatItem.lxmf_message?.hash;
+            if (h && seenHashes.has(h)) {
+                continue;
             }
+            if (h) {
+                seenHashes.add(h);
+            }
+            toPrepend.push(chatItem);
+        }
 
-            const chatItem = this.chatItems[chatItemIndex];
-            const prev = chatItem.lxmf_message;
-            const prevState = prev?.state;
-            const merged = { ...prev, ...lxmfMessage };
-            if (lxmfStateWouldRegress(prevState, merged.state)) {
-                merged.state = prevState;
-            }
-            if (!Object.prototype.hasOwnProperty.call(lxmfMessage, "_pendingPathfinding")) {
-                delete merged._pendingPathfinding;
-            }
-            this.chatItems[chatItemIndex] = {
-                ...chatItem,
-                lxmf_message: merged,
-            };
-            this._invalidateDisplayGroupsCache();
-
-            if (merged.state === "failed" && prevState !== "failed" && !isOpportunisticDeferredDeliveryStatus(merged)) {
-                const peerHash = merged.destination_hash || this.selectedPeer?.destination_hash;
-                if (peerHash) {
-                    this._maybeShowDeliveryHelptips(peerHash, "delivery_failed");
-                }
-            }
-        },
-        onLxmfMessageDeleted(hash) {
-            if (hash) {
-                this.chatItems = this.chatItems.filter((item) => {
-                    return !this._hexEqual(item.lxmf_message?.hash, hash);
-                });
-                this._invalidateDisplayGroupsCache();
-            }
-        },
-        applyPeerPathSnapshot(snapshot, hash) {
-            if (!this._hexEqual(this.selectedPeer?.destination_hash, hash)) {
-                return;
-            }
-            this.peerPathSnapshot = snapshot ?? normalizePathSnapshot(null);
-        },
-        async refreshPeerPath(options = {}) {
-            const hash = options.hash ?? this.selectedPeer?.destination_hash;
-            if (!hash) {
-                return null;
-            }
-
-            const warm = options.warm === true;
-            const seq = ++this.peerPathRequestSequence;
-            this.peerPathLoading = true;
-
-            try {
-                let snapshot = await fetchPeerPathSnapshot(window.api, hash);
-                if (seq !== this.peerPathRequestSequence) {
-                    return null;
-                }
-                this.applyPeerPathSnapshot(snapshot, hash);
-
-                if (warm) {
-                    const { requested } = await warmPathIfNeeded(window.api, hash, snapshot);
-                    if (requested) {
-                        if (seq !== this.peerPathRequestSequence) {
-                            return snapshot;
-                        }
-                        this.peerPathWarming = true;
-                        snapshot = await fetchPeerPathSnapshot(window.api, hash);
-                        if (seq === this.peerPathRequestSequence) {
-                            this.applyPeerPathSnapshot(snapshot, hash);
-                        }
-                    }
-                }
-
-                return snapshot;
-            } catch (e) {
-                console.log(e);
-                if (seq === this.peerPathRequestSequence) {
-                    this.applyPeerPathSnapshot(null, hash);
-                }
-                return null;
-            } finally {
-                if (seq === this.peerPathRequestSequence) {
-                    this.peerPathLoading = false;
-                    this.peerPathWarming = false;
-                }
-            }
-        },
-        async getPeerPath() {
-            await this.refreshPeerPath({ warm: false });
-        },
-        async getPeerLxmfStampInfo() {
-            const peerHash = this.selectedPeer?.destination_hash;
-            if (peerHash) {
-                try {
-                    // get lxmf stamp info
-                    const response = await window.api.get(apiPath(`/destination/${peerHash}/lxmf-stamp-info`));
-                    if (this.selectedPeer?.destination_hash !== peerHash) {
-                        return;
-                    }
-
-                    // update ui
-                    this.selectedPeerLxmfStampInfo = response.data.lxmf_stamp_info;
-                } catch (e) {
-                    console.log(e);
-                    if (this.selectedPeer?.destination_hash !== peerHash) {
-                        return;
-                    }
-
-                    // clear previous stamp info
-                    this.selectedPeerLxmfStampInfo = null;
-                }
-            }
-        },
-        async getPeerSignalMetrics() {
-            const peerHash = this.selectedPeer?.destination_hash;
-            if (peerHash) {
-                try {
-                    // get signal metrics
-                    const response = await window.api.get(apiPath(`/destination/${peerHash}/signal-metrics`));
-                    if (this.selectedPeer?.destination_hash !== peerHash) {
-                        return;
-                    }
-
-                    // update ui
-                    this.selectedPeerSignalMetrics = response.data.signal_metrics;
-                } catch (e) {
-                    console.log(e);
-                    if (this.selectedPeer?.destination_hash !== peerHash) {
-                        return;
-                    }
-
-                    // clear previous signal metrics
-                    this.selectedPeerSignalMetrics = null;
-                }
-            }
-        },
-        onDestinationPathClick(path) {
-            const snapshot = this.peerPathSnapshot;
-            const parts = [`${path.hops} ${path.hops === 1 ? "hop" : "hops"} away via ${path.next_hop_interface}`];
-            if (snapshot?.path_stale) {
-                parts.push(this.$t("messages.path_stale_hint"));
-            }
-            if (snapshot?.path_unresponsive) {
-                parts.push(this.$t("messages.path_unresponsive_hint"));
-            }
-            DialogUtils.alert(parts.join("\n\n"));
-        },
-        onStampInfoClick(stampInfo) {
-            const stampCost = stampInfo.stamp_cost;
-            const outboundTicketExpiry = stampInfo.outbound_ticket_expiry;
-
-            // determine estimated time to generate a stamp
-            var estimatedTimeForStamp;
-            if (stampCost >= 24) {
-                estimatedTimeForStamp = "several hours";
-            } else if (stampCost >= 20) {
-                estimatedTimeForStamp = "more than an hour";
-            } else if (stampCost >= 18) {
-                estimatedTimeForStamp = "~5 minutes";
-            } else if (stampCost >= 17) {
-                estimatedTimeForStamp = "a few minutes";
-            } else if (stampCost >= 16) {
-                estimatedTimeForStamp = "~1 minute";
-            } else if (stampCost >= 13) {
-                estimatedTimeForStamp = "~30 seconds";
-            } else if (stampCost >= 9) {
-                estimatedTimeForStamp = "~10 seconds";
-            } else if (stampCost >= 1) {
-                estimatedTimeForStamp = "a few seconds";
+        if (toPrepend.length > 0) {
+            toPrepend.reverse();
+            const prevPeerItems = selectedPeerChatItems.value.slice();
+            chatItems.value = toPrepend.concat(chatItems.value);
+            const allPeerItems = selectedPeerChatItems.value;
+            const newPeerItems = allPeerItems.slice(0, allPeerItems.length - prevPeerItems.length);
+            if (displayGroupsNewestFirst.value !== null && prevPeerItems.length > 0) {
+                displayGroupsNewestFirst.value = prependDisplayGroupsNewestFirst(
+                    displayGroupsNewestFirst.value,
+                    newPeerItems,
+                    (item) => canMergeImageIntoImageStrip(item)
+                );
+                displayGroupsCachePeerItemCount.value = allPeerItems.length;
+                displayGroupsCacheSignature.value = _displayGroupsCacheSignature(allPeerItems);
             } else {
-                estimatedTimeForStamp = "0 seconds";
+                _rebuildDisplayGroupsCache();
             }
+        }
 
-            // check if we have an outbound ticket available
-            if (outboundTicketExpiry != null) {
-                estimatedTimeForStamp = `instant (ticket expires ${fromNow(outboundTicketExpiry * 1000)})`;
+        if (paging && toPrepend.length > 0) {
+            await hydrateBubbleTranslationsFromCache(toPrepend);
+        }
+
+        if (needsAnchor) {
+            nextTick(() => {
+                const newScrollHeight = scrollEl.scrollHeight;
+                const delta = newScrollHeight - prevScrollHeight;
+                scrollEl.scrollTop = prevScrollTop + delta;
+                scrollEl.style.overflowY = "";
+                _trimChatWindowTail();
+            });
+        } else {
+            nextTick(() => _trimChatWindowTail());
+        }
+
+        if (pageChatItems.length < pageSize) {
+            hasMorePrevious.value = false;
+        } else if (toPrepend.length === 0 && pageChatItems.length > 0) {
+            // API returned a full page but every row was already in the UI (hash dedupe).
+            // Continuing would repeat the same request forever.
+            hasMorePrevious.value = false;
+        }
+
+        autoLoadAudioAttachments(toPrepend);
+    } catch {
+        hasMorePrevious.value = false;
+    } finally {
+        loadPreviousInFlight.value = Math.max(0, loadPreviousInFlight.value - 1);
+        isLoadingPrevious.value = loadPreviousInFlight.value > 0;
+    }
+}
+
+function _pushChatItem(chatItem) {
+    chatItems.value.push(chatItem);
+    if (chatItems.value.length <= MAX_CHAT_ITEMS || _chatHeadTrimQueued) {
+        return;
+    }
+    _chatHeadTrimQueued = true;
+    const scrollEl = messagesScroll.value;
+    const trimNow = () => {
+        _chatHeadTrimQueued = false;
+        // Compute the drop live: pushes landing in the same tick must
+        // not each schedule a splice against a stale length, or a
+        // burst removes far more than the overflow.
+        const drop = chatItems.value.length - MAX_CHAT_ITEMS;
+        if (drop <= 0) {
+            return;
+        }
+        if (!scrollEl) {
+            chatItems.value.splice(0, drop);
+            _invalidateDisplayGroupsCache();
+            return;
+        }
+        const prevScrollHeight = scrollEl.scrollHeight;
+        const prevScrollTop = scrollEl.scrollTop;
+        chatItems.value.splice(0, drop);
+        _invalidateDisplayGroupsCache();
+        nextTick(() => {
+            scrollEl.scrollTop = Math.max(0, prevScrollTop - (prevScrollHeight - scrollEl.scrollHeight));
+        });
+    };
+    if (!scrollEl) {
+        trimNow();
+        return;
+    }
+    nextTick(trimNow);
+}
+
+function _trimChatWindowTail() {
+    if (chatItems.value.length <= MAX_CHAT_ITEMS) {
+        return;
+    }
+    chatItems.value.splice(MAX_CHAT_ITEMS);
+    chatWindowTailTrimmed.value = true;
+    _invalidateDisplayGroupsCache();
+}
+
+function getParsedItems(chatItem) {
+    const content = chatItem.lxmf_message.content;
+    if (!content) return null;
+
+    const items = {
+        contact: null,
+        paperMessage: null,
+        mapLink: null,
+    };
+
+    // Parse contact: Contact: ivan <ca314c30b27eacec5f6ca6ac504e94c9> [LXMF: ...] [LXST: ...]
+    const contactMatch = content.match(
+        // eslint-disable-next-line security/detect-unsafe-regex -- bounded pattern, single-line contact header
+        /^Contact:\s+(.+?)\s+<([a-fA-F0-9]{32})>(?:\s+\[LXMF:\s+([a-fA-F0-9]{32})\])?(?:\s+\[LXST:\s+([a-fA-F0-9]{32})\])?(?:\s+\[ICON:\s*([a-zA-Z0-9_-]+)(?:;(#?[0-9a-fA-F]{3,8}))?(?:;(#?[0-9a-fA-F]{3,8}))?\])?/i
+    );
+    if (contactMatch) {
+        const contactHash = contactMatch[2];
+        const lxmfAddress = contactMatch[3];
+        const lxstAddress = contactMatch[4];
+        const embeddedIcon = contactMatch[5]
+            ? {
+                  icon_name: contactMatch[5],
+                  foreground_colour: contactMatch[6] || "",
+                  background_colour: contactMatch[7] || "",
+              }
+            : null;
+
+        // try to find enriched info from existing conversations/peers
+        const existing = props.conversations.find(
+            (c) =>
+                c.destination_hash === contactHash ||
+                c.destination_hash === lxmfAddress ||
+                c.destination_hash === lxstAddress
+        );
+
+        items.contact = {
+            name: contactMatch[1],
+            hash: contactHash,
+            lxmf_address: lxmfAddress,
+            lxst_address: lxstAddress,
+            custom_image: existing?.contact_image,
+            lxmf_user_icon: existing?.lxmf_user_icon || embeddedIcon,
+        };
+        // if the message is only the contact payload, hide the raw text
+        // so it does not render above the contact card.
+        if (content.trim() === contactMatch[0].trim()) {
+            items.isOnlyContact = true;
+        }
+    }
+
+    // Parse paper message link
+    const paperMatch = content.match(/(lxm|lxmf):\/\/[a-zA-Z0-9+/=._-]+/i);
+    if (paperMatch) {
+        items.paperMessage = paperMatch[0];
+        // if content is only the paper message, or it already contains the detected text,
+        // we'll hide the raw content div to avoid double rendering.
+        const trimmedContent = content.trim();
+        if (trimmedContent === items.paperMessage || trimmedContent.includes("Paper Message detected")) {
+            items.isOnlyPaperMessage = true;
+        }
+    }
+
+    const mapUri = findMapUriInContent(content);
+    if (mapUri && !items.paperMessage) {
+        const parsed = parseMeshchatMapUri(mapUri);
+        if (parsed) {
+            const kind = mapLinkKindFromMessage(content, parsed);
+            let t = content.trim().replace(mapUri, "").trim();
+            t = t
+                .replace(/^MeshChatX\s+map\s+ping:\s*/i, "")
+                .replace(/^MeshChatX\s+map:\s*/i, "")
+                .trim();
+            items.mapLink = { uri: mapUri, parsed, kind };
+            if (t === "") {
+                items.isOnlyMapLink = true;
             }
+        }
+    }
 
-            DialogUtils.alert(
-                `This peer has enabled stamp security.\n\nYour device must have a ticket, or solve an automated proof of work task each time you send them a message.\n\nTime per message: ${estimatedTimeForStamp}`
-            );
-        },
-        onSignalMetricsClick(signalMetrics) {
-            DialogUtils.alert(
-                [
-                    `Signal Quality: ${signalMetrics.quality ?? "???"}%`,
-                    `RSSI: ${signalMetrics.rssi ?? "???"}dBm`,
-                    `SNR: ${signalMetrics.snr ?? "???"}dB`,
-                ].join("\n")
-            );
-        },
-        resetStaleConversationScrollSurface() {
-            resetMessagesScrollSurface(this.$refs.messagesScroll ?? null);
-        },
-
-        clearFreshInboundFlowTimers() {
-            for (const id of this._freshInboundFlowTimers) {
-                clearTimeout(id);
+    const relayUri = findRelayUriInContent(content);
+    if (relayUri && !items.paperMessage && !items.mapLink) {
+        const parsed = parseRelayUri(relayUri);
+        if (parsed) {
+            let t = content.trim().replace(relayUri, "").trim();
+            t = t
+                .replace(/^MeshChatX\s+relay\s+room:\s*/i, "")
+                .replace(/^MeshChatX\s+relay:\s*/i, "")
+                .trim();
+            items.relayLink = { uri: relayUri, parsed };
+            if (t === "") {
+                items.isOnlyRelayLink = true;
             }
-            this._freshInboundFlowTimers.clear();
-        },
+        }
+    }
 
-        disconnectOpenConversationScrollObserver() {
-            if (this.openConversationScrollObserver) {
-                try {
-                    this.openConversationScrollObserver.disconnect();
-                } catch {
-                    /* ignore */
+    return items;
+}
+
+async function addContact(name, hash, lxmf_address = null, lxst_address = null, icon = null) {
+    try {
+        // Check if contact already exists
+        const checkResponse = await window.api.get(apiPath(`/telephone/contacts/check/${hash}`));
+        if (checkResponse.data?.id) {
+            ToastUtils.info(`${name} is already in your contacts`);
+            return;
+        }
+
+        await window.api.post(apiPath("/telephone/contacts"), {
+            name: name,
+            remote_identity_hash: hash,
+            lxmf_address: lxmf_address,
+            lxst_address: lxst_address,
+            icon: icon,
+        });
+        ToastUtils.success(`Added ${name} to contacts`);
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("messages.failed_add_contact"));
+    }
+}
+
+async function generatePaperMessageFromComposition() {
+    if (!canGeneratePaperMessage.value) return;
+
+    isGeneratingPaperMessage.value = true;
+    const sent = WebSocketConnection.send(
+        JSON.stringify({
+            type: "lxm.generate_paper_uri",
+            destination_hash: props.selectedPeer.destination_hash,
+            content: newMessageText.value,
+        })
+    );
+    if (!sent) {
+        isGeneratingPaperMessage.value = false;
+        ToastUtils.error(t("messages.failed_generate_paper_uri"));
+        return;
+    }
+    // The backend sends no result for invalid requests, so do not
+    // leave the flag set forever if the reply never arrives.
+    clearTimeout(paperGenerateTimeout.value);
+    paperGenerateTimeout.value = setTimeout(() => {
+        isGeneratingPaperMessage.value = false;
+    }, 30000);
+}
+
+async function onAnnounceEvent(json) {
+    // update stamp info and signal metrics if an announce is received from the selected peer
+    if (json.announce.destination_hash === props.selectedPeer?.destination_hash) {
+        await refreshPeerPath({ warm: true });
+        await getPeerLxmfStampInfo();
+        await getPeerSignalMetrics();
+    }
+}
+
+async function onWebsocketReconnected() {
+    if (!props.selectedPeer?.destination_hash) {
+        return;
+    }
+    await softResyncOpenConversation();
+    await refreshPeerPath({ warm: false });
+    await getPeerSignalMetrics();
+    await getPeerLxmfStampInfo();
+}
+
+async function softResyncOpenConversation() {
+    const peerHash = props.selectedPeer?.destination_hash;
+    if (!peerHash) {
+        return;
+    }
+    try {
+        const seq = ++lxmfMessagesRequestSequence.value;
+        const pageSize = CONVERSATION_MESSAGES_PAGE_SIZE;
+        const response = await lxmfMessagesApi.getConversation(peerHash, {
+            params: {
+                count: pageSize,
+                order: "desc",
+            },
+        });
+        if (seq !== lxmfMessagesRequestSequence.value) {
+            return;
+        }
+        if (!_hexEqual(props.selectedPeer?.destination_hash, peerHash)) {
+            return;
+        }
+        // Refresh the warm-start stash so the next open paints the
+        // page we just merged rather than an older snapshot.
+        stashConversationFirstPage(peerHash, response.data);
+        const rawList = response.data?.lxmf_messages;
+        const lxmfMessages = mergeLxmfReactionRowsIntoMessages(
+            Array.isArray(rawList) ? rawList : [],
+            chatItems.value.map((c) => c?.lxmf_message)
+        );
+        const myHash = (props.myLxmfAddressHash || "").toLowerCase();
+        let added = false;
+        // API returns newest-first. Apply oldest-first so append order stays chronological.
+        for (let i = lxmfMessages.length - 1; i >= 0; i--) {
+            const lxmfMessage = lxmfMessages[i];
+            if (!lxmfMessage?.hash) {
+                continue;
+            }
+            if (lxmfMessage.is_reaction && lxmfMessage.reaction_to) {
+                applyIncomingReaction(lxmfMessage);
+                continue;
+            }
+            if (isLxmfMessageInUi(lxmfMessage.hash)) {
+                onLxmfMessageUpdated(lxmfMessage);
+                continue;
+            }
+            const src = (lxmfMessage.source_hash || "").toLowerCase();
+            const isOutbound = myHash !== "" && myHash === src;
+            if (isOutbound) {
+                onLxmfMessageCreated(lxmfMessage);
+            } else {
+                onLxmfMessageReceived(lxmfMessage);
+            }
+            added = true;
+        }
+        reconcileOutboundPendingPlaceholders();
+        if (added && autoScrollOnNewMessage.value) {
+            scrollMessagesToBottom();
+        }
+    } catch {
+        // REST resync is best-effort. Next delivery/WS event will catch up.
+    }
+}
+
+async function onLxmfDeliveryEvent(json) {
+    onLxmfMessageReceived(json.lxmf_message);
+    await refreshPeerPath({ warm: false });
+    await getPeerSignalMetrics();
+}
+
+async function onLxmfMessageCreatedEvent(json) {
+    onLxmfMessageCreated(json.lxmf_message);
+    await refreshPeerPath({ warm: false });
+}
+
+function onLxmfMessageStateUpdatedEvent(json) {
+    onLxmfMessageUpdated(json.lxmf_message);
+}
+
+function onLxmfMessageDeletedEvent(json) {
+    onLxmfMessageDeleted(json.hash);
+}
+
+function onGeneratePaperUriResultEvent(json) {
+    isGeneratingPaperMessage.value = false;
+    clearTimeout(paperGenerateTimeout.value);
+    if (json.status === "success") {
+        generatedPaperMessageUri.value = json.uri;
+        isPaperMessageResultModalOpen.value = true;
+    } else {
+        ToastUtils.error(json.message);
+    }
+}
+
+function openLXMFAddress() {
+    GlobalEmitter.emit(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE);
+}
+
+function onComposeNewMessageEvent(destinationHash) {
+    if (!props.selectedPeer && !destinationHash) {
+        nextTick(() => {
+            const composeInput = document.getElementById("compose-input");
+            if (composeInput) {
+                composeInput.focus();
+            }
+        });
+    }
+}
+
+async function onComposeSubmit() {
+    if (!composeAddress.value || composeAddress.value.trim() === "") {
+        return;
+    }
+    let destinationHash = composeAddress.value.trim();
+    composeAddress.value = "";
+    await handleComposeAddress(destinationHash);
+}
+
+function onComposeEnterPressed() {
+    if (
+        selectedComposeSuggestionIndex.value >= 0 &&
+        selectedComposeSuggestionIndex.value < composeSuggestions.value.length
+    ) {
+        const suggestion = composeSuggestions.value[selectedComposeSuggestionIndex.value];
+        selectComposeSuggestion(suggestion);
+    } else {
+        onComposeSubmit();
+    }
+}
+
+function handleComposeInputUp() {
+    if (composeSuggestions.value.length > 0) {
+        if (selectedComposeSuggestionIndex.value > 0) {
+            selectedComposeSuggestionIndex.value--;
+        } else {
+            selectedComposeSuggestionIndex.value = composeSuggestions.value.length - 1;
+        }
+    }
+}
+
+function handleComposeInputDown() {
+    if (composeSuggestions.value.length > 0) {
+        if (selectedComposeSuggestionIndex.value < composeSuggestions.value.length - 1) {
+            selectedComposeSuggestionIndex.value++;
+        } else {
+            selectedComposeSuggestionIndex.value = 0;
+        }
+    }
+}
+
+function selectComposeSuggestion(suggestion) {
+    composeAddress.value = suggestion.hash;
+    isComposeInputFocused.value = false;
+    selectedComposeSuggestionIndex.value = -1;
+    onComposeSubmit();
+}
+
+function onComposeInputBlur() {
+    // Delay blur to allow mousedown on suggestions
+    setTimeout(() => {
+        isComposeInputFocused.value = false;
+        selectedComposeSuggestionIndex.value = -1;
+    }, 200);
+}
+
+async function handleComposeAddress(destinationHash) {
+    destinationHash = Utils.normalizeMeshchatHashHex(destinationHash);
+    if (destinationHash.length !== 32) {
+        DialogUtils.alert(t("common.invalid_address"));
+        return;
+    }
+    GlobalEmitter.emit(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE, destinationHash);
+}
+
+function normalizeLxmfMessage(msg, isOutbound) {
+    return normalizeLxmfMessageHelper(msg, isOutbound);
+}
+
+function _hexEqual(a, b) {
+    return (a || "").toLowerCase() === (b || "").toLowerCase();
+}
+
+function onLxmfMessageReceived(lxmfMessage) {
+    if (!_hexEqual(lxmfMessage.source_hash, props.selectedPeer?.destination_hash)) {
+        return;
+    }
+
+    if (lxmfMessage.is_reaction && lxmfMessage.reaction_to) {
+        applyIncomingReaction(lxmfMessage);
+        return;
+    }
+
+    // Delivery events and resync merges can repeat a message that is
+    // already rendered. Pushing it again would duplicate the bubble.
+    if (lxmfMessage.hash && isLxmfMessageInUi(lxmfMessage.hash)) {
+        return;
+    }
+
+    const pushedItem = {
+        type: "lxmf_message",
+        is_outbound: false,
+        lxmf_message: normalizeLxmfMessage(lxmfMessage, false),
+    };
+    _pushChatItem(pushedItem);
+    _invalidateDisplayGroupsCache();
+    _maybeAutoTranslateIncoming(pushedItem);
+
+    const conversation = findConversation(props.selectedPeer.destination_hash);
+    const target = conversation || props.selectedPeer;
+    if (target) {
+        _scheduleMarkSelectedPeerRead(target);
+    }
+
+    if (autoScrollOnNewMessage.value) {
+        scrollMessagesToBottom();
+    }
+
+    autoLoadAudioAttachments();
+}
+
+function _scheduleMarkSelectedPeerRead(target) {
+    // Force mark even when local is_unread is still false. Delivery bumps the
+    // nav badge from the server before the conversation list refreshes.
+    // A resync merges messages in one synchronous pass, so queueing on a
+    // microtask collapses the burst into a single POST.
+    _markReadTarget = target;
+    if (_markReadQueued) {
+        return;
+    }
+    _markReadQueued = true;
+    void Promise.resolve().then(() => {
+        _markReadQueued = false;
+        const pendingTarget = _markReadTarget;
+        _markReadTarget = null;
+        if (pendingTarget && !_unmounted) {
+            markConversationAsRead(pendingTarget, { force: true });
+        }
+    });
+}
+
+function onLxmfMessageCreated(lxmfMessage) {
+    if (!_hexEqual(lxmfMessage.destination_hash, props.selectedPeer?.destination_hash)) {
+        return;
+    }
+
+    if (lxmfMessage?.is_reaction && lxmfMessage.reaction_to) {
+        applyIncomingReaction(lxmfMessage);
+        return;
+    }
+
+    removeAllPendingOutboundPlaceholdersForPeer(lxmfMessage.destination_hash, lxmfMessage);
+    reconcileOutboundPendingPlaceholders(lxmfMessage);
+
+    if (!isLxmfMessageInUi(lxmfMessage.hash)) {
+        _pushChatItem({
+            type: "lxmf_message",
+            lxmf_message: normalizeLxmfMessage(lxmfMessage, true),
+            is_outbound: true,
+        });
+        _invalidateDisplayGroupsCache();
+    }
+
+    autoLoadAudioAttachments();
+}
+
+function onLxmfMessageUpdated(lxmfMessage) {
+    const lxmfMessageHash = lxmfMessage.hash;
+    const chatItemIndex = chatItems.value.findIndex((chatItem) =>
+        _hexEqual(chatItem.lxmf_message?.hash, lxmfMessageHash)
+    );
+    if (chatItemIndex === -1) {
+        return;
+    }
+
+    const chatItem = chatItems.value[chatItemIndex];
+    const prev = chatItem.lxmf_message;
+    const prevState = prev?.state;
+    const merged = { ...prev, ...lxmfMessage };
+    if (lxmfStateWouldRegress(prevState, merged.state)) {
+        merged.state = prevState;
+    }
+    if (!Object.prototype.hasOwnProperty.call(lxmfMessage, "_pendingPathfinding")) {
+        delete merged._pendingPathfinding;
+    }
+    chatItems.value[chatItemIndex] = {
+        ...chatItem,
+        lxmf_message: merged,
+    };
+    _invalidateDisplayGroupsCache();
+
+    if (merged.state === "failed" && prevState !== "failed" && !isOpportunisticDeferredDeliveryStatus(merged)) {
+        const peerHash = merged.destination_hash || props.selectedPeer?.destination_hash;
+        if (peerHash) {
+            _maybeShowDeliveryHelptips(peerHash, "delivery_failed");
+        }
+    }
+}
+
+function onLxmfMessageDeleted(hash) {
+    if (hash) {
+        chatItems.value = chatItems.value.filter((item) => {
+            return !_hexEqual(item.lxmf_message?.hash, hash);
+        });
+        _invalidateDisplayGroupsCache();
+    }
+}
+
+function applyPeerPathSnapshot(snapshot, hash) {
+    if (!_hexEqual(props.selectedPeer?.destination_hash, hash)) {
+        return;
+    }
+    peerPathSnapshot.value = snapshot ?? normalizePathSnapshot(null);
+}
+
+async function refreshPeerPath(options = {}) {
+    const hash = options.hash ?? props.selectedPeer?.destination_hash;
+    if (!hash) {
+        return null;
+    }
+
+    const warm = options.warm === true;
+    const seq = ++peerPathRequestSequence.value;
+    peerPathLoading.value = true;
+
+    try {
+        let snapshot = await fetchPeerPathSnapshot(window.api, hash);
+        if (seq !== peerPathRequestSequence.value) {
+            return null;
+        }
+        applyPeerPathSnapshot(snapshot, hash);
+
+        if (warm) {
+            const { requested } = await warmPathIfNeeded(window.api, hash, snapshot);
+            if (requested) {
+                if (seq !== peerPathRequestSequence.value) {
+                    return snapshot;
                 }
-                this.openConversationScrollObserver = null;
+                peerPathWarming.value = true;
+                snapshot = await fetchPeerPathSnapshot(window.api, hash);
+                if (seq === peerPathRequestSequence.value) {
+                    applyPeerPathSnapshot(snapshot, hash);
+                }
             }
-            if (this._openConversationScrollPinTimer) {
-                clearTimeout(this._openConversationScrollPinTimer);
-                this._openConversationScrollPinTimer = null;
-            }
-            this.conversationOpenPinUntil = 0;
-        },
+        }
 
-        cancelPendingScrollToBottom() {
-            this.scrollBottomGen += 1;
-            this.disconnectOpenConversationScrollObserver();
-        },
+        return snapshot;
+    } catch (e) {
+        console.log(e);
+        if (seq === peerPathRequestSequence.value) {
+            applyPeerPathSnapshot(null, hash);
+        }
+        return null;
+    } finally {
+        if (seq === peerPathRequestSequence.value) {
+            peerPathLoading.value = false;
+            peerPathWarming.value = false;
+        }
+    }
+}
 
-        _startOpenConversationScrollPin(gen, stale) {
-            this.disconnectOpenConversationScrollObserver();
-            if (!this.autoScrollOnNewMessage || stale()) {
+async function getPeerPath() {
+    await refreshPeerPath({ warm: false });
+}
+
+async function getPeerLxmfStampInfo() {
+    const peerHash = props.selectedPeer?.destination_hash;
+    if (peerHash) {
+        try {
+            // get lxmf stamp info
+            const response = await window.api.get(apiPath(`/destination/${peerHash}/lxmf-stamp-info`));
+            if (props.selectedPeer?.destination_hash !== peerHash) {
                 return;
             }
-            const container = this.$refs.messagesScroll;
-            const observed = container?.firstElementChild;
-            if (!observed || typeof ResizeObserver === "undefined") {
+
+            // update ui
+            selectedPeerLxmfStampInfo.value = response.data.lxmf_stamp_info;
+        } catch (e) {
+            console.log(e);
+            if (props.selectedPeer?.destination_hash !== peerHash) {
                 return;
             }
-            this.conversationOpenPinUntil = Date.now() + OPEN_CONVERSATION_SCROLL_PIN_MS;
-            const ro = new ResizeObserver(() => {
-                if (stale() || Date.now() > this.conversationOpenPinUntil || !this.autoScrollOnNewMessage) {
-                    this.disconnectOpenConversationScrollObserver();
-                    return;
+
+            // clear previous stamp info
+            selectedPeerLxmfStampInfo.value = null;
+        }
+    }
+}
+
+async function getPeerSignalMetrics() {
+    const peerHash = props.selectedPeer?.destination_hash;
+    if (peerHash) {
+        try {
+            // get signal metrics
+            const response = await window.api.get(apiPath(`/destination/${peerHash}/signal-metrics`));
+            if (props.selectedPeer?.destination_hash !== peerHash) {
+                return;
+            }
+
+            // update ui
+            selectedPeerSignalMetrics.value = response.data.signal_metrics;
+        } catch (e) {
+            console.log(e);
+            if (props.selectedPeer?.destination_hash !== peerHash) {
+                return;
+            }
+
+            // clear previous signal metrics
+            selectedPeerSignalMetrics.value = null;
+        }
+    }
+}
+
+function onDestinationPathClick(path) {
+    const snapshot = peerPathSnapshot.value;
+    const parts = [`${path.hops} ${path.hops === 1 ? "hop" : "hops"} away via ${path.next_hop_interface}`];
+    if (snapshot?.path_stale) {
+        parts.push(t("messages.path_stale_hint"));
+    }
+    if (snapshot?.path_unresponsive) {
+        parts.push(t("messages.path_unresponsive_hint"));
+    }
+    DialogUtils.alert(parts.join("\n\n"));
+}
+
+function onStampInfoClick(stampInfo) {
+    const stampCost = stampInfo.stamp_cost;
+    const outboundTicketExpiry = stampInfo.outbound_ticket_expiry;
+
+    // determine estimated time to generate a stamp
+    var estimatedTimeForStamp;
+    if (stampCost >= 24) {
+        estimatedTimeForStamp = "several hours";
+    } else if (stampCost >= 20) {
+        estimatedTimeForStamp = "more than an hour";
+    } else if (stampCost >= 18) {
+        estimatedTimeForStamp = "~5 minutes";
+    } else if (stampCost >= 17) {
+        estimatedTimeForStamp = "a few minutes";
+    } else if (stampCost >= 16) {
+        estimatedTimeForStamp = "~1 minute";
+    } else if (stampCost >= 13) {
+        estimatedTimeForStamp = "~30 seconds";
+    } else if (stampCost >= 9) {
+        estimatedTimeForStamp = "~10 seconds";
+    } else if (stampCost >= 1) {
+        estimatedTimeForStamp = "a few seconds";
+    } else {
+        estimatedTimeForStamp = "0 seconds";
+    }
+
+    // check if we have an outbound ticket available
+    if (outboundTicketExpiry != null) {
+        estimatedTimeForStamp = `instant (ticket expires ${fromNow(outboundTicketExpiry * 1000)})`;
+    }
+
+    DialogUtils.alert(
+        `This peer has enabled stamp security.\n\nYour device must have a ticket, or solve an automated proof of work task each time you send them a message.\n\nTime per message: ${estimatedTimeForStamp}`
+    );
+}
+
+function onSignalMetricsClick(signalMetrics) {
+    DialogUtils.alert(
+        [
+            `Signal Quality: ${signalMetrics.quality ?? "???"}%`,
+            `RSSI: ${signalMetrics.rssi ?? "???"}dBm`,
+            `SNR: ${signalMetrics.snr ?? "???"}dB`,
+        ].join("\n")
+    );
+}
+
+function resetStaleConversationScrollSurface() {
+    resetMessagesScrollSurface(messagesScroll.value ?? null);
+}
+
+function clearFreshInboundFlowTimers() {
+    for (const id of _freshInboundFlowTimers) {
+        clearTimeout(id);
+    }
+    _freshInboundFlowTimers.clear();
+}
+
+function disconnectOpenConversationScrollObserver() {
+    if (openConversationScrollObserver.value) {
+        try {
+            openConversationScrollObserver.value.disconnect();
+        } catch {
+            /* ignore */
+        }
+        openConversationScrollObserver.value = null;
+    }
+    if (_openConversationScrollPinTimer) {
+        clearTimeout(_openConversationScrollPinTimer);
+        _openConversationScrollPinTimer = null;
+    }
+    conversationOpenPinUntil.value = 0;
+}
+
+function cancelPendingScrollToBottom() {
+    scrollBottomGen.value += 1;
+    disconnectOpenConversationScrollObserver();
+}
+
+function _startOpenConversationScrollPin(gen, stale) {
+    disconnectOpenConversationScrollObserver();
+    if (!autoScrollOnNewMessage.value || stale()) {
+        return;
+    }
+    const container = messagesScroll.value;
+    const observed = container?.firstElementChild;
+    if (!observed || typeof ResizeObserver === "undefined") {
+        return;
+    }
+    conversationOpenPinUntil.value = Date.now() + OPEN_CONVERSATION_SCROLL_PIN_MS;
+    const ro = new ResizeObserver(() => {
+        if (stale() || Date.now() > conversationOpenPinUntil.value || !autoScrollOnNewMessage.value) {
+            disconnectOpenConversationScrollObserver();
+            return;
+        }
+        requestAnimationFrame(() => {
+            if (stale() || Date.now() > conversationOpenPinUntil.value || !autoScrollOnNewMessage.value) {
+                return;
+            }
+            const c = messagesScroll.value;
+            if (!c) {
+                return;
+            }
+            try {
+                if (useVirtualMessageList.value && messageListVirtual.value) {
+                    messageListVirtual.value.scrollToBottom();
                 }
+                scrollContainerToBottom(c);
+            } catch (e) {
+                console.error(e);
+            }
+        });
+    });
+    openConversationScrollObserver.value = ro;
+    ro.observe(observed);
+    _openConversationScrollPinTimer = setTimeout(() => {
+        disconnectOpenConversationScrollObserver();
+    }, OPEN_CONVERSATION_SCROLL_PIN_MS + 80);
+}
+
+function scrollMessagesToBottom(options) {
+    const pinAfter = options && options.pinAfter === true;
+    // Explicit bottom requests (open settle, send, FAB) re-enable follow mode.
+    autoScrollOnNewMessage.value = true;
+    scrollBottomGen.value += 1;
+    const gen = scrollBottomGen.value;
+    const stale = () => gen !== scrollBottomGen.value;
+    const userLeftBottom = () => !autoScrollOnNewMessage.value;
+
+    const pump = () => {
+        if (stale() || userLeftBottom()) {
+            return;
+        }
+        const container = messagesScroll.value;
+        if (!container) {
+            return;
+        }
+        try {
+            if (useVirtualMessageList.value && messageListVirtual.value) {
+                messageListVirtual.value.scrollToBottom();
+            }
+            scrollContainerToBottom(container);
+        } catch (e) {
+            console.error(e);
+        }
+    };
+
+    nextTick(() => {
+        if (stale() || userLeftBottom()) {
+            messagesViewportReady.value = true;
+            return;
+        }
+        nextTick(() => {
+            if (stale() || userLeftBottom()) {
+                messagesViewportReady.value = true;
+                return;
+            }
+            const container = messagesScroll.value;
+            if (!container) {
+                messagesViewportReady.value = true;
+                return;
+            }
+            const hasItems = selectedPeerChatItems.value.length > 0;
+            if (!hasItems) {
+                pump();
                 requestAnimationFrame(() => {
-                    if (stale() || Date.now() > this.conversationOpenPinUntil || !this.autoScrollOnNewMessage) {
+                    if (stale() || userLeftBottom()) {
+                        messagesViewportReady.value = true;
                         return;
                     }
-                    const c = this.$refs.messagesScroll;
-                    if (!c) {
-                        return;
-                    }
-                    try {
-                        if (this.useVirtualMessageList && this.$refs.messageListVirtual) {
-                            this.$refs.messageListVirtual.scrollToBottom();
-                        }
-                        scrollContainerToBottom(c);
-                    } catch (e) {
-                        console.error(e);
+                    messagesViewportReady.value = true;
+                    if (pinAfter) {
+                        _startOpenConversationScrollPin(gen, stale);
                     }
                 });
-            });
-            this.openConversationScrollObserver = ro;
-            ro.observe(observed);
-            this._openConversationScrollPinTimer = setTimeout(() => {
-                this.disconnectOpenConversationScrollObserver();
-            }, OPEN_CONVERSATION_SCROLL_PIN_MS + 80);
-        },
+                return;
+            }
 
-        scrollMessagesToBottom: function (options) {
-            const pinAfter = options && options.pinAfter === true;
-            // Explicit bottom requests (open settle, send, FAB) re-enable follow mode.
-            this.autoScrollOnNewMessage = true;
-            this.scrollBottomGen += 1;
-            const gen = this.scrollBottomGen;
-            const stale = () => gen !== this.scrollBottomGen;
-            const userLeftBottom = () => !this.autoScrollOnNewMessage;
-
-            const pump = () => {
+            let passes = 0;
+            const settle = () => {
                 if (stale() || userLeftBottom()) {
+                    messagesViewportReady.value = true;
                     return;
                 }
-                const container = this.$refs.messagesScroll;
-                if (!container) {
-                    return;
-                }
-                try {
-                    if (this.useVirtualMessageList && this.$refs.messageListVirtual) {
-                        this.$refs.messageListVirtual.scrollToBottom();
+                pump();
+                passes++;
+                const trustNear = canTrustScrollNearBottomHeuristic(container);
+                if ((trustNear && isNearBottom(container)) || passes >= SCROLL_SETTLE_MAX_PASSES) {
+                    messagesViewportReady.value = true;
+                    if (pinAfter && !userLeftBottom() && !stale()) {
+                        _startOpenConversationScrollPin(gen, stale);
                     }
-                    scrollContainerToBottom(container);
-                } catch (e) {
-                    console.error(e);
+                } else {
+                    requestAnimationFrame(settle);
                 }
             };
+            pump();
+            requestAnimationFrame(settle);
+        });
+    });
+}
 
-            this.$nextTick(() => {
-                if (stale() || userLeftBottom()) {
-                    this.messagesViewportReady = true;
-                    return;
-                }
-                this.$nextTick(() => {
-                    if (stale() || userLeftBottom()) {
-                        this.messagesViewportReady = true;
-                        return;
-                    }
-                    const container = this.$refs.messagesScroll;
-                    if (!container) {
-                        this.messagesViewportReady = true;
-                        return;
-                    }
-                    const hasItems = this.selectedPeerChatItems.length > 0;
-                    if (!hasItems) {
-                        pump();
-                        requestAnimationFrame(() => {
-                            if (stale() || userLeftBottom()) {
-                                this.messagesViewportReady = true;
-                                return;
-                            }
-                            this.messagesViewportReady = true;
-                            if (pinAfter) {
-                                this._startOpenConversationScrollPin(gen, stale);
-                            }
-                        });
-                        return;
-                    }
+function isLxmfMessageInUi(hash) {
+    return chatItems.value.findIndex((chatItem) => _hexEqual(chatItem.lxmf_message?.hash, hash)) !== -1;
+}
 
-                    let passes = 0;
-                    const settle = () => {
-                        if (stale() || userLeftBottom()) {
-                            this.messagesViewportReady = true;
-                            return;
-                        }
-                        pump();
-                        passes++;
-                        const trustNear = canTrustScrollNearBottomHeuristic(container);
-                        if ((trustNear && isNearBottom(container)) || passes >= SCROLL_SETTLE_MAX_PASSES) {
-                            this.messagesViewportReady = true;
-                            if (pinAfter && !userLeftBottom() && !stale()) {
-                                this._startOpenConversationScrollPin(gen, stale);
-                            }
-                        } else {
-                            requestAnimationFrame(settle);
-                        }
-                    };
-                    pump();
-                    requestAnimationFrame(settle);
-                });
+async function getCustomDisplayName() {
+    const peerHash = props.selectedPeer?.destination_hash;
+    if (peerHash) {
+        try {
+            // get custom display name
+            const response = await window.api.get(apiPath(`/destination/${peerHash}/custom-display-name`));
+            if (props.selectedPeer?.destination_hash !== peerHash) {
+                return;
+            }
+
+            // update ui
+            emit("update:selectedPeer", {
+                ...props.selectedPeer,
+                custom_display_name: response.data.custom_display_name,
             });
-        },
+        } catch (error) {
+            console.log(error);
+        }
+    }
+}
 
-        isLxmfMessageInUi: function (hash) {
-            return this.chatItems.findIndex((chatItem) => this._hexEqual(chatItem.lxmf_message?.hash, hash)) !== -1;
-        },
-        async getCustomDisplayName() {
-            const peerHash = this.selectedPeer?.destination_hash;
-            if (peerHash) {
-                try {
-                    // get custom display name
-                    const response = await window.api.get(apiPath(`/destination/${peerHash}/custom-display-name`));
-                    if (this.selectedPeer?.destination_hash !== peerHash) {
-                        return;
-                    }
+async function updateCustomDisplayName() {
+    if (!props.selectedPeer) {
+        return;
+    }
 
-                    // update ui
-                    this.$emit("update:selectedPeer", {
-                        ...this.selectedPeer,
-                        custom_display_name: response.data.custom_display_name,
-                    });
-                } catch (error) {
-                    console.log(error);
-                }
+    const displayName = await DialogUtils.prompt(t("messages.enter_display_name"));
+    if (displayName == null) {
+        return;
+    }
+
+    try {
+        await window.api.post(
+            apiPath(`/destination/${props.selectedPeer.destination_hash}/custom-display-name/update`),
+            {
+                display_name: displayName,
             }
-        },
-        async updateCustomDisplayName() {
-            if (!this.selectedPeer) {
-                return;
-            }
+        );
 
-            const displayName = await DialogUtils.prompt(this.$t("messages.enter_display_name"));
-            if (displayName == null) {
-                return;
-            }
-
+        if (displayName.length > 0) {
             try {
-                await window.api.post(
-                    apiPath(`/destination/${this.selectedPeer.destination_hash}/custom-display-name/update`),
-                    {
-                        display_name: displayName,
-                    }
+                const checkResp = await window.api.get(
+                    apiPath(`/telephone/contacts/check/${props.selectedPeer.destination_hash}`)
                 );
-
-                if (displayName.length > 0) {
-                    try {
-                        const checkResp = await window.api.get(
-                            apiPath(`/telephone/contacts/check/${this.selectedPeer.destination_hash}`)
-                        );
-                        const contactId = checkResp.data?.contact?.id;
-                        if (contactId) {
-                            await window.api.patch(apiPath(`/telephone/contacts/${contactId}`), { name: displayName });
-                        }
-                    } catch {
-                        // non-critical
-                    }
+                const contactId = checkResp.data?.contact?.id;
+                if (contactId) {
+                    await window.api.patch(apiPath(`/telephone/contacts/${contactId}`), { name: displayName });
                 }
+            } catch {
+                // non-critical
+            }
+        }
 
-                await this.getCustomDisplayName();
-                this.$emit("reload-conversations");
-            } catch (error) {
-                console.log(error);
-                DialogUtils.alert(this.$t("messages.failed_update_display_name"));
-            }
-        },
-        onConversationDeleted() {
-            this.$emit("reload-conversations");
-            this.$emit("close");
-        },
-        async onBanishHeaderClick() {
-            if (!this.selectedPeer) return;
-            if (!(await DialogUtils.confirm(this.$t("messages.banish_confirm")))) {
-                return;
-            }
-            try {
-                await window.api.post(apiPath("/blocked-destinations"), {
-                    destination_hash: this.selectedPeer.destination_hash,
-                });
-                GlobalEmitter.emit(EMITTER_EVENTS.BLOCK_STATUS_CHANGED);
-                DialogUtils.alert(this.$t("messages.user_banished"));
-            } catch (e) {
-                DialogUtils.alert(this.$t("messages.failed_banish_user"));
-                console.error(e);
-            }
-        },
-        async liftBanishmentFromMessageMenu() {
-            if (!this.selectedPeer?.destination_hash) {
-                this.messageContextMenu.show = false;
-                return;
-            }
-            try {
-                await window.api.delete(apiPath(`/blocked-destinations/${this.selectedPeer.destination_hash}`));
-                GlobalEmitter.emit(EMITTER_EVENTS.BLOCK_STATUS_CHANGED);
-                DialogUtils.alert(this.$t("banishment.banishment_lifted"));
-            } catch (e) {
-                DialogUtils.alert(this.$t("banishment.failed_lift_banishment"));
-                console.error(e);
-            }
-            this.messageContextMenu.show = false;
-        },
-        onChatItemClick: function (chatItem) {
-            if (!chatItem.is_actions_expanded) {
-                chatItem.is_actions_expanded = true;
-            } else {
-                chatItem.is_actions_expanded = false;
-            }
-        },
-        onOutboundImageClick(chatItem) {
-            if (this.canCancelOutboundSend(chatItem)) {
-                this.onChatItemClick(chatItem);
-                return;
-            }
-            const src = this.pendingOutboundImageSrc(chatItem);
-            if (src) {
-                this.openImage(src, null, [chatItem]);
-            }
-        },
-        copyableMessagePlainText(chatItem) {
-            const raw = chatItem?.lxmf_message?.content;
-            if (typeof raw !== "string") {
-                return "";
-            }
-            const t = raw.trim();
-            return t.length > 0 ? t : "";
-        },
-        async copyMessageFromContextMenu(chatItem) {
-            const text = this.copyableMessagePlainText(chatItem);
-            if (!text) {
-                return;
-            }
-            const ok = await copyTextToClipboard(text);
-            if (ok) {
-                ToastUtils.success(this.$t("messages.message_copied"));
-                this.messageContextMenu.show = false;
-            } else {
-                ToastUtils.error(this.$t("messages.clipboard_write_unavailable"));
-            }
-        },
-        isMessageBodyTooLargeForDisplay(chatItem) {
-            return isStringTooLargeForInlineDisplay(chatItem?.lxmf_message?.content);
-        },
-        messageBodyCharCount(chatItem) {
-            const c = chatItem?.lxmf_message?.content;
-            return typeof c === "string" ? c.length : 0;
-        },
-        async copyOversizedMessageBody(chatItem) {
-            const text = this.copyableMessagePlainText(chatItem);
-            if (!text) {
-                return;
-            }
-            const ok = await copyTextToClipboard(text);
-            if (ok) {
-                ToastUtils.success(this.$t("messages.oversized_body_copied"));
-            } else {
-                ToastUtils.error(this.$t("messages.clipboard_write_unavailable"));
-            }
-        },
-        async copyRawMessageModalContent() {
-            const c = this.rawMessageData?.content;
-            if (typeof c !== "string" || c.length === 0) {
-                return;
-            }
-            const ok = await copyTextToClipboard(c);
-            if (ok) {
-                ToastUtils.success(this.$t("messages.oversized_body_copied"));
-            } else {
-                ToastUtils.error(this.$t("messages.clipboard_write_unavailable"));
-            }
-        },
-        replyToMessage(chatItem) {
-            this.replyingTo = chatItem;
-            this.messageContextMenu.show = false;
-            chatItem.is_actions_expanded = false;
-            // focus the input
-            this.$nextTick(() => {
-                const textarea = this.$refs["message-input"];
-                if (textarea) {
-                    textarea.focus();
+        await getCustomDisplayName();
+        emit("reload-conversations");
+    } catch (error) {
+        console.log(error);
+        DialogUtils.alert(t("messages.failed_update_display_name"));
+    }
+}
+
+function onConversationDeleted() {
+    emit("reload-conversations");
+    emit("close");
+}
+
+async function onBanishHeaderClick() {
+    if (!props.selectedPeer) return;
+    if (!(await DialogUtils.confirm(t("messages.banish_confirm")))) {
+        return;
+    }
+    try {
+        await window.api.post(apiPath("/blocked-destinations"), {
+            destination_hash: props.selectedPeer.destination_hash,
+        });
+        GlobalEmitter.emit(EMITTER_EVENTS.BLOCK_STATUS_CHANGED);
+        DialogUtils.alert(t("messages.user_banished"));
+    } catch (e) {
+        DialogUtils.alert(t("messages.failed_banish_user"));
+        console.error(e);
+    }
+}
+
+async function liftBanishmentFromMessageMenu() {
+    if (!props.selectedPeer?.destination_hash) {
+        messageContextMenu.show = false;
+        return;
+    }
+    try {
+        await window.api.delete(apiPath(`/blocked-destinations/${props.selectedPeer.destination_hash}`));
+        GlobalEmitter.emit(EMITTER_EVENTS.BLOCK_STATUS_CHANGED);
+        DialogUtils.alert(t("banishment.banishment_lifted"));
+    } catch (e) {
+        DialogUtils.alert(t("banishment.failed_lift_banishment"));
+        console.error(e);
+    }
+    messageContextMenu.show = false;
+}
+
+function onChatItemClick(chatItem) {
+    if (!chatItem.is_actions_expanded) {
+        chatItem.is_actions_expanded = true;
+    } else {
+        chatItem.is_actions_expanded = false;
+    }
+}
+
+function onOutboundImageClick(chatItem) {
+    if (canCancelOutboundSend(chatItem)) {
+        onChatItemClick(chatItem);
+        return;
+    }
+    const src = pendingOutboundImageSrc(chatItem);
+    if (src) {
+        openImage(src, null, [chatItem]);
+    }
+}
+
+function copyableMessagePlainText(chatItem) {
+    const raw = chatItem?.lxmf_message?.content;
+    if (typeof raw !== "string") {
+        return "";
+    }
+    const t = raw.trim();
+    return t.length > 0 ? t : "";
+}
+
+async function copyMessageFromContextMenu(chatItem) {
+    const text = copyableMessagePlainText(chatItem);
+    if (!text) {
+        return;
+    }
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+        ToastUtils.success(t("messages.message_copied"));
+        messageContextMenu.show = false;
+    } else {
+        ToastUtils.error(t("messages.clipboard_write_unavailable"));
+    }
+}
+
+function isMessageBodyTooLargeForDisplay(chatItem) {
+    return isStringTooLargeForInlineDisplay(chatItem?.lxmf_message?.content);
+}
+
+function messageBodyCharCount(chatItem) {
+    const c = chatItem?.lxmf_message?.content;
+    return typeof c === "string" ? c.length : 0;
+}
+
+async function copyOversizedMessageBody(chatItem) {
+    const text = copyableMessagePlainText(chatItem);
+    if (!text) {
+        return;
+    }
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+        ToastUtils.success(t("messages.oversized_body_copied"));
+    } else {
+        ToastUtils.error(t("messages.clipboard_write_unavailable"));
+    }
+}
+
+async function copyRawMessageModalContent() {
+    const c = rawMessageData.value?.content;
+    if (typeof c !== "string" || c.length === 0) {
+        return;
+    }
+    const ok = await copyTextToClipboard(c);
+    if (ok) {
+        ToastUtils.success(t("messages.oversized_body_copied"));
+    } else {
+        ToastUtils.error(t("messages.clipboard_write_unavailable"));
+    }
+}
+
+function replyToMessage(chatItem) {
+    replyingTo.value = chatItem;
+    messageContextMenu.show = false;
+    chatItem.is_actions_expanded = false;
+    // focus the input
+    nextTick(() => {
+        const textarea = messageInput.value;
+        if (textarea) {
+            textarea.focus();
+        }
+    });
+}
+
+function cancelReply() {
+    replyingTo.value = null;
+}
+
+function scrollToMessage(hash) {
+    const index = chatItems.value.findIndex((item) => item.lxmf_message?.hash === hash);
+    if (index === -1) {
+        DialogUtils.alert(t("messages.message_not_found_in_cache"));
+        return;
+    }
+    const el = document.getElementById(`message-${hash}`);
+    if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("ring-2", "ring-sem-focus", "ring-offset-2");
+        setTimeout(() => {
+            el.classList.remove("ring-2", "ring-sem-focus", "ring-offset-2");
+        }, 2000);
+        return;
+    }
+    if (useVirtualMessageList.value && messageListVirtual.value) {
+        messageListVirtual.value.scrollToMessageHash(hash);
+        nextTick(() => {
+            requestAnimationFrame(() => {
+                const el2 = document.getElementById(`message-${hash}`);
+                if (el2) {
+                    el2.classList.add("ring-2", "ring-sem-focus", "ring-offset-2");
+                    setTimeout(() => {
+                        el2.classList.remove("ring-2", "ring-sem-focus", "ring-offset-2");
+                    }, 2000);
                 }
             });
-        },
-        cancelReply() {
-            this.replyingTo = null;
-        },
-        scrollToMessage(hash) {
-            const index = this.chatItems.findIndex((item) => item.lxmf_message?.hash === hash);
-            if (index === -1) {
-                DialogUtils.alert(this.$t("messages.message_not_found_in_cache"));
-                return;
+        });
+        return;
+    }
+    DialogUtils.alert(t("messages.message_not_found_in_cache"));
+}
+
+function getRepliedMessage(hash) {
+    const item = chatItems.value.find((i) => i.lxmf_message?.hash === hash);
+    return item ? item.lxmf_message : null;
+}
+
+function reactionReactorLabel(senderHex) {
+    try {
+        if (senderHex == null || senderHex === "") {
+            return "";
+        }
+        const hex = String(senderHex).toLowerCase();
+        if (props.myLxmfAddressHash && hex === String(props.myLxmfAddressHash).toLowerCase()) {
+            return t("messages.reaction_you");
+        }
+        if (props.selectedPeer?.destination_hash && hex === String(props.selectedPeer.destination_hash).toLowerCase()) {
+            return (
+                props.selectedPeer.custom_display_name ?? props.selectedPeer.display_name ?? formatDestinationHash(hex)
+            );
+        }
+        const conv = (props.conversations || []).find(
+            (c) => c?.destination_hash && String(c.destination_hash).toLowerCase() === hex
+        );
+        if (conv) {
+            return conv.custom_display_name ?? conv.display_name ?? formatDestinationHash(hex);
+        }
+        return formatDestinationHash(hex);
+    } catch (e) {
+        console.error(e);
+        return "";
+    }
+}
+
+function applyIncomingReaction(lxmfMessage) {
+    try {
+        if (!lxmfMessage || typeof lxmfMessage !== "object") {
+            return;
+        }
+        const reactionTo = lxmfMessage.reaction_to;
+        if (!reactionTo) {
+            return;
+        }
+        const target = chatItems.value.find((i) => _hexEqual(i?.lxmf_message?.hash, reactionTo));
+        if (!target?.lxmf_message) {
+            return;
+        }
+        if (!Array.isArray(target.lxmf_message.reactions)) {
+            target.lxmf_message.reactions = [];
+        }
+        const sender = String(lxmfMessage.reaction_sender || lxmfMessage.source_hash || "");
+        const emoji = typeof lxmfMessage.reaction_emoji === "string" ? lxmfMessage.reaction_emoji : "";
+        if (!emoji) {
+            return;
+        }
+        const senderKey = sender.toLowerCase();
+        const dup = target.lxmf_message.reactions.some(
+            (r) => String(r?.sender || "").toLowerCase() === senderKey && r?.emoji === emoji
+        );
+        if (dup) {
+            const existing = target.lxmf_message.reactions.find(
+                (r) => String(r?.sender || "").toLowerCase() === senderKey && r?.emoji === emoji
+            );
+            if (existing && !existing.reactionHash && lxmfMessage.hash) {
+                existing.reactionHash = lxmfMessage.hash;
             }
-            const el = document.getElementById(`message-${hash}`);
-            if (el) {
-                el.scrollIntoView({ behavior: "smooth", block: "center" });
-                el.classList.add("ring-2", "ring-sem-focus", "ring-offset-2");
-                setTimeout(() => {
-                    el.classList.remove("ring-2", "ring-sem-focus", "ring-offset-2");
-                }, 2000);
-                return;
-            }
-            if (this.useVirtualMessageList && this.$refs.messageListVirtual) {
-                this.$refs.messageListVirtual.scrollToMessageHash(hash);
-                this.$nextTick(() => {
-                    requestAnimationFrame(() => {
-                        const el2 = document.getElementById(`message-${hash}`);
-                        if (el2) {
-                            el2.classList.add("ring-2", "ring-sem-focus", "ring-offset-2");
-                            setTimeout(() => {
-                                el2.classList.remove("ring-2", "ring-sem-focus", "ring-offset-2");
-                            }, 2000);
-                        }
-                    });
-                });
-                return;
-            }
-            DialogUtils.alert(this.$t("messages.message_not_found_in_cache"));
-        },
-        getRepliedMessage(hash) {
-            const item = this.chatItems.find((i) => i.lxmf_message?.hash === hash);
-            return item ? item.lxmf_message : null;
-        },
-        reactionReactorLabel(senderHex) {
+            return;
+        }
+        target.lxmf_message.reactions.push({
+            emoji,
+            sender,
+            reactionHash: lxmfMessage.hash || null,
+        });
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+function openReactionPicker(chatItem) {
+    if (!chatItem?.lxmf_message?.hash) {
+        return;
+    }
+    _cleanupReactionPickerDrag();
+    reactionPickerPos.value = null;
+    reactionPickerChatItem.value = chatItem;
+}
+
+function closeReactionPicker() {
+    _cleanupReactionPickerDrag();
+    reactionPickerChatItem.value = null;
+    reactionPickerPos.value = null;
+    reactionDragState.value = null;
+}
+
+function _cleanupReactionPickerDrag() {
+    if (typeof reactionDragCleanup.value === "function") {
+        try {
+            reactionDragCleanup.value();
+        } catch (e) {
+            console.error(e);
+        }
+    }
+    reactionDragCleanup.value = null;
+    reactionDragState.value = null;
+}
+
+function onReactionPickerDragStart(e) {
+    try {
+        const evt = e?.touches?.[0] || e?.changedTouches?.[0] || e;
+        const panel = reactionPickerPanel.value;
+        if (!evt || !panel || typeof panel.getBoundingClientRect !== "function") {
+            return;
+        }
+        if (typeof evt.clientX !== "number" || typeof evt.clientY !== "number") {
+            return;
+        }
+        _cleanupReactionPickerDrag();
+        const rect = panel.getBoundingClientRect();
+        const dragState = {
+            startX: evt.clientX,
+            startY: evt.clientY,
+            originX: rect.left,
+            originY: rect.top,
+        };
+        reactionDragState.value = dragState;
+        const onMove = (me) => {
             try {
-                if (senderHex == null || senderHex === "") {
-                    return "";
+                if (!reactionDragState.value) {
+                    return;
                 }
-                const hex = String(senderHex).toLowerCase();
-                if (this.myLxmfAddressHash && hex === String(this.myLxmfAddressHash).toLowerCase()) {
-                    return this.$t("messages.reaction_you");
+                const mv = me?.touches?.[0] || me?.changedTouches?.[0] || me;
+                if (!mv || typeof mv.clientX !== "number" || typeof mv.clientY !== "number") {
+                    return;
                 }
-                if (
-                    this.selectedPeer?.destination_hash &&
-                    hex === String(this.selectedPeer.destination_hash).toLowerCase()
-                ) {
-                    return (
-                        this.selectedPeer.custom_display_name ??
-                        this.selectedPeer.display_name ??
-                        this.formatDestinationHash(hex)
-                    );
+                const dx = mv.clientX - reactionDragState.value.startX;
+                const dy = mv.clientY - reactionDragState.value.startY;
+                const panelEl = reactionPickerPanel.value;
+                if (!panelEl || typeof panelEl.getBoundingClientRect !== "function") {
+                    return;
                 }
-                const conv = (this.conversations || []).find(
-                    (c) => c?.destination_hash && String(c.destination_hash).toLowerCase() === hex
-                );
-                if (conv) {
-                    return conv.custom_display_name ?? conv.display_name ?? this.formatDestinationHash(hex);
+                const pr = panelEl.getBoundingClientRect();
+                const nx = reactionDragState.value.originX + dx;
+                const ny = reactionDragState.value.originY + dy;
+                const { left, top } = clampFloatingToViewport(nx, ny, pr.width, pr.height);
+                reactionPickerPos.value = { x: left, y: top };
+                if (me?.cancelable && typeof me.preventDefault === "function") {
+                    me.preventDefault();
                 }
-                return this.formatDestinationHash(hex);
-            } catch (e) {
-                console.error(e);
-                return "";
+            } catch (moveErr) {
+                console.error(moveErr);
             }
-        },
-        applyIncomingReaction(lxmfMessage) {
-            try {
-                if (!lxmfMessage || typeof lxmfMessage !== "object") {
-                    return;
+        };
+        const onUp = () => {
+            _cleanupReactionPickerDrag();
+        };
+        document.addEventListener("mousemove", onMove);
+        document.addEventListener("mouseup", onUp);
+        document.addEventListener("touchmove", onMove, { passive: false });
+        document.addEventListener("touchend", onUp);
+        document.addEventListener("touchcancel", onUp);
+        reactionDragCleanup.value = () => {
+            document.removeEventListener("mousemove", onMove);
+            document.removeEventListener("mouseup", onUp);
+            document.removeEventListener("touchmove", onMove);
+            document.removeEventListener("touchend", onUp);
+            document.removeEventListener("touchcancel", onUp);
+            reactionDragState.value = null;
+            reactionDragCleanup.value = null;
+        };
+    } catch (e) {
+        console.error(e);
+        _cleanupReactionPickerDrag();
+    }
+}
+
+function onReactionPickerEmojiClick(event) {
+    try {
+        const emoji = event?.detail?.unicode;
+        if (!emoji || typeof emoji !== "string" || !reactionPickerChatItem.value) {
+            return;
+        }
+        const chatItem = reactionPickerChatItem.value;
+        closeReactionPicker();
+        void sendReactionEmojiFromMenu(chatItem, emoji);
+    } catch (e) {
+        console.error(e);
+        closeReactionPicker();
+    }
+}
+
+async function sendReactionEmojiFromMenu(chatItem, emoji) {
+    try {
+        messageContextMenu.show = false;
+        closeReactionPicker();
+        if (!chatItem?.lxmf_message || typeof emoji !== "string" || !emoji) {
+            return;
+        }
+        const hash = chatItem.lxmf_message.hash;
+        const destinationHash = props.selectedPeer?.destination_hash;
+        if (!hash || !destinationHash) {
+            return;
+        }
+        const flightKey = `${String(hash).toLowerCase()}:${emoji}`;
+        if (reactionSendInFlight.value === flightKey) {
+            return;
+        }
+        reactionSendInFlight.value = flightKey;
+        try {
+            const response = await window.api.post(apiPath("/lxmf-messages/reactions"), {
+                destination_hash: destinationHash,
+                target_message_hash: hash,
+                emoji,
+            });
+            const sender = props.myLxmfAddressHash || "";
+            if (!Array.isArray(chatItem.lxmf_message.reactions)) {
+                chatItem.lxmf_message.reactions = [];
+            }
+            const senderKey = String(sender).toLowerCase();
+            const existing = chatItem.lxmf_message.reactions.find(
+                (r) => String(r?.sender || "").toLowerCase() === senderKey && r?.emoji === emoji
+            );
+            const reactionHash = response?.data?.lxmf_message?.hash || null;
+            if (existing) {
+                if (!existing.reactionHash && reactionHash) {
+                    existing.reactionHash = reactionHash;
                 }
-                const reactionTo = lxmfMessage.reaction_to;
-                if (!reactionTo) {
-                    return;
-                }
-                const target = this.chatItems.find((i) => this._hexEqual(i?.lxmf_message?.hash, reactionTo));
-                if (!target?.lxmf_message) {
-                    return;
-                }
-                if (!Array.isArray(target.lxmf_message.reactions)) {
-                    target.lxmf_message.reactions = [];
-                }
-                const sender = String(lxmfMessage.reaction_sender || lxmfMessage.source_hash || "");
-                const emoji = typeof lxmfMessage.reaction_emoji === "string" ? lxmfMessage.reaction_emoji : "";
-                if (!emoji) {
-                    return;
-                }
-                const senderKey = sender.toLowerCase();
-                const dup = target.lxmf_message.reactions.some(
-                    (r) => String(r?.sender || "").toLowerCase() === senderKey && r?.emoji === emoji
-                );
-                if (dup) {
-                    const existing = target.lxmf_message.reactions.find(
-                        (r) => String(r?.sender || "").toLowerCase() === senderKey && r?.emoji === emoji
-                    );
-                    if (existing && !existing.reactionHash && lxmfMessage.hash) {
-                        existing.reactionHash = lxmfMessage.hash;
-                    }
-                    return;
-                }
-                target.lxmf_message.reactions.push({
+            } else {
+                chatItem.lxmf_message.reactions.push({
                     emoji,
                     sender,
-                    reactionHash: lxmfMessage.hash || null,
+                    reactionHash,
                 });
-            } catch (e) {
-                console.error(e);
             }
-        },
-        openReactionPicker(chatItem) {
-            if (!chatItem?.lxmf_message?.hash) {
-                return;
+            if (response?.data?.lxmf_message?.is_reaction) {
+                applyIncomingReaction(response.data.lxmf_message);
             }
-            this._cleanupReactionPickerDrag();
-            this.reactionPickerPos = null;
-            this.reactionPickerChatItem = chatItem;
-        },
-        closeReactionPicker() {
-            this._cleanupReactionPickerDrag();
-            this.reactionPickerChatItem = null;
-            this.reactionPickerPos = null;
-            this.reactionDragState = null;
-        },
-        _cleanupReactionPickerDrag() {
-            if (typeof this.reactionDragCleanup === "function") {
-                try {
-                    this.reactionDragCleanup();
-                } catch (e) {
-                    console.error(e);
-                }
+        } finally {
+            if (reactionSendInFlight.value === flightKey) {
+                reactionSendInFlight.value = null;
             }
-            this.reactionDragCleanup = null;
-            this.reactionDragState = null;
-        },
-        onReactionPickerDragStart(e) {
-            try {
-                const evt = e?.touches?.[0] || e?.changedTouches?.[0] || e;
-                const panel = this.$refs.reactionPickerPanel;
-                if (!evt || !panel || typeof panel.getBoundingClientRect !== "function") {
-                    return;
-                }
-                if (typeof evt.clientX !== "number" || typeof evt.clientY !== "number") {
-                    return;
-                }
-                this._cleanupReactionPickerDrag();
-                const rect = panel.getBoundingClientRect();
-                const dragState = {
-                    startX: evt.clientX,
-                    startY: evt.clientY,
-                    originX: rect.left,
-                    originY: rect.top,
-                };
-                this.reactionDragState = dragState;
-                const onMove = (me) => {
-                    try {
-                        if (!this.reactionDragState) {
-                            return;
-                        }
-                        const mv = me?.touches?.[0] || me?.changedTouches?.[0] || me;
-                        if (!mv || typeof mv.clientX !== "number" || typeof mv.clientY !== "number") {
-                            return;
-                        }
-                        const dx = mv.clientX - this.reactionDragState.startX;
-                        const dy = mv.clientY - this.reactionDragState.startY;
-                        const panelEl = this.$refs.reactionPickerPanel;
-                        if (!panelEl || typeof panelEl.getBoundingClientRect !== "function") {
-                            return;
-                        }
-                        const pr = panelEl.getBoundingClientRect();
-                        const nx = this.reactionDragState.originX + dx;
-                        const ny = this.reactionDragState.originY + dy;
-                        const { left, top } = clampFloatingToViewport(nx, ny, pr.width, pr.height);
-                        this.reactionPickerPos = { x: left, y: top };
-                        if (me?.cancelable && typeof me.preventDefault === "function") {
-                            me.preventDefault();
-                        }
-                    } catch (moveErr) {
-                        console.error(moveErr);
-                    }
-                };
-                const onUp = () => {
-                    this._cleanupReactionPickerDrag();
-                };
-                document.addEventListener("mousemove", onMove);
-                document.addEventListener("mouseup", onUp);
-                document.addEventListener("touchmove", onMove, { passive: false });
-                document.addEventListener("touchend", onUp);
-                document.addEventListener("touchcancel", onUp);
-                this.reactionDragCleanup = () => {
-                    document.removeEventListener("mousemove", onMove);
-                    document.removeEventListener("mouseup", onUp);
-                    document.removeEventListener("touchmove", onMove);
-                    document.removeEventListener("touchend", onUp);
-                    document.removeEventListener("touchcancel", onUp);
-                    this.reactionDragState = null;
-                    this.reactionDragCleanup = null;
-                };
-            } catch (e) {
-                console.error(e);
-                this._cleanupReactionPickerDrag();
-            }
-        },
-        onReactionPickerEmojiClick(event) {
-            try {
-                const emoji = event?.detail?.unicode;
-                if (!emoji || typeof emoji !== "string" || !this.reactionPickerChatItem) {
-                    return;
-                }
-                const chatItem = this.reactionPickerChatItem;
-                this.closeReactionPicker();
-                void this.sendReactionEmojiFromMenu(chatItem, emoji);
-            } catch (e) {
-                console.error(e);
-                this.closeReactionPicker();
-            }
-        },
-        async sendReactionEmojiFromMenu(chatItem, emoji) {
-            try {
-                this.messageContextMenu.show = false;
-                this.closeReactionPicker();
-                if (!chatItem?.lxmf_message || typeof emoji !== "string" || !emoji) {
-                    return;
-                }
-                const hash = chatItem.lxmf_message.hash;
-                const destinationHash = this.selectedPeer?.destination_hash;
-                if (!hash || !destinationHash) {
-                    return;
-                }
-                const flightKey = `${String(hash).toLowerCase()}:${emoji}`;
-                if (this.reactionSendInFlight === flightKey) {
-                    return;
-                }
-                this.reactionSendInFlight = flightKey;
-                try {
-                    const response = await window.api.post(apiPath("/lxmf-messages/reactions"), {
-                        destination_hash: destinationHash,
-                        target_message_hash: hash,
-                        emoji,
-                    });
-                    const sender = this.myLxmfAddressHash || "";
-                    if (!Array.isArray(chatItem.lxmf_message.reactions)) {
-                        chatItem.lxmf_message.reactions = [];
-                    }
-                    const senderKey = String(sender).toLowerCase();
-                    const existing = chatItem.lxmf_message.reactions.find(
-                        (r) => String(r?.sender || "").toLowerCase() === senderKey && r?.emoji === emoji
-                    );
-                    const reactionHash = response?.data?.lxmf_message?.hash || null;
-                    if (existing) {
-                        if (!existing.reactionHash && reactionHash) {
-                            existing.reactionHash = reactionHash;
-                        }
-                    } else {
-                        chatItem.lxmf_message.reactions.push({
-                            emoji,
-                            sender,
-                            reactionHash,
-                        });
-                    }
-                    if (response?.data?.lxmf_message?.is_reaction) {
-                        this.applyIncomingReaction(response.data.lxmf_message);
-                    }
-                } finally {
-                    if (this.reactionSendInFlight === flightKey) {
-                        this.reactionSendInFlight = null;
-                    }
-                }
-            } catch (e) {
-                console.error(e);
-                try {
-                    ToastUtils.error(this.$t("messages.reaction_send_failed"));
-                } catch (toastErr) {
-                    console.error(toastErr);
-                }
-            }
-        },
-        onMessageContextMenu(event, chatItem, openedFromBubble = false) {
-            // Long-press text selection on Android fires contextmenu after the
-            // word is highlighted. Do not steal Copy for the app message menu.
-            if (event && !shouldOpenCustomContextMenu(event)) {
-                return;
-            }
-            if (event && typeof event.preventDefault === "function") {
-                event.preventDefault();
-            }
-            if (event && typeof event.stopPropagation === "function") {
-                event.stopPropagation();
-            }
+        }
+    } catch (e) {
+        console.error(e);
+        try {
+            ToastUtils.error(t("messages.reaction_send_failed"));
+        } catch (toastErr) {
+            console.error(toastErr);
+        }
+    }
+}
 
-            this.messageContextMenu.chatItem = chatItem;
-            this.messageContextMenu.openedFromBubble = openedFromBubble;
-            this.messageContextMenu.justOpened = true;
-            this.messageContextMenu.show = true;
+function onMessageContextMenu(event, chatItem, openedFromBubble = false) {
+    // Long-press text selection on Android fires contextmenu after the
+    // word is highlighted. Do not steal Copy for the app message menu.
+    if (event && !shouldOpenCustomContextMenu(event)) {
+        return;
+    }
+    if (event && typeof event.preventDefault === "function") {
+        event.preventDefault();
+    }
+    if (event && typeof event.stopPropagation === "function") {
+        event.stopPropagation();
+    }
 
-            this.$nextTick(() => {
-                const menuWidth = 200;
-                const menuHeight = 280;
+    messageContextMenu.chatItem = chatItem;
+    messageContextMenu.openedFromBubble = openedFromBubble;
+    messageContextMenu.justOpened = true;
+    messageContextMenu.show = true;
 
-                let x = event?.clientX ?? 0;
-                let y = event?.clientY ?? 0;
+    nextTick(() => {
+        const menuWidth = 200;
+        const menuHeight = 280;
 
-                if (x + menuWidth > window.innerWidth) {
-                    x = window.innerWidth - menuWidth - 10;
-                }
-                if (y + menuHeight > window.innerHeight) {
-                    y = window.innerHeight - menuHeight - 10;
-                }
+        let x = event?.clientX ?? 0;
+        let y = event?.clientY ?? 0;
 
-                this.messageContextMenu.x = x;
-                this.messageContextMenu.y = y;
-                setTimeout(() => {
-                    this.messageContextMenu.justOpened = false;
-                }, 50);
-            });
-        },
-        async showRawMessage(chatItem) {
-            const lxmfMessage = chatItem?.lxmf_message;
-            if (!lxmfMessage) {
-                return;
-            }
-            const base = { ...lxmfMessage };
-            // Open immediately with local data. The paper URI is optional and
-            // must not block the modal behind a retried/slow request.
-            this.rawMessageData = { ...base };
-            this.isRawMessageModalOpen = true;
-            const hash = lxmfMessage.hash;
-            // Paper URIs sign as the sender, so inbound messages can never
-            // produce one. The flag is unreliable on event payloads, so also
-            // bail when the chat item or source hash says the peer sent it.
-            const src = (lxmfMessage.source_hash || "").toLowerCase();
-            const mine = (this.myLxmfAddressHash || "").toLowerCase();
-            if (
-                !hash ||
-                this._isPendingOutboundHash(hash) ||
-                lxmfMessage.is_incoming ||
-                chatItem.is_outbound === false ||
-                (src && mine && src !== mine)
-            ) {
-                return;
-            }
-            try {
-                const r = await window.api.get(apiPath(`/lxmf-messages/${hash}/uri`));
-                const rawUri = r.data?.uri ?? null;
-                if (rawUri && this.isRawMessageModalOpen && this.rawMessageData?.hash === hash) {
-                    this.rawMessageData = { ...this.rawMessageData, raw_uri: rawUri };
-                }
-            } catch {
-                // URI stays absent. Raw view still works without it.
-            }
-        },
-        async downloadAndDecodeAudio(chatItem) {
-            if (this.isDownloadingAudio[chatItem.lxmf_message.hash]) return;
+        if (x + menuWidth > window.innerWidth) {
+            x = window.innerWidth - menuWidth - 10;
+        }
+        if (y + menuHeight > window.innerHeight) {
+            y = window.innerHeight - menuHeight - 10;
+        }
 
-            this.isDownloadingAudio[chatItem.lxmf_message.hash] = true;
-            try {
-                // fetch audio bytes from api
-                const response = await lxmfMessagesApi.getAttachmentAudio(chatItem.lxmf_message.hash, {
-                    responseType: "arraybuffer",
-                });
-                const audioBytes = response.data; // this will be an ArrayBuffer
+        messageContextMenu.x = x;
+        messageContextMenu.y = y;
+        setTimeout(() => {
+            messageContextMenu.justOpened = false;
+        }, 50);
+    });
+}
 
-                // ensure we have the bytes
-                if (!audioBytes) {
-                    throw new Error("No audio bytes received");
-                }
+async function showRawMessage(chatItem) {
+    const lxmfMessage = chatItem?.lxmf_message;
+    if (!lxmfMessage) {
+        return;
+    }
+    const base = { ...lxmfMessage };
+    // Open immediately with local data. The paper URI is optional and
+    // must not block the modal behind a retried/slow request.
+    rawMessageData.value = { ...base };
+    isRawMessageModalOpen.value = true;
+    const hash = lxmfMessage.hash;
+    // Paper URIs sign as the sender, so inbound messages can never
+    // produce one. The flag is unreliable on event payloads, so also
+    // bail when the chat item or source hash says the peer sent it.
+    const src = (lxmfMessage.source_hash || "").toLowerCase();
+    const mine = (props.myLxmfAddressHash || "").toLowerCase();
+    if (
+        !hash ||
+        _isPendingOutboundHash(hash) ||
+        lxmfMessage.is_incoming ||
+        chatItem.is_outbound === false ||
+        (src && mine && src !== mine)
+    ) {
+        return;
+    }
+    try {
+        const r = await window.api.get(apiPath(`/lxmf-messages/${hash}/uri`));
+        const rawUri = r.data?.uri ?? null;
+        if (rawUri && isRawMessageModalOpen.value && rawMessageData.value?.hash === hash) {
+            rawMessageData.value = { ...rawMessageData.value, raw_uri: rawUri };
+        }
+    } catch {
+        // URI stays absent. Raw view still works without it.
+    }
+}
 
-                // decode audio to blob url
-                // note: decodeLxmfAudioFieldToBlobUrl expects a field object with audio_mode and audio_bytes
-                const audioField = {
-                    audio_mode: chatItem.lxmf_message.fields.audio.audio_mode,
-                    audio_bytes: audioBytes,
-                };
+async function downloadAndDecodeAudio(chatItem) {
+    if (isDownloadingAudio[chatItem.lxmf_message.hash]) return;
 
-                const objectUrl = await this.decodeLxmfAudioFieldToBlobUrl(audioField);
-                if (objectUrl) {
-                    this.rememberAudioAttachment(chatItem.lxmf_message.hash, objectUrl);
-                }
-            } catch (e) {
-                console.error("Failed to download or decode audio:", e);
-                DialogUtils.alert(this.$t("messages.failed_load_audio"));
-            } finally {
-                delete this.isDownloadingAudio[chatItem.lxmf_message.hash];
-            }
-        },
-        autoLoadAudioAttachments(items = null) {
-            const scanItems = Array.isArray(items) ? items : this.chatItems;
-            const pending = scanItems.filter(
-                (chatItem) =>
-                    chatItem.lxmf_message.fields?.audio &&
-                    !this.lxmfMessageAudioAttachmentCache[chatItem.lxmf_message.hash] &&
-                    !this.isDownloadingAudio[chatItem.lxmf_message.hash]
-            );
-            // Fetch and decode in small idle chunks so opening a thread does not
-            // burst a full page of audio downloads onto the main thread/network.
-            this.cancelAutoLoadAudioAttachments();
-            const runChunk = () => {
-                this._audioLoadTimer = null;
-                const chunk = pending.splice(0, 2);
-                for (const chatItem of chunk) {
-                    this.downloadAndDecodeAudio(chatItem);
-                }
-                if (pending.length > 0) {
-                    schedule();
-                }
-            };
-            const schedule = () => {
-                if (typeof requestIdleCallback === "function") {
-                    this._audioLoadIdle = requestIdleCallback(runChunk, { timeout: 1500 });
-                    this._audioLoadTimer = "idle";
-                } else {
-                    this._audioLoadTimer = setTimeout(runChunk, 60);
-                }
-            };
-            if (pending.length > 0) {
-                schedule();
-            }
-        },
-        cancelAutoLoadAudioAttachments() {
-            if (this._audioLoadTimer === "idle" && typeof cancelIdleCallback === "function") {
-                cancelIdleCallback(this._audioLoadIdle);
-            } else if (typeof this._audioLoadTimer === "number") {
-                clearTimeout(this._audioLoadTimer);
-            }
-            this._audioLoadTimer = null;
-            this._audioLoadIdle = null;
-        },
-        formatAttachmentSize(attachment, type) {
-            if (attachment[`${type}_size`] !== undefined && attachment[`${type}_size`] !== null) {
-                return this.formatBytes(attachment[`${type}_size`]);
-            }
-            if (attachment[`${type}_bytes`]) {
-                return this.formatBase64Bytes(attachment[`${type}_bytes`]);
-            }
-            return "0 B";
-        },
-        canMergeImageIntoImageStrip(chatItem) {
-            const m = chatItem.lxmf_message;
-            if (m.is_spam) return false;
-            if (["cancelled", "failed", "rejected"].includes(m.state)) return false;
-            if (!m.fields?.image) return false;
-            if (m.reply_to_hash) return false;
-            const c = (m.content || "").trim();
-            if (c && !this.isLikelyMultiImagePlaceholderCaption(c)) return false;
-            if (m.fields?.audio) return false;
-            if (m.fields?.file_attachments?.length) return false;
-            if (m.fields?.telemetry) return false;
-            if (m.fields?.telemetry_stream) return false;
-            if (m.fields?.commands?.length) return false;
+    isDownloadingAudio[chatItem.lxmf_message.hash] = true;
+    try {
+        // fetch audio bytes from api
+        const response = await lxmfMessagesApi.getAttachmentAudio(chatItem.lxmf_message.hash, {
+            responseType: "arraybuffer",
+        });
+        const audioBytes = response.data; // this will be an ArrayBuffer
+
+        // ensure we have the bytes
+        if (!audioBytes) {
+            throw new Error("No audio bytes received");
+        }
+
+        // decode audio to blob url
+        // note: decodeLxmfAudioFieldToBlobUrl expects a field object with audio_mode and audio_bytes
+        const audioField = {
+            audio_mode: chatItem.lxmf_message.fields.audio.audio_mode,
+            audio_bytes: audioBytes,
+        };
+
+        const objectUrl = await decodeLxmfAudioFieldToBlobUrl(audioField);
+        if (objectUrl) {
+            rememberAudioAttachment(chatItem.lxmf_message.hash, objectUrl);
+        }
+    } catch (e) {
+        console.error("Failed to download or decode audio:", e);
+        DialogUtils.alert(t("messages.failed_load_audio"));
+    } finally {
+        delete isDownloadingAudio[chatItem.lxmf_message.hash];
+    }
+}
+
+function autoLoadAudioAttachments(items = null) {
+    const scanItems = Array.isArray(items) ? items : chatItems.value;
+    const pending = scanItems.filter(
+        (chatItem) =>
+            chatItem.lxmf_message.fields?.audio &&
+            !lxmfMessageAudioAttachmentCache[chatItem.lxmf_message.hash] &&
+            !isDownloadingAudio[chatItem.lxmf_message.hash]
+    );
+    // Fetch and decode in small idle chunks so opening a thread does not
+    // burst a full page of audio downloads onto the main thread/network.
+    cancelAutoLoadAudioAttachments();
+    const runChunk = () => {
+        _audioLoadTimer = null;
+        const chunk = pending.splice(0, 2);
+        for (const chatItem of chunk) {
+            downloadAndDecodeAudio(chatItem);
+        }
+        if (pending.length > 0) {
+            schedule();
+        }
+    };
+    const schedule = () => {
+        if (typeof requestIdleCallback === "function") {
+            _audioLoadIdle = requestIdleCallback(runChunk, { timeout: 1500 });
+            _audioLoadTimer = "idle";
+        } else {
+            _audioLoadTimer = setTimeout(runChunk, 60);
+        }
+    };
+    if (pending.length > 0) {
+        schedule();
+    }
+}
+
+function cancelAutoLoadAudioAttachments() {
+    if (_audioLoadTimer === "idle" && typeof cancelIdleCallback === "function") {
+        cancelIdleCallback(_audioLoadIdle);
+    } else if (typeof _audioLoadTimer === "number") {
+        clearTimeout(_audioLoadTimer);
+    }
+    _audioLoadTimer = null;
+    _audioLoadIdle = null;
+}
+
+function formatAttachmentSize(attachment, type) {
+    if (attachment[`${type}_size`] !== undefined && attachment[`${type}_size`] !== null) {
+        return formatBytes(attachment[`${type}_size`]);
+    }
+    if (attachment[`${type}_bytes`]) {
+        return formatBase64Bytes(attachment[`${type}_bytes`]);
+    }
+    return "0 B";
+}
+
+function canMergeImageIntoImageStrip(chatItem) {
+    const m = chatItem.lxmf_message;
+    if (m.is_spam) return false;
+    if (["cancelled", "failed", "rejected"].includes(m.state)) return false;
+    if (!m.fields?.image) return false;
+    if (m.reply_to_hash) return false;
+    const c = (m.content || "").trim();
+    if (c && !isLikelyMultiImagePlaceholderCaption(c)) return false;
+    if (m.fields?.audio) return false;
+    if (m.fields?.file_attachments?.length) return false;
+    if (m.fields?.telemetry) return false;
+    if (m.fields?.telemetry_stream) return false;
+    if (m.fields?.commands?.length) return false;
+    return true;
+}
+
+function isLikelyMultiImagePlaceholderCaption(text) {
+    if (!text || text.includes("\n") || text.includes("\r")) return false;
+    if (text.length > 240) return false;
+    if (/[\\/]/.test(text)) return false;
+    if (/[<>[\]{}]/.test(text)) return false;
+    return /^[\w.\- ()#@%&!+,;=']+\.(png|jpe?g|gif|webp|bmp|heif|heic|avif|svg|ico)$/i.test(text.trim());
+}
+
+function shouldHideAutoImageCaption(chatItem) {
+    const m = chatItem.lxmf_message;
+    if (!m.fields?.image) return false;
+    return isLikelyMultiImagePlaceholderCaption((m.content || "").trim());
+}
+
+function imageGroupSortedChron(items) {
+    return [...items].sort((a, b) => {
+        const ta = a.lxmf_message.timestamp ?? 0;
+        const tb = b.lxmf_message.timestamp ?? 0;
+        return ta - tb;
+    });
+}
+
+function lxmfImageUrl(hash) {
+    return apiPath(`/lxmf-messages/attachment/${hash}/image`);
+}
+
+function lxmfDataUrlFromOutboundJobImage(img) {
+    if (!img?.image_bytes || typeof img.image_bytes !== "string") {
+        return null;
+    }
+    const raw = (img.image_type || "png").toLowerCase().replace(/^image\//, "");
+    let mime;
+    if (raw === "jpg" || raw === "jpeg") {
+        mime = "image/jpeg";
+    } else if (raw === "png" || raw === "gif" || raw === "webp" || raw === "bmp") {
+        mime = `image/${raw}`;
+    } else if (raw === "webm") {
+        mime = "video/webm";
+    } else {
+        return null;
+    }
+    return `data:${mime};base64,${img.image_bytes}`;
+}
+
+function pendingOutboundImageSrc(chatItem) {
+    const prev = chatItem.lxmf_message?.fields?.image?._preview_url;
+    if (prev) {
+        return prev;
+    }
+    const h = chatItem.lxmf_message?.hash;
+    if (typeof h === "string" && h.startsWith("pending-")) {
+        return "";
+    }
+    return lxmfImageUrl(h);
+}
+
+function _isPendingOutboundHash(hash) {
+    return typeof hash === "string" && hash.startsWith("pending-");
+}
+
+function _outboundPendingMatchKey(lxmfMessage) {
+    if (!lxmfMessage) {
+        return null;
+    }
+    const dest = (lxmfMessage.destination_hash || "").toLowerCase();
+    const content = (lxmfMessage.content || "").trim();
+    const reply = (lxmfMessage.reply_to_hash || "").toLowerCase();
+    const image = lxmfMessage.fields?.image;
+    let media = "";
+    if (image && typeof image === "object") {
+        media = `img:${image.image_type || ""}:${image.image_size || 0}`;
+    }
+    return `${dest}|${reply}|${content}|${media}`;
+}
+
+function _outboundPendingAlreadySatisfied(pendingMessage) {
+    const pendingKey = _outboundPendingMatchKey(pendingMessage);
+    if (!pendingKey) {
+        return false;
+    }
+    return chatItems.value.some((item) => {
+        if (!item.is_outbound) {
+            return false;
+        }
+        const hash = item.lxmf_message?.hash;
+        if (_isPendingOutboundHash(hash)) {
+            return false;
+        }
+        return _outboundPendingMatchKey(item.lxmf_message) === pendingKey;
+    });
+}
+
+function _hideRedundantOutboundPendingItems(items) {
+    const realKeys = new Set();
+    for (const item of items) {
+        if (!item.is_outbound) {
+            continue;
+        }
+        const hash = item.lxmf_message?.hash;
+        if (_isPendingOutboundHash(hash)) {
+            continue;
+        }
+        const key = _outboundPendingMatchKey(item.lxmf_message);
+        if (key) {
+            realKeys.add(key);
+        }
+    }
+    return items.filter((item) => {
+        if (!item.is_outbound) {
             return true;
-        },
-        isLikelyMultiImagePlaceholderCaption(text) {
-            if (!text || text.includes("\n") || text.includes("\r")) return false;
-            if (text.length > 240) return false;
-            if (/[\\/]/.test(text)) return false;
-            if (/[<>[\]{}]/.test(text)) return false;
-            return /^[\w.\- ()#@%&!+,;=']+\.(png|jpe?g|gif|webp|bmp|heif|heic|avif|svg|ico)$/i.test(text.trim());
-        },
-        shouldHideAutoImageCaption(chatItem) {
-            const m = chatItem.lxmf_message;
-            if (!m.fields?.image) return false;
-            return this.isLikelyMultiImagePlaceholderCaption((m.content || "").trim());
-        },
-        imageGroupSortedChron(items) {
-            return [...items].sort((a, b) => {
-                const ta = a.lxmf_message.timestamp ?? 0;
-                const tb = b.lxmf_message.timestamp ?? 0;
-                return ta - tb;
-            });
-        },
-        lxmfImageUrl(hash) {
-            return apiPath(`/lxmf-messages/attachment/${hash}/image`);
-        },
-        lxmfDataUrlFromOutboundJobImage(img) {
-            if (!img?.image_bytes || typeof img.image_bytes !== "string") {
-                return null;
-            }
-            const raw = (img.image_type || "png").toLowerCase().replace(/^image\//, "");
-            let mime;
-            if (raw === "jpg" || raw === "jpeg") {
-                mime = "image/jpeg";
-            } else if (raw === "png" || raw === "gif" || raw === "webp" || raw === "bmp") {
-                mime = `image/${raw}`;
-            } else if (raw === "webm") {
-                mime = "video/webm";
-            } else {
-                return null;
-            }
-            return `data:${mime};base64,${img.image_bytes}`;
-        },
-        pendingOutboundImageSrc(chatItem) {
-            const prev = chatItem.lxmf_message?.fields?.image?._preview_url;
-            if (prev) {
-                return prev;
-            }
-            const h = chatItem.lxmf_message?.hash;
-            if (typeof h === "string" && h.startsWith("pending-")) {
-                return "";
-            }
-            return this.lxmfImageUrl(h);
-        },
-        _isPendingOutboundHash(hash) {
-            return typeof hash === "string" && hash.startsWith("pending-");
-        },
-        _outboundPendingMatchKey(lxmfMessage) {
-            if (!lxmfMessage) {
-                return null;
-            }
-            const dest = (lxmfMessage.destination_hash || "").toLowerCase();
-            const content = (lxmfMessage.content || "").trim();
-            const reply = (lxmfMessage.reply_to_hash || "").toLowerCase();
-            const image = lxmfMessage.fields?.image;
-            let media = "";
-            if (image && typeof image === "object") {
-                media = `img:${image.image_type || ""}:${image.image_size || 0}`;
-            }
-            return `${dest}|${reply}|${content}|${media}`;
-        },
-        _outboundPendingAlreadySatisfied(pendingMessage) {
-            const pendingKey = this._outboundPendingMatchKey(pendingMessage);
-            if (!pendingKey) {
-                return false;
-            }
-            return this.chatItems.some((item) => {
-                if (!item.is_outbound) {
-                    return false;
-                }
-                const hash = item.lxmf_message?.hash;
-                if (this._isPendingOutboundHash(hash)) {
-                    return false;
-                }
-                return this._outboundPendingMatchKey(item.lxmf_message) === pendingKey;
-            });
-        },
-        _hideRedundantOutboundPendingItems(items) {
-            const realKeys = new Set();
-            for (const item of items) {
-                if (!item.is_outbound) {
-                    continue;
-                }
-                const hash = item.lxmf_message?.hash;
-                if (this._isPendingOutboundHash(hash)) {
-                    continue;
-                }
-                const key = this._outboundPendingMatchKey(item.lxmf_message);
-                if (key) {
-                    realKeys.add(key);
-                }
-            }
-            return items.filter((item) => {
-                if (!item.is_outbound) {
-                    return true;
-                }
-                const hash = item.lxmf_message?.hash;
-                if (!this._isPendingOutboundHash(hash)) {
-                    return true;
-                }
-                const key = this._outboundPendingMatchKey(item.lxmf_message);
-                return !key || !realKeys.has(key);
-            });
-        },
-        reconcileOutboundPendingPlaceholders(knownRealMessage) {
-            const realKeys = new Set();
-            if (knownRealMessage) {
-                const key = this._outboundPendingMatchKey(knownRealMessage);
-                if (key) {
-                    realKeys.add(key);
-                }
-            }
-            for (const item of this.chatItems) {
-                if (!item.is_outbound) {
-                    continue;
-                }
-                const hash = item.lxmf_message?.hash;
-                if (this._isPendingOutboundHash(hash)) {
-                    continue;
-                }
-                const key = this._outboundPendingMatchKey(item.lxmf_message);
-                if (key) {
-                    realKeys.add(key);
-                }
-            }
-            if (realKeys.size === 0) {
-                return;
-            }
-            this.chatItems = this.chatItems.filter((item) => {
-                if (!item.is_outbound) {
-                    return true;
-                }
-                const hash = item.lxmf_message?.hash;
-                if (!this._isPendingOutboundHash(hash)) {
-                    return true;
-                }
-                const key = this._outboundPendingMatchKey(item.lxmf_message);
-                return !key || !realKeys.has(key);
-            });
-            this._invalidateDisplayGroupsCache();
-        },
-        removePendingOutboundPlaceholder(hash) {
-            if (!hash) {
-                return;
-            }
-            this._outboundJobsByPendingHash.delete(hash);
-            this.chatItems = this.chatItems.filter((item) => !this._hexEqual(item.lxmf_message?.hash, hash));
-            this._invalidateDisplayGroupsCache();
-        },
-        _failPendingOutboundPlaceholder(job, error) {
-            let hash = job?.pendingHash;
-            if (!job) {
-                return;
-            }
-            const item = hash
-                ? this.chatItems.find(
-                      (chatItem) => chatItem.is_outbound && this._hexEqual(chatItem.lxmf_message?.hash, hash)
-                  )
-                : null;
-            if (!item?.lxmf_message) {
-                if (hash) {
-                    // The bubble existed but is gone, for example the user
-                    // deleted it mid-send. Respect that and drop the job.
-                    this.removePendingOutboundPlaceholder(hash);
-                    return;
-                }
-                // Non-optimistic jobs (multi image, audio, files) never had a
-                // sending bubble. Create the failed bubble now so the send is
-                // not silently lost and retry can re-run the stored job.
-                hash = `pending-${uuidv4()}`;
-                job.pendingHash = hash;
-                this._outboundJobsByPendingHash.set(hash, job);
-                const pendingFields = {};
-                if (job.images?.length > 0) {
-                    const previewUrl = job.imagePreviewUrls?.[0] || this.lxmfDataUrlFromOutboundJobImage(job.images[0]);
-                    pendingFields.image = {
-                        image_type: job.images[0].image_type,
-                        image_size: job.images[0].image_size,
-                        _preview_url: previewUrl,
-                    };
-                }
-                const failedMessage = {
-                    hash,
-                    content: job.text,
-                    state: "failed",
-                    progress: 0,
-                    created_at: new Date().toISOString(),
-                    destination_hash: job.destinationHash,
-                    source_hash: job.myLxmfAddressHash,
-                    method: job.deliveryMethod || "unknown",
-                    fields: Object.keys(pendingFields).length > 0 ? pendingFields : undefined,
-                    reply_to_hash: job.replyToHash,
-                    _pendingPathfinding: false,
-                };
-                const detail = error?.response?.data?.message || error?.message;
-                if (detail) {
-                    failedMessage._send_error = String(detail);
-                }
-                this._pushChatItem({
-                    type: "lxmf_message",
-                    lxmf_message: failedMessage,
-                    is_outbound: true,
-                });
-                this._invalidateDisplayGroupsCache();
-                this.$nextTick(() => {
-                    this.scrollMessagesToBottom();
-                });
-                return;
-            }
-            const method = job?.deliveryMethod || item.lxmf_message.method || "unknown";
-            item.lxmf_message.state = "failed";
-            item.lxmf_message.method = method;
-            item.lxmf_message.progress = 0;
-            item.lxmf_message._pendingPathfinding = false;
-            const detail = error?.response?.data?.message || error?.message;
-            if (detail) {
-                item.lxmf_message._send_error = String(detail);
-            }
-            this._invalidateDisplayGroupsCache();
-        },
-        removeAllPendingOutboundPlaceholdersForPeer(destinationHash, matchMessage = null) {
-            if (!destinationHash) {
-                return;
-            }
-            // When a real message is given only its own placeholder is removed.
-            // Other in-flight sends for this peer must keep their bubble so a
-            // later failure can still mark it failed and offer retry.
-            const matchKey = matchMessage ? this._outboundPendingMatchKey(matchMessage) : null;
-            this.chatItems = this.chatItems.filter((item) => {
-                const h = item.lxmf_message?.hash;
-                if (
-                    item.is_outbound &&
-                    this._isPendingOutboundHash(h) &&
-                    this._hexEqual(item.lxmf_message?.destination_hash, destinationHash)
-                ) {
-                    if (matchMessage) {
-                        const key = this._outboundPendingMatchKey(item.lxmf_message);
-                        if (!key || key !== matchKey) {
-                            return true;
-                        }
-                    }
-                    this._outboundJobsByPendingHash.delete(h);
-                    return false;
-                }
-                return true;
-            });
-            this._invalidateDisplayGroupsCache();
-        },
-        removeFirstPendingOutboundPlaceholderForPeer(destinationHash) {
-            this.removeAllPendingOutboundPlaceholdersForPeer(destinationHash);
-        },
-        _absorbOutboundSendResponse(job, lxmfMessage) {
-            this.removePendingOutboundPlaceholder(job?.pendingHash);
-            if (job?.destinationHash && lxmfMessage) {
-                this.removeAllPendingOutboundPlaceholdersForPeer(job.destinationHash, lxmfMessage);
-            }
-            this.reconcileOutboundPendingPlaceholders(lxmfMessage);
-            if (lxmfMessage?.hash && !this.isLxmfMessageInUi(lxmfMessage.hash)) {
-                this._pushChatItem({
-                    type: "lxmf_message",
-                    lxmf_message: this.normalizeLxmfMessage(lxmfMessage, true),
-                    is_outbound: true,
-                });
-                this._invalidateDisplayGroupsCache();
-            }
-        },
-        showOutboundTransferProgress(lxmfMessage) {
-            if (!useConfigStore().outboundTransferProgressEnabled) {
-                return false;
-            }
-            return this.outboundTransferProgressPercent(lxmfMessage) !== null;
-        },
-        outboundTransferProgressPercent(lxmfMessage) {
-            if (!lxmfMessage || lxmfMessage._pendingPathfinding) {
-                return null;
-            }
-            const progress = Number(lxmfMessage.progress ?? 0);
-            const state = lxmfMessage.state;
-            if (state === "sending") {
-                return Math.min(100, Math.max(0, Math.round(progress)));
-            }
-            if (progress > 0 && ["outbound", "generating"].includes(state)) {
-                return Math.min(100, Math.max(0, Math.round(progress)));
-            }
-            return null;
-        },
-        outboundSendingProgressLabel(lxmfMessage) {
-            const pct = this.outboundTransferProgressPercent(lxmfMessage);
-            return pct === null ? null : `${pct}%`;
-        },
-        outboundTransferElapsedSeconds(lxmfMessage, chatItem) {
-            void this.sendStatusUiMs;
-            const createdAt = chatItem?.created_at || lxmfMessage?.created_at;
-            if (!createdAt) {
-                return 0;
-            }
-            const createdMs = new Date(createdAt).getTime();
-            if (!createdMs) {
-                return 0;
-            }
-            return Math.max(0, Math.floor((this.sendStatusUiMs - createdMs) / 1000));
-        },
-        outboundTransferSpeedBytesPerSecond(lxmfMessage, chatItem) {
-            const progress = Number(lxmfMessage?.progress ?? 0);
-            const totalBytes = Utils.lxmfMessageTransferTotalBytes(lxmfMessage, (value) =>
-                this.base64ByteLength(value)
-            );
-            const elapsedSeconds = this.outboundTransferElapsedSeconds(lxmfMessage, chatItem);
-            if (totalBytes <= 0 || progress <= 0 || elapsedSeconds <= 0) {
-                return 0;
-            }
-            const transferredBytes = (progress / 100) * totalBytes;
-            return transferredBytes / elapsedSeconds;
-        },
-        outboundTransferHopsLabel(lxmfMessage) {
-            const hops = lxmfMessage?.path_hops_at_send;
-            if (hops == null) {
-                return null;
-            }
-            const count = Number(hops);
-            if (!Number.isFinite(count)) {
-                return null;
-            }
-            if (count === 1) {
-                return this.$t("messages.transfer_progress_hop_one");
-            }
-            return this.$t("messages.transfer_progress_hops", { count });
-        },
-        outboundTransferStatsLabel(lxmfMessage, chatItem) {
-            void useConfigStore().outboundTransferProgressEnabled;
-            if (!this.showOutboundTransferProgress(lxmfMessage)) {
-                return null;
-            }
-            const bytesPerSecond = this.outboundTransferSpeedBytesPerSecond(lxmfMessage, chatItem);
-            const parts = [Utils.formatBytesPerSecond(bytesPerSecond)];
-            const hopsLabel = this.outboundTransferHopsLabel(lxmfMessage);
-            if (hopsLabel) {
-                parts.push(hopsLabel);
-            }
-            parts.push(Utils.formatCountupDuration(this.outboundTransferElapsedSeconds(lxmfMessage, chatItem)));
-            return parts.join(" · ");
-        },
-        outboundSendingStatusTooltip(lxmfMessage) {
-            if (!lxmfMessage) {
-                return "";
-            }
-            const synthetic = { is_outbound: true, lxmf_message: lxmfMessage };
-            if (!this.showRichOutboundPendingUi(synthetic)) {
-                return this.$t("messages.sending_ellipsis");
-            }
-            if (lxmfMessage._pendingPathfinding) {
-                return this.$t("messages.outbound_pathfinding_tooltip");
-            }
-            if (lxmfMessage.solving_stamps) {
-                return this.$t("messages.outbound_solving_stamps");
-            }
-            if (lxmfMessage.method === "propagated") {
-                if (lxmfMessage.state === "sending" && (lxmfMessage.progress ?? 0) > 0) {
-                    return this.$t("messages.outbound_pending_propagation_with_progress", {
-                        progress: Number(lxmfMessage.progress).toFixed(0),
-                    });
-                }
-                if (["sending", "outbound", "generating"].includes(lxmfMessage.state)) {
-                    return this.$t("messages.outbound_pending_propagation");
-                }
-            }
-            if (lxmfMessage.state === "generating") {
-                return this.$t("messages.outbound_preparing_message");
-            }
-            if (lxmfMessage.state === "sending" && (lxmfMessage.progress ?? 0) > 0) {
-                return this.$t("messages.outbound_sending_with_progress", {
-                    progress: Number(lxmfMessage.progress).toFixed(0),
-                });
-            }
-            if (lxmfMessage.state === "sending") {
-                return this.$t("messages.sending_ellipsis");
-            }
-            return this.$t("messages.outbound_pending");
-        },
-        outboundSentStatusTitle(lxmfMessage) {
-            return this.outboundBubbleStatusTitle(lxmfMessage);
-        },
-        outboundBubbleStatusIconName(lxmfMessage) {
-            return resolveOutboundBubbleStatusIconName(lxmfMessage);
-        },
-        outboundBubbleStatusTitle(lxmfMessage) {
-            const key = resolveOutboundBubbleStatusTitleKey(lxmfMessage);
-            return key ? this.$t(key) : "";
-        },
-        isOutboundWaitingBubble(chatItem) {
-            return Boolean(chatItem?.is_outbound && chatItem?.lxmf_message?._pendingPathfinding);
-        },
-        _hexToRgb(hex) {
-            const s = String(hex ?? "")
-                .trim()
-                .replace(/^#/, "");
-            if (s.length !== 6 || !/^[0-9a-fA-F]{6}$/.test(s)) {
-                return null;
-            }
-            return {
-                r: parseInt(s.slice(0, 2), 16),
-                g: parseInt(s.slice(2, 4), 16),
-                b: parseInt(s.slice(4, 6), 16),
+        }
+        const hash = item.lxmf_message?.hash;
+        if (!_isPendingOutboundHash(hash)) {
+            return true;
+        }
+        const key = _outboundPendingMatchKey(item.lxmf_message);
+        return !key || !realKeys.has(key);
+    });
+}
+
+function reconcileOutboundPendingPlaceholders(knownRealMessage) {
+    const realKeys = new Set();
+    if (knownRealMessage) {
+        const key = _outboundPendingMatchKey(knownRealMessage);
+        if (key) {
+            realKeys.add(key);
+        }
+    }
+    for (const item of chatItems.value) {
+        if (!item.is_outbound) {
+            continue;
+        }
+        const hash = item.lxmf_message?.hash;
+        if (_isPendingOutboundHash(hash)) {
+            continue;
+        }
+        const key = _outboundPendingMatchKey(item.lxmf_message);
+        if (key) {
+            realKeys.add(key);
+        }
+    }
+    if (realKeys.size === 0) {
+        return;
+    }
+    chatItems.value = chatItems.value.filter((item) => {
+        if (!item.is_outbound) {
+            return true;
+        }
+        const hash = item.lxmf_message?.hash;
+        if (!_isPendingOutboundHash(hash)) {
+            return true;
+        }
+        const key = _outboundPendingMatchKey(item.lxmf_message);
+        return !key || !realKeys.has(key);
+    });
+    _invalidateDisplayGroupsCache();
+}
+
+function removePendingOutboundPlaceholder(hash) {
+    if (!hash) {
+        return;
+    }
+    _outboundJobsByPendingHash.delete(hash);
+    chatItems.value = chatItems.value.filter((item) => !_hexEqual(item.lxmf_message?.hash, hash));
+    _invalidateDisplayGroupsCache();
+}
+
+function _failPendingOutboundPlaceholder(job, error) {
+    let hash = job?.pendingHash;
+    if (!job) {
+        return;
+    }
+    const item = hash
+        ? chatItems.value.find((chatItem) => chatItem.is_outbound && _hexEqual(chatItem.lxmf_message?.hash, hash))
+        : null;
+    if (!item?.lxmf_message) {
+        if (hash) {
+            // The bubble existed but is gone, for example the user
+            // deleted it mid-send. Respect that and drop the job.
+            removePendingOutboundPlaceholder(hash);
+            return;
+        }
+        // Non-optimistic jobs (multi image, audio, files) never had a
+        // sending bubble. Create the failed bubble now so the send is
+        // not silently lost and retry can re-run the stored job.
+        hash = `pending-${uuidv4()}`;
+        job.pendingHash = hash;
+        _outboundJobsByPendingHash.set(hash, job);
+        const pendingFields = {};
+        if (job.images?.length > 0) {
+            const previewUrl = job.imagePreviewUrls?.[0] || lxmfDataUrlFromOutboundJobImage(job.images[0]);
+            pendingFields.image = {
+                image_type: job.images[0].image_type,
+                image_size: job.images[0].image_size,
+                _preview_url: previewUrl,
             };
-        },
-        _hexRelativeLuminance(hex) {
-            const rgb = this._hexToRgb(hex);
-            if (!rgb) {
-                return null;
-            }
-            const toLinear = (c) => {
-                const x = c / 255;
-                return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
-            };
-            const R = toLinear(rgb.r);
-            const G = toLinear(rgb.g);
-            const B = toLinear(rgb.b);
-            return 0.2126 * R + 0.7152 * G + 0.0722 * B;
-        },
-        pickTextColorForBubbleBackground(hex) {
-            const lum = this._hexRelativeLuminance(hex);
-            if (lum == null) {
-                return "#111827";
-            }
-            return lum > 0.45 ? "#111827" : "#ffffff";
-        },
-        waitingBubbleBorderForHex(hex) {
-            const lum = this._hexRelativeLuminance(hex);
-            if (lum == null) {
-                return "1px solid rgba(15, 23, 42, 0.12)";
-            }
-            return lum > 0.45 ? "1px solid rgba(15, 23, 42, 0.12)" : "1px solid rgba(255, 255, 255, 0.14)";
-        },
-        isOutboundSendingBusy(chatItem) {
-            const m = chatItem?.lxmf_message;
-            if (!chatItem?.is_outbound || !m) {
-                return false;
-            }
-            return ["outbound", "sending", "generating"].includes(m.state);
-        },
-        isOutboundPendingForUi(chatItem) {
-            const m = chatItem?.lxmf_message;
-            if (!chatItem?.is_outbound || !m) {
-                return false;
-            }
-            if (m._pendingPathfinding) {
-                return true;
-            }
-            return ["outbound", "sending", "generating"].includes(m.state);
-        },
-        canCancelOutboundSend(chatItem) {
-            if (!chatItem?.is_outbound || !chatItem.lxmf_message?.hash) {
-                return false;
-            }
-            if (this._isPendingOutboundHash(chatItem.lxmf_message.hash)) {
-                return true;
-            }
-            return this.isOutboundPendingForUi(chatItem);
-        },
-        isOutboundResendable(chatItem) {
-            const m = chatItem?.lxmf_message;
-            if (!chatItem?.is_outbound || !m) {
-                return false;
-            }
-            const state = m.state;
-            if (["delivered", "rejected"].includes(state)) {
-                return false;
-            }
-            if (["failed", "cancelled"].includes(state)) {
-                return true;
-            }
-            // Undelivered rows that stopped moving: live objects get retried
-            // by LXMF, but a dead row (lost receipt, restarted backend, or a
-            // demoted state) sits in a progress state forever with no
-            // recourse. Show retry once the message is old enough to be stale.
-            const ts = typeof m.timestamp === "number" ? m.timestamp * 1000 : Date.parse(m.created_at ?? "");
-            return ts > 0 && Date.now() - ts > 5 * 60 * 1000;
-        },
-        isOutboundSendEscalated(chatItem) {
-            const m = chatItem?.lxmf_message;
-            if (!chatItem?.is_outbound || !m) {
-                return false;
-            }
-            if (!this.isOutboundPendingForUi(chatItem)) {
-                return false;
-            }
-            const created = m.created_at ? new Date(m.created_at).getTime() : 0;
-            if (!created) {
-                return false;
-            }
-            return this.sendStatusUiMs - created >= 3000;
-        },
-        showRichOutboundPendingUi(chatItem) {
-            if (useConfigStore().detailedOutboundSendStatus) {
-                return true;
-            }
-            return this.isOutboundSendEscalated(chatItem);
-        },
-        _shouldTickOutboundSendStatusUi() {
-            return this.selectedPeerChatItems.some((item) => this.isOutboundPendingForUi(item));
-        },
-        _scheduleOutboundSendStatusTick() {
-            if (this.sendStatusTickInterval) {
-                clearInterval(this.sendStatusTickInterval);
-                this.sendStatusTickInterval = null;
-            }
-            if (!this._shouldTickOutboundSendStatusUi()) {
-                return;
-            }
-            this.sendStatusUiMs = Date.now();
-            this.sendStatusTickInterval = setInterval(() => {
-                this.sendStatusUiMs = Date.now();
-            }, 1000);
-        },
-        isThemeOutboundBubble(chatItem) {
-            if (!chatItem?.is_outbound) {
-                return false;
-            }
-            const st = chatItem.lxmf_message?.state;
-            if (["cancelled", "failed"].includes(st)) {
-                return false;
-            }
-            return this.usesThemeOutboundBubbleColor;
-        },
-        outboundBubbleSurfaceClass(chatItem) {
-            if (!chatItem?.is_outbound) {
-                return "";
-            }
-            if (["cancelled", "failed"].includes(chatItem.lxmf_message.state)) {
-                return "";
-            }
-            if (chatItem.lxmf_message.is_spam) {
-                return "";
-            }
-            if (chatItem.lxmf_message?._pendingPathfinding) {
-                return "";
-            }
-            if (!this.usesThemeOutboundBubbleColor) {
-                return "shadow-xs";
-            }
-            return "shadow-xs bg-sem-bubble-outbound/10 text-sem-fg border border-sem-bubble-outbound/25 dark:bg-sem-bubble-outbound/15";
-        },
-        outboundBubbleFooterTimeClass(chatItem) {
-            if (!chatItem.is_outbound) {
-                return "text-sem-fg-muted";
-            }
-            if (this.isOutboundWaitingBubble(chatItem)) {
-                return "text-sem-fg-muted";
-            }
-            if (this.isThemeOutboundBubble(chatItem)) {
-                return "text-sem-bubble-outbound";
-            }
-            return "text-white";
-        },
-        outboundSendingStatusIconClass(chatItem) {
-            if (this.isOutboundWaitingBubble(chatItem)) {
-                return "text-sem-fg-muted";
-            }
-            if (this.isThemeOutboundBubble(chatItem)) {
-                return "text-sem-bubble-outbound";
-            }
-            return "text-white";
-        },
-        outboundReplySnippetTitleClass(chatItem) {
-            if (!chatItem.is_outbound) {
-                return "text-sem-info/80";
-            }
-            if (this.isOutboundWaitingBubble(chatItem)) {
-                return "text-sem-fg";
-            }
-            if (this.isThemeOutboundBubble(chatItem)) {
-                return "text-sem-bubble-outbound";
-            }
-            return "text-white/80";
-        },
-        outboundAttachmentCaptionClass(chatItem) {
-            if (!chatItem.is_outbound) {
-                return "text-sem-fg-muted";
-            }
-            if (this.isOutboundWaitingBubble(chatItem)) {
-                return "text-sem-fg-muted";
-            }
-            if (this.isThemeOutboundBubble(chatItem)) {
-                return "text-sem-bubble-outbound";
-            }
-            return "text-white";
-        },
-        outboundBubbleDeliveredIconClass(chatItem) {
-            if (this.isThemeOutboundBubble(chatItem)) {
-                return "text-sem-bubble-outbound";
-            }
-            return "text-white/85";
-        },
-        outboundBubbleSentCheckIconClass(chatItem) {
-            if (this.isThemeOutboundBubble(chatItem)) {
-                return "text-sem-bubble-outbound";
-            }
-            return "text-white";
-        },
-        outboundBubblePendingCheckIconClass(chatItem) {
-            if (this.isThemeOutboundBubble(chatItem)) {
-                return "text-sem-bubble-outbound opacity-50";
-            }
-            return "text-white opacity-50";
-        },
-        outboundEmbeddedCardClass(chatItem) {
-            if (!chatItem?.is_outbound) {
-                return "";
-            }
-            if (this.isThemeOutboundBubble(chatItem)) {
-                return "bg-sem-bubble-outbound/10 text-sem-fg border-sem-bubble-outbound/30 hover:bg-sem-bubble-outbound/15";
-            }
-            return "bg-sem-surface/20 text-white border-white/20 hover:bg-sem-surface/30";
-        },
-        outboundEmbeddedSecondaryTextClass(chatItem) {
-            if (!chatItem?.is_outbound) {
-                return "";
-            }
-            if (this.isThemeOutboundBubble(chatItem)) {
-                return "text-sem-bubble-outbound/75";
-            }
-            return "text-white/60";
-        },
-        outboundExpandedActionsShellClass(chatItem) {
-            if (!chatItem?.is_outbound) {
-                return "border-sem-border bg-sem-surface-muted";
-            }
-            if (this.isThemeOutboundBubble(chatItem)) {
-                return "border-sem-bubble-outbound/20 bg-sem-bubble-outbound/5";
-            }
-            return "border-white/20 bg-sem-surface/10";
-        },
-        outboundMessageMenuButtonClass(chatItem) {
-            if (!chatItem?.is_outbound) {
-                return "text-sem-fg-muted hover:text-sem-fg";
-            }
-            if (this.isThemeOutboundBubble(chatItem)) {
-                return "text-sem-bubble-outbound";
-            }
-            return "text-white/90 hover:text-white";
-        },
-        outboundMessageMenuButtonHoverClass(chatItem) {
-            if (!chatItem?.is_outbound) {
-                return "hover:bg-sem-surface-muted hover:bg-sem-surface-muted";
-            }
-            if (this.isThemeOutboundBubble(chatItem)) {
-                return "hover:bg-sem-bubble-outbound/10";
-            }
-            return "hover:bg-sem-surface/20";
-        },
-        outboundBubbleStatusHoverTitle(lxmfMessage) {
-            if (!lxmfMessage) {
-                return "";
-            }
-            const synthetic = { is_outbound: true, lxmf_message: lxmfMessage };
-            if (!this.showRichOutboundPendingUi(synthetic)) {
-                return this.$t("messages.sending_ellipsis");
-            }
-            if (lxmfMessage._pendingPathfinding) {
-                return this.$t("messages.outbound_pathfinding_short");
-            }
-            if (lxmfMessage.solving_stamps) {
-                return this.$t("messages.outbound_solving_stamps_short");
-            }
-            if (lxmfMessage.state === "generating") {
-                return this.$t("messages.outbound_preparing_message_short");
-            }
-            if (lxmfMessage.state === "sending" && (lxmfMessage.progress ?? 0) > 0) {
-                return this.$t("messages.outbound_sending_with_progress", {
-                    progress: Number(lxmfMessage.progress).toFixed(0),
-                });
-            }
-            if (lxmfMessage.state === "sending") {
-                return this.$t("messages.outbound_sending_short");
-            }
-            if (lxmfMessage.state === "outbound") {
-                if (lxmfMessage.method === "propagated") {
-                    return this.$t("messages.outbound_pending_propagation");
+        }
+        const failedMessage = {
+            hash,
+            content: job.text,
+            state: "failed",
+            progress: 0,
+            created_at: new Date().toISOString(),
+            destination_hash: job.destinationHash,
+            source_hash: job.myLxmfAddressHash,
+            method: job.deliveryMethod || "unknown",
+            fields: Object.keys(pendingFields).length > 0 ? pendingFields : undefined,
+            reply_to_hash: job.replyToHash,
+            _pendingPathfinding: false,
+        };
+        const detail = error?.response?.data?.message || error?.message;
+        if (detail) {
+            failedMessage._send_error = String(detail);
+        }
+        _pushChatItem({
+            type: "lxmf_message",
+            lxmf_message: failedMessage,
+            is_outbound: true,
+        });
+        _invalidateDisplayGroupsCache();
+        nextTick(() => {
+            scrollMessagesToBottom();
+        });
+        return;
+    }
+    const method = job?.deliveryMethod || item.lxmf_message.method || "unknown";
+    item.lxmf_message.state = "failed";
+    item.lxmf_message.method = method;
+    item.lxmf_message.progress = 0;
+    item.lxmf_message._pendingPathfinding = false;
+    const detail = error?.response?.data?.message || error?.message;
+    if (detail) {
+        item.lxmf_message._send_error = String(detail);
+    }
+    _invalidateDisplayGroupsCache();
+}
+
+function removeAllPendingOutboundPlaceholdersForPeer(destinationHash, matchMessage = null) {
+    if (!destinationHash) {
+        return;
+    }
+    // When a real message is given only its own placeholder is removed.
+    // Other in-flight sends for this peer must keep their bubble so a
+    // later failure can still mark it failed and offer retry.
+    const matchKey = matchMessage ? _outboundPendingMatchKey(matchMessage) : null;
+    chatItems.value = chatItems.value.filter((item) => {
+        const h = item.lxmf_message?.hash;
+        if (
+            item.is_outbound &&
+            _isPendingOutboundHash(h) &&
+            _hexEqual(item.lxmf_message?.destination_hash, destinationHash)
+        ) {
+            if (matchMessage) {
+                const key = _outboundPendingMatchKey(item.lxmf_message);
+                if (!key || key !== matchKey) {
+                    return true;
                 }
-                return this.$t("messages.outbound_outbound_short");
             }
-            return this.outboundSendingStatusTooltip(lxmfMessage);
-        },
-        outboundBubbleFailedTitle(lxmfMessage) {
-            if (!lxmfMessage) {
-                return "";
-            }
-            if (lxmfMessage.state === "rejected") {
-                return "Rejected";
-            }
-            if (lxmfMessage.state === "cancelled") {
-                return "Cancelled";
-            }
-            if (lxmfMessage.method === "opportunistic") {
-                return this.$t("messages.opportunistic_deferred_tooltip");
-            }
-            const peerHash = lxmfMessage?.destination_hash || this.selectedPeer?.destination_hash;
-            const cached = peerHash ? this.deliveryHelptipCache[(peerHash || "").toLowerCase()] : null;
-            if (cached?.firstTipLine) {
-                return cached.firstTipLine;
-            }
-            return this.$t("messages.failed_waiting_announce_tooltip");
-        },
-        async _maybeShowDeliveryHelptips(peerHash, failureKind, options = {}) {
-            const cfg = this.config ?? useConfigStore().config;
-            if (!shouldShowDeliveryHelptips(cfg)) {
-                return;
-            }
-            try {
-                const result = await showDeliveryHelptips({
-                    api: window.api,
-                    peerHash,
-                    failureKind,
-                    diagnostics: options.diagnostics,
-                    status: options.status,
-                    message: options.message,
-                    config: cfg,
-                    i18n: (key, params) => this.$t(key, params),
-                });
-                if (result?.firstTipLine && peerHash) {
-                    this.deliveryHelptipCache = {
-                        ...this.deliveryHelptipCache,
-                        [peerHash.toLowerCase()]: result,
-                    };
-                }
-            } catch (e) {
-                console.log(e);
-            }
-        },
-        isOpportunisticDeferredDelivery(lxmfMessage) {
-            return isOpportunisticDeferredDeliveryStatus(lxmfMessage);
-        },
-        async warmPathToPeer() {
-            await this.refreshPeerPath({ warm: true });
-        },
-        async runPathFinderQuickRequest() {
-            const hash = this.selectedPeer?.destination_hash;
-            if (!hash || this.pathfinderInProgress) {
-                return;
-            }
-            this.pathfinderInProgress = true;
-            try {
-                let snapshot = this.peerPathSnapshot;
-                if (!snapshot) {
-                    snapshot = await fetchPeerPathSnapshot(window.api, hash);
-                    this.applyPeerPathSnapshot(snapshot, hash);
-                }
-                if (!pathNeedsRefresh(snapshot)) {
-                    ToastUtils.info(this.$t("messages.path_already_available"));
-                    return;
-                }
-                await runDestinationPathFinder(window.api, hash, "quick");
-                ToastUtils.success(this.$t("nomadnet.path_finder_request_sent"));
-                await this.refreshPeerPath({ warm: false });
-            } catch (e) {
-                console.error("path finder quick request failed", e);
-                ToastUtils.error(this.$t("nomadnet.path_finder_failed"));
-            } finally {
-                this.pathfinderInProgress = false;
-            }
-        },
-        async runPathFinderForceFind() {
-            const hash = this.selectedPeer?.destination_hash;
-            if (!hash || this.pathfinderInProgress) {
-                return;
-            }
-            this.pathfinderInProgress = true;
-            try {
-                const { path } = await runDestinationPathFinder(window.api, hash, "force", {
-                    forceTimeout: 15,
-                });
-                if (path) {
-                    ToastUtils.success(this.$t("nomadnet.path_finder_found"));
-                    this.applyPeerPathSnapshot(
-                        normalizePathSnapshot({ path, path_stale: false, path_unresponsive: false }),
-                        hash
-                    );
-                } else {
-                    ToastUtils.error(this.$t("nomadnet.path_finder_not_found"));
-                    await this.refreshPeerPath({ warm: false });
-                }
-            } catch (e) {
-                console.error("path finder force find failed", e);
-                ToastUtils.error(this.$t("nomadnet.path_finder_failed"));
-            } finally {
-                this.pathfinderInProgress = false;
-            }
-        },
-        async runPathFinderDropAndRequest() {
-            const hash = this.selectedPeer?.destination_hash;
-            if (!hash || this.pathfinderInProgress) {
-                return;
-            }
-            this.pathfinderInProgress = true;
-            try {
-                await runDestinationPathFinder(window.api, hash, "drop_then_request", {
-                    onDropPathError: (e) => console.warn("drop-path failed (continuing)", e),
-                });
-                ToastUtils.success(this.$t("nomadnet.path_finder_dropped_and_requested"));
-                await this.refreshPeerPath({ warm: false });
-            } catch (e) {
-                console.error("path finder drop+request failed", e);
-                ToastUtils.error(this.$t("nomadnet.path_finder_failed"));
-            } finally {
-                this.pathfinderInProgress = false;
-            }
-        },
-        imageGroupGalleryUrls(items) {
-            return this.imageGroupSortedChron(items).map((it) => this.lxmfImageUrl(it.lxmf_message.hash));
-        },
-        downloadFileFromBase64: async function (fileName, fileBytesBase64) {
-            DownloadUtils.downloadFromBase64(fileName, fileBytesBase64);
-        },
-        async downloadLxmfFileAttachment(chatItem, fileIndex) {
-            const msg = chatItem?.lxmf_message;
-            const attachments = msg?.fields?.file_attachments;
-            if (!msg?.hash || !Array.isArray(attachments) || fileIndex < 0 || fileIndex >= attachments.length) {
-                return;
-            }
-            const attachment = attachments[fileIndex];
-            const fileName = attachment.file_name || "download";
-            try {
-                const response = await lxmfMessagesApi.getAttachmentFile(msg.hash, {
-                    params: { file_index: fileIndex },
-                    responseType: "arraybuffer",
-                });
-                await DownloadUtils.downloadFromApiResponse(response, fileName);
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        notifyImageSaved(fileName, saved) {
-            const path = saved && typeof saved.path === "string" ? saved.path : "";
-            const message = path
-                ? this.$t("messages.image_saved_to", { name: fileName, path })
-                : this.$t("messages.image_saved", { name: fileName });
-            const action =
-                path && typeof window.desktop?.showPathInFolder === "function"
-                    ? {
-                          label: this.$t("rncp.show_in_folder"),
-                          handler: () => {
-                              window.desktop.showPathInFolder(path);
-                          },
-                      }
-                    : null;
-            ToastUtils.show(message, "success", 8000, null, action);
-        },
-        async downloadMessageImage(chatItem) {
-            this.messageContextMenu.show = false;
-            const msg = chatItem?.lxmf_message;
-            const img = msg?.fields?.image;
-            if (!msg?.hash || !img) {
-                return;
-            }
-            const rawType = String(img.image_type || "png")
-                .replace(/^image\//, "")
-                .toLowerCase();
-            const ext = rawType === "jpeg" ? "jpg" : rawType || "png";
-            const fileName = `image-${msg.hash.slice(0, 8)}.${ext}`;
-            try {
-                let saved;
-                if (img.image_bytes) {
-                    saved = await DownloadUtils.downloadFromBase64(fileName, img.image_bytes);
-                } else {
-                    const response = await lxmfMessagesApi.getAttachmentImage(msg.hash, {
-                        responseType: "arraybuffer",
-                    });
-                    saved = await DownloadUtils.downloadFromApiResponse(response, fileName);
-                }
-                this.notifyImageSaved(fileName, saved);
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        async resolveMessageImageBlob(chatItem) {
-            const msg = chatItem?.lxmf_message;
-            const img = msg?.fields?.image;
-            if (!msg?.hash || !img) {
-                return null;
-            }
-            const rawType = String(img.image_type || "png")
-                .replace(/^image\//, "")
-                .toLowerCase();
-            const mimeExt = rawType === "jpg" ? "jpeg" : rawType || "png";
-            const mime = `image/${mimeExt}`;
-            if (img.image_bytes) {
-                const bytes = this.base64ToArrayBuffer(img.image_bytes);
-                return new Blob([bytes], { type: mime });
-            }
+            _outboundJobsByPendingHash.delete(h);
+            return false;
+        }
+        return true;
+    });
+    _invalidateDisplayGroupsCache();
+}
+
+function removeFirstPendingOutboundPlaceholderForPeer(destinationHash) {
+    removeAllPendingOutboundPlaceholdersForPeer(destinationHash);
+}
+
+function _absorbOutboundSendResponse(job, lxmfMessage) {
+    removePendingOutboundPlaceholder(job?.pendingHash);
+    if (job?.destinationHash && lxmfMessage) {
+        removeAllPendingOutboundPlaceholdersForPeer(job.destinationHash, lxmfMessage);
+    }
+    reconcileOutboundPendingPlaceholders(lxmfMessage);
+    if (lxmfMessage?.hash && !isLxmfMessageInUi(lxmfMessage.hash)) {
+        _pushChatItem({
+            type: "lxmf_message",
+            lxmf_message: normalizeLxmfMessage(lxmfMessage, true),
+            is_outbound: true,
+        });
+        _invalidateDisplayGroupsCache();
+    }
+}
+
+function showOutboundTransferProgress(lxmfMessage) {
+    if (!useConfigStore().outboundTransferProgressEnabled) {
+        return false;
+    }
+    return outboundTransferProgressPercent(lxmfMessage) !== null;
+}
+
+function outboundTransferProgressPercent(lxmfMessage) {
+    if (!lxmfMessage || lxmfMessage._pendingPathfinding) {
+        return null;
+    }
+    const progress = Number(lxmfMessage.progress ?? 0);
+    const state = lxmfMessage.state;
+    if (state === "sending") {
+        return Math.min(100, Math.max(0, Math.round(progress)));
+    }
+    if (progress > 0 && ["outbound", "generating"].includes(state)) {
+        return Math.min(100, Math.max(0, Math.round(progress)));
+    }
+    return null;
+}
+
+function outboundSendingProgressLabel(lxmfMessage) {
+    const pct = outboundTransferProgressPercent(lxmfMessage);
+    return pct === null ? null : `${pct}%`;
+}
+
+function outboundTransferElapsedSeconds(lxmfMessage, chatItem) {
+    void sendStatusUiMs.value;
+    const createdAt = chatItem?.created_at || lxmfMessage?.created_at;
+    if (!createdAt) {
+        return 0;
+    }
+    const createdMs = new Date(createdAt).getTime();
+    if (!createdMs) {
+        return 0;
+    }
+    return Math.max(0, Math.floor((sendStatusUiMs.value - createdMs) / 1000));
+}
+
+function outboundTransferSpeedBytesPerSecond(lxmfMessage, chatItem) {
+    const progress = Number(lxmfMessage?.progress ?? 0);
+    const totalBytes = Utils.lxmfMessageTransferTotalBytes(lxmfMessage, (value) => base64ByteLength(value));
+    const elapsedSeconds = outboundTransferElapsedSeconds(lxmfMessage, chatItem);
+    if (totalBytes <= 0 || progress <= 0 || elapsedSeconds <= 0) {
+        return 0;
+    }
+    const transferredBytes = (progress / 100) * totalBytes;
+    return transferredBytes / elapsedSeconds;
+}
+
+function outboundTransferHopsLabel(lxmfMessage) {
+    const hops = lxmfMessage?.path_hops_at_send;
+    if (hops == null) {
+        return null;
+    }
+    const count = Number(hops);
+    if (!Number.isFinite(count)) {
+        return null;
+    }
+    if (count === 1) {
+        return t("messages.transfer_progress_hop_one");
+    }
+    return t("messages.transfer_progress_hops", { count });
+}
+
+function outboundTransferStatsLabel(lxmfMessage, chatItem) {
+    void useConfigStore().outboundTransferProgressEnabled;
+    if (!showOutboundTransferProgress(lxmfMessage)) {
+        return null;
+    }
+    const bytesPerSecond = outboundTransferSpeedBytesPerSecond(lxmfMessage, chatItem);
+    const parts = [Utils.formatBytesPerSecond(bytesPerSecond)];
+    const hopsLabel = outboundTransferHopsLabel(lxmfMessage);
+    if (hopsLabel) {
+        parts.push(hopsLabel);
+    }
+    parts.push(Utils.formatCountupDuration(outboundTransferElapsedSeconds(lxmfMessage, chatItem)));
+    return parts.join(" · ");
+}
+
+function outboundSendingStatusTooltip(lxmfMessage) {
+    if (!lxmfMessage) {
+        return "";
+    }
+    const synthetic = { is_outbound: true, lxmf_message: lxmfMessage };
+    if (!showRichOutboundPendingUi(synthetic)) {
+        return t("messages.sending_ellipsis");
+    }
+    if (lxmfMessage._pendingPathfinding) {
+        return t("messages.outbound_pathfinding_tooltip");
+    }
+    if (lxmfMessage.solving_stamps) {
+        return t("messages.outbound_solving_stamps");
+    }
+    if (lxmfMessage.method === "propagated") {
+        if (lxmfMessage.state === "sending" && (lxmfMessage.progress ?? 0) > 0) {
+            return t("messages.outbound_pending_propagation_with_progress", {
+                progress: Number(lxmfMessage.progress).toFixed(0),
+            });
+        }
+        if (["sending", "outbound", "generating"].includes(lxmfMessage.state)) {
+            return t("messages.outbound_pending_propagation");
+        }
+    }
+    if (lxmfMessage.state === "generating") {
+        return t("messages.outbound_preparing_message");
+    }
+    if (lxmfMessage.state === "sending" && (lxmfMessage.progress ?? 0) > 0) {
+        return t("messages.outbound_sending_with_progress", {
+            progress: Number(lxmfMessage.progress).toFixed(0),
+        });
+    }
+    if (lxmfMessage.state === "sending") {
+        return t("messages.sending_ellipsis");
+    }
+    return t("messages.outbound_pending");
+}
+
+function outboundSentStatusTitle(lxmfMessage) {
+    return outboundBubbleStatusTitle(lxmfMessage);
+}
+
+function outboundBubbleStatusIconName(lxmfMessage) {
+    return resolveOutboundBubbleStatusIconName(lxmfMessage);
+}
+
+function outboundBubbleStatusTitle(lxmfMessage) {
+    const key = resolveOutboundBubbleStatusTitleKey(lxmfMessage);
+    return key ? t(key) : "";
+}
+
+function isOutboundWaitingBubble(chatItem) {
+    return Boolean(chatItem?.is_outbound && chatItem?.lxmf_message?._pendingPathfinding);
+}
+
+function _hexToRgb(hex) {
+    const s = String(hex ?? "")
+        .trim()
+        .replace(/^#/, "");
+    if (s.length !== 6 || !/^[0-9a-fA-F]{6}$/.test(s)) {
+        return null;
+    }
+    return {
+        r: parseInt(s.slice(0, 2), 16),
+        g: parseInt(s.slice(2, 4), 16),
+        b: parseInt(s.slice(4, 6), 16),
+    };
+}
+
+function _hexRelativeLuminance(hex) {
+    const rgb = _hexToRgb(hex);
+    if (!rgb) {
+        return null;
+    }
+    const toLinear = (c) => {
+        const x = c / 255;
+        return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+    };
+    const R = toLinear(rgb.r);
+    const G = toLinear(rgb.g);
+    const B = toLinear(rgb.b);
+    return 0.2126 * R + 0.7152 * G + 0.0722 * B;
+}
+
+function pickTextColorForBubbleBackground(hex) {
+    const lum = _hexRelativeLuminance(hex);
+    if (lum == null) {
+        return "#111827";
+    }
+    return lum > 0.45 ? "#111827" : "#ffffff";
+}
+
+function waitingBubbleBorderForHex(hex) {
+    const lum = _hexRelativeLuminance(hex);
+    if (lum == null) {
+        return "1px solid rgba(15, 23, 42, 0.12)";
+    }
+    return lum > 0.45 ? "1px solid rgba(15, 23, 42, 0.12)" : "1px solid rgba(255, 255, 255, 0.14)";
+}
+
+function isOutboundSendingBusy(chatItem) {
+    const m = chatItem?.lxmf_message;
+    if (!chatItem?.is_outbound || !m) {
+        return false;
+    }
+    return ["outbound", "sending", "generating"].includes(m.state);
+}
+
+function isOutboundPendingForUi(chatItem) {
+    const m = chatItem?.lxmf_message;
+    if (!chatItem?.is_outbound || !m) {
+        return false;
+    }
+    if (m._pendingPathfinding) {
+        return true;
+    }
+    return ["outbound", "sending", "generating"].includes(m.state);
+}
+
+function canCancelOutboundSend(chatItem) {
+    if (!chatItem?.is_outbound || !chatItem.lxmf_message?.hash) {
+        return false;
+    }
+    if (_isPendingOutboundHash(chatItem.lxmf_message.hash)) {
+        return true;
+    }
+    return isOutboundPendingForUi(chatItem);
+}
+
+function isOutboundResendable(chatItem) {
+    const m = chatItem?.lxmf_message;
+    if (!chatItem?.is_outbound || !m) {
+        return false;
+    }
+    const state = m.state;
+    if (["delivered", "rejected"].includes(state)) {
+        return false;
+    }
+    if (["failed", "cancelled"].includes(state)) {
+        return true;
+    }
+    // Undelivered rows that stopped moving: live objects get retried
+    // by LXMF, but a dead row (lost receipt, restarted backend, or a
+    // demoted state) sits in a progress state forever with no
+    // recourse. Show retry once the message is old enough to be stale.
+    const ts = typeof m.timestamp === "number" ? m.timestamp * 1000 : Date.parse(m.created_at ?? "");
+    return ts > 0 && Date.now() - ts > 5 * 60 * 1000;
+}
+
+function isOutboundSendEscalated(chatItem) {
+    const m = chatItem?.lxmf_message;
+    if (!chatItem?.is_outbound || !m) {
+        return false;
+    }
+    if (!isOutboundPendingForUi(chatItem)) {
+        return false;
+    }
+    const created = m.created_at ? new Date(m.created_at).getTime() : 0;
+    if (!created) {
+        return false;
+    }
+    return sendStatusUiMs.value - created >= 3000;
+}
+
+function showRichOutboundPendingUi(chatItem) {
+    if (useConfigStore().detailedOutboundSendStatus) {
+        return true;
+    }
+    return isOutboundSendEscalated(chatItem);
+}
+
+function _shouldTickOutboundSendStatusUi() {
+    return selectedPeerChatItems.value.some((item) => isOutboundPendingForUi(item));
+}
+
+function _scheduleOutboundSendStatusTick() {
+    if (sendStatusTickInterval.value) {
+        clearInterval(sendStatusTickInterval.value);
+        sendStatusTickInterval.value = null;
+    }
+    if (!_shouldTickOutboundSendStatusUi()) {
+        return;
+    }
+    sendStatusUiMs.value = Date.now();
+    sendStatusTickInterval.value = setInterval(() => {
+        sendStatusUiMs.value = Date.now();
+    }, 1000);
+}
+
+function isThemeOutboundBubble(chatItem) {
+    if (!chatItem?.is_outbound) {
+        return false;
+    }
+    const st = chatItem.lxmf_message?.state;
+    if (["cancelled", "failed"].includes(st)) {
+        return false;
+    }
+    return usesThemeOutboundBubbleColor.value;
+}
+
+function outboundBubbleSurfaceClass(chatItem) {
+    if (!chatItem?.is_outbound) {
+        return "";
+    }
+    if (["cancelled", "failed"].includes(chatItem.lxmf_message.state)) {
+        return "";
+    }
+    if (chatItem.lxmf_message.is_spam) {
+        return "";
+    }
+    if (chatItem.lxmf_message?._pendingPathfinding) {
+        return "";
+    }
+    if (!usesThemeOutboundBubbleColor.value) {
+        return "shadow-xs";
+    }
+    return "shadow-xs bg-sem-bubble-outbound/10 text-sem-fg border border-sem-bubble-outbound/25 dark:bg-sem-bubble-outbound/15";
+}
+
+function outboundBubbleFooterTimeClass(chatItem) {
+    if (!chatItem.is_outbound) {
+        return "text-sem-fg-muted";
+    }
+    if (isOutboundWaitingBubble(chatItem)) {
+        return "text-sem-fg-muted";
+    }
+    if (isThemeOutboundBubble(chatItem)) {
+        return "text-sem-bubble-outbound";
+    }
+    return "text-white";
+}
+
+function outboundSendingStatusIconClass(chatItem) {
+    if (isOutboundWaitingBubble(chatItem)) {
+        return "text-sem-fg-muted";
+    }
+    if (isThemeOutboundBubble(chatItem)) {
+        return "text-sem-bubble-outbound";
+    }
+    return "text-white";
+}
+
+function outboundReplySnippetTitleClass(chatItem) {
+    if (!chatItem.is_outbound) {
+        return "text-sem-info/80";
+    }
+    if (isOutboundWaitingBubble(chatItem)) {
+        return "text-sem-fg";
+    }
+    if (isThemeOutboundBubble(chatItem)) {
+        return "text-sem-bubble-outbound";
+    }
+    return "text-white/80";
+}
+
+function outboundAttachmentCaptionClass(chatItem) {
+    if (!chatItem.is_outbound) {
+        return "text-sem-fg-muted";
+    }
+    if (isOutboundWaitingBubble(chatItem)) {
+        return "text-sem-fg-muted";
+    }
+    if (isThemeOutboundBubble(chatItem)) {
+        return "text-sem-bubble-outbound";
+    }
+    return "text-white";
+}
+
+function outboundBubbleDeliveredIconClass(chatItem) {
+    if (isThemeOutboundBubble(chatItem)) {
+        return "text-sem-bubble-outbound";
+    }
+    return "text-white/85";
+}
+
+function outboundBubbleSentCheckIconClass(chatItem) {
+    if (isThemeOutboundBubble(chatItem)) {
+        return "text-sem-bubble-outbound";
+    }
+    return "text-white";
+}
+
+function outboundBubblePendingCheckIconClass(chatItem) {
+    if (isThemeOutboundBubble(chatItem)) {
+        return "text-sem-bubble-outbound opacity-50";
+    }
+    return "text-white opacity-50";
+}
+
+function outboundEmbeddedCardClass(chatItem) {
+    if (!chatItem?.is_outbound) {
+        return "";
+    }
+    if (isThemeOutboundBubble(chatItem)) {
+        return "bg-sem-bubble-outbound/10 text-sem-fg border-sem-bubble-outbound/30 hover:bg-sem-bubble-outbound/15";
+    }
+    return "bg-sem-surface/20 text-white border-white/20 hover:bg-sem-surface/30";
+}
+
+function outboundEmbeddedSecondaryTextClass(chatItem) {
+    if (!chatItem?.is_outbound) {
+        return "";
+    }
+    if (isThemeOutboundBubble(chatItem)) {
+        return "text-sem-bubble-outbound/75";
+    }
+    return "text-white/60";
+}
+
+function outboundExpandedActionsShellClass(chatItem) {
+    if (!chatItem?.is_outbound) {
+        return "border-sem-border bg-sem-surface-muted";
+    }
+    if (isThemeOutboundBubble(chatItem)) {
+        return "border-sem-bubble-outbound/20 bg-sem-bubble-outbound/5";
+    }
+    return "border-white/20 bg-sem-surface/10";
+}
+
+function outboundMessageMenuButtonClass(chatItem) {
+    if (!chatItem?.is_outbound) {
+        return "text-sem-fg-muted hover:text-sem-fg";
+    }
+    if (isThemeOutboundBubble(chatItem)) {
+        return "text-sem-bubble-outbound";
+    }
+    return "text-white/90 hover:text-white";
+}
+
+function outboundMessageMenuButtonHoverClass(chatItem) {
+    if (!chatItem?.is_outbound) {
+        return "hover:bg-sem-surface-muted hover:bg-sem-surface-muted";
+    }
+    if (isThemeOutboundBubble(chatItem)) {
+        return "hover:bg-sem-bubble-outbound/10";
+    }
+    return "hover:bg-sem-surface/20";
+}
+
+function outboundBubbleStatusHoverTitle(lxmfMessage) {
+    if (!lxmfMessage) {
+        return "";
+    }
+    const synthetic = { is_outbound: true, lxmf_message: lxmfMessage };
+    if (!showRichOutboundPendingUi(synthetic)) {
+        return t("messages.sending_ellipsis");
+    }
+    if (lxmfMessage._pendingPathfinding) {
+        return t("messages.outbound_pathfinding_short");
+    }
+    if (lxmfMessage.solving_stamps) {
+        return t("messages.outbound_solving_stamps_short");
+    }
+    if (lxmfMessage.state === "generating") {
+        return t("messages.outbound_preparing_message_short");
+    }
+    if (lxmfMessage.state === "sending" && (lxmfMessage.progress ?? 0) > 0) {
+        return t("messages.outbound_sending_with_progress", {
+            progress: Number(lxmfMessage.progress).toFixed(0),
+        });
+    }
+    if (lxmfMessage.state === "sending") {
+        return t("messages.outbound_sending_short");
+    }
+    if (lxmfMessage.state === "outbound") {
+        if (lxmfMessage.method === "propagated") {
+            return t("messages.outbound_pending_propagation");
+        }
+        return t("messages.outbound_outbound_short");
+    }
+    return outboundSendingStatusTooltip(lxmfMessage);
+}
+
+function outboundBubbleFailedTitle(lxmfMessage) {
+    if (!lxmfMessage) {
+        return "";
+    }
+    if (lxmfMessage.state === "rejected") {
+        return "Rejected";
+    }
+    if (lxmfMessage.state === "cancelled") {
+        return "Cancelled";
+    }
+    if (lxmfMessage.method === "opportunistic") {
+        return t("messages.opportunistic_deferred_tooltip");
+    }
+    const peerHash = lxmfMessage?.destination_hash || props.selectedPeer?.destination_hash;
+    const cached = peerHash ? deliveryHelptipCache[(peerHash || "").toLowerCase()] : null;
+    if (cached?.firstTipLine) {
+        return cached.firstTipLine;
+    }
+    return t("messages.failed_waiting_announce_tooltip");
+}
+
+async function _maybeShowDeliveryHelptips(peerHash, failureKind, options = {}) {
+    const cfg = props.config ?? useConfigStore().config;
+    if (!shouldShowDeliveryHelptips(cfg)) {
+        return;
+    }
+    try {
+        const result = await showDeliveryHelptips({
+            api: window.api,
+            peerHash,
+            failureKind,
+            diagnostics: options.diagnostics,
+            status: options.status,
+            message: options.message,
+            config: cfg,
+            i18n: (key, params) => t(key, params),
+        });
+        if (result?.firstTipLine && peerHash) {
+            deliveryHelptipCache[peerHash.toLowerCase()] = result;
+        }
+    } catch (e) {
+        console.log(e);
+    }
+}
+
+function isOpportunisticDeferredDelivery(lxmfMessage) {
+    return isOpportunisticDeferredDeliveryStatus(lxmfMessage);
+}
+
+async function warmPathToPeer() {
+    await refreshPeerPath({ warm: true });
+}
+
+async function runPathFinderQuickRequest() {
+    const hash = props.selectedPeer?.destination_hash;
+    if (!hash || pathfinderInProgress.value) {
+        return;
+    }
+    pathfinderInProgress.value = true;
+    try {
+        let snapshot = peerPathSnapshot.value;
+        if (!snapshot) {
+            snapshot = await fetchPeerPathSnapshot(window.api, hash);
+            applyPeerPathSnapshot(snapshot, hash);
+        }
+        if (!pathNeedsRefresh(snapshot)) {
+            ToastUtils.info(t("messages.path_already_available"));
+            return;
+        }
+        await runDestinationPathFinder(window.api, hash, "quick");
+        ToastUtils.success(t("nomadnet.path_finder_request_sent"));
+        await refreshPeerPath({ warm: false });
+    } catch (e) {
+        console.error("path finder quick request failed", e);
+        ToastUtils.error(t("nomadnet.path_finder_failed"));
+    } finally {
+        pathfinderInProgress.value = false;
+    }
+}
+
+async function runPathFinderForceFind() {
+    const hash = props.selectedPeer?.destination_hash;
+    if (!hash || pathfinderInProgress.value) {
+        return;
+    }
+    pathfinderInProgress.value = true;
+    try {
+        const { path } = await runDestinationPathFinder(window.api, hash, "force", {
+            forceTimeout: 15,
+        });
+        if (path) {
+            ToastUtils.success(t("nomadnet.path_finder_found"));
+            applyPeerPathSnapshot(normalizePathSnapshot({ path, path_stale: false, path_unresponsive: false }), hash);
+        } else {
+            ToastUtils.error(t("nomadnet.path_finder_not_found"));
+            await refreshPeerPath({ warm: false });
+        }
+    } catch (e) {
+        console.error("path finder force find failed", e);
+        ToastUtils.error(t("nomadnet.path_finder_failed"));
+    } finally {
+        pathfinderInProgress.value = false;
+    }
+}
+
+async function runPathFinderDropAndRequest() {
+    const hash = props.selectedPeer?.destination_hash;
+    if (!hash || pathfinderInProgress.value) {
+        return;
+    }
+    pathfinderInProgress.value = true;
+    try {
+        await runDestinationPathFinder(window.api, hash, "drop_then_request", {
+            onDropPathError: (e) => console.warn("drop-path failed (continuing)", e),
+        });
+        ToastUtils.success(t("nomadnet.path_finder_dropped_and_requested"));
+        await refreshPeerPath({ warm: false });
+    } catch (e) {
+        console.error("path finder drop+request failed", e);
+        ToastUtils.error(t("nomadnet.path_finder_failed"));
+    } finally {
+        pathfinderInProgress.value = false;
+    }
+}
+
+function imageGroupGalleryUrls(items) {
+    return imageGroupSortedChron(items).map((it) => lxmfImageUrl(it.lxmf_message.hash));
+}
+
+async function downloadFileFromBase64(fileName, fileBytesBase64) {
+    DownloadUtils.downloadFromBase64(fileName, fileBytesBase64);
+}
+
+async function downloadLxmfFileAttachment(chatItem, fileIndex) {
+    const msg = chatItem?.lxmf_message;
+    const attachments = msg?.fields?.file_attachments;
+    if (!msg?.hash || !Array.isArray(attachments) || fileIndex < 0 || fileIndex >= attachments.length) {
+        return;
+    }
+    const attachment = attachments[fileIndex];
+    const fileName = attachment.file_name || "download";
+    try {
+        const response = await lxmfMessagesApi.getAttachmentFile(msg.hash, {
+            params: { file_index: fileIndex },
+            responseType: "arraybuffer",
+        });
+        await DownloadUtils.downloadFromApiResponse(response, fileName);
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("common.error"));
+    }
+}
+
+function notifyImageSaved(fileName, saved) {
+    const path = saved && typeof saved.path === "string" ? saved.path : "";
+    const message = path
+        ? t("messages.image_saved_to", { name: fileName, path })
+        : t("messages.image_saved", { name: fileName });
+    const action =
+        path && typeof window.desktop?.showPathInFolder === "function"
+            ? {
+                  label: t("rncp.show_in_folder"),
+                  handler: () => {
+                      window.desktop.showPathInFolder(path);
+                  },
+              }
+            : null;
+    ToastUtils.show(message, "success", 8000, null, action);
+}
+
+async function downloadMessageImage(chatItem) {
+    messageContextMenu.show = false;
+    const msg = chatItem?.lxmf_message;
+    const img = msg?.fields?.image;
+    if (!msg?.hash || !img) {
+        return;
+    }
+    const rawType = String(img.image_type || "png")
+        .replace(/^image\//, "")
+        .toLowerCase();
+    const ext = rawType === "jpeg" ? "jpg" : rawType || "png";
+    const fileName = `image-${msg.hash.slice(0, 8)}.${ext}`;
+    try {
+        let saved;
+        if (img.image_bytes) {
+            saved = await DownloadUtils.downloadFromBase64(fileName, img.image_bytes);
+        } else {
             const response = await lxmfMessagesApi.getAttachmentImage(msg.hash, {
                 responseType: "arraybuffer",
             });
-            const headerType = response?.headers?.["content-type"] || response?.headers?.["Content-Type"];
-            const type =
-                typeof headerType === "string" && headerType.startsWith("image/") ? headerType.split(";")[0] : mime;
-            return new Blob([response.data], { type });
-        },
-        async copyMessageImageToClipboard(chatItem) {
-            this.messageContextMenu.show = false;
-            try {
-                const blob = await this.resolveMessageImageBlob(chatItem);
-                if (!blob) {
-                    return;
-                }
-                const ok = await copyImageBlobToClipboard(blob);
-                if (!ok) {
-                    ToastUtils.error(this.$t("messages.clipboard_write_unavailable"));
-                    return;
-                }
-                ToastUtils.success(this.$t("messages.image_copied_to_clipboard"));
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        async processAudioForSelectedPeerChatItems() {
-            if (!this._audioDecodeInFlight) {
-                this._audioDecodeInFlight = new Set();
-            }
-            for (const chatItem of this.selectedPeerChatItems) {
-                const hash = chatItem.lxmf_message?.hash;
-                // skip if no audio, or if audio bytes are missing (must be downloaded manually)
-                if (!chatItem.lxmf_message?.fields?.audio || !chatItem.lxmf_message.fields.audio.audio_bytes) {
-                    continue;
-                }
+            saved = await DownloadUtils.downloadFromApiResponse(response, fileName);
+        }
+        notifyImageSaved(fileName, saved);
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("common.error"));
+    }
+}
 
-                // skip if audio already cached or another run is decoding it
-                if (this.lxmfMessageAudioAttachmentCache[hash] || this._audioDecodeInFlight.has(hash)) {
-                    continue;
-                }
+async function resolveMessageImageBlob(chatItem) {
+    const msg = chatItem?.lxmf_message;
+    const img = msg?.fields?.image;
+    if (!msg?.hash || !img) {
+        return null;
+    }
+    const rawType = String(img.image_type || "png")
+        .replace(/^image\//, "")
+        .toLowerCase();
+    const mimeExt = rawType === "jpg" ? "jpeg" : rawType || "png";
+    const mime = `image/${mimeExt}`;
+    if (img.image_bytes) {
+        const bytes = base64ToArrayBuffer(img.image_bytes);
+        return new Blob([bytes], { type: mime });
+    }
+    const response = await lxmfMessagesApi.getAttachmentImage(msg.hash, {
+        responseType: "arraybuffer",
+    });
+    const headerType = response?.headers?.["content-type"] || response?.headers?.["Content-Type"];
+    const type = typeof headerType === "string" && headerType.startsWith("image/") ? headerType.split(";")[0] : mime;
+    return new Blob([response.data], { type });
+}
 
-                // decode audio to blob url
-                this._audioDecodeInFlight.add(hash);
-                try {
-                    const objectUrl = await this.decodeLxmfAudioFieldToBlobUrl(chatItem.lxmf_message.fields.audio);
-                    if (!objectUrl) {
-                        continue;
-                    }
+async function copyMessageImageToClipboard(chatItem) {
+    messageContextMenu.show = false;
+    try {
+        const blob = await resolveMessageImageBlob(chatItem);
+        if (!blob) {
+            return;
+        }
+        const ok = await copyImageBlobToClipboard(blob);
+        if (!ok) {
+            ToastUtils.error(t("messages.clipboard_write_unavailable"));
+            return;
+        }
+        ToastUtils.success(t("messages.image_copied_to_clipboard"));
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("common.error"));
+    }
+}
 
-                    this.rememberAudioAttachment(hash, objectUrl);
-                } finally {
-                    this._audioDecodeInFlight.delete(hash);
-                }
-            }
-        },
-        async decodeLxmfAudioFieldToBlobUrl(audioField) {
-            try {
-                // get audio mode and audio bytes from audio field
-                const audioMode = audioField.audio_mode;
-                const audioBytes = audioField.audio_bytes;
+async function processAudioForSelectedPeerChatItems() {
+    if (!_audioDecodeInFlight) {
+        _audioDecodeInFlight = new Set();
+    }
+    for (const chatItem of selectedPeerChatItems.value) {
+        const hash = chatItem.lxmf_message?.hash;
+        // skip if no audio, or if audio bytes are missing (must be downloaded manually)
+        if (!chatItem.lxmf_message?.fields?.audio || !chatItem.lxmf_message.fields.audio.audio_bytes) {
+            continue;
+        }
 
-                // handle opus: AM_OPUS_OGG
-                if (audioMode === 0x10) {
-                    return this.decodeOpusAudioToBlobUrl(audioField.audio_bytes);
-                }
+        // skip if audio already cached or another run is decoding it
+        if (lxmfMessageAudioAttachmentCache[hash] || _audioDecodeInFlight.has(hash)) {
+            continue;
+        }
 
-                // determine codec2 mode, or skip if unknown
-                const codecMode = this.lxmfAudioModeToCodec2ModeMap[audioMode];
-                if (!codecMode) {
-                    console.log("unsupported audio mode: " + audioMode);
-                    return null;
-                }
-
-                // convert to uint8 array
-                let encoded;
-                if (typeof audioBytes === "string") {
-                    encoded = this.base64ToArrayBuffer(audioBytes);
-                } else {
-                    encoded = new Uint8Array(audioBytes);
-                }
-                encoded = assertByteLengthAtMost(encoded, MAX_CODEC2_ENCODED_BYTES);
-
-                // decode codec2 audio
-                const decoded = assertByteLengthAtMost(
-                    await Codec2Lib.runDecode(codecMode, encoded),
-                    MAX_CODEC2_DECODED_RAW_BYTES
-                );
-
-                // convert decoded codec2 to wav audio
-                const wavAudio = assertByteLengthAtMost(await Codec2Lib.rawToWav(decoded), MAX_CODEC2_WAV_BYTES);
-
-                // create blob from wav audio
-                const blob = new Blob([wavAudio], {
-                    type: "audio/wav",
-                });
-
-                // create object url for blob
-                return URL.createObjectURL(blob);
-            } catch (e) {
-                // failed to decode lxmf audio field
-                console.log(e);
-                return null;
-            }
-        },
-        async decodeOpusAudioToBlobUrl(audioBytes) {
-            try {
-                // convert to uint8 array
-                let opusAudioBytes;
-                if (typeof audioBytes === "string") {
-                    opusAudioBytes = this.base64ToArrayBuffer(audioBytes);
-                } else {
-                    opusAudioBytes = new Uint8Array(audioBytes);
-                }
-                opusAudioBytes = assertByteLengthAtMost(opusAudioBytes, MAX_OPUS_ATTACHMENT_BYTES);
-
-                // create blob from opus audio
-                const blob = new Blob([opusAudioBytes], {
-                    type: "audio/opus",
-                });
-
-                // create object url for blob
-                return URL.createObjectURL(blob);
-            } catch (e) {
-                // failed to decode opus audio
-                console.log(e);
-                return null;
-            }
-        },
-        base64ToArrayBuffer: function (base64) {
-            return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-        },
-        async deleteChatItem(chatItem, shouldConfirm = true) {
-            try {
-                // ask user to confirm deleting message
-                if (shouldConfirm && !(await DialogUtils.confirm(this.$t("messages.delete_message_confirm")))) {
-                    return;
-                }
-
-                // make sure it's an lxmf message
-                if (chatItem.type !== "lxmf_message") {
-                    return;
-                }
-
-                // delete lxmf message from server
-                const hash = chatItem.lxmf_message.hash;
-                if (!this._isPendingOutboundHash(hash)) {
-                    await window.api.delete(apiPath(`/lxmf-messages/${hash}`));
-                }
-
-                this._outboundJobsByPendingHash.delete(hash);
-                // remove lxmf message from chat items using hash, as other pending items might not have an id yet
-                this.chatItems = this.chatItems.filter((item) => {
-                    return !this._hexEqual(item.lxmf_message?.hash, hash);
-                });
-                this._invalidateDisplayGroupsCache();
-            } catch {
-                // do nothing if failed to delete message
-            }
-        },
-        async openShareContactModal() {
-            try {
-                const response = await window.api.get(apiPath("/telephone/contacts"));
-                this.contacts = response.data?.contacts ?? (Array.isArray(response.data) ? response.data : []);
-
-                if (this.contacts.length === 0) {
-                    ToastUtils.info(this.$t("messages.no_contacts_telephone"));
-                    return;
-                }
-
-                this.isShareContactModalOpen = true;
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("messages.failed_load_contacts"));
-            }
-        },
-        shareContact(contact) {
-            let sharedString = `Contact: ${contact.name} <${contact.remote_identity_hash}>`;
-            if (contact.lxmf_address) sharedString += ` [LXMF: ${contact.lxmf_address}]`;
-            if (contact.lxst_address) sharedString += ` [LXST: ${contact.lxst_address}]`;
-            const icon = this.lxmfContactResolvedIcon(contact);
-            if (icon.iconName) {
-                // Hex colours only. Anything else is dropped rather than sent.
-                const hex = (v) => (/^#[0-9a-f]{3,8}$/i.test(String(v || "").trim()) ? String(v).trim() : "");
-                const fg = hex(icon.foreground);
-                const bg = hex(icon.background);
-                sharedString += ` [ICON: ${icon.iconName}${fg ? `;${fg}` : ""}${bg ? `;${bg}` : ""}]`;
-            }
-            this.newMessageText = sharedString;
-            this.isShareContactModalOpen = false;
-            this.sendMessage();
-        },
-        lxmfDeliveryDestinationHexFromContact(contact) {
-            return lxmfDeliveryDestinationHexFromContactHelper(contact);
-        },
-        lxmfContactResolvedIcon(contact) {
-            return lxmfContactResolvedIconHelper(contact, this.conversations);
-        },
-        shareAsPaperMessage(chatItem) {
-            this.paperMessageHash = chatItem.lxmf_message.hash;
-            this.isPaperMessageModalOpen = true;
-        },
-        clearComposeAfterEnqueue() {
-            this.newMessageText = "";
-            if (this.selectedPeer) {
-                this.saveDraft(
-                    this.selectedPeer.destination_hash,
-                    this.lastDraftIdentityKey || this._draftIdentityKey()
-                );
-            }
-            this.newMessageImages = [];
-            this.newMessageImageUrls = [];
-            this.revokeNewMessageAudioPreview();
-            this.newMessageAudio = null;
-            this.newMessageTelemetry = null;
-            this.newMessageFiles = [];
-            this.clearFileInput();
-            this.replyingTo = null;
-        },
-        async buildOutboundJobSnapshot() {
-            const destinationHash = this.selectedPeer.destination_hash;
-            const deliveryMethod = this.newMessageDeliveryMethod;
-            const text = this.newMessageText;
-            const replyToHash = this.replyingTo?.lxmf_message?.hash || null;
-            const replyQuotedContent =
-                (this.replyingTo && this.getRepliedMessage(this.replyingTo.lxmf_message?.hash)?.content) || null;
-
-            const fields = {};
-
-            if (this.newMessageTelemetry) {
-                fields["telemetry"] = this.newMessageTelemetry;
+        // decode audio to blob url
+        _audioDecodeInFlight.add(hash);
+        try {
+            const objectUrl = await decodeLxmfAudioFieldToBlobUrl(chatItem.lxmf_message.fields.audio);
+            if (!objectUrl) {
+                continue;
             }
 
-            let fileAttachmentsTotalSize = 0;
-            if (this.newMessageFiles.length > 0) {
-                const fileAttachments = [];
-                for (const file of this.newMessageFiles) {
-                    fileAttachmentsTotalSize += file.size;
-                    fileAttachments.push({
-                        file_name: file.name,
-                        file_size: file.size,
-                        file_bytes: Utils.arrayBufferToBase64(await file.arrayBuffer()),
-                    });
-                }
-                fields["file_attachments"] = fileAttachments;
-            }
+            rememberAudioAttachment(hash, objectUrl);
+        } finally {
+            _audioDecodeInFlight.delete(hash);
+        }
+    }
+}
 
-            let imageTotalSize = 0;
-            const images = [];
-            if (this.newMessageImages.length > 0) {
-                for (const image of this.newMessageImages) {
-                    imageTotalSize += image.size;
-                    images.push({
-                        image_type: image.type.replace("image/", ""),
-                        image_size: image.size,
-                        image_bytes: Utils.arrayBufferToBase64(await image.arrayBuffer()),
-                        name: image.name,
-                    });
-                }
-            }
+async function decodeLxmfAudioFieldToBlobUrl(audioField) {
+    try {
+        // get audio mode and audio bytes from audio field
+        const audioMode = audioField.audio_mode;
+        const audioBytes = audioField.audio_bytes;
 
-            let audioTotalSize = 0;
-            if (this.newMessageAudio) {
-                audioTotalSize = this.newMessageAudio.audio_blob?.size ?? 0;
-                fields["audio"] = {
-                    audio_mode: this.newMessageAudio.audio_mode,
-                    audio_size: this.newMessageAudio.audio_blob?.size ?? 0,
-                    audio_bytes: Utils.arrayBufferToBase64(await this.newMessageAudio.audio_blob.arrayBuffer()),
+        // handle opus: AM_OPUS_OGG
+        if (audioMode === 0x10) {
+            return decodeOpusAudioToBlobUrl(audioField.audio_bytes);
+        }
+
+        // determine codec2 mode, or skip if unknown
+        const codecMode = lxmfAudioModeToCodec2ModeMap[audioMode];
+        if (!codecMode) {
+            console.log("unsupported audio mode: " + audioMode);
+            return null;
+        }
+
+        // convert to uint8 array
+        let encoded;
+        if (typeof audioBytes === "string") {
+            encoded = base64ToArrayBuffer(audioBytes);
+        } else {
+            encoded = new Uint8Array(audioBytes);
+        }
+        encoded = assertByteLengthAtMost(encoded, MAX_CODEC2_ENCODED_BYTES);
+
+        // decode codec2 audio
+        const decoded = assertByteLengthAtMost(
+            await Codec2Lib.runDecode(codecMode, encoded),
+            MAX_CODEC2_DECODED_RAW_BYTES
+        );
+
+        // convert decoded codec2 to wav audio
+        const wavAudio = assertByteLengthAtMost(await Codec2Lib.rawToWav(decoded), MAX_CODEC2_WAV_BYTES);
+
+        // create blob from wav audio
+        const blob = new Blob([wavAudio], {
+            type: "audio/wav",
+        });
+
+        // create object url for blob
+        return URL.createObjectURL(blob);
+    } catch (e) {
+        // failed to decode lxmf audio field
+        console.log(e);
+        return null;
+    }
+}
+
+async function decodeOpusAudioToBlobUrl(audioBytes) {
+    try {
+        // convert to uint8 array
+        let opusAudioBytes;
+        if (typeof audioBytes === "string") {
+            opusAudioBytes = base64ToArrayBuffer(audioBytes);
+        } else {
+            opusAudioBytes = new Uint8Array(audioBytes);
+        }
+        opusAudioBytes = assertByteLengthAtMost(opusAudioBytes, MAX_OPUS_ATTACHMENT_BYTES);
+
+        // create blob from opus audio
+        const blob = new Blob([opusAudioBytes], {
+            type: "audio/opus",
+        });
+
+        // create object url for blob
+        return URL.createObjectURL(blob);
+    } catch (e) {
+        // failed to decode opus audio
+        console.log(e);
+        return null;
+    }
+}
+
+function base64ToArrayBuffer(base64) {
+    return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+}
+
+async function deleteChatItem(chatItem, shouldConfirm = true) {
+    try {
+        // ask user to confirm deleting message
+        if (shouldConfirm && !(await DialogUtils.confirm(t("messages.delete_message_confirm")))) {
+            return;
+        }
+
+        // make sure it's an lxmf message
+        if (chatItem.type !== "lxmf_message") {
+            return;
+        }
+
+        // delete lxmf message from server
+        const hash = chatItem.lxmf_message.hash;
+        if (!_isPendingOutboundHash(hash)) {
+            await window.api.delete(apiPath(`/lxmf-messages/${hash}`));
+        }
+
+        _outboundJobsByPendingHash.delete(hash);
+        // remove lxmf message from chat items using hash, as other pending items might not have an id yet
+        chatItems.value = chatItems.value.filter((item) => {
+            return !_hexEqual(item.lxmf_message?.hash, hash);
+        });
+        _invalidateDisplayGroupsCache();
+    } catch {
+        // do nothing if failed to delete message
+    }
+}
+
+async function openShareContactModal() {
+    try {
+        const response = await window.api.get(apiPath("/telephone/contacts"));
+        contacts.value = response.data?.contacts ?? (Array.isArray(response.data) ? response.data : []);
+
+        if (contacts.value.length === 0) {
+            ToastUtils.info(t("messages.no_contacts_telephone"));
+            return;
+        }
+
+        isShareContactModalOpen.value = true;
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("messages.failed_load_contacts"));
+    }
+}
+
+function shareContact(contact) {
+    let sharedString = `Contact: ${contact.name} <${contact.remote_identity_hash}>`;
+    if (contact.lxmf_address) sharedString += ` [LXMF: ${contact.lxmf_address}]`;
+    if (contact.lxst_address) sharedString += ` [LXST: ${contact.lxst_address}]`;
+    const icon = lxmfContactResolvedIcon(contact);
+    if (icon.iconName) {
+        // Hex colours only. Anything else is dropped rather than sent.
+        const hex = (v) => (/^#[0-9a-f]{3,8}$/i.test(String(v || "").trim()) ? String(v).trim() : "");
+        const fg = hex(icon.foreground);
+        const bg = hex(icon.background);
+        sharedString += ` [ICON: ${icon.iconName}${fg ? `;${fg}` : ""}${bg ? `;${bg}` : ""}]`;
+    }
+    newMessageText.value = sharedString;
+    isShareContactModalOpen.value = false;
+    sendMessage();
+}
+
+function lxmfDeliveryDestinationHexFromContact(contact) {
+    return lxmfDeliveryDestinationHexFromContactHelper(contact);
+}
+
+function lxmfContactResolvedIcon(contact) {
+    return lxmfContactResolvedIconHelper(contact, props.conversations);
+}
+
+function shareAsPaperMessage(chatItem) {
+    paperMessageHash.value = chatItem.lxmf_message.hash;
+    isPaperMessageModalOpen.value = true;
+}
+
+function clearComposeAfterEnqueue() {
+    newMessageText.value = "";
+    if (props.selectedPeer) {
+        saveDraft(props.selectedPeer.destination_hash, lastDraftIdentityKey.value || _draftIdentityKey());
+    }
+    newMessageImages.value = [];
+    newMessageImageUrls.value = [];
+    revokeNewMessageAudioPreview();
+    newMessageAudio.value = null;
+    newMessageTelemetry.value = null;
+    newMessageFiles.value = [];
+    clearFileInput();
+    replyingTo.value = null;
+}
+
+async function buildOutboundJobSnapshot() {
+    const destinationHash = props.selectedPeer.destination_hash;
+    const deliveryMethod = newMessageDeliveryMethod.value;
+    const text = newMessageText.value;
+    const replyToHash = replyingTo.value?.lxmf_message?.hash || null;
+    const replyQuotedContent =
+        (replyingTo.value && getRepliedMessage(replyingTo.value.lxmf_message?.hash)?.content) || null;
+
+    const fields = {};
+
+    if (newMessageTelemetry.value) {
+        fields["telemetry"] = newMessageTelemetry.value;
+    }
+
+    let fileAttachmentsTotalSize = 0;
+    if (newMessageFiles.value.length > 0) {
+        const fileAttachments = [];
+        for (const file of newMessageFiles.value) {
+            fileAttachmentsTotalSize += file.size;
+            fileAttachments.push({
+                file_name: file.name,
+                file_size: file.size,
+                file_bytes: Utils.arrayBufferToBase64(await file.arrayBuffer()),
+            });
+        }
+        fields["file_attachments"] = fileAttachments;
+    }
+
+    let imageTotalSize = 0;
+    const images = [];
+    if (newMessageImages.value.length > 0) {
+        for (const image of newMessageImages.value) {
+            imageTotalSize += image.size;
+            images.push({
+                image_type: image.type.replace("image/", ""),
+                image_size: image.size,
+                image_bytes: Utils.arrayBufferToBase64(await image.arrayBuffer()),
+                name: image.name,
+            });
+        }
+    }
+
+    let audioTotalSize = 0;
+    if (newMessageAudio.value) {
+        audioTotalSize = newMessageAudio.value.audio_blob?.size ?? 0;
+        fields["audio"] = {
+            audio_mode: newMessageAudio.value.audio_mode,
+            audio_size: newMessageAudio.value.audio_blob?.size ?? 0,
+            audio_bytes: Utils.arrayBufferToBase64(await newMessageAudio.value.audio_blob.arrayBuffer()),
+        };
+    }
+
+    const contentSize = text.length;
+    const totalMessageSize = contentSize + fileAttachmentsTotalSize + imageTotalSize + audioTotalSize;
+
+    if (totalMessageSize > 1000 * 900) {
+        if (
+            !(await DialogUtils.confirm(t("messages.send_oversized_confirm", { size: formatBytes(totalMessageSize) })))
+        ) {
+            return null;
+        }
+    }
+
+    const canOptimisticPending =
+        newMessageFiles.value.length === 0 &&
+        newMessageAudio.value == null &&
+        newMessageTelemetry.value == null &&
+        newMessageImages.value.length <= 1;
+
+    return {
+        destinationHash,
+        deliveryMethod,
+        text,
+        fields,
+        images,
+        imagePreviewUrls: [...newMessageImageUrls.value],
+        replyToHash,
+        replyQuotedContent,
+        myLxmfAddressHash: props.myLxmfAddressHash,
+        canOptimisticPending,
+        cancelKey: _outboundPendingMatchKey({
+            destination_hash: destinationHash,
+            content: text,
+            reply_to_hash: replyToHash,
+            fields,
+        }),
+    };
+}
+
+async function sendMessage() {
+    if (!canSendMessage.value) {
+        return;
+    }
+    if (!props.selectedPeer) {
+        return;
+    }
+    // Pin the peer this send was started for. A queued click must not
+    // snapshot a cleared composer or a different peer's restored draft.
+    const composePeerHash = props.selectedPeer.destination_hash;
+    _sendMessageChain = (_sendMessageChain || Promise.resolve()).then(() =>
+        _enqueueOutboundFromCompose(composePeerHash)
+    );
+    await _sendMessageChain;
+}
+
+function isSelfLxmfDestination(peerHash) {
+    if (!peerHash || typeof peerHash !== "string") {
+        return false;
+    }
+    const mine = (props.myLxmfAddressHash || "").toLowerCase();
+    const identity = (props.config?.identity_hash || "").toLowerCase();
+    const peer = peerHash.toLowerCase();
+    return (mine && peer === mine) || (identity && peer === identity);
+}
+
+async function _enqueueOutboundFromCompose(composePeerHash) {
+    try {
+        // Silently drop queued sends whose composer was cleared or
+        // whose peer changed while they waited behind an earlier send.
+        if (
+            !composePeerHash ||
+            !_hexEqual(props.selectedPeer?.destination_hash, composePeerHash) ||
+            !canSendMessage.value
+        ) {
+            return;
+        }
+        const job = await buildOutboundJobSnapshot();
+        if (!job) {
+            return;
+        }
+        // The snapshot awaits file/image/audio reads. Bail if the peer
+        // changed while they were in flight so jobs never mix peers.
+        if (!_hexEqual(props.selectedPeer?.destination_hash, composePeerHash)) {
+            return;
+        }
+        _outboundQueue.enqueue(job);
+        if (isSelfLxmfDestination(job.destinationHash)) {
+            ToastUtils.info(t("messages.self_notes_toast"));
+        }
+        emit("outbound-compose-enqueued", {
+            peerHash: job.destinationHash,
+            previewText: job.text,
+            title: "",
+            fields: job.fields || {},
+            pendingHash: job.pendingHash,
+        });
+        clearComposeAfterEnqueue();
+        nextTick(() => {
+            adjustTextareaHeight();
+            scrollMessagesToBottom();
+        });
+    } catch (e) {
+        console.error(e);
+        const msg = e?.response?.data?.message ?? e?.message ?? "failed to prepare message";
+        DialogUtils.alert(msg);
+    }
+}
+
+async function _executeOutboundSendJob(job) {
+    try {
+        if (job.cancelled || job.dropped || _unmounted) {
+            return;
+        }
+        job.pendingHash = null;
+        if (job.canOptimisticPending) {
+            const pendingHash = `pending-${uuidv4()}`;
+            job.pendingHash = pendingHash;
+            _outboundJobsByPendingHash.set(pendingHash, job);
+            const pendingFields = {};
+            if (job.images.length > 0) {
+                const previewUrl = job.imagePreviewUrls[0] || lxmfDataUrlFromOutboundJobImage(job.images[0]);
+                pendingFields.image = {
+                    image_type: job.images[0].image_type,
+                    image_size: job.images[0].image_size,
+                    _preview_url: previewUrl,
                 };
             }
-
-            const contentSize = text.length;
-            const totalMessageSize = contentSize + fileAttachmentsTotalSize + imageTotalSize + audioTotalSize;
-
-            if (totalMessageSize > 1000 * 900) {
-                if (
-                    !(await DialogUtils.confirm(
-                        this.$t("messages.send_oversized_confirm", { size: this.formatBytes(totalMessageSize) })
-                    ))
-                ) {
-                    return null;
-                }
-            }
-
-            const canOptimisticPending =
-                this.newMessageFiles.length === 0 &&
-                this.newMessageAudio == null &&
-                this.newMessageTelemetry == null &&
-                this.newMessageImages.length <= 1;
-
-            return {
-                destinationHash,
-                deliveryMethod,
-                text,
-                fields,
-                images,
-                imagePreviewUrls: [...this.newMessageImageUrls],
-                replyToHash,
-                replyQuotedContent,
-                myLxmfAddressHash: this.myLxmfAddressHash,
-                canOptimisticPending,
-                cancelKey: this._outboundPendingMatchKey({
-                    destination_hash: destinationHash,
-                    content: text,
-                    reply_to_hash: replyToHash,
-                    fields,
-                }),
+            const needsPathfinding = pathNeedsRefresh(peerPathSnapshot.value);
+            const pendingMessage = {
+                hash: pendingHash,
+                content: job.text,
+                state: "sending",
+                progress: 0,
+                created_at: new Date().toISOString(),
+                destination_hash: job.destinationHash,
+                source_hash: job.myLxmfAddressHash,
+                fields: Object.keys(pendingFields).length > 0 ? pendingFields : undefined,
+                reply_to_hash: job.replyToHash,
+                _pendingPathfinding: needsPathfinding,
             };
-        },
-        async sendMessage() {
-            if (!this.canSendMessage) {
-                return;
-            }
-            if (!this.selectedPeer) {
-                return;
-            }
-            // Pin the peer this send was started for. A queued click must not
-            // snapshot a cleared composer or a different peer's restored draft.
-            const composePeerHash = this.selectedPeer.destination_hash;
-            this._sendMessageChain = (this._sendMessageChain || Promise.resolve()).then(() =>
-                this._enqueueOutboundFromCompose(composePeerHash)
-            );
-            await this._sendMessageChain;
-        },
-        isSelfLxmfDestination(peerHash) {
-            if (!peerHash || typeof peerHash !== "string") {
-                return false;
-            }
-            const mine = (this.myLxmfAddressHash || "").toLowerCase();
-            const identity = (this.config?.identity_hash || "").toLowerCase();
-            const peer = peerHash.toLowerCase();
-            return (mine && peer === mine) || (identity && peer === identity);
-        },
-        async _enqueueOutboundFromCompose(composePeerHash) {
-            try {
-                // Silently drop queued sends whose composer was cleared or
-                // whose peer changed while they waited behind an earlier send.
-                if (
-                    !composePeerHash ||
-                    !this._hexEqual(this.selectedPeer?.destination_hash, composePeerHash) ||
-                    !this.canSendMessage
-                ) {
-                    return;
-                }
-                const job = await this.buildOutboundJobSnapshot();
-                if (!job) {
-                    return;
-                }
-                // The snapshot awaits file/image/audio reads. Bail if the peer
-                // changed while they were in flight so jobs never mix peers.
-                if (!this._hexEqual(this.selectedPeer?.destination_hash, composePeerHash)) {
-                    return;
-                }
-                this._outboundQueue.enqueue(job);
-                if (this.isSelfLxmfDestination(job.destinationHash)) {
-                    ToastUtils.info(this.$t("messages.self_notes_toast"));
-                }
-                this.$emit("outbound-compose-enqueued", {
-                    peerHash: job.destinationHash,
-                    previewText: job.text,
-                    title: "",
-                    fields: job.fields || {},
-                    pendingHash: job.pendingHash,
+            if (!_outboundPendingAlreadySatisfied(pendingMessage)) {
+                _pushChatItem({
+                    type: "lxmf_message",
+                    lxmf_message: pendingMessage,
+                    is_outbound: true,
                 });
-                this.clearComposeAfterEnqueue();
-                this.$nextTick(() => {
-                    this.adjustTextareaHeight();
-                    this.scrollMessagesToBottom();
-                });
-            } catch (e) {
-                console.error(e);
-                const msg = e?.response?.data?.message ?? e?.message ?? "failed to prepare message";
-                DialogUtils.alert(msg);
+                _invalidateDisplayGroupsCache();
             }
-        },
-        async _executeOutboundSendJob(job) {
-            try {
-                if (job.cancelled || job.dropped || this._unmounted) {
-                    return;
-                }
-                job.pendingHash = null;
-                if (job.canOptimisticPending) {
-                    const pendingHash = `pending-${uuidv4()}`;
-                    job.pendingHash = pendingHash;
-                    this._outboundJobsByPendingHash.set(pendingHash, job);
-                    const pendingFields = {};
-                    if (job.images.length > 0) {
-                        const previewUrl =
-                            job.imagePreviewUrls[0] || this.lxmfDataUrlFromOutboundJobImage(job.images[0]);
-                        pendingFields.image = {
-                            image_type: job.images[0].image_type,
-                            image_size: job.images[0].image_size,
-                            _preview_url: previewUrl,
-                        };
-                    }
-                    const needsPathfinding = pathNeedsRefresh(this.peerPathSnapshot);
-                    const pendingMessage = {
-                        hash: pendingHash,
-                        content: job.text,
-                        state: "sending",
-                        progress: 0,
-                        created_at: new Date().toISOString(),
-                        destination_hash: job.destinationHash,
-                        source_hash: job.myLxmfAddressHash,
-                        fields: Object.keys(pendingFields).length > 0 ? pendingFields : undefined,
-                        reply_to_hash: job.replyToHash,
-                        _pendingPathfinding: needsPathfinding,
-                    };
-                    if (!this._outboundPendingAlreadySatisfied(pendingMessage)) {
-                        this._pushChatItem({
-                            type: "lxmf_message",
-                            lxmf_message: pendingMessage,
-                            is_outbound: true,
-                        });
-                        this._invalidateDisplayGroupsCache();
-                    }
-                    this.$nextTick(() => {
-                        this.scrollMessagesToBottom();
-                    });
-                }
+            nextTick(() => {
+                scrollMessagesToBottom();
+            });
+        }
 
-                if (job.cancelled || job.dropped) {
-                    this.removePendingOutboundPlaceholder(job.pendingHash);
-                    return;
-                }
+        if (job.cancelled || job.dropped) {
+            removePendingOutboundPlaceholder(job.pendingHash);
+            return;
+        }
 
-                // Warm a stale/missing path before the blocking backend path wait.
-                // Propagated delivery needs the preferred propagation node path.
-                if (job.deliveryMethod === "propagated") {
-                    const propHash = useConfigStore().config?.lxmf_preferred_propagation_node_destination_hash;
-                    if (propHash && typeof propHash === "string" && propHash.length === 32) {
-                        try {
-                            await warmPathIfNeeded(window.api, propHash, null);
-                        } catch (pathError) {
-                            console.error(pathError);
-                        }
-                    }
-                } else {
-                    try {
-                        await warmPathIfNeeded(window.api, job.destinationHash, this.peerPathSnapshot);
-                        await this.refreshPeerPath({ warm: false });
-                    } catch (pathError) {
-                        console.error(pathError);
-                    }
-                }
-
-                if (job.images.length === 0) {
-                    const response = await window.api.post(apiPath("/lxmf-messages/send"), {
-                        delivery_method: job.deliveryMethod,
-                        lxmf_message: {
-                            destination_hash: job.destinationHash,
-                            content: job.text,
-                            reply_to_hash: job.replyToHash,
-                            reply_quoted_content: job.replyQuotedContent || null,
-                            fields: job.fields,
-                        },
-                    });
-
-                    if (job.cancelled) {
-                        await this._cancelOutboundByHash(response.data.lxmf_message.hash);
-                        this.removePendingOutboundPlaceholder(job.pendingHash);
-                        return;
-                    }
-                    if (job.dropped || this._unmounted) {
-                        // The view went away mid-send. The backend already
-                        // accepted the message so it must not be cancelled.
-                        return;
-                    }
-                    job.messageHash = response.data.lxmf_message.hash;
-                    this._absorbOutboundSendResponse(job, response.data.lxmf_message);
-                } else {
-                    const firstImage = job.images[0];
-                    const firstFields = {
-                        ...job.fields,
-                        image: { image_type: firstImage.image_type, image_bytes: firstImage.image_bytes },
-                    };
-
-                    const response = await window.api.post(apiPath("/lxmf-messages/send"), {
-                        delivery_method: job.deliveryMethod,
-                        lxmf_message: {
-                            destination_hash: job.destinationHash,
-                            content: job.text,
-                            reply_to_hash: job.replyToHash,
-                            reply_quoted_content: job.replyQuotedContent || null,
-                            fields: firstFields,
-                        },
-                    });
-
-                    if (job.cancelled) {
-                        await this._cancelOutboundByHash(response.data.lxmf_message.hash);
-                        this.removePendingOutboundPlaceholder(job.pendingHash);
-                        return;
-                    }
-                    if (job.dropped || this._unmounted) {
-                        // Accepted by the backend. Leave it sent.
-                        return;
-                    }
-                    job.messageHash = response.data.lxmf_message.hash;
-                    this._absorbOutboundSendResponse(job, response.data.lxmf_message);
-
-                    for (let i = 1; i < job.images.length; i++) {
-                        if (job.cancelled || job.dropped) {
-                            break;
-                        }
-                        const image = job.images[i];
-                        const subsequentFields = {
-                            image: { image_type: image.image_type, image_bytes: image.image_bytes },
-                        };
-
-                        try {
-                            const subResponse = await window.api.post(apiPath("/lxmf-messages/send"), {
-                                delivery_method: job.deliveryMethod,
-                                lxmf_message: {
-                                    destination_hash: job.destinationHash,
-                                    content: "",
-                                    fields: subsequentFields,
-                                },
-                            });
-
-                            if (!this.isLxmfMessageInUi(subResponse.data.lxmf_message.hash)) {
-                                this._pushChatItem({
-                                    type: "lxmf_message",
-                                    lxmf_message: this.normalizeLxmfMessage(subResponse.data.lxmf_message, true),
-                                    is_outbound: true,
-                                });
-                                this._invalidateDisplayGroupsCache();
-                            }
-                        } catch (subError) {
-                            console.error(`Failed to send image ${i + 1}:`, subError);
-                            // Surface the lost image as a retryable failed
-                            // bubble instead of a toast that forgets it. The
-                            // synthetic single image job carries the bytes so
-                            // retry can re-send them.
-                            const failedImageJob = {
-                                destinationHash: job.destinationHash,
-                                deliveryMethod: job.deliveryMethod,
-                                text: "",
-                                fields: {},
-                                images: [{ ...image }],
-                                imagePreviewUrls: job.imagePreviewUrls?.[i] ? [job.imagePreviewUrls[i]] : [],
-                                replyToHash: null,
-                                replyQuotedContent: null,
-                                myLxmfAddressHash: job.myLxmfAddressHash,
-                                canOptimisticPending: false,
-                                cancelKey: null,
-                                cancelled: false,
-                                dropped: false,
-                                messageHash: null,
-                                pendingHash: null,
-                            };
-                            this._failPendingOutboundPlaceholder(failedImageJob, subError);
-                        }
-                    }
-                }
-
-                this.scrollMessagesToBottom();
-                this.refreshPeerPath({ warm: false });
-            } catch (e) {
-                this._failPendingOutboundPlaceholder(job, e);
-                const message = e.response?.data?.message ?? "failed to send message";
-                DialogUtils.alert(message);
-                await this._maybeShowDeliveryHelptips(job.destinationHash, "send_failed", {
-                    diagnostics: e.response?.data?.diagnostics,
-                    status: e.response?.status,
-                    message,
-                });
-                console.log(e);
-            }
-        },
-        async _cancelOutboundByHash(messageHash) {
-            if (!messageHash || this._isPendingOutboundHash(messageHash)) {
-                return;
-            }
-            try {
-                const response = await window.api.post(apiPath(`/lxmf-messages/${messageHash}/cancel`));
-                const lxmfMessage = response.data.lxmf_message;
-                if (lxmfMessage) {
-                    this.onLxmfMessageUpdated(lxmfMessage);
-                }
-            } catch (e) {
-                console.error(e);
-            }
-        },
-        async cancelSendingMessage(chatItem) {
-            const lxmfMessage = chatItem?.lxmf_message;
-            const lxmfMessageHash = lxmfMessage?.hash;
-            if (!lxmfMessageHash) {
-                return;
-            }
-
-            chatItem.is_actions_expanded = false;
-            this.messageContextMenu.show = false;
-
-            const cancelMatch = {
-                pendingHash: this._isPendingOutboundHash(lxmfMessageHash) ? lxmfMessageHash : null,
-                messageHash: !this._isPendingOutboundHash(lxmfMessageHash) ? lxmfMessageHash : null,
-                cancelKey: this._outboundPendingMatchKey(lxmfMessage),
-            };
-            this._outboundQueue.cancelJob(cancelMatch);
-
-            if (this._isPendingOutboundHash(lxmfMessageHash)) {
-                this.removePendingOutboundPlaceholder(lxmfMessageHash);
-                return;
-            }
-
-            if (!this.canCancelOutboundSend(chatItem)) {
-                return;
-            }
-
-            try {
-                const response = await window.api.post(apiPath(`/lxmf-messages/${lxmfMessageHash}/cancel`));
-                const updated = response.data.lxmf_message;
-                if (updated) {
-                    this.onLxmfMessageUpdated(updated);
-                }
-            } catch (e) {
-                const message = e.response?.data?.message ?? "failed to cancel message";
-                DialogUtils.alert(message);
-                console.log(e);
-            }
-        },
-        async retrySendingMessage(chatItem) {
-            const hash = chatItem.lxmf_message.hash;
-
-            if (!this._isPendingOutboundHash(hash)) {
-                // server-backed items: attachments were stripped from the
-                // stored fields blob sent to the UI, so the backend must
-                // rebuild them from the original message row
+        // Warm a stale/missing path before the blocking backend path wait.
+        // Propagated delivery needs the preferred propagation node path.
+        if (job.deliveryMethod === "propagated") {
+            const propHash = useConfigStore().config?.lxmf_preferred_propagation_node_destination_hash;
+            if (propHash && typeof propHash === "string" && propHash.length === 32) {
                 try {
-                    const response = await window.api.post(apiPath(`/lxmf-messages/${hash}/resend`));
-                    this.chatItems = this.chatItems.filter((item) => {
-                        return !this._hexEqual(item.lxmf_message?.hash, hash);
-                    });
-                    if (!this.isLxmfMessageInUi(response.data.lxmf_message.hash)) {
-                        this._pushChatItem({
-                            type: "lxmf_message",
-                            lxmf_message: this.normalizeLxmfMessage(response.data.lxmf_message, true),
-                            is_outbound: true,
-                        });
-                    }
-                    this._invalidateDisplayGroupsCache();
-                    this.scrollMessagesToBottom();
-                } catch (e) {
-                    const message = e.response?.data?.message ?? "failed to send message";
-                    DialogUtils.alert(message);
-                    console.log(e);
+                    await warmPathIfNeeded(window.api, propHash, null);
+                } catch (pathError) {
+                    console.error(pathError);
                 }
-                return;
             }
-
-            const storedJob = this._outboundJobsByPendingHash.get(hash);
-            if (!storedJob) {
-                // The placeholder only carries preview fields, never the real
-                // attachment bytes. Without the original job there is nothing
-                // honest to resend, so keep the bubble and explain.
-                DialogUtils.alert(this.$t("messages.retry_unavailable"));
-                return;
-            }
-            if (this._retryingPendingHashes.has(hash)) {
-                return;
-            }
-            this._retryingPendingHashes.add(hash);
+        } else {
             try {
-                const retryJob = {
-                    destinationHash: storedJob.destinationHash,
-                    deliveryMethod: storedJob.deliveryMethod,
-                    text: storedJob.text,
-                    fields: { ...(storedJob.fields || {}) },
-                    images: (storedJob.images || []).map((image) => ({ ...image })),
-                    imagePreviewUrls: [...(storedJob.imagePreviewUrls || [])],
-                    replyToHash: storedJob.replyToHash,
-                    replyQuotedContent: storedJob.replyQuotedContent,
-                    myLxmfAddressHash: storedJob.myLxmfAddressHash,
-                    canOptimisticPending: storedJob.canOptimisticPending,
-                    cancelKey: storedJob.cancelKey,
-                    cancelled: false,
-                    dropped: false,
-                    messageHash: null,
-                    pendingHash: null,
-                };
-                this._outboundQueue.enqueue(retryJob);
-                // The replacement is queued, so the failed bubble can go.
-                this._outboundJobsByPendingHash.delete(hash);
-                await this.deleteChatItem(chatItem, false);
-                this.scrollMessagesToBottom();
-            } finally {
-                this._retryingPendingHashes.delete(hash);
+                await warmPathIfNeeded(window.api, job.destinationHash, peerPathSnapshot.value);
+                await refreshPeerPath({ warm: false });
+            } catch (pathError) {
+                console.error(pathError);
             }
-        },
-        async retryAllFailedOrCancelledMessages() {
-            const failedItems = this.selectedPeerChatItems.filter(
-                (item) => item.is_outbound && ["failed", "cancelled"].includes(item.lxmf_message?.state)
-            );
-            if (failedItems.length === 0) return;
+        }
 
-            if (!(await DialogUtils.confirm(this.$t("messages.retry_failed_confirm", { count: failedItems.length })))) {
-                return;
-            }
-
-            for (const item of failedItems) {
-                await this.retrySendingMessage(item);
-            }
-        },
-        locationSettingsToastAction() {
-            return {
-                label: this.$t("common.configure"),
-                handler: () => this.$router.push({ name: "settings", query: { section: "location" } }),
-            };
-        },
-        async shareLocation() {
-            const toastKey = "location_share";
-            try {
-                if (this.config?.location_source === "disabled") {
-                    ToastUtils.show(this.$t("messages.location_disabled"), "error", 8000, toastKey, {
-                        label: this.$t("common.configure"),
-                        handler: () => this.$router.push({ name: "settings", query: { section: "location" } }),
-                    });
-                    return;
-                }
-
-                if (this.config?.location_source === "manual") {
-                    const lat = parseFloat(this.config.location_manual_lat);
-                    const lon = parseFloat(this.config.location_manual_lon);
-                    const alt = parseFloat(this.config.location_manual_alt);
-
-                    if (isNaN(lat) || isNaN(lon)) {
-                        ToastUtils.error("Invalid manual coordinates in settings", 5000, toastKey);
-                        return;
-                    }
-
-                    this.newMessageTelemetry = {
-                        latitude: lat,
-                        longitude: lon,
-                        altitude: isNaN(alt) ? 0 : alt,
-                        speed: 0,
-                        bearing: 0,
-                        accuracy: 0,
-                        last_update: Math.floor(Date.now() / 1000),
-                    };
-                    this.sendMessage();
-                    ToastUtils.success(this.$t("messages.location_sent"), 3000, toastKey);
-                    return;
-                }
-
-                if (this.config?.location_source === "android") {
-                    if (!isAndroidLocationSupported()) {
-                        ToastUtils.show(
-                            this.$t("messages.location_android_unavailable"),
-                            "error",
-                            8000,
-                            toastKey,
-                            this.locationSettingsToastAction()
-                        );
-                        return;
-                    }
-                    ToastUtils.loading(this.$t("messages.fetching_location"), 0, toastKey);
-                    try {
-                        const pos = await getAndroidPosition();
-                        this.newMessageTelemetry = {
-                            latitude: pos.latitude,
-                            longitude: pos.longitude,
-                            altitude: pos.altitude || 0,
-                            speed: (pos.speed || 0) * 3.6, // m/s to km/h
-                            bearing: pos.bearing || 0,
-                            accuracy: pos.accuracy || 0,
-                            last_update: Math.floor(pos.time ? pos.time / 1000 : Date.now() / 1000),
-                        };
-                        this.sendMessage();
-                        ToastUtils.success(this.$t("messages.location_sent"), 3000, toastKey);
-                    } catch (err) {
-                        const key =
-                            err?.code === "permission_denied"
-                                ? "messages.location_permission_denied"
-                                : err?.code === "location_disabled"
-                                  ? "messages.location_service_off"
-                                  : "messages.location_failed";
-                        ToastUtils.show(this.$t(key), "error", 8000, toastKey, this.locationSettingsToastAction());
-                    }
-                    return;
-                }
-
-                if (!navigator.geolocation) {
-                    DialogUtils.alert(this.$t("map.geolocation_not_supported"));
-                    return;
-                }
-
-                ToastUtils.loading(this.$t("messages.fetching_location"), 0, toastKey);
-
-                navigator.geolocation.getCurrentPosition(
-                    (position) => {
-                        this.newMessageTelemetry = {
-                            latitude: position.coords.latitude,
-                            longitude: position.coords.longitude,
-                            altitude: position.coords.altitude || 0,
-                            speed: (position.coords.speed || 0) * 3.6, // m/s to km/h
-                            bearing: position.coords.heading || 0,
-                            accuracy: position.coords.accuracy || 0,
-                            last_update: Math.floor(Date.now() / 1000),
-                        };
-                        this.sendMessage();
-                        ToastUtils.success(this.$t("messages.location_sent"), 3000, toastKey);
-                    },
-                    () => {
-                        ToastUtils.show(
-                            this.$t("messages.location_failed"),
-                            "error",
-                            8000,
-                            toastKey,
-                            this.locationSettingsToastAction()
-                        );
-                    },
-                    {
-                        enableHighAccuracy: true,
-                        timeout: 30000,
-                        maximumAge: 0,
-                    }
-                );
-            } catch (e) {
-                console.log(e);
-                ToastUtils.error(`Error: ${e.message}`, 5000, toastKey);
-            }
-        },
-        async requestLocation() {
-            try {
-                if (!this.selectedPeer) return;
-
-                // Send a telemetry request command
-                await window.api.post(apiPath("/lxmf-messages/send"), {
-                    lxmf_message: {
-                        destination_hash: this.selectedPeer.destination_hash,
-                        content: "",
-                        fields: {
-                            commands: [{ "0x01": Math.floor(Date.now() / 1000) }],
-                        },
-                    },
-                });
-
-                ToastUtils.success(this.$t("messages.location_request_sent"));
-            } catch (e) {
-                console.log(e);
-                ToastUtils.error(this.$t("messages.failed_send_location_request"));
-            }
-        },
-        normalizeSidebandCommandKey(key) {
-            return normalizeSidebandCommandKeyHelper(key);
-        },
-        parseCommandOrRequestText(text) {
-            const trimmed = String(text || "").trim();
-            const nowTs = Math.floor(Date.now() / 1000);
-
-            if (!trimmed) {
-                // Keep old behavior for empty input: telemetry/location request.
-                return [{ "0x01": nowTs }];
-            }
-
-            if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-                const parsed = JSON.parse(trimmed);
-                const list = Array.isArray(parsed) ? parsed : [parsed];
-                const out = [];
-                for (const cmd of list) {
-                    if (!cmd || typeof cmd !== "object" || Array.isArray(cmd)) {
-                        continue;
-                    }
-                    const mapped = {};
-                    for (const [k, v] of Object.entries(cmd)) {
-                        const normalized = this.normalizeSidebandCommandKey(k);
-                        if (!normalized) {
-                            continue;
-                        }
-                        mapped[normalized] = v;
-                    }
-                    if (Object.keys(mapped).length > 0) {
-                        out.push(mapped);
-                    }
-                }
-                if (out.length === 0) {
-                    throw new Error("No valid command keys found");
-                }
-                return out;
-            }
-
-            const firstSpace = trimmed.search(/\s/);
-            const keyToken = firstSpace === -1 ? trimmed : trimmed.slice(0, firstSpace);
-            const arg = firstSpace === -1 ? "" : trimmed.slice(firstSpace + 1).trim();
-            const key = this.normalizeSidebandCommandKey(keyToken);
-            if (!key) {
-                return [{ "0x00": trimmed }];
-            }
-
-            if (key === "0x01") {
-                // request/location_request/telemetry_request
-                return [{ "0x01": arg ? Number.parseInt(arg, 10) || nowTs : nowTs }];
-            }
-            if (key === "0x02" || key === "0x04") {
-                return [{ [key]: arg ? arg.toLowerCase() !== "false" : true }];
-            }
-            if (key === "0x03") {
-                return [{ "0x03": arg || "ping" }];
-            }
-            if (key === "0x00") {
-                return [{ "0x00": arg || trimmed }];
-            }
-            return [{ [key]: arg || true }];
-        },
-        onComposerSendClick() {
-            if (this.pendingSendAsCommandOrRequest) {
-                void this.sendCommandOrRequest();
-                return;
-            }
-            void this.sendMessage();
-        },
-        toggleLocationActionMenu() {
-            this.showLocationActionMenu = !this.showLocationActionMenu;
-        },
-        closeLocationActionMenu() {
-            this.showLocationActionMenu = false;
-        },
-        toggleMobileAttachmentMenu() {
-            this.showMobileAttachmentMenu = !this.showMobileAttachmentMenu;
-            if (!this.showMobileAttachmentMenu) {
-                this.mobileImageQualityOpen = false;
-            }
-        },
-        closeMobileAttachmentMenu() {
-            this.showMobileAttachmentMenu = false;
-            this.mobileImageQualityOpen = false;
-        },
-        onMobileAttachImageQuality(quality) {
-            this.closeMobileAttachmentMenu();
-            this.$refs["add-image-button"].addImage(quality);
-        },
-        onMobileAttachVideo() {
-            this.closeMobileAttachmentMenu();
-            this.$refs["video-input"].click();
-        },
-        onMobileAttachFiles() {
-            this.closeMobileAttachmentMenu();
-            this.addFilesToMessage();
-        },
-        onMobileShareLocation() {
-            this.closeMobileAttachmentMenu();
-            this.selectSendLocation();
-        },
-        onMobileRequestLocation() {
-            this.closeMobileAttachmentMenu();
-            this.selectRequestLocation();
-        },
-        onMobileTranslate() {
-            this.closeMobileAttachmentMenu();
-            this.toggleComposeTranslateTargetBar();
-        },
-        async selectSendLocation() {
-            this.closeLocationActionMenu();
-            await this.shareLocation();
-        },
-        async selectRequestLocation() {
-            this.closeLocationActionMenu();
-            await this.requestLocation();
-        },
-        enableNextSendAsCommandOrRequest() {
-            this.pendingSendAsCommandOrRequest = true;
-        },
-        async sendCommandOrRequest() {
-            try {
-                if (!this.selectedPeer) return;
-                const commands = this.parseCommandOrRequestText(this.newMessageText);
-                await window.api.post(apiPath("/lxmf-messages/send"), {
-                    lxmf_message: {
-                        destination_hash: this.selectedPeer.destination_hash,
-                        content: "",
-                        fields: { commands },
-                    },
-                });
-                this.newMessageText = "";
-                this.pendingSendAsCommandOrRequest = false;
-                ToastUtils.success("Command or request sent");
-            } catch (e) {
-                console.log(e);
-                ToastUtils.error(`Failed to send command/request: ${e.message}`);
-            }
-        },
-        viewLocationOnMap(location) {
-            // navigate to map and center on location
-            this.$router.push({
-                name: "map",
-                query: {
-                    lat: location.latitude,
-                    lon: location.longitude,
-                    zoom: 15,
+        if (job.images.length === 0) {
+            const response = await window.api.post(apiPath("/lxmf-messages/send"), {
+                delivery_method: job.deliveryMethod,
+                lxmf_message: {
+                    destination_hash: job.destinationHash,
+                    content: job.text,
+                    reply_to_hash: job.replyToHash,
+                    reply_quoted_content: job.replyQuotedContent || null,
+                    fields: job.fields,
                 },
             });
-        },
-        openMapShareFromParsed(parsed) {
-            if (!parsed) {
-                return;
-            }
-            const query = {
-                lat: String(parsed.lat),
-                lon: String(parsed.lon),
-                zoom: String(parsed.zoom),
-            };
-            if (parsed.layers) {
-                query.layers = parsed.layers;
-            }
-            if (parsed.label) {
-                query.label = parsed.label;
-            }
-            this.$router.push({
-                name: "map",
-                query,
-            });
-        },
-        async copyMapShareUri(uri) {
-            if (!uri) {
-                return;
-            }
-            const ok = await copyTextToClipboard(uri);
-            if (ok) {
-                ToastUtils.success(this.$t("messages.map_link_copied"));
-            } else {
-                ToastUtils.error(this.$t("messages.clipboard_write_unavailable"));
-            }
-        },
-        async openRelayShareFromParsed(parsed) {
-            if (!parsed) {
-                return;
-            }
-            if (useConfigStore().config?.rrc_enabled === false) {
-                ToastUtils.warning(this.$t("messages.relay_link_disabled"));
-                return;
-            }
-            try {
-                const result = await applyRelayShareLink(parsed);
-                await this.$router.push({
-                    name: "relay-chat",
-                    query: {
-                        hub: result.hub_hash,
-                        ...(result.room ? { room: result.room } : {}),
-                    },
-                });
-                ToastUtils.success(this.$t("messages.relay_link_opened"));
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("messages.relay_link_failed"));
-            }
-        },
-        async copyRelayShareUri(uri) {
-            if (!uri) {
-                return;
-            }
-            const ok = await copyTextToClipboard(uri);
-            if (ok) {
-                ToastUtils.success(this.$t("messages.relay_link_copied"));
-            } else {
-                ToastUtils.error(this.$t("messages.clipboard_write_unavailable"));
-            }
-        },
-        isTelemetryOnly(msg) {
-            return isTelemetryOnlyMessage(msg);
-        },
-        hasRenderableContent(msg) {
-            return messageHasRenderableContent(msg);
-        },
-        hasFileAttachments(msg) {
-            return messageHasFileAttachments(msg);
-        },
-        hasMessageBubble(chatItem) {
-            return computeHasMessageBubble(chatItem, (item) => this.shouldHideAutoImageCaption(item));
-        },
-        isFileOnlyMessage(chatItem) {
-            return computeIsFileOnlyMessage(chatItem, (item) => this.shouldHideAutoImageCaption(item));
-        },
-        isImageOnlyMessage(chatItem) {
-            return computeIsImageOnlyMessage(chatItem, (item) => this.shouldHideAutoImageCaption(item));
-        },
-        async toggleTracking() {
-            if (!this.selectedPeer) return;
-            const hash = this.selectedPeer.destination_hash;
-            try {
-                const response = await window.api.post(apiPath(`/telemetry/tracking/${hash}/toggle`), {
-                    is_tracking: !this.selectedPeer.is_tracking,
-                });
-                // Emit event to parent to update peer status
-                this.$emit("update-peer-tracking", {
-                    destination_hash: hash,
-                    is_tracking: response.data.is_tracking,
-                });
-                ToastUtils.success(
-                    response.data.is_tracking ? this.$t("map.tracking_enabled") : this.$t("map.tracking_disabled")
-                );
-            } catch (e) {
-                console.error("Failed to toggle tracking", e);
-                ToastUtils.error(this.$t("map.failed_update_tracking"));
-            }
-        },
-        formatTimeAgo: function (datetimeString) {
-            // Using this.now ensures the computed value updates when the timer ticks
-            return this.now ? Utils.formatTimeAgo(datetimeString) : Utils.formatTimeAgo(datetimeString);
-        },
-        formatDateDividerLabel(dayKey) {
-            if (!dayKey || typeof dayKey !== "string") {
-                return "";
-            }
-            const p = dayKey.split("-").map((x) => parseInt(x, 10));
-            if (p.length !== 3 || p.some((n) => Number.isNaN(n))) {
-                return dayKey;
-            }
-            const d = new Date(p[0], p[1] - 1, p[2]);
-            if (Number.isNaN(d.getTime())) {
-                return dayKey;
-            }
-            const startOf = (dt) => {
-                const x = new Date(dt);
-                x.setHours(0, 0, 0, 0);
-                return x.getTime();
-            };
-            const today = new Date();
-            if (startOf(d) === startOf(today)) {
-                return this.$t("messages.date_divider_today");
-            }
-            const y = new Date(today);
-            y.setDate(y.getDate() - 1);
-            if (startOf(d) === startOf(y)) {
-                return this.$t("messages.date_divider_yesterday");
-            }
-            try {
-                const loc = typeof this.$i18n?.locale === "string" ? this.$i18n.locale : "en";
-                return new Intl.DateTimeFormat(loc, {
-                    weekday: "long",
-                    year: "numeric",
-                    month: "long",
-                    day: "numeric",
-                }).format(d);
-            } catch {
-                return dayKey;
-            }
-        },
-        formatDestinationHash(hash) {
-            return Utils.formatDestinationHash(hash);
-        },
-        async copyHash(hash) {
-            const ok = await copyTextToClipboard(hash);
-            if (ok) {
-                ToastUtils.success(this.$t("messages.hash_copied"));
-            } else {
-                ToastUtils.error(this.$t("messages.clipboard_write_unavailable"));
-            }
-        },
-        formatBytes: function (bytes) {
-            return Utils.formatBytes(bytes);
-        },
-        base64ByteLength(base64String) {
-            if (!base64String) {
-                return 0;
-            }
-            const padding = (base64String.match(/=+$/) || [""])[0].length;
-            return Math.floor((base64String.length * 3) / 4) - padding;
-        },
-        formatBase64Bytes(base64String) {
-            return this.formatBytes(this.base64ByteLength(base64String));
-        },
-        openConversationPopout() {
-            if (!this.selectedPeer) return;
-            const destinationHash = this.selectedPeer.destination_hash || "";
-            const encodedHash = encodeURIComponent(destinationHash);
-            const url = `${window.location.origin}${window.location.pathname}#/popout/messages/${encodedHash}`;
-            window.open(url, "_blank", "width=960,height=720,noopener");
-        },
-        async onStartCall() {
-            try {
-                await window.api.post(apiPath(`/telephone/call/${this.selectedPeer.destination_hash}`));
-            } catch (e) {
-                const message = e.response?.data?.message ?? this.$t("call.failed_to_initiate_call");
-                DialogUtils.alert(message);
-            }
-        },
-        collectImageFilesFromDataTransfer(dt) {
-            return collectImagesFromDataTransfer(dt);
-        },
-        attachPastedOrDroppedImageFiles(imageBlobs, idPrefix) {
-            const t = Date.now();
-            imageBlobs.forEach((file, idx) => {
-                let f = file;
-                const ext = (file.type.split("/")[1] || "png").replace("jpeg", "jpg");
-                if (!file.name || file.name === "image.png" || file.name === "image.jpeg") {
-                    f = new File([file], `${idPrefix}-${t}-${idx}.${ext}`, { type: file.type });
-                }
-                this.onImageSelected(f);
-            });
-        },
-        onMessagePaste(event) {
-            const imageBlobs = extractClipboardImageFiles(event);
-            if (imageBlobs.length === 0) {
-                return;
-            }
-            event.preventDefault();
-            this.attachPastedOrDroppedImageFiles(imageBlobs, "paste");
-        },
-        onComposerImageDragOver(event) {
-            event.preventDefault();
-            if (this.isTranslatingMessage) {
-                return;
-            }
-            if (event.dataTransfer) {
-                event.dataTransfer.dropEffect = "copy";
-            }
-            this.composerImageDropActive = true;
-        },
-        onComposerImageDragLeave(event) {
-            const el = event.currentTarget;
-            if (el && event.relatedTarget && el.contains(event.relatedTarget)) {
-                return;
-            }
-            this.composerImageDropActive = false;
-        },
-        onComposerImageDrop(event) {
-            this.composerImageDropActive = false;
-            if (this.isTranslatingMessage) {
-                return;
-            }
-            const dt = event.dataTransfer;
-            const imageFiles = this.collectImageFilesFromDataTransfer(dt);
-            if (imageFiles.length === 0) {
-                return;
-            }
-            this.attachPastedOrDroppedImageFiles(imageFiles, "drop");
-        },
-        async pasteFromClipboard() {
-            const result = await readTextFromClipboard();
-            if (!result.ok) {
-                if (result.code === "insecure_context") {
-                    ToastUtils.error(this.$t("messages.clipboard_read_requires_secure_context"));
-                } else {
-                    ToastUtils.error(this.$t("messages.failed_read_clipboard"));
-                }
-                return;
-            }
-            const text = result.text;
-            if (!text) {
-                return;
-            }
-            const input = this.$refs["message-input"];
-            if (!input) {
-                return;
-            }
-            const start = input.selectionStart;
-            const end = input.selectionEnd;
-            const currentText = this.newMessageText || "";
-            this.newMessageText = currentText.substring(0, start) + text + currentText.substring(end);
 
-            this.$nextTick(() => {
-                input.focus();
-                const newCursorPos = start + text.length;
-                input.setSelectionRange(newCursorPos, newCursorPos);
-                input.style.height = "auto";
-                input.style.height = Math.min(input.scrollHeight, 200) + "px";
-            });
-        },
-        onFileInputChange: function (event) {
-            const selectedFiles = Array.from(event.target.files || []);
-            for (const file of selectedFiles) {
-                const looksLikeImage =
-                    file?.type?.startsWith("image/") ||
-                    /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic|heif)$/i.test(file?.name || "");
-                if (looksLikeImage) {
-                    this.onImageSelected(file);
-                } else {
-                    this.newMessageFiles.push(file);
-                }
+            if (job.cancelled) {
+                await _cancelOutboundByHash(response.data.lxmf_message.hash);
+                removePendingOutboundPlaceholder(job.pendingHash);
+                return;
             }
-            event.target.value = null;
-        },
-        clearFileInput: function () {
-            this.$refs["file-input"].value = null;
-        },
-        async removeImageAttachment(index) {
-            // remove image
-            this.newMessageImages.splice(index, 1);
-            this.newMessageImageUrls.splice(index, 1);
-        },
-        onImageSelected: function (imageBlob) {
-            // update selected file
-            const index = this.newMessageImages.length;
-            this.newMessageImages.push(imageBlob);
-
-            // update image url when file is read
-            const fileReader = new FileReader();
-            fileReader.onload = (event) => {
-                this.newMessageImageUrls[index] = event.target.result;
+            if (job.dropped || _unmounted) {
+                // The view went away mid-send. The backend already
+                // accepted the message so it must not be cancelled.
+                return;
+            }
+            job.messageHash = response.data.lxmf_message.hash;
+            _absorbOutboundSendResponse(job, response.data.lxmf_message);
+        } else {
+            const firstImage = job.images[0];
+            const firstFields = {
+                ...job.fields,
+                image: { image_type: firstImage.image_type, image_bytes: firstImage.image_bytes },
             };
 
-            // convert image to data url
-            fileReader.readAsDataURL(imageBlob);
-        },
-        onStickerPickerClickOutside() {
-            this.isStickerPickerOpen = false;
-            this.stickerDropActive = false;
-            this.gifDropActive = false;
-        },
-        toggleStickerPicker() {
-            if (!this.isStickerPickerOpen) {
-                this.loadUserStickers();
-                this.emojiStickerTab = "emoji";
-            }
-            this.isStickerPickerOpen = !this.isStickerPickerOpen;
-        },
-        onEmojiPickerClick(event) {
-            const unicode = event?.detail?.unicode;
-            if (unicode) {
-                this.insertEmojiAtCaret(unicode);
-            }
-        },
-        insertEmojiAtCaret(emoji) {
-            const ta = this.$refs["message-input"];
-            const text = this.newMessageText ?? "";
-            if (!ta || typeof ta.selectionStart !== "number") {
-                this.newMessageText = text + emoji;
-                return;
-            }
-            const start = ta.selectionStart;
-            const end = ta.selectionEnd ?? start;
-            this.newMessageText = text.slice(0, start) + emoji + text.slice(end);
-            this.$nextTick(() => {
-                const el = this.$refs["message-input"];
-                if (!el) {
-                    return;
-                }
-                el.focus();
-                const pos = start + emoji.length;
-                el.setSelectionRange(pos, pos);
+            const response = await window.api.post(apiPath("/lxmf-messages/send"), {
+                delivery_method: job.deliveryMethod,
+                lxmf_message: {
+                    destination_hash: job.destinationHash,
+                    content: job.text,
+                    reply_to_hash: job.replyToHash,
+                    reply_quoted_content: job.replyQuotedContent || null,
+                    fields: firstFields,
+                },
             });
-        },
-        async loadUserStickers() {
-            try {
-                const r = await window.api.get(apiPath("/stickers"));
-                this.userStickers = r.data?.stickers ?? [];
-            } catch {
-                this.userStickers = [];
-            }
-            try {
-                const r = await window.api.get(apiPath("/sticker-packs"));
-                this.userStickerPacks = r.data?.packs ?? [];
-            } catch {
-                this.userStickerPacks = [];
-            }
-        },
-        stickerImageUrl(stickerId) {
-            return apiPath(`/stickers/${stickerId}/image`);
-        },
-        onStickerPanelDragOver(event) {
-            event.preventDefault();
-            if (event.dataTransfer) {
-                event.dataTransfer.dropEffect = "copy";
-            }
-            this.stickerDropActive = true;
-        },
-        onStickerPanelDragLeave(event) {
-            const el = event.currentTarget;
-            if (el && event.relatedTarget && el.contains(event.relatedTarget)) {
+
+            if (job.cancelled) {
+                await _cancelOutboundByHash(response.data.lxmf_message.hash);
+                removePendingOutboundPlaceholder(job.pendingHash);
                 return;
             }
-            this.stickerDropActive = false;
-        },
-        onStickerPanelDrop(event) {
-            event.preventDefault();
-            this.stickerDropActive = false;
-            const files = event.dataTransfer?.files;
-            if (files?.length) {
-                this.uploadStickerImageFiles(files);
-            }
-        },
-        triggerStickerUploadInput() {
-            const input = this.$refs["sticker-upload-input"];
-            if (input) input.click();
-        },
-        onStickerUploadInputChange(event) {
-            const files = event.target.files;
-            if (files?.length) {
-                this.uploadStickerImageFiles(files);
-            }
-            event.target.value = "";
-        },
-        mimeToStickerType(mime, name = "") {
-            const m = (mime || "").toLowerCase().split(";")[0].trim();
-            const map = {
-                "image/png": "png",
-                "image/jpeg": "jpeg",
-                "image/jpg": "jpeg",
-                "image/gif": "gif",
-                "image/webp": "webp",
-                "image/bmp": "bmp",
-                "image/x-ms-bmp": "bmp",
-                "video/webm": "webm",
-                "application/x-tgsticker": "tgs",
-            };
-            if (map[m]) {
-                return map[m];
-            }
-            const ext = (name.split(".").pop() || "").toLowerCase();
-            const extMap = {
-                png: "png",
-                jpg: "jpeg",
-                jpeg: "jpeg",
-                gif: "gif",
-                webp: "webp",
-                bmp: "bmp",
-                webm: "webm",
-                tgs: "tgs",
-            };
-            return extMap[ext] || null;
-        },
-        stickerTypeMaxBytes(type) {
-            if (type === "tgs") return 64 * 1024;
-            if (type === "webm") return 256 * 1024;
-            return 512 * 1024;
-        },
-        async uploadStickerImageFiles(fileList) {
-            const files = Array.from(fileList || []).filter((f) => f && f.size > 0);
-            if (files.length === 0) {
+            if (job.dropped || _unmounted) {
+                // Accepted by the backend. Leave it sent.
                 return;
             }
-            this.isStickerUploading = true;
-            let added = 0;
-            let dup = 0;
-            let failed = 0;
-            try {
-                for (const file of files) {
-                    const imageType = this.mimeToStickerType(file.type, file.name);
-                    if (!imageType) {
-                        ToastUtils.error(this.$t("stickers.unsupported_type"));
-                        failed++;
-                        continue;
-                    }
-                    if (file.size > this.stickerTypeMaxBytes(imageType)) {
-                        ToastUtils.error(this.$t("stickers.file_too_large"));
-                        failed++;
-                        continue;
-                    }
-                    try {
-                        const buf = await file.arrayBuffer();
-                        const imageBytes = Utils.arrayBufferToBase64(buf);
-                        const payload = {
-                            image_bytes: imageBytes,
-                            image_type: imageType,
-                            name: null,
-                        };
-                        if (imageType === "tgs" || imageType === "webm") {
-                            payload.strict = true;
-                        }
-                        if (this.activeStickerPackId !== null) {
-                            payload.pack_id = this.activeStickerPackId;
-                        }
-                        await window.api.post(apiPath("/stickers"), payload);
-                        added++;
-                    } catch (e) {
-                        const err = e?.response?.data?.error;
-                        if (err === "duplicate_sticker") {
-                            dup++;
-                        } else {
-                            failed++;
-                            console.error(e);
-                        }
-                    }
+            job.messageHash = response.data.lxmf_message.hash;
+            _absorbOutboundSendResponse(job, response.data.lxmf_message);
+
+            for (let i = 1; i < job.images.length; i++) {
+                if (job.cancelled || job.dropped) {
+                    break;
                 }
-                await this.loadUserStickers();
-                if (added > 0) {
-                    ToastUtils.success(this.$t("stickers.uploaded_count", { count: added }));
-                }
-                if (dup > 0 && added === 0 && failed === 0) {
-                    ToastUtils.info(this.$t("stickers.duplicate"));
-                } else if (dup > 0 && added > 0) {
-                    ToastUtils.info(this.$t("stickers.duplicate"));
-                }
-                if (failed > 0 && added === 0 && dup === 0) {
-                    ToastUtils.error(this.$t("stickers.save_failed"));
-                }
-            } finally {
-                this.isStickerUploading = false;
-            }
-        },
-        async addStickerFromLibrary(sticker) {
-            try {
-                const res = await stickersApi.getImage(sticker.id, {
-                    responseType: "blob",
-                });
-                const blob = res.data;
-                const ext = sticker.image_type === "jpeg" ? "jpg" : sticker.image_type;
-                const mime = blob.type || `image/${sticker.image_type}`;
-                const file = new File([blob], `sticker-${sticker.id}.${ext}`, { type: mime });
-                this.onImageSelected(file);
-                this.isStickerPickerOpen = false;
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("stickers.save_failed"));
-            }
-        },
-        async saveMessageImageToStickers(chatItem) {
-            this.messageContextMenu.show = false;
-            const msg = chatItem.lxmf_message;
-            const img = msg.fields?.image;
-            if (!img) {
-                return;
-            }
-            let b64 = img.image_bytes;
-            if (!b64) {
+                const image = job.images[i];
+                const subsequentFields = {
+                    image: { image_type: image.image_type, image_bytes: image.image_bytes },
+                };
+
                 try {
-                    const res = await lxmfMessagesApi.getAttachmentImage(msg.hash, {
-                        responseType: "arraybuffer",
+                    const subResponse = await window.api.post(apiPath("/lxmf-messages/send"), {
+                        delivery_method: job.deliveryMethod,
+                        lxmf_message: {
+                            destination_hash: job.destinationHash,
+                            content: "",
+                            fields: subsequentFields,
+                        },
                     });
-                    b64 = Utils.arrayBufferToBase64(res.data);
-                } catch (e) {
-                    console.error(e);
-                    ToastUtils.error(this.$t("stickers.save_failed"));
-                    return;
+
+                    if (!isLxmfMessageInUi(subResponse.data.lxmf_message.hash)) {
+                        _pushChatItem({
+                            type: "lxmf_message",
+                            lxmf_message: normalizeLxmfMessage(subResponse.data.lxmf_message, true),
+                            is_outbound: true,
+                        });
+                        _invalidateDisplayGroupsCache();
+                    }
+                } catch (subError) {
+                    console.error(`Failed to send image ${i + 1}:`, subError);
+                    // Surface the lost image as a retryable failed
+                    // bubble instead of a toast that forgets it. The
+                    // synthetic single image job carries the bytes so
+                    // retry can re-send them.
+                    const failedImageJob = {
+                        destinationHash: job.destinationHash,
+                        deliveryMethod: job.deliveryMethod,
+                        text: "",
+                        fields: {},
+                        images: [{ ...image }],
+                        imagePreviewUrls: job.imagePreviewUrls?.[i] ? [job.imagePreviewUrls[i]] : [],
+                        replyToHash: null,
+                        replyQuotedContent: null,
+                        myLxmfAddressHash: job.myLxmfAddressHash,
+                        canOptimisticPending: false,
+                        cancelKey: null,
+                        cancelled: false,
+                        dropped: false,
+                        messageHash: null,
+                        pendingHash: null,
+                    };
+                    _failPendingOutboundPlaceholder(failedImageJob, subError);
                 }
             }
-            const imageType = String(img.image_type || "png").replace(/^image\//, "");
-            try {
-                await window.api.post(apiPath("/stickers"), {
-                    image_bytes: b64,
-                    image_type: imageType,
-                    source_message_hash: msg.hash,
-                    name: null,
+        }
+
+        scrollMessagesToBottom();
+        refreshPeerPath({ warm: false });
+    } catch (e) {
+        _failPendingOutboundPlaceholder(job, e);
+        const message = e.response?.data?.message ?? "failed to send message";
+        DialogUtils.alert(message);
+        await _maybeShowDeliveryHelptips(job.destinationHash, "send_failed", {
+            diagnostics: e.response?.data?.diagnostics,
+            status: e.response?.status,
+            message,
+        });
+        console.log(e);
+    }
+}
+
+async function _cancelOutboundByHash(messageHash) {
+    if (!messageHash || _isPendingOutboundHash(messageHash)) {
+        return;
+    }
+    try {
+        const response = await window.api.post(apiPath(`/lxmf-messages/${messageHash}/cancel`));
+        const lxmfMessage = response.data.lxmf_message;
+        if (lxmfMessage) {
+            onLxmfMessageUpdated(lxmfMessage);
+        }
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+async function cancelSendingMessage(chatItem) {
+    const lxmfMessage = chatItem?.lxmf_message;
+    const lxmfMessageHash = lxmfMessage?.hash;
+    if (!lxmfMessageHash) {
+        return;
+    }
+
+    chatItem.is_actions_expanded = false;
+    messageContextMenu.show = false;
+
+    const cancelMatch = {
+        pendingHash: _isPendingOutboundHash(lxmfMessageHash) ? lxmfMessageHash : null,
+        messageHash: !_isPendingOutboundHash(lxmfMessageHash) ? lxmfMessageHash : null,
+        cancelKey: _outboundPendingMatchKey(lxmfMessage),
+    };
+    _outboundQueue.cancelJob(cancelMatch);
+
+    if (_isPendingOutboundHash(lxmfMessageHash)) {
+        removePendingOutboundPlaceholder(lxmfMessageHash);
+        return;
+    }
+
+    if (!canCancelOutboundSend(chatItem)) {
+        return;
+    }
+
+    try {
+        const response = await window.api.post(apiPath(`/lxmf-messages/${lxmfMessageHash}/cancel`));
+        const updated = response.data.lxmf_message;
+        if (updated) {
+            onLxmfMessageUpdated(updated);
+        }
+    } catch (e) {
+        const message = e.response?.data?.message ?? "failed to cancel message";
+        DialogUtils.alert(message);
+        console.log(e);
+    }
+}
+
+async function retrySendingMessage(chatItem) {
+    const hash = chatItem.lxmf_message.hash;
+
+    if (!_isPendingOutboundHash(hash)) {
+        // server-backed items: attachments were stripped from the
+        // stored fields blob sent to the UI, so the backend must
+        // rebuild them from the original message row
+        try {
+            const response = await window.api.post(apiPath(`/lxmf-messages/${hash}/resend`));
+            chatItems.value = chatItems.value.filter((item) => {
+                return !_hexEqual(item.lxmf_message?.hash, hash);
+            });
+            if (!isLxmfMessageInUi(response.data.lxmf_message.hash)) {
+                _pushChatItem({
+                    type: "lxmf_message",
+                    lxmf_message: normalizeLxmfMessage(response.data.lxmf_message, true),
+                    is_outbound: true,
                 });
-                ToastUtils.success(this.$t("stickers.saved"));
-                await this.loadUserStickers();
+            }
+            _invalidateDisplayGroupsCache();
+            scrollMessagesToBottom();
+        } catch (e) {
+            const message = e.response?.data?.message ?? "failed to send message";
+            DialogUtils.alert(message);
+            console.log(e);
+        }
+        return;
+    }
+
+    const storedJob = _outboundJobsByPendingHash.get(hash);
+    if (!storedJob) {
+        // The placeholder only carries preview fields, never the real
+        // attachment bytes. Without the original job there is nothing
+        // honest to resend, so keep the bubble and explain.
+        DialogUtils.alert(t("messages.retry_unavailable"));
+        return;
+    }
+    if (_retryingPendingHashes.has(hash)) {
+        return;
+    }
+    _retryingPendingHashes.add(hash);
+    try {
+        const retryJob = {
+            destinationHash: storedJob.destinationHash,
+            deliveryMethod: storedJob.deliveryMethod,
+            text: storedJob.text,
+            fields: { ...(storedJob.fields || {}) },
+            images: (storedJob.images || []).map((image) => ({ ...image })),
+            imagePreviewUrls: [...(storedJob.imagePreviewUrls || [])],
+            replyToHash: storedJob.replyToHash,
+            replyQuotedContent: storedJob.replyQuotedContent,
+            myLxmfAddressHash: storedJob.myLxmfAddressHash,
+            canOptimisticPending: storedJob.canOptimisticPending,
+            cancelKey: storedJob.cancelKey,
+            cancelled: false,
+            dropped: false,
+            messageHash: null,
+            pendingHash: null,
+        };
+        _outboundQueue.enqueue(retryJob);
+        // The replacement is queued, so the failed bubble can go.
+        _outboundJobsByPendingHash.delete(hash);
+        await deleteChatItem(chatItem, false);
+        scrollMessagesToBottom();
+    } finally {
+        _retryingPendingHashes.delete(hash);
+    }
+}
+
+async function retryAllFailedOrCancelledMessages() {
+    const failedItems = selectedPeerChatItems.value.filter(
+        (item) => item.is_outbound && ["failed", "cancelled"].includes(item.lxmf_message?.state)
+    );
+    if (failedItems.length === 0) return;
+
+    if (!(await DialogUtils.confirm(t("messages.retry_failed_confirm", { count: failedItems.length })))) {
+        return;
+    }
+
+    for (const item of failedItems) {
+        await retrySendingMessage(item);
+    }
+}
+
+function locationSettingsToastAction() {
+    return {
+        label: t("common.configure"),
+        handler: () => resolveRouter().push({ name: "settings", query: { section: "location" } }),
+    };
+}
+
+async function shareLocation() {
+    const toastKey = "location_share";
+    try {
+        if (props.config?.location_source === "disabled") {
+            ToastUtils.show(t("messages.location_disabled"), "error", 8000, toastKey, {
+                label: t("common.configure"),
+                handler: () => resolveRouter().push({ name: "settings", query: { section: "location" } }),
+            });
+            return;
+        }
+
+        if (props.config?.location_source === "manual") {
+            const lat = parseFloat(props.config.location_manual_lat);
+            const lon = parseFloat(props.config.location_manual_lon);
+            const alt = parseFloat(props.config.location_manual_alt);
+
+            if (isNaN(lat) || isNaN(lon)) {
+                ToastUtils.error("Invalid manual coordinates in settings", 5000, toastKey);
+                return;
+            }
+
+            newMessageTelemetry.value = {
+                latitude: lat,
+                longitude: lon,
+                altitude: isNaN(alt) ? 0 : alt,
+                speed: 0,
+                bearing: 0,
+                accuracy: 0,
+                last_update: Math.floor(Date.now() / 1000),
+            };
+            sendMessage();
+            ToastUtils.success(t("messages.location_sent"), 3000, toastKey);
+            return;
+        }
+
+        if (props.config?.location_source === "android") {
+            if (!isAndroidLocationSupported()) {
+                ToastUtils.show(
+                    t("messages.location_android_unavailable"),
+                    "error",
+                    8000,
+                    toastKey,
+                    locationSettingsToastAction()
+                );
+                return;
+            }
+            ToastUtils.loading(t("messages.fetching_location"), 0, toastKey);
+            try {
+                const pos = await getAndroidPosition();
+                newMessageTelemetry.value = {
+                    latitude: pos.latitude,
+                    longitude: pos.longitude,
+                    altitude: pos.altitude || 0,
+                    speed: (pos.speed || 0) * 3.6, // m/s to km/h
+                    bearing: pos.bearing || 0,
+                    accuracy: pos.accuracy || 0,
+                    last_update: Math.floor(pos.time ? pos.time / 1000 : Date.now() / 1000),
+                };
+                sendMessage();
+                ToastUtils.success(t("messages.location_sent"), 3000, toastKey);
+            } catch (err) {
+                const key =
+                    err?.code === "permission_denied"
+                        ? "messages.location_permission_denied"
+                        : err?.code === "location_disabled"
+                          ? "messages.location_service_off"
+                          : "messages.location_failed";
+                ToastUtils.show(t(key), "error", 8000, toastKey, locationSettingsToastAction());
+            }
+            return;
+        }
+
+        if (!navigator.geolocation) {
+            DialogUtils.alert(t("map.geolocation_not_supported"));
+            return;
+        }
+
+        ToastUtils.loading(t("messages.fetching_location"), 0, toastKey);
+
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                newMessageTelemetry.value = {
+                    latitude: position.coords.latitude,
+                    longitude: position.coords.longitude,
+                    altitude: position.coords.altitude || 0,
+                    speed: (position.coords.speed || 0) * 3.6, // m/s to km/h
+                    bearing: position.coords.heading || 0,
+                    accuracy: position.coords.accuracy || 0,
+                    last_update: Math.floor(Date.now() / 1000),
+                };
+                sendMessage();
+                ToastUtils.success(t("messages.location_sent"), 3000, toastKey);
+            },
+            () => {
+                ToastUtils.show(t("messages.location_failed"), "error", 8000, toastKey, locationSettingsToastAction());
+            },
+            {
+                enableHighAccuracy: true,
+                timeout: 30000,
+                maximumAge: 0,
+            }
+        );
+    } catch (e) {
+        console.log(e);
+        ToastUtils.error(`Error: ${e.message}`, 5000, toastKey);
+    }
+}
+
+async function requestLocation() {
+    try {
+        if (!props.selectedPeer) return;
+
+        // Send a telemetry request command
+        await window.api.post(apiPath("/lxmf-messages/send"), {
+            lxmf_message: {
+                destination_hash: props.selectedPeer.destination_hash,
+                content: "",
+                fields: {
+                    commands: [{ "0x01": Math.floor(Date.now() / 1000) }],
+                },
+            },
+        });
+
+        ToastUtils.success(t("messages.location_request_sent"));
+    } catch (e) {
+        console.log(e);
+        ToastUtils.error(t("messages.failed_send_location_request"));
+    }
+}
+
+function normalizeSidebandCommandKey(key) {
+    return normalizeSidebandCommandKeyHelper(key);
+}
+
+function parseCommandOrRequestText(text) {
+    const trimmed = String(text || "").trim();
+    const nowTs = Math.floor(Date.now() / 1000);
+
+    if (!trimmed) {
+        // Keep old behavior for empty input: telemetry/location request.
+        return [{ "0x01": nowTs }];
+    }
+
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+        const parsed = JSON.parse(trimmed);
+        const list = Array.isArray(parsed) ? parsed : [parsed];
+        const out = [];
+        for (const cmd of list) {
+            if (!cmd || typeof cmd !== "object" || Array.isArray(cmd)) {
+                continue;
+            }
+            const mapped = {};
+            for (const [k, v] of Object.entries(cmd)) {
+                const normalized = normalizeSidebandCommandKey(k);
+                if (!normalized) {
+                    continue;
+                }
+                mapped[normalized] = v;
+            }
+            if (Object.keys(mapped).length > 0) {
+                out.push(mapped);
+            }
+        }
+        if (out.length === 0) {
+            throw new Error("No valid command keys found");
+        }
+        return out;
+    }
+
+    const firstSpace = trimmed.search(/\s/);
+    const keyToken = firstSpace === -1 ? trimmed : trimmed.slice(0, firstSpace);
+    const arg = firstSpace === -1 ? "" : trimmed.slice(firstSpace + 1).trim();
+    const key = normalizeSidebandCommandKey(keyToken);
+    if (!key) {
+        return [{ "0x00": trimmed }];
+    }
+
+    if (key === "0x01") {
+        // request/location_request/telemetry_request
+        return [{ "0x01": arg ? Number.parseInt(arg, 10) || nowTs : nowTs }];
+    }
+    if (key === "0x02" || key === "0x04") {
+        return [{ [key]: arg ? arg.toLowerCase() !== "false" : true }];
+    }
+    if (key === "0x03") {
+        return [{ "0x03": arg || "ping" }];
+    }
+    if (key === "0x00") {
+        return [{ "0x00": arg || trimmed }];
+    }
+    return [{ [key]: arg || true }];
+}
+
+function onComposerSendClick() {
+    if (pendingSendAsCommandOrRequest.value) {
+        void sendCommandOrRequest();
+        return;
+    }
+    void sendMessage();
+}
+
+function toggleLocationActionMenu() {
+    showLocationActionMenu.value = !showLocationActionMenu.value;
+}
+
+function closeLocationActionMenu() {
+    showLocationActionMenu.value = false;
+}
+
+function toggleMobileAttachmentMenu() {
+    showMobileAttachmentMenu.value = !showMobileAttachmentMenu.value;
+    if (!showMobileAttachmentMenu.value) {
+        mobileImageQualityOpen.value = false;
+    }
+}
+
+function closeMobileAttachmentMenu() {
+    showMobileAttachmentMenu.value = false;
+    mobileImageQualityOpen.value = false;
+}
+
+function onMobileAttachImageQuality(quality) {
+    closeMobileAttachmentMenu();
+    (getCurrentInstance() ?? ownerInstance)?.proxy?.addImageButton.value.addImage(quality);
+}
+
+function onMobileAttachVideo() {
+    closeMobileAttachmentMenu();
+    videoInput.value?.click();
+}
+
+function onMobileAttachFiles() {
+    closeMobileAttachmentMenu();
+    addFilesToMessage();
+}
+
+function onMobileShareLocation() {
+    closeMobileAttachmentMenu();
+    selectSendLocation();
+}
+
+function onMobileRequestLocation() {
+    closeMobileAttachmentMenu();
+    selectRequestLocation();
+}
+
+function onMobileTranslate() {
+    closeMobileAttachmentMenu();
+    toggleComposeTranslateTargetBar();
+}
+
+async function selectSendLocation() {
+    closeLocationActionMenu();
+    await shareLocation();
+}
+
+async function selectRequestLocation() {
+    closeLocationActionMenu();
+    await requestLocation();
+}
+
+function enableNextSendAsCommandOrRequest() {
+    pendingSendAsCommandOrRequest.value = true;
+}
+
+async function sendCommandOrRequest() {
+    try {
+        if (!props.selectedPeer) return;
+        const commands = parseCommandOrRequestText(newMessageText.value);
+        await window.api.post(apiPath("/lxmf-messages/send"), {
+            lxmf_message: {
+                destination_hash: props.selectedPeer.destination_hash,
+                content: "",
+                fields: { commands },
+            },
+        });
+        newMessageText.value = "";
+        pendingSendAsCommandOrRequest.value = false;
+        ToastUtils.success("Command or request sent");
+    } catch (e) {
+        console.log(e);
+        ToastUtils.error(`Failed to send command/request: ${e.message}`);
+    }
+}
+
+function viewLocationOnMap(location) {
+    // navigate to map and center on location
+    resolveRouter().push({
+        name: "map",
+        query: {
+            lat: location.latitude,
+            lon: location.longitude,
+            zoom: 15,
+        },
+    });
+}
+
+function openMapShareFromParsed(parsed) {
+    if (!parsed) {
+        return;
+    }
+    const query = {
+        lat: String(parsed.lat),
+        lon: String(parsed.lon),
+        zoom: String(parsed.zoom),
+    };
+    if (parsed.layers) {
+        query.layers = parsed.layers;
+    }
+    if (parsed.label) {
+        query.label = parsed.label;
+    }
+    resolveRouter().push({
+        name: "map",
+        query,
+    });
+}
+
+async function copyMapShareUri(uri) {
+    if (!uri) {
+        return;
+    }
+    const ok = await copyTextToClipboard(uri);
+    if (ok) {
+        ToastUtils.success(t("messages.map_link_copied"));
+    } else {
+        ToastUtils.error(t("messages.clipboard_write_unavailable"));
+    }
+}
+
+async function openRelayShareFromParsed(parsed) {
+    if (!parsed) {
+        return;
+    }
+    if (useConfigStore().config?.rrc_enabled === false) {
+        ToastUtils.warning(t("messages.relay_link_disabled"));
+        return;
+    }
+    try {
+        const result = await applyRelayShareLink(parsed);
+        await resolveRouter().push({
+            name: "relay-chat",
+            query: {
+                hub: result.hub_hash,
+                ...(result.room ? { room: result.room } : {}),
+            },
+        });
+        ToastUtils.success(t("messages.relay_link_opened"));
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("messages.relay_link_failed"));
+    }
+}
+
+async function copyRelayShareUri(uri) {
+    if (!uri) {
+        return;
+    }
+    const ok = await copyTextToClipboard(uri);
+    if (ok) {
+        ToastUtils.success(t("messages.relay_link_copied"));
+    } else {
+        ToastUtils.error(t("messages.clipboard_write_unavailable"));
+    }
+}
+
+function isTelemetryOnly(msg) {
+    return isTelemetryOnlyMessage(msg);
+}
+
+function hasRenderableContent(msg) {
+    return messageHasRenderableContent(msg);
+}
+
+function hasFileAttachments(msg) {
+    return messageHasFileAttachments(msg);
+}
+
+function hasMessageBubble(chatItem) {
+    return computeHasMessageBubble(chatItem, (item) => shouldHideAutoImageCaption(item));
+}
+
+function isFileOnlyMessage(chatItem) {
+    return computeIsFileOnlyMessage(chatItem, (item) => shouldHideAutoImageCaption(item));
+}
+
+function isImageOnlyMessage(chatItem) {
+    return computeIsImageOnlyMessage(chatItem, (item) => shouldHideAutoImageCaption(item));
+}
+
+async function toggleTracking() {
+    if (!props.selectedPeer) return;
+    const hash = props.selectedPeer.destination_hash;
+    try {
+        const response = await window.api.post(apiPath(`/telemetry/tracking/${hash}/toggle`), {
+            is_tracking: !props.selectedPeer.is_tracking,
+        });
+        // Emit event to parent to update peer status
+        emit("update-peer-tracking", {
+            destination_hash: hash,
+            is_tracking: response.data.is_tracking,
+        });
+        ToastUtils.success(response.data.is_tracking ? t("map.tracking_enabled") : t("map.tracking_disabled"));
+    } catch (e) {
+        console.error("Failed to toggle tracking", e);
+        ToastUtils.error(t("map.failed_update_tracking"));
+    }
+}
+
+function formatTimeAgo(datetimeString) {
+    // Using now.value ensures the computed value updates when the timer ticks
+    return now.value ? Utils.formatTimeAgo(datetimeString) : Utils.formatTimeAgo(datetimeString);
+}
+
+function formatDateDividerLabel(dayKey) {
+    if (!dayKey || typeof dayKey !== "string") {
+        return "";
+    }
+    const p = dayKey.split("-").map((x) => parseInt(x, 10));
+    if (p.length !== 3 || p.some((n) => Number.isNaN(n))) {
+        return dayKey;
+    }
+    const d = new Date(p[0], p[1] - 1, p[2]);
+    if (Number.isNaN(d.getTime())) {
+        return dayKey;
+    }
+    const startOf = (dt) => {
+        const x = new Date(dt);
+        x.setHours(0, 0, 0, 0);
+        return x.getTime();
+    };
+    const today = new Date();
+    if (startOf(d) === startOf(today)) {
+        return t("messages.date_divider_today");
+    }
+    const y = new Date(today);
+    y.setDate(y.getDate() - 1);
+    if (startOf(d) === startOf(y)) {
+        return t("messages.date_divider_yesterday");
+    }
+    try {
+        const loc = typeof getUiI18n()?.locale === "string" ? getUiI18n().locale : "en";
+        return new Intl.DateTimeFormat(loc, {
+            weekday: "long",
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+        }).format(d);
+    } catch {
+        return dayKey;
+    }
+}
+
+function formatDestinationHash(hash) {
+    return Utils.formatDestinationHash(hash);
+}
+
+async function copyHash(hash) {
+    const ok = await copyTextToClipboard(hash);
+    if (ok) {
+        ToastUtils.success(t("messages.hash_copied"));
+    } else {
+        ToastUtils.error(t("messages.clipboard_write_unavailable"));
+    }
+}
+
+function formatBytes(bytes) {
+    return Utils.formatBytes(bytes);
+}
+
+function base64ByteLength(base64String) {
+    if (!base64String) {
+        return 0;
+    }
+    const padding = (base64String.match(/=+$/) || [""])[0].length;
+    return Math.floor((base64String.length * 3) / 4) - padding;
+}
+
+function formatBase64Bytes(base64String) {
+    return formatBytes(base64ByteLength(base64String));
+}
+
+function openConversationPopout() {
+    if (!props.selectedPeer) return;
+    const destinationHash = props.selectedPeer.destination_hash || "";
+    const encodedHash = encodeURIComponent(destinationHash);
+    const url = `${window.location.origin}${window.location.pathname}#/popout/messages/${encodedHash}`;
+    window.open(url, "_blank", "width=960,height=720,noopener");
+}
+
+async function onStartCall() {
+    try {
+        await window.api.post(apiPath(`/telephone/call/${props.selectedPeer.destination_hash}`));
+    } catch (e) {
+        const message = e.response?.data?.message ?? t("call.failed_to_initiate_call");
+        DialogUtils.alert(message);
+    }
+}
+
+function collectImageFilesFromDataTransfer(dt) {
+    return collectImagesFromDataTransfer(dt);
+}
+
+function attachPastedOrDroppedImageFiles(imageBlobs, idPrefix) {
+    const t = Date.now();
+    imageBlobs.forEach((file, idx) => {
+        let f = file;
+        const ext = (file.type.split("/")[1] || "png").replace("jpeg", "jpg");
+        if (!file.name || file.name === "image.png" || file.name === "image.jpeg") {
+            f = new File([file], `${idPrefix}-${t}-${idx}.${ext}`, { type: file.type });
+        }
+        onImageSelected(f);
+    });
+}
+
+function onMessagePaste(event) {
+    const imageBlobs = extractClipboardImageFiles(event);
+    if (imageBlobs.length === 0) {
+        return;
+    }
+    event.preventDefault();
+    attachPastedOrDroppedImageFiles(imageBlobs, "paste");
+}
+
+function onComposerImageDragOver(event) {
+    event.preventDefault();
+    if (isTranslatingMessage.value) {
+        return;
+    }
+    if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = "copy";
+    }
+    composerImageDropActive.value = true;
+}
+
+function onComposerImageDragLeave(event) {
+    const el = event.currentTarget;
+    if (el && event.relatedTarget && el.contains(event.relatedTarget)) {
+        return;
+    }
+    composerImageDropActive.value = false;
+}
+
+function onComposerImageDrop(event) {
+    composerImageDropActive.value = false;
+    if (isTranslatingMessage.value) {
+        return;
+    }
+    const dt = event.dataTransfer;
+    const imageFiles = collectImageFilesFromDataTransfer(dt);
+    if (imageFiles.length === 0) {
+        return;
+    }
+    attachPastedOrDroppedImageFiles(imageFiles, "drop");
+}
+
+async function pasteFromClipboard() {
+    const result = await readTextFromClipboard();
+    if (!result.ok) {
+        if (result.code === "insecure_context") {
+            ToastUtils.error(t("messages.clipboard_read_requires_secure_context"));
+        } else {
+            ToastUtils.error(t("messages.failed_read_clipboard"));
+        }
+        return;
+    }
+    const text = result.text;
+    if (!text) {
+        return;
+    }
+    const input = messageInput.value;
+    if (!input) {
+        return;
+    }
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    const currentText = newMessageText.value || "";
+    newMessageText.value = currentText.substring(0, start) + text + currentText.substring(end);
+
+    nextTick(() => {
+        input.focus();
+        const newCursorPos = start + text.length;
+        input.setSelectionRange(newCursorPos, newCursorPos);
+        input.style.height = "auto";
+        input.style.height = Math.min(input.scrollHeight, 200) + "px";
+    });
+}
+
+function onFileInputChange(event) {
+    const selectedFiles = Array.from(event.target.files || []);
+    for (const file of selectedFiles) {
+        const looksLikeImage =
+            file?.type?.startsWith("image/") ||
+            /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic|heif)$/i.test(file?.name || "");
+        if (looksLikeImage) {
+            onImageSelected(file);
+        } else {
+            newMessageFiles.value.push(file);
+        }
+    }
+    event.target.value = null;
+}
+
+function clearFileInput() {
+    if (fileInput.value) {
+        fileInput.value.value = null;
+    }
+}
+
+async function removeImageAttachment(index) {
+    // remove image
+    newMessageImages.value.splice(index, 1);
+    newMessageImageUrls.value.splice(index, 1);
+}
+
+function onImageSelected(imageBlob) {
+    // update selected file
+    const index = newMessageImages.value.length;
+    newMessageImages.value.push(imageBlob);
+
+    // update image url when file is read
+    const fileReader = new FileReader();
+    fileReader.onload = (event) => {
+        newMessageImageUrls.value[index] = event.target.result;
+    };
+
+    // convert image to data url
+    fileReader.readAsDataURL(imageBlob);
+}
+
+function onStickerPickerClickOutside() {
+    isStickerPickerOpen.value = false;
+    stickerDropActive.value = false;
+    gifDropActive.value = false;
+}
+
+function toggleStickerPicker() {
+    if (!isStickerPickerOpen.value) {
+        loadUserStickers();
+        emojiStickerTab.value = "emoji";
+    }
+    isStickerPickerOpen.value = !isStickerPickerOpen.value;
+}
+
+function onEmojiPickerClick(event) {
+    const unicode = event?.detail?.unicode;
+    if (unicode) {
+        insertEmojiAtCaret(unicode);
+    }
+}
+
+function insertEmojiAtCaret(emoji) {
+    const ta = messageInput.value;
+    const text = newMessageText.value ?? "";
+    if (!ta || typeof ta.selectionStart !== "number") {
+        newMessageText.value = text + emoji;
+        return;
+    }
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd ?? start;
+    newMessageText.value = text.slice(0, start) + emoji + text.slice(end);
+    nextTick(() => {
+        const el = messageInput.value;
+        if (!el) {
+            return;
+        }
+        el.focus();
+        const pos = start + emoji.length;
+        el.setSelectionRange(pos, pos);
+    });
+}
+
+async function loadUserStickers() {
+    try {
+        const r = await window.api.get(apiPath("/stickers"));
+        userStickers.value = r.data?.stickers ?? [];
+    } catch {
+        userStickers.value = [];
+    }
+    try {
+        const r = await window.api.get(apiPath("/sticker-packs"));
+        userStickerPacks.value = r.data?.packs ?? [];
+    } catch {
+        userStickerPacks.value = [];
+    }
+}
+
+function stickerImageUrl(stickerId) {
+    return apiPath(`/stickers/${stickerId}/image`);
+}
+
+function onStickerPanelDragOver(event) {
+    event.preventDefault();
+    if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = "copy";
+    }
+    stickerDropActive.value = true;
+}
+
+function onStickerPanelDragLeave(event) {
+    const el = event.currentTarget;
+    if (el && event.relatedTarget && el.contains(event.relatedTarget)) {
+        return;
+    }
+    stickerDropActive.value = false;
+}
+
+function onStickerPanelDrop(event) {
+    event.preventDefault();
+    stickerDropActive.value = false;
+    const files = event.dataTransfer?.files;
+    if (files?.length) {
+        uploadStickerImageFiles(files);
+    }
+}
+
+function triggerStickerUploadInput() {
+    const input = (getCurrentInstance() ?? ownerInstance)?.proxy?.stickerUploadInput.value;
+    if (input) input.click();
+}
+
+function onStickerUploadInputChange(event) {
+    const files = event.target.files;
+    if (files?.length) {
+        uploadStickerImageFiles(files);
+    }
+    event.target.value = "";
+}
+
+function mimeToStickerType(mime, name = "") {
+    const m = (mime || "").toLowerCase().split(";")[0].trim();
+    const map = {
+        "image/png": "png",
+        "image/jpeg": "jpeg",
+        "image/jpg": "jpeg",
+        "image/gif": "gif",
+        "image/webp": "webp",
+        "image/bmp": "bmp",
+        "image/x-ms-bmp": "bmp",
+        "video/webm": "webm",
+        "application/x-tgsticker": "tgs",
+    };
+    if (map[m]) {
+        return map[m];
+    }
+    const ext = (name.split(".").pop() || "").toLowerCase();
+    const extMap = {
+        png: "png",
+        jpg: "jpeg",
+        jpeg: "jpeg",
+        gif: "gif",
+        webp: "webp",
+        bmp: "bmp",
+        webm: "webm",
+        tgs: "tgs",
+    };
+    return extMap[ext] || null;
+}
+
+function stickerTypeMaxBytes(type) {
+    if (type === "tgs") return 64 * 1024;
+    if (type === "webm") return 256 * 1024;
+    return 512 * 1024;
+}
+
+async function uploadStickerImageFiles(fileList) {
+    const files = Array.from(fileList || []).filter((f) => f && f.size > 0);
+    if (files.length === 0) {
+        return;
+    }
+    isStickerUploading.value = true;
+    let added = 0;
+    let dup = 0;
+    let failed = 0;
+    try {
+        for (const file of files) {
+            const imageType = mimeToStickerType(file.type, file.name);
+            if (!imageType) {
+                ToastUtils.error(t("stickers.unsupported_type"));
+                failed++;
+                continue;
+            }
+            if (file.size > stickerTypeMaxBytes(imageType)) {
+                ToastUtils.error(t("stickers.file_too_large"));
+                failed++;
+                continue;
+            }
+            try {
+                const buf = await file.arrayBuffer();
+                const imageBytes = Utils.arrayBufferToBase64(buf);
+                const payload = {
+                    image_bytes: imageBytes,
+                    image_type: imageType,
+                    name: null,
+                };
+                if (imageType === "tgs" || imageType === "webm") {
+                    payload.strict = true;
+                }
+                if (activeStickerPackId.value !== null) {
+                    payload.pack_id = activeStickerPackId.value;
+                }
+                await window.api.post(apiPath("/stickers"), payload);
+                added++;
             } catch (e) {
                 const err = e?.response?.data?.error;
                 if (err === "duplicate_sticker") {
-                    ToastUtils.info(this.$t("stickers.duplicate"));
+                    dup++;
                 } else {
-                    ToastUtils.error(this.$t("stickers.save_failed"));
-                }
-            }
-        },
-        onGifsTabSelected() {
-            this.emojiStickerTab = "gifs";
-            this.loadUserGifs();
-        },
-        async loadUserGifs() {
-            try {
-                const r = await window.api.get(apiPath("/gifs"));
-                this.userGifs = r.data?.gifs ?? [];
-            } catch {
-                this.userGifs = [];
-            }
-        },
-        gifImageUrl(gifId) {
-            return apiPath(`/gifs/${gifId}/image`);
-        },
-        onGifPanelDragOver(event) {
-            event.preventDefault();
-            if (event.dataTransfer) {
-                event.dataTransfer.dropEffect = "copy";
-            }
-            this.gifDropActive = true;
-        },
-        onGifPanelDragLeave(event) {
-            const el = event.currentTarget;
-            if (el && event.relatedTarget && el.contains(event.relatedTarget)) {
-                return;
-            }
-            this.gifDropActive = false;
-        },
-        onGifPanelDrop(event) {
-            event.preventDefault();
-            this.gifDropActive = false;
-            const files = event.dataTransfer?.files;
-            if (files?.length) {
-                this.uploadGifFiles(files);
-            }
-        },
-        triggerGifUploadInput() {
-            const input = this.$refs["gif-upload-input"];
-            if (input) input.click();
-        },
-        onGifUploadInputChange(event) {
-            const files = event.target.files;
-            if (files?.length) {
-                this.uploadGifFiles(files);
-            }
-            event.target.value = "";
-        },
-        mimeToGifType(mime, name = "") {
-            const m = (mime || "").toLowerCase().split(";")[0].trim();
-            const map = {
-                "image/gif": "gif",
-                "image/webp": "webp",
-            };
-            if (map[m]) {
-                return map[m];
-            }
-            const ext = (name.split(".").pop() || "").toLowerCase();
-            const extMap = { gif: "gif", webp: "webp" };
-            return extMap[ext] || null;
-        },
-        async uploadGifFiles(fileList) {
-            const maxBytes = 5 * 1024 * 1024;
-            const files = Array.from(fileList || []).filter((f) => f && f.size > 0);
-            if (files.length === 0) {
-                return;
-            }
-            this.isGifUploading = true;
-            let added = 0;
-            let dup = 0;
-            let failed = 0;
-            try {
-                for (const file of files) {
-                    if (file.size > maxBytes) {
-                        ToastUtils.error(this.$t("gifs.file_too_large"));
-                        failed++;
-                        continue;
-                    }
-                    const imageType = this.mimeToGifType(file.type, file.name);
-                    if (!imageType) {
-                        ToastUtils.error(this.$t("gifs.unsupported_type"));
-                        failed++;
-                        continue;
-                    }
-                    try {
-                        const buf = await file.arrayBuffer();
-                        const imageBytes = Utils.arrayBufferToBase64(buf);
-                        await window.api.post(apiPath("/gifs"), {
-                            image_bytes: imageBytes,
-                            image_type: imageType,
-                            name: null,
-                        });
-                        added++;
-                    } catch (e) {
-                        const err = e?.response?.data?.error;
-                        if (err === "duplicate_gif") {
-                            dup++;
-                        } else {
-                            failed++;
-                            console.error(e);
-                        }
-                    }
-                }
-                await this.loadUserGifs();
-                if (added > 0) {
-                    ToastUtils.success(this.$t("gifs.uploaded_count", { count: added }));
-                }
-                if (dup > 0 && added === 0 && failed === 0) {
-                    ToastUtils.info(this.$t("gifs.duplicate"));
-                } else if (dup > 0 && added > 0) {
-                    ToastUtils.info(this.$t("gifs.duplicate"));
-                }
-                if (failed > 0 && added === 0 && dup === 0) {
-                    ToastUtils.error(this.$t("gifs.save_failed"));
-                }
-            } finally {
-                this.isGifUploading = false;
-            }
-        },
-        async addGifFromLibrary(gif) {
-            try {
-                const res = await gifsApi.getImage(gif.id, {
-                    responseType: "blob",
-                });
-                const blob = res.data;
-                const ext = gif.image_type;
-                const mime = blob.type || `image/${gif.image_type}`;
-                const file = new File([blob], `gif-${gif.id}.${ext}`, { type: mime });
-                this.onImageSelected(file);
-                this.isStickerPickerOpen = false;
-                window.api.post(apiPath(`/gifs/${gif.id}/use`)).catch(() => {});
-                const idx = this.userGifs.findIndex((g) => g.id === gif.id);
-                if (idx >= 0) {
-                    const updated = { ...this.userGifs[idx], usage_count: (this.userGifs[idx].usage_count || 0) + 1 };
-                    this.userGifs.splice(idx, 1);
-                    let inserted = false;
-                    for (let i = 0; i < this.userGifs.length; i++) {
-                        if ((this.userGifs[i].usage_count || 0) <= updated.usage_count) {
-                            this.userGifs.splice(i, 0, updated);
-                            inserted = true;
-                            break;
-                        }
-                    }
-                    if (!inserted) this.userGifs.push(updated);
-                }
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("gifs.save_failed"));
-            }
-        },
-        canSaveMessageImageAsGif(chatItem) {
-            const img = chatItem?.lxmf_message?.fields?.image;
-            if (!img) return false;
-            const t = String(img.image_type || "")
-                .toLowerCase()
-                .replace(/^image\//, "");
-            return t === "gif" || t === "webp";
-        },
-        async saveMessageImageToGifs(chatItem) {
-            this.messageContextMenu.show = false;
-            const msg = chatItem.lxmf_message;
-            const img = msg.fields?.image;
-            if (!img) {
-                return;
-            }
-            let b64 = img.image_bytes;
-            if (!b64) {
-                try {
-                    const res = await lxmfMessagesApi.getAttachmentImage(msg.hash, {
-                        responseType: "arraybuffer",
-                    });
-                    b64 = Utils.arrayBufferToBase64(res.data);
-                } catch (e) {
+                    failed++;
                     console.error(e);
-                    ToastUtils.error(this.$t("gifs.save_failed"));
-                    return;
                 }
             }
-            const imageType = String(img.image_type || "gif").replace(/^image\//, "");
+        }
+        await loadUserStickers();
+        if (added > 0) {
+            ToastUtils.success(t("stickers.uploaded_count", { count: added }));
+        }
+        if (dup > 0 && added === 0 && failed === 0) {
+            ToastUtils.info(t("stickers.duplicate"));
+        } else if (dup > 0 && added > 0) {
+            ToastUtils.info(t("stickers.duplicate"));
+        }
+        if (failed > 0 && added === 0 && dup === 0) {
+            ToastUtils.error(t("stickers.save_failed"));
+        }
+    } finally {
+        isStickerUploading.value = false;
+    }
+}
+
+async function addStickerFromLibrary(sticker) {
+    try {
+        const res = await stickersApi.getImage(sticker.id, {
+            responseType: "blob",
+        });
+        const blob = res.data;
+        const ext = sticker.image_type === "jpeg" ? "jpg" : sticker.image_type;
+        const mime = blob.type || `image/${sticker.image_type}`;
+        const file = new File([blob], `sticker-${sticker.id}.${ext}`, { type: mime });
+        onImageSelected(file);
+        isStickerPickerOpen.value = false;
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("stickers.save_failed"));
+    }
+}
+
+async function saveMessageImageToStickers(chatItem) {
+    messageContextMenu.show = false;
+    const msg = chatItem.lxmf_message;
+    const img = msg.fields?.image;
+    if (!img) {
+        return;
+    }
+    let b64 = img.image_bytes;
+    if (!b64) {
+        try {
+            const res = await lxmfMessagesApi.getAttachmentImage(msg.hash, {
+                responseType: "arraybuffer",
+            });
+            b64 = Utils.arrayBufferToBase64(res.data);
+        } catch (e) {
+            console.error(e);
+            ToastUtils.error(t("stickers.save_failed"));
+            return;
+        }
+    }
+    const imageType = String(img.image_type || "png").replace(/^image\//, "");
+    try {
+        await window.api.post(apiPath("/stickers"), {
+            image_bytes: b64,
+            image_type: imageType,
+            source_message_hash: msg.hash,
+            name: null,
+        });
+        ToastUtils.success(t("stickers.saved"));
+        await loadUserStickers();
+    } catch (e) {
+        const err = e?.response?.data?.error;
+        if (err === "duplicate_sticker") {
+            ToastUtils.info(t("stickers.duplicate"));
+        } else {
+            ToastUtils.error(t("stickers.save_failed"));
+        }
+    }
+}
+
+function onGifsTabSelected() {
+    emojiStickerTab.value = "gifs";
+    loadUserGifs();
+}
+
+async function loadUserGifs() {
+    try {
+        const r = await window.api.get(apiPath("/gifs"));
+        userGifs.value = r.data?.gifs ?? [];
+    } catch {
+        userGifs.value = [];
+    }
+}
+
+function gifImageUrl(gifId) {
+    return apiPath(`/gifs/${gifId}/image`);
+}
+
+function onGifPanelDragOver(event) {
+    event.preventDefault();
+    if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = "copy";
+    }
+    gifDropActive.value = true;
+}
+
+function onGifPanelDragLeave(event) {
+    const el = event.currentTarget;
+    if (el && event.relatedTarget && el.contains(event.relatedTarget)) {
+        return;
+    }
+    gifDropActive.value = false;
+}
+
+function onGifPanelDrop(event) {
+    event.preventDefault();
+    gifDropActive.value = false;
+    const files = event.dataTransfer?.files;
+    if (files?.length) {
+        uploadGifFiles(files);
+    }
+}
+
+function triggerGifUploadInput() {
+    const input = (getCurrentInstance() ?? ownerInstance)?.proxy?.gifUploadInput.value;
+    if (input) input.click();
+}
+
+function onGifUploadInputChange(event) {
+    const files = event.target.files;
+    if (files?.length) {
+        uploadGifFiles(files);
+    }
+    event.target.value = "";
+}
+
+function mimeToGifType(mime, name = "") {
+    const m = (mime || "").toLowerCase().split(";")[0].trim();
+    const map = {
+        "image/gif": "gif",
+        "image/webp": "webp",
+    };
+    if (map[m]) {
+        return map[m];
+    }
+    const ext = (name.split(".").pop() || "").toLowerCase();
+    const extMap = { gif: "gif", webp: "webp" };
+    return extMap[ext] || null;
+}
+
+async function uploadGifFiles(fileList) {
+    const maxBytes = 5 * 1024 * 1024;
+    const files = Array.from(fileList || []).filter((f) => f && f.size > 0);
+    if (files.length === 0) {
+        return;
+    }
+    isGifUploading.value = true;
+    let added = 0;
+    let dup = 0;
+    let failed = 0;
+    try {
+        for (const file of files) {
+            if (file.size > maxBytes) {
+                ToastUtils.error(t("gifs.file_too_large"));
+                failed++;
+                continue;
+            }
+            const imageType = mimeToGifType(file.type, file.name);
+            if (!imageType) {
+                ToastUtils.error(t("gifs.unsupported_type"));
+                failed++;
+                continue;
+            }
             try {
+                const buf = await file.arrayBuffer();
+                const imageBytes = Utils.arrayBufferToBase64(buf);
                 await window.api.post(apiPath("/gifs"), {
-                    image_bytes: b64,
+                    image_bytes: imageBytes,
                     image_type: imageType,
-                    source_message_hash: msg.hash,
                     name: null,
                 });
-                ToastUtils.success(this.$t("gifs.saved"));
-                await this.loadUserGifs();
+                added++;
             } catch (e) {
                 const err = e?.response?.data?.error;
                 if (err === "duplicate_gif") {
-                    ToastUtils.info(this.$t("gifs.duplicate"));
+                    dup++;
                 } else {
-                    ToastUtils.error(this.$t("gifs.save_failed"));
+                    failed++;
+                    console.error(e);
                 }
             }
-        },
-        removeFileAttachment: function (file) {
-            this.newMessageFiles = this.newMessageFiles.filter((newMessageFile) => {
-                return newMessageFile !== file;
-            });
-        },
-        addNewLine: function () {
-            // get cursor position for message input
-            const input = this.$refs["message-input"];
-            const cursorPosition = input.selectionStart;
+        }
+        await loadUserGifs();
+        if (added > 0) {
+            ToastUtils.success(t("gifs.uploaded_count", { count: added }));
+        }
+        if (dup > 0 && added === 0 && failed === 0) {
+            ToastUtils.info(t("gifs.duplicate"));
+        } else if (dup > 0 && added > 0) {
+            ToastUtils.info(t("gifs.duplicate"));
+        }
+        if (failed > 0 && added === 0 && dup === 0) {
+            ToastUtils.error(t("gifs.save_failed"));
+        }
+    } finally {
+        isGifUploading.value = false;
+    }
+}
 
-            // insert a newline character after the cursor position
-            const text = this.newMessageText;
-            this.newMessageText = text.slice(0, cursorPosition) + "\n" + text.slice(cursorPosition);
-
-            // move cursor to the position after the added newline
-            const newCursorPosition = cursorPosition + 1;
-            this.$nextTick(() => {
-                input.selectionStart = newCursorPosition;
-                input.selectionEnd = newCursorPosition;
-            });
-        },
-        onEnterPressed: function () {
-            // add new line on mobile
-            if (this.isMobile) {
-                this.addNewLine();
-                return;
+async function addGifFromLibrary(gif) {
+    try {
+        const res = await gifsApi.getImage(gif.id, {
+            responseType: "blob",
+        });
+        const blob = res.data;
+        const ext = gif.image_type;
+        const mime = blob.type || `image/${gif.image_type}`;
+        const file = new File([blob], `gif-${gif.id}.${ext}`, { type: mime });
+        onImageSelected(file);
+        isStickerPickerOpen.value = false;
+        window.api.post(apiPath(`/gifs/${gif.id}/use`)).catch(() => {});
+        const idx = userGifs.value.findIndex((g) => g.id === gif.id);
+        if (idx >= 0) {
+            const updated = { ...userGifs.value[idx], usage_count: (userGifs.value[idx].usage_count || 0) + 1 };
+            userGifs.value.splice(idx, 1);
+            let inserted = false;
+            for (let i = 0; i < userGifs.value.length; i++) {
+                if ((userGifs.value[i].usage_count || 0) <= updated.usage_count) {
+                    userGifs.value.splice(i, 0, updated);
+                    inserted = true;
+                    break;
+                }
             }
+            if (!inserted) userGifs.value.push(updated);
+        }
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("gifs.save_failed"));
+    }
+}
 
-            // send message on desktop
-            this.sendMessage();
-        },
-        onShiftEnterPressed: function () {
-            this.addNewLine();
-        },
-        addFilesToMessage: function () {
-            this.$refs["file-input"].click();
-        },
-        findConversation: function (destinationHash) {
-            return this.conversations.find((conversation) => {
-                return conversation.destination_hash === destinationHash;
+function canSaveMessageImageAsGif(chatItem) {
+    const img = chatItem?.lxmf_message?.fields?.image;
+    if (!img) return false;
+    const t = String(img.image_type || "")
+        .toLowerCase()
+        .replace(/^image\//, "");
+    return t === "gif" || t === "webp";
+}
+
+async function saveMessageImageToGifs(chatItem) {
+    messageContextMenu.show = false;
+    const msg = chatItem.lxmf_message;
+    const img = msg.fields?.image;
+    if (!img) {
+        return;
+    }
+    let b64 = img.image_bytes;
+    if (!b64) {
+        try {
+            const res = await lxmfMessagesApi.getAttachmentImage(msg.hash, {
+                responseType: "arraybuffer",
             });
-        },
-        async markConversationAsRead(conversation, { force = false } = {}) {
-            if (!conversation?.destination_hash) {
-                return;
-            }
+            b64 = Utils.arrayBufferToBase64(res.data);
+        } catch (e) {
+            console.error(e);
+            ToastUtils.error(t("gifs.save_failed"));
+            return;
+        }
+    }
+    const imageType = String(img.image_type || "gif").replace(/^image\//, "");
+    try {
+        await window.api.post(apiPath("/gifs"), {
+            image_bytes: b64,
+            image_type: imageType,
+            source_message_hash: msg.hash,
+            name: null,
+        });
+        ToastUtils.success(t("gifs.saved"));
+        await loadUserGifs();
+    } catch (e) {
+        const err = e?.response?.data?.error;
+        if (err === "duplicate_gif") {
+            ToastUtils.info(t("gifs.duplicate"));
+        } else {
+            ToastUtils.error(t("gifs.save_failed"));
+        }
+    }
+}
 
-            const wasUnread = conversation.is_unread === true;
-            if (!wasUnread && !force) {
-                return;
-            }
+function removeFileAttachment(file) {
+    newMessageFiles.value = newMessageFiles.value.filter((newMessageFile) => {
+        return newMessageFile !== file;
+    });
+}
 
-            // Optimistic UI update, and roll back if the server call fails.
-            conversation.is_unread = false;
+function addNewLine() {
+    // get cursor position for message input
+    const input = messageInput.value;
+    const cursorPosition = input.selectionStart;
 
+    // insert a newline character after the cursor position
+    const text = newMessageText.value;
+    newMessageText.value = text.slice(0, cursorPosition) + "\n" + text.slice(cursorPosition);
+
+    // move cursor to the position after the added newline
+    const newCursorPosition = cursorPosition + 1;
+    nextTick(() => {
+        input.selectionStart = newCursorPosition;
+        input.selectionEnd = newCursorPosition;
+    });
+}
+
+function onEnterPressed() {
+    // add new line on mobile
+    if (isMobile.value) {
+        addNewLine();
+        return;
+    }
+
+    // send message on desktop
+    sendMessage();
+}
+
+function onShiftEnterPressed() {
+    addNewLine();
+}
+
+function addFilesToMessage() {
+    fileInput.value?.click();
+}
+
+function findConversation(destinationHash) {
+    return props.conversations.find((conversation) => {
+        return conversation.destination_hash === destinationHash;
+    });
+}
+
+async function markConversationAsRead(conversation, { force = false } = {}) {
+    if (!conversation?.destination_hash) {
+        return;
+    }
+
+    const wasUnread = conversation.is_unread === true;
+    if (!wasUnread && !force) {
+        return;
+    }
+
+    // Optimistic UI update, and roll back if the server call fails.
+    conversation.is_unread = false;
+
+    try {
+        await window.api.post(apiPath(`/lxmf/conversations/${conversation.destination_hash}/mark-as-read`));
+        GlobalEmitter.emit(EMITTER_EVENTS.NOTIFICATIONS_CHANGED);
+        NotificationUtils.clearMessageNotifications(conversation.destination_hash);
+        if (wasUnread && useUnreadStore().unreadConversationsCount > 0) {
+            useUnreadStore().unreadConversationsCount -= 1;
+        }
+    } catch (e) {
+        conversation.is_unread = wasUnread;
+        console.log(e);
+    }
+}
+
+function toggleSentMessageInfo(messageHash) {
+    if (expandedMessageInfo.value === messageHash) {
+        expandedMessageInfo.value = null;
+    } else {
+        expandedMessageInfo.value = messageHash;
+    }
+}
+
+function toggleReceivedMessageInfo(messageHash) {
+    if (expandedMessageInfo.value === messageHash) {
+        expandedMessageInfo.value = null;
+    } else {
+        expandedMessageInfo.value = messageHash;
+    }
+}
+
+function getMessageInfoLines(lxmfMessage, isOutbound) {
+    const lines = [];
+
+    if (isOutbound) {
+        lines.push(`Created: ${Utils.convertUnixMillisToLocalDateTimeString(lxmfMessage.timestamp * 1000)}`);
+    } else {
+        lines.push(`Sent: ${Utils.convertUnixMillisToLocalDateTimeString(lxmfMessage.timestamp * 1000)}`);
+        lines.push(`Received: ${Utils.convertDateTimeToLocalDateTimeString(new Date(lxmfMessage.created_at))}`);
+    }
+
+    lines.push(`Method: ${lxmfMessage.method ?? "unknown"}`);
+
+    if (lxmfMessage.fields?.audio) {
+        let audioSize = lxmfMessage.fields.audio.audio_size ?? 0;
+        if (!audioSize && lxmfMessage.fields.audio.audio_bytes) {
             try {
-                await window.api.post(apiPath(`/lxmf/conversations/${conversation.destination_hash}/mark-as-read`));
-                GlobalEmitter.emit(EMITTER_EVENTS.NOTIFICATIONS_CHANGED);
-                NotificationUtils.clearMessageNotifications(conversation.destination_hash);
-                if (wasUnread && useUnreadStore().unreadConversationsCount > 0) {
-                    useUnreadStore().unreadConversationsCount -= 1;
-                }
-            } catch (e) {
-                conversation.is_unread = wasUnread;
-                console.log(e);
+                audioSize = atob(lxmfMessage.fields.audio.audio_bytes).length;
+            } catch {
+                audioSize = 0;
             }
-        },
-        toggleSentMessageInfo: function (messageHash) {
-            if (this.expandedMessageInfo === messageHash) {
-                this.expandedMessageInfo = null;
-            } else {
-                this.expandedMessageInfo = messageHash;
-            }
-        },
-        toggleReceivedMessageInfo: function (messageHash) {
-            if (this.expandedMessageInfo === messageHash) {
-                this.expandedMessageInfo = null;
-            } else {
-                this.expandedMessageInfo = messageHash;
-            }
-        },
-        getMessageInfoLines: function (lxmfMessage, isOutbound) {
-            const lines = [];
+        }
+        if (audioSize > 0) lines.push(`Audio Attachment: ${formatBytes(audioSize)}`);
+    }
 
-            if (isOutbound) {
-                lines.push(`Created: ${Utils.convertUnixMillisToLocalDateTimeString(lxmfMessage.timestamp * 1000)}`);
-            } else {
-                lines.push(`Sent: ${Utils.convertUnixMillisToLocalDateTimeString(lxmfMessage.timestamp * 1000)}`);
-                lines.push(`Received: ${Utils.convertDateTimeToLocalDateTimeString(new Date(lxmfMessage.created_at))}`);
+    if (lxmfMessage.fields?.image) {
+        let imageSize = lxmfMessage.fields.image.image_size ?? 0;
+        if (!imageSize && lxmfMessage.fields.image.image_bytes) {
+            try {
+                imageSize = atob(lxmfMessage.fields.image.image_bytes).length;
+            } catch {
+                imageSize = 0;
             }
+        }
+        if (imageSize > 0) lines.push(`Image Attachment: ${formatBytes(imageSize)}`);
+    }
 
-            lines.push(`Method: ${lxmfMessage.method ?? "unknown"}`);
-
-            if (lxmfMessage.fields?.audio) {
-                let audioSize = lxmfMessage.fields.audio.audio_size ?? 0;
-                if (!audioSize && lxmfMessage.fields.audio.audio_bytes) {
-                    try {
-                        audioSize = atob(lxmfMessage.fields.audio.audio_bytes).length;
-                    } catch {
-                        audioSize = 0;
-                    }
-                }
-                if (audioSize > 0) lines.push(`Audio Attachment: ${this.formatBytes(audioSize)}`);
-            }
-
-            if (lxmfMessage.fields?.image) {
-                let imageSize = lxmfMessage.fields.image.image_size ?? 0;
-                if (!imageSize && lxmfMessage.fields.image.image_bytes) {
-                    try {
-                        imageSize = atob(lxmfMessage.fields.image.image_bytes).length;
-                    } catch {
-                        imageSize = 0;
-                    }
-                }
-                if (imageSize > 0) lines.push(`Image Attachment: ${this.formatBytes(imageSize)}`);
-            }
-
-            if (lxmfMessage.fields?.file_attachments) {
-                let filesLength = 0;
-                const fileAttachments = lxmfMessage.fields.file_attachments;
-                if (Array.isArray(fileAttachments)) {
-                    for (const fileAttachment of fileAttachments) {
-                        let fileBytesLength = fileAttachment?.file_size ?? null;
-                        if (fileBytesLength == null) {
+    if (lxmfMessage.fields?.file_attachments) {
+        let filesLength = 0;
+        const fileAttachments = lxmfMessage.fields.file_attachments;
+        if (Array.isArray(fileAttachments)) {
+            for (const fileAttachment of fileAttachments) {
+                let fileBytesLength = fileAttachment?.file_size ?? null;
+                if (fileBytesLength == null) {
+                    fileBytesLength = 0;
+                    if (fileAttachment?.file_bytes) {
+                        try {
+                            fileBytesLength = atob(fileAttachment.file_bytes).length;
+                        } catch {
                             fileBytesLength = 0;
-                            if (fileAttachment?.file_bytes) {
-                                try {
-                                    fileBytesLength = atob(fileAttachment.file_bytes).length;
-                                } catch {
-                                    fileBytesLength = 0;
-                                }
-                            }
                         }
-                        const size = Number(fileBytesLength);
-                        filesLength += Number.isFinite(size) ? size : 0;
                     }
                 }
-                if (filesLength > 0) lines.push(`File Attachments: ${this.formatBytes(filesLength)}`);
+                const size = Number(fileBytesLength);
+                filesLength += Number.isFinite(size) ? size : 0;
             }
+        }
+        if (filesLength > 0) lines.push(`File Attachments: ${formatBytes(filesLength)}`);
+    }
 
-            if (!isOutbound) {
-                if (lxmfMessage.quality != null) {
-                    lines.push(`Signal Quality: ${lxmfMessage.quality}%`);
-                }
-                if (lxmfMessage.rssi != null) {
-                    lines.push(`RSSI: ${lxmfMessage.rssi}dBm`);
-                }
-                if (lxmfMessage.snr != null) {
-                    lines.push(`SNR: ${lxmfMessage.snr}dB`);
-                }
-            }
+    if (!isOutbound) {
+        if (lxmfMessage.quality != null) {
+            lines.push(`Signal Quality: ${lxmfMessage.quality}%`);
+        }
+        if (lxmfMessage.rssi != null) {
+            lines.push(`RSSI: ${lxmfMessage.rssi}dBm`);
+        }
+        if (lxmfMessage.snr != null) {
+            lines.push(`SNR: ${lxmfMessage.snr}dB`);
+        }
+    }
 
-            return lines;
-        },
+    return lines;
+}
+
+defineExpose({
+    _absorbOutboundSendResponse,
+    _bubbleTranslateSourcePreview,
+    _buildDisplayGroupsNewestFirst,
+    _cancelOutboundByHash,
+    _cleanupReactionPickerDrag,
+    _displayGroupsCacheSignature,
+    _draftIdentityKey,
+    _enqueueOutboundFromCompose,
+    _executeOutboundSendJob,
+    _failPendingOutboundPlaceholder,
+    _hexEqual,
+    _hexRelativeLuminance,
+    _hexToRgb,
+    _hideRedundantOutboundPendingItems,
+    _invalidateDisplayGroupsCache,
+    _isPendingOutboundHash,
+    _maybeAutoTranslateIncoming,
+    _maybeShowDeliveryHelptips,
+    _messageTranslationCacheScope,
+    _outboundPendingAlreadySatisfied,
+    _outboundPendingMatchKey,
+    _peerTranslatePrefsKey,
+    _persistPeerTranslatePrefs,
+    _persistTranslateTargetLang,
+    _pushChatItem,
+    _readPeerTranslatePrefs,
+    _readSavedTranslateTargetLang,
+    _rebuildDisplayGroupsCache,
+    _scheduleMarkSelectedPeerRead,
+    _scheduleOutboundSendStatusTick,
+    _shouldTickOutboundSendStatusUi,
+    _startOpenConversationScrollPin,
+    _trimChatWindowTail,
+    activeStickerPackId,
+    addContact,
+    addFilesToMessage,
+    addGifFromLibrary,
+    addNewLine,
+    addStickerFromLibrary,
+    addStrangerAsContact,
+    adjustTextareaHeight,
+    androidNativeOpusAttachment,
+    androidNativeWavAttachmentAllowed,
+    applyBubbleMessageTranslation,
+    applyComposeTranslation,
+    applyIncomingReaction,
+    applyPeerPathSnapshot,
+    attachPastedOrDroppedImageFiles,
+    audioAttachmentMicrophoneRecorder,
+    audioAttachmentMicrophoneRecorderCodec,
+    audioAttachmentRecordingDuration,
+    audioAttachmentRecordingStartedAt,
+    audioAttachmentRecordingTimer,
+    autoLoadAudioAttachments,
+    autoScrollOnNewMessage,
+    autoTranslateLoadedInbound,
+    base64ByteLength,
+    base64ToArrayBuffer,
+    bindComposerOverlayObserver,
+    blockedDestinations,
+    bubbleMessageBodyFontSizePx,
+    bubbleStyles,
+    bubbleTranslateBarIgnoreOutsideUntil,
+    bubbleViewModel,
+    buildAudioRecordingFailureMessage,
+    buildOutboundJobSnapshot,
+    canCancelOutboundSend,
+    canGeneratePaperMessage,
+    canMergeImageIntoImageStrip,
+    canSaveMessageImageAsGif,
+    canSendMessage,
+    canShowCachedBubbleTranslation,
+    canTranslateMessageBubbleFromMenu,
+    cancelAutoLoadAudioAttachments,
+    cancelPendingScrollToBottom,
+    cancelReply,
+    cancelSendingMessage,
+    chatItems,
+    chatWindowTailTrimmed,
+    checkIfSelectedPeerBlocked,
+    checkIfStrangerPeer,
+    checkTranslator,
+    clearAudioAttachmentCache,
+    clearComposeAfterEnqueue,
+    clearFileInput,
+    clearFreshInboundFlowTimers,
+    close,
+    closeImageModal,
+    closeLocationActionMenu,
+    closeMobileAttachmentMenu,
+    closeReactionPicker,
+    closeTranslateTargetModal,
+    collectImageFilesFromDataTransfer,
+    compactPeerActions,
+    compactSendLayout,
+    composeAddress,
+    composeInputPlaceholder,
+    composeSourceLangForTranslate,
+    composeSuggestions,
+    composerChromeStyle,
+    composerContentPad,
+    composerImageDropActive,
+    composerOverlayHeight,
+    configStore,
+    confirmTranslateTargetModal,
+    contacts,
+    contactsSearch,
+    conversationOpenPinUntil,
+    conversationViewerSelf,
+    copyHash,
+    copyImageModalCurrentToClipboard,
+    copyMapShareUri,
+    copyMessageFromContextMenu,
+    copyMessageImageToClipboard,
+    copyMyAddress,
+    copyOversizedMessageBody,
+    copyRawMessageModalContent,
+    copyRelayShareUri,
+    copyableMessagePlainText,
+    decodeLxmfAudioFieldToBlobUrl,
+    decodeOpusAudioToBlobUrl,
+    defaultBubbleTranslateTargetForModal,
+    defaultTranslateTargetForModal,
+    deleteChatItem,
+    deliveryHelptipCache,
+    disconnectOpenConversationScrollObserver,
+    displayGroupsCachePeerItemCount,
+    displayGroupsCacheSignature,
+    displayGroupsNewestFirst,
+    downloadAndDecodeAudio,
+    downloadFileFromBase64,
+    downloadImageModalCurrent,
+    downloadLxmfFileAttachment,
+    downloadMessageImage,
+    emojiPickerDataUrl,
+    emojiPickerThemeClass,
+    emojiStickerTab,
+    enableNextSendAsCommandOrRequest,
+    expandedMessageInfo,
+    fetchContacts,
+    filteredContacts,
+    findConversation,
+    focusComposeInput,
+    formatAttachmentSize,
+    formatBase64Bytes,
+    formatBytes,
+    formatDateDividerLabel,
+    formatDestinationHash,
+    formatTimeAgo,
+    freshInboundFlowKeys,
+    generatePaperMessageFromComposition,
+    generatedPaperMessageUri,
+    getCustomDisplayName,
+    getMessageInfoLines,
+    getMessagesScrollElement,
+    getParsedItems,
+    getPeerLxmfStampInfo,
+    getPeerPath,
+    getPeerSignalMetrics,
+    getRepliedMessage,
+    gifDropActive,
+    gifImageUrl,
+    handleComposeAddress,
+    handleComposeInputDown,
+    handleComposeInputUp,
+    handleMessageClick,
+    hasFailedOrCancelledMessages,
+    hasFileAttachments,
+    hasMessageBubble,
+    hasMorePrevious,
+    hasRenderableContent,
+    hasTranslator,
+    hydrateBubbleTranslationsFromCache,
+    imageGroupGalleryUrls,
+    imageGroupSortedChron,
+    imageModalActiveChatItem,
+    imageModalChatItem,
+    imageModalGallery,
+    imageModalGalleryChatItems,
+    imageModalIndex,
+    imageModalNavigate,
+    imageModalUrl,
+    ingestPaperMessage,
+    ingestedPaperMessageHashes,
+    initialLoad,
+    initialLoadActive,
+    insertEmojiAtCaret,
+    isComposeInputFocused,
+    isDownloadingAudio,
+    isFileOnlyMessage,
+    isGeneratingPaperMessage,
+    isGifUploading,
+    isImageOnlyMessage,
+    isLikelyMultiImagePlaceholderCaption,
+    isLoadingPrevious,
+    isLxmfMessageInUi,
+    isMeshChatXAndroid,
+    isMessageBodyTooLargeForDisplay,
+    isMobile,
+    isOpportunisticDeferredDelivery,
+    isOutboundPendingForUi,
+    isOutboundResendable,
+    isOutboundSendEscalated,
+    isOutboundSendingBusy,
+    isOutboundWaitingBubble,
+    isPaperMessageIngested,
+    isPaperMessageModalOpen,
+    isPaperMessageResultModalOpen,
+    isRawMessageBodyOversized,
+    isRawMessageModalOpen,
+    isRecordingAudioAttachment,
+    isSelectedPeerBlocked,
+    isSelfLxmfDestination,
+    isShareContactModalOpen,
+    isStickerPickerOpen,
+    isStickerUploading,
+    isStrangerPeer,
+    isSyncingPropagationNode,
+    isTelemetryHistoryModalOpen,
+    isTelemetryOnly,
+    isThemeOutboundBubble,
+    isTranslateTargetModalWorking,
+    isTranslatingMessage,
+    keyboardInsetPx,
+    lastDraftIdentityKey,
+    latestConversations,
+    liftBanishmentFromMessageMenu,
+    loadDraft,
+    loadPrevious,
+    loadPreviousInFlight,
+    loadUserGifs,
+    loadUserStickers,
+    locationSettingsToastAction,
+    lxmfAudioModeToCodec2ModeMap,
+    lxmfContactResolvedIcon,
+    lxmfDataUrlFromOutboundJobImage,
+    lxmfDeliveryDestinationHexFromContact,
+    lxmfImageUrl,
+    lxmfMessageAudioAttachmentCache,
+    lxmfMessageAudioAttachmentOrder,
+    lxmfMessagesRequestSequence,
+    lxmfReactionEmojis,
+    markConversationAsRead,
+    messageBodyCharCount,
+    messageBubbleTranslation,
+    messageContextMenu,
+    messageIconStyle,
+    messageMarkdownFontSizePx,
+    messageMarkdownSingleEmoji,
+    messagesViewportReady,
+    mimeToGifType,
+    mimeToStickerType,
+    mobileImageQualityOpen,
+    newMessageAudio,
+    newMessageDeliveryMethod,
+    newMessageFiles,
+    newMessageImageUrls,
+    newMessageImages,
+    newMessageTelemetry,
+    newMessageText,
+    normalizeLxmfMessage,
+    normalizeSidebandCommandKey,
+    normalizedLocaleCode,
+    notifyImageSaved,
+    now,
+    oldestMessageId,
+    onAnnounceEvent,
+    onBanishHeaderClick,
+    onChatItemClick,
+    onComposeEnterPressed,
+    onComposeInputBlur,
+    onComposeNewMessageEvent,
+    onComposeSubmit,
+    onComposerImageDragLeave,
+    onComposerImageDragOver,
+    onComposerImageDrop,
+    onComposerSendClick,
+    onContactUpdatedForBanner,
+    onConversationDeleted,
+    onDestinationPathClick,
+    onEmojiPickerClick,
+    onEnterPressed,
+    onFileInputChange,
+    onGeneratePaperUriResultEvent,
+    onGifPanelDragLeave,
+    onGifPanelDragOver,
+    onGifPanelDrop,
+    onGifUploadInputChange,
+    onGifsTabSelected,
+    onIdentitySwitched,
+    onImageModalContextMenu,
+    onImageSelected,
+    onLxmIngestUriResultEvent,
+    onLxmfDeliveryEvent,
+    onLxmfMessageCreated,
+    onLxmfMessageCreatedEvent,
+    onLxmfMessageDeleted,
+    onLxmfMessageDeletedEvent,
+    onLxmfMessageReceived,
+    onLxmfMessageStateUpdatedEvent,
+    onLxmfMessageUpdated,
+    onMessageContextMenu,
+    onMessagePaste,
+    onMessagesScroll,
+    onMobileAttachFiles,
+    onMobileAttachImageQuality,
+    onMobileAttachVideo,
+    onMobileRequestLocation,
+    onMobileShareLocation,
+    onMobileTranslate,
+    onOutboundImageClick,
+    onPropagationSyncState,
+    onReactionPickerDragStart,
+    onReactionPickerEmojiClick,
+    onShiftEnterPressed,
+    onSignalMetricsClick,
+    onStampInfoClick,
+    onStartCall,
+    onStickerPanelDragLeave,
+    onStickerPanelDragOver,
+    onStickerPanelDrop,
+    onStickerPickerClickOutside,
+    onStickerUploadInputChange,
+    onTranslateTargetBarClickOutside,
+    onWebsocketReconnected,
+    onWindowResize,
+    openBubbleTranslateFromContextMenu,
+    openConversationPopout,
+    openConversationScrollObserver,
+    openGeoOnMap,
+    openImage,
+    openLXMFAddress,
+    openMapShareFromParsed,
+    openReactionPicker,
+    openRelayShareFromParsed,
+    openShareContactModal,
+    outboundAttachmentCaptionClass,
+    outboundBubbleDeliveredIconClass,
+    outboundBubbleFailedTitle,
+    outboundBubbleFooterTimeClass,
+    outboundBubblePendingCheckIconClass,
+    outboundBubbleSentCheckIconClass,
+    outboundBubbleStatusHoverTitle,
+    outboundBubbleStatusIconName,
+    outboundBubbleStatusTitle,
+    outboundBubbleSurfaceClass,
+    outboundEmbeddedCardClass,
+    outboundEmbeddedSecondaryTextClass,
+    outboundExpandedActionsShellClass,
+    outboundMessageMenuButtonClass,
+    outboundMessageMenuButtonHoverClass,
+    outboundReplySnippetTitleClass,
+    outboundSendingProgressLabel,
+    outboundSendingStatusIconClass,
+    outboundSendingStatusTooltip,
+    outboundSentStatusTitle,
+    outboundTransferElapsedSeconds,
+    outboundTransferHopsLabel,
+    outboundTransferProgressPercent,
+    outboundTransferSpeedBytesPerSecond,
+    outboundTransferStatsLabel,
+    paperGenerateTimeout,
+    paperMessageHash,
+    parseCommandOrRequestText,
+    pasteFromClipboard,
+    pathfinderInProgress,
+    peerHeaderCompact,
+    peerHeaderResizeObserver,
+    peerPathLoading,
+    peerPathRequestSequence,
+    peerPathSnapshot,
+    peerPathWarming,
+    peerTranslateAuto,
+    pendingOutboundImageSrc,
+    pendingPaperIngestMessageHash,
+    pendingPaperIngests,
+    pendingSendAsCommandOrRequest,
+    pickTextColorForBubbleBackground,
+    prevScrollWantedLoadPrevious,
+    processAudioForSelectedPeerChatItems,
+    propagationNodeStatus,
+    propagationStatusInterval,
+    propagationSyncOverlayIcon,
+    propagationSyncResult,
+    propagationSyncState,
+    rawMessageBodyCharCount,
+    rawMessageData,
+    rawMessageHasStoredPath,
+    rawMessageJsonPreviewPretty,
+    reactionDragCleanup,
+    reactionDragState,
+    reactionPickerChatItem,
+    reactionPickerPos,
+    reactionPickerStyle,
+    reactionReactorLabel,
+    reactionSendInFlight,
+    reconcileOutboundPendingPlaceholders,
+    refreshPeerPath,
+    reloadIngestedPaperMessageHashes,
+    rememberAudioAttachment,
+    removeAllPendingOutboundPlaceholdersForPeer,
+    removeAudioAttachment,
+    removeFileAttachment,
+    removeFirstPendingOutboundPlaceholderForPeer,
+    removeImageAttachment,
+    removePendingOutboundPlaceholder,
+    renderMarkdown,
+    replyToMessage,
+    replyingTo,
+    requestLocation,
+    resetStaleConversationScrollSurface,
+    resolveMessageImageBlob,
+    retryAllFailedOrCancelledMessages,
+    retrySendingMessage,
+    revokeNewMessageAudioPreview,
+    runPathFinderDropAndRequest,
+    runPathFinderForceFind,
+    runPathFinderQuickRequest,
+    saveDraft,
+    saveMessageImageToGifs,
+    saveMessageImageToStickers,
+    identityScope,
+    scrollBottomGen,
+    scrollFabBottom,
+    scrollMessagesToBottom,
+    scrollToMessage,
+    selectComposeSuggestion,
+    selectRequestLocation,
+    selectSendLocation,
+    selectedComposeSuggestionIndex,
+    selectedPeerChatDisplayGroups,
+    selectedPeerChatDisplayGroupsNewestFirstAugmented,
+    selectedPeerChatDisplayGroupsOldestFirst,
+    selectedPeerChatDisplayGroupsOldestFirstAugmented,
+    selectedPeerChatItems,
+    selectedPeerLxmfStampInfo,
+    selectedPeerPath,
+    selectedPeerSignalMetrics,
+    selectedPeerTelemetryItems,
+    sendCommandOrRequest,
+    sendMessage,
+    sendMessagePathfindingTooltip,
+    sendReactionEmojiFromMenu,
+    sendStatusTickInterval,
+    sendStatusUiMs,
+    setBubbleMessageShowOriginal,
+    setupPeerHeaderResizeObserver,
+    shareAsPaperMessage,
+    shareContact,
+    shareLocation,
+    shouldHideAutoImageCaption,
+    showLocationActionMenu,
+    showMobileAttachmentMenu,
+    showOutboundTransferProgress,
+    showRawMessage,
+    showRichOutboundPendingUi,
+    showTelemetryInChat,
+    showUnknownContactBanner,
+    softResyncOpenConversation,
+    startRecordingAudioAttachment,
+    stickerDropActive,
+    stickerImageUrl,
+    stickerTypeMaxBytes,
+    stopRecordingAudioAttachment,
+    strangerBannerDismissed,
+    syncPropagationNode,
+    teardownPeerHeaderResizeObserver,
+    telemetryModalGradientSuffix,
+    toggleComposeTranslateTargetBar,
+    toggleLocationActionMenu,
+    toggleMobileAttachmentMenu,
+    toggleReceivedMessageInfo,
+    toggleSentMessageInfo,
+    toggleStickerPicker,
+    toggleTracking,
+    translateMessage,
+    translateTargetBarOpen,
+    translateTargetModalContext,
+    translateTargetModalValue,
+    translateTargetSelectOptions,
+    translatorLanguages,
+    triggerGifUploadInput,
+    triggerStickerUploadInput,
+    updateCustomDisplayName,
+    updateKeyboardInset,
+    updatePropagationNodeStatus,
+    updateTimer,
+    uploadGifFiles,
+    uploadStickerImageFiles,
+    useVirtualMessageList,
+    userGifs,
+    userStickerPacks,
+    userStickers,
+    usesThemeFailedBubbleColor,
+    usesThemeOutboundBubbleColor,
+    usesThemeWaitingBubbleColor,
+    viewLocationOnMap,
+    visibleStickers,
+    waitingBubbleBorderForHex,
+    warmPathToPeer,
+    warnOnStrangerLinksEnabled,
+    windowWidth,
+    onSelectedPeerChatDisplayGroupsOldestFirstAugmentedWatch,
+    get _flowMsgListState() {
+        return _flowMsgListState;
     },
-};
+    set _flowMsgListState(value) {
+        _flowMsgListState = value;
+    },
+    get _freshInboundFlowTimers() {
+        return _freshInboundFlowTimers;
+    },
+    $refs: instance?.proxy?.$refs,
+});
 </script>
 
 <style scoped>

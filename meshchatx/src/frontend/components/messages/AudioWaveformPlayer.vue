@@ -49,423 +49,442 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import { decodeAudioArrayBuffer, ensureAudioContextRunning } from "../../js/audioContextUtils.js";
 
-export default {
-    name: "AudioWaveformPlayer",
-    components: {
-        MaterialDesignIcon,
+defineOptions({ name: "AudioWaveformPlayer" });
+
+const props = defineProps({
+    src: {
+        type: String,
+        required: true,
     },
-    props: {
-        src: {
-            type: String,
-            required: true,
-        },
-        isOutbound: {
-            type: Boolean,
-            default: false,
-        },
+    isOutbound: {
+        type: Boolean,
+        default: false,
     },
-    emits: ["play"],
-    data() {
-        return {
-            loading: true,
-            audioBuffer: null,
-            audioContext: null,
-            sourceNode: null,
-            audioElement: null,
-            blobUrl: null,
-            playbackMode: null,
-            useElementPlayback: false,
-            audioBytes: null,
-            audioMimeType: "",
-            totalDuration: 0,
-            currentTime: 0,
-            isPlaying: false,
-            playbackStartTime: 0,
-            playbackStartOffset: 0,
-            progressPercent: 0,
-            hoverPercent: 0,
-            animationFrame: null,
-            darkObserver: null,
-        };
-    },
-    watch: {
-        src: {
-            immediate: true,
-            handler() {
-                this.loadAudio();
-            },
-        },
-    },
-    mounted() {
-        window.addEventListener("resize", this.drawWaveform);
-        this.darkObserver = new MutationObserver(() => this.drawWaveform());
-        this.darkObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    },
-    beforeUnmount() {
-        this._unmounted = true;
-        // Any in-flight load is superseded so it cannot create a new
-        // AudioContext or write state after this component is gone.
-        this._loadGeneration = (this._loadGeneration || 0) + 1;
-        this.stopPlayback();
-        window.removeEventListener("resize", this.drawWaveform);
-        if (this.darkObserver) {
-            this.darkObserver.disconnect();
-            this.darkObserver = null;
+});
+
+const emit = defineEmits(["play"]);
+
+const loading = ref(true);
+const audioBuffer = ref(null);
+const audioContext = ref(null);
+const sourceNode = ref(null);
+const audioElement = ref(null);
+const blobUrl = ref(null);
+const playbackMode = ref(null);
+const useElementPlayback = ref(false);
+const audioBytes = ref(null);
+const audioMimeType = ref("");
+const totalDuration = ref(0);
+const currentTime = ref(0);
+const isPlaying = ref(false);
+const playbackStartTime = ref(0);
+const playbackStartOffset = ref(0);
+const progressPercent = ref(0);
+const hoverPercent = ref(0);
+let animationFrame = null;
+let darkObserver = null;
+const waveform = ref(null);
+let unmounted = false;
+let loadGeneration = 0;
+
+function teardownElementPlayback() {
+    if (audioElement.value) {
+        try {
+            audioElement.value.pause();
+        } catch {
+            // ignore
         }
-        if (this.audioContext) {
-            this.audioContext.close();
-            this.audioContext = null;
+        audioElement.value = null;
+    }
+    if (blobUrl.value) {
+        try {
+            URL.revokeObjectURL(blobUrl.value);
+        } catch {
+            // ignore
         }
-        this.teardownElementPlayback();
-    },
-    methods: {
-        async loadAudio() {
-            if (!this.src) return;
-            const generation = (this._loadGeneration = (this._loadGeneration || 0) + 1);
+        blobUrl.value = null;
+    }
+    playbackMode.value = null;
+}
+
+function drawWaveform() {
+    const canvas = waveform.value;
+    if (!canvas || !audioBuffer.value) return;
+
+    const ctx = canvas.getContext("2d");
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+
+    canvas.width = width * window.devicePixelRatio;
+    canvas.height = height * window.devicePixelRatio;
+    ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+    const data = audioBuffer.value.getChannelData(0);
+    const step = Math.ceil(data.length / width);
+    const amp = height / 2;
+
+    ctx.clearRect(0, 0, width, height);
+
+    const waveFg = getComputedStyle(canvas).color || "#000";
+
+    ctx.beginPath();
+    ctx.globalAlpha = 0.25;
+    ctx.strokeStyle = waveFg;
+    ctx.lineWidth = 1.5;
+
+    for (let i = 0; i < width; i++) {
+        let min = 1.0;
+        let max = -1.0;
+        for (let j = 0; j < step; j++) {
+            const datum = data[i * step + j];
+            if (datum < min) min = datum;
+            if (datum > max) max = datum;
+        }
+        ctx.moveTo(i, amp + min * amp);
+        ctx.lineTo(i, amp + max * amp);
+    }
+    ctx.stroke();
+
+    const progressX = (progressPercent.value / 100) * width;
+    if (progressX > 0) {
+        ctx.beginPath();
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = waveFg;
+        ctx.lineWidth = 2;
+        for (let i = 0; i < progressX; i++) {
+            let min = 1.0;
+            let max = -1.0;
+            for (let j = 0; j < step; j++) {
+                const datum = data[i * step + j];
+                if (datum < min) min = datum;
+                if (datum > max) max = datum;
+            }
+            ctx.moveTo(i, amp + min * amp);
+            ctx.lineTo(i, amp + max * amp);
+        }
+        ctx.stroke();
+    }
+}
+
+function formatTime(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+function togglePlay() {
+    if (isPlaying.value) {
+        stopPlayback();
+    } else {
+        startPlayback();
+    }
+}
+
+function ensurePlaybackContext() {
+    if (audioContext.value) {
+        return audioContext.value;
+    }
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    if (typeof AudioContextCtor !== "function") {
+        return null;
+    }
+    try {
+        audioContext.value = new AudioContextCtor();
+    } catch {
+        return null;
+    }
+    return audioContext.value;
+}
+
+function startBufferPlayback(ctx, startOffset) {
+    const node = ctx.createBufferSource();
+    node.buffer = audioBuffer.value;
+    node.connect(ctx.destination);
+
+    playbackMode.value = "webaudio";
+    playbackStartOffset.value = startOffset;
+    playbackStartTime.value = ctx.currentTime;
+
+    node.start(0, startOffset);
+    sourceNode.value = node;
+    isPlaying.value = true;
+    emit("play");
+
+    node.onended = () => {
+        if (isPlaying.value) {
+            isPlaying.value = false;
+            currentTime.value = totalDuration.value;
+            progressPercent.value = 100;
+            cancelAnimationFrame(animationFrame);
+            drawWaveform();
+        }
+    };
+
+    updateProgress();
+}
+
+function ensureAudioElement() {
+    if (audioElement.value) {
+        return audioElement.value;
+    }
+    if (!audioBytes.value || typeof Audio === "undefined") {
+        return null;
+    }
+    if (!blobUrl.value && typeof URL.createObjectURL === "function") {
+        const type = audioMimeType.value.startsWith("audio/") ? audioMimeType.value : "";
+        blobUrl.value = URL.createObjectURL(new Blob([audioBytes.value], { type }));
+    }
+    if (!blobUrl.value) {
+        return null;
+    }
+    const el = new Audio(blobUrl.value);
+    el.preload = "auto";
+    el.onended = () => {
+        if (isPlaying.value && playbackMode.value === "element") {
+            isPlaying.value = false;
+            currentTime.value = totalDuration.value;
+            progressPercent.value = 100;
+            cancelAnimationFrame(animationFrame);
+            drawWaveform();
+        }
+    };
+    audioElement.value = el;
+    return el;
+}
+
+async function startElementPlayback(startOffset) {
+    const el = ensureAudioElement();
+    if (!el) {
+        return;
+    }
+    const applyOffset = () => {
+        try {
+            el.currentTime = startOffset;
+        } catch {
+            // ignore
+        }
+    };
+    if (el.readyState >= 1) {
+        applyOffset();
+    } else {
+        el.addEventListener("loadedmetadata", applyOffset, { once: true });
+    }
+    try {
+        await el.play();
+    } catch (error) {
+        console.warn("AudioWaveformPlayer: element playback failed:", error);
+        return;
+    }
+    playbackMode.value = "element";
+    isPlaying.value = true;
+    emit("play");
+    updateProgress();
+}
+
+function stopPlayback() {
+    if (sourceNode.value) {
+        try {
+            sourceNode.value.stop();
+        } catch {
+            // ignore
+        }
+        sourceNode.value = null;
+    }
+    if (audioElement.value) {
+        try {
+            audioElement.value.pause();
+        } catch {
+            // ignore
+        }
+    }
+    isPlaying.value = false;
+    playbackMode.value = null;
+    cancelAnimationFrame(animationFrame);
+}
+
+function updateProgress() {
+    if (!isPlaying.value) return;
+
+    if (playbackMode.value === "element" && audioElement.value) {
+        const el = audioElement.value;
+        const duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : totalDuration.value;
+        if (duration > 0) {
+            totalDuration.value = duration;
+            currentTime.value = Math.min(el.currentTime || 0, duration);
+            progressPercent.value = (currentTime.value / duration) * 100;
+        } else {
+            currentTime.value = el.currentTime || 0;
+            progressPercent.value = 0;
+        }
+        drawWaveform();
+        if (duration > 0 && currentTime.value >= duration) {
+            isPlaying.value = false;
+            return;
+        }
+        animationFrame = requestAnimationFrame(updateProgress);
+        return;
+    }
+
+    if (!audioContext.value) return;
+    const elapsed = audioContext.value.currentTime - playbackStartTime.value;
+    currentTime.value = Math.min(playbackStartOffset.value + elapsed, totalDuration.value);
+    progressPercent.value = totalDuration.value > 0 ? (currentTime.value / totalDuration.value) * 100 : 0;
+
+    drawWaveform();
+
+    if (totalDuration.value > 0 && currentTime.value >= totalDuration.value) {
+        isPlaying.value = false;
+        return;
+    }
+
+    animationFrame = requestAnimationFrame(updateProgress);
+}
+
+async function startPlayback() {
+    if (!audioBuffer.value && !audioBytes.value) return;
+
+    try {
+        stopPlayback();
+
+        const startOffset = currentTime.value >= totalDuration.value ? 0 : currentTime.value;
+
+        if (!useElementPlayback.value) {
+            const ctx = ensurePlaybackContext();
+            const running = await ensureAudioContextRunning(ctx);
+            if (running) {
+                startBufferPlayback(running, startOffset);
+                return;
+            }
+            useElementPlayback.value = true;
+        }
+        await startElementPlayback(startOffset);
+    } catch (error) {
+        console.error("AudioWaveformPlayer: playback failed:", error);
+    }
+}
+
+async function loadAudio() {
+    if (!props.src) return;
+    const generation = ++loadGeneration;
+    try {
+        loading.value = true;
+        stopPlayback();
+        teardownElementPlayback();
+        useElementPlayback.value = false;
+        audioBytes.value = null;
+        audioMimeType.value = "";
+
+        const response = await fetch(props.src);
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const arrayBuffer = await response.arrayBuffer();
+
+        if (unmounted || generation !== loadGeneration) {
+            return;
+        }
+
+        audioBytes.value = arrayBuffer;
+        audioMimeType.value = String(response.headers?.get?.("content-type") || "");
+        audioBuffer.value = null;
+        try {
+            audioBuffer.value = await decodeAudioArrayBuffer(arrayBuffer.slice(0));
+        } catch (decodeError) {
+            console.warn("AudioWaveformPlayer: Web Audio decode failed, using element playback:", decodeError);
+            useElementPlayback.value = true;
+        }
+        if (unmounted || generation !== loadGeneration) {
+            return;
+        }
+        totalDuration.value = audioBuffer.value ? audioBuffer.value.duration : 0;
+        currentTime.value = 0;
+        progressPercent.value = 0;
+
+        nextTick(() => {
+            drawWaveform();
+        });
+    } catch (e) {
+        console.error("Failed to load audio for player:", e);
+    } finally {
+        if (generation === loadGeneration && !unmounted) {
+            loading.value = false;
+        }
+    }
+}
+
+function handleWaveformClick(e) {
+    const canvas = waveform.value;
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
+    const time = totalDuration.value > 0 ? (x / rect.width) * totalDuration.value : 0;
+
+    currentTime.value = time;
+    progressPercent.value = totalDuration.value > 0 ? (currentTime.value / totalDuration.value) * 100 : 0;
+
+    if (isPlaying.value) {
+        if (playbackMode.value === "element" && audioElement.value) {
             try {
-                this.loading = true;
-                this.stopPlayback();
-                this.teardownElementPlayback();
-                this.useElementPlayback = false;
-                this.audioBytes = null;
-                this.audioMimeType = "";
-
-                const response = await fetch(this.src);
-                if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
-                }
-                const arrayBuffer = await response.arrayBuffer();
-
-                if (this._unmounted || generation !== this._loadGeneration) {
-                    return;
-                }
-
-                this.audioBytes = arrayBuffer;
-                this.audioMimeType = String(response.headers?.get?.("content-type") || "");
-                this.audioBuffer = null;
-                try {
-                    this.audioBuffer = await decodeAudioArrayBuffer(arrayBuffer.slice(0));
-                } catch (decodeError) {
-                    console.warn("AudioWaveformPlayer: Web Audio decode failed, using element playback:", decodeError);
-                    this.useElementPlayback = true;
-                }
-                if (this._unmounted || generation !== this._loadGeneration) {
-                    return;
-                }
-                this.totalDuration = this.audioBuffer ? this.audioBuffer.duration : 0;
-                this.currentTime = 0;
-                this.progressPercent = 0;
-
-                this.$nextTick(() => {
-                    this.drawWaveform();
-                });
-            } catch (e) {
-                console.error("Failed to load audio for player:", e);
-            } finally {
-                if (generation === this._loadGeneration && !this._unmounted) {
-                    this.loading = false;
-                }
-            }
-        },
-        teardownElementPlayback() {
-            if (this.audioElement) {
-                try {
-                    this.audioElement.pause();
-                } catch {
-                    // ignore
-                }
-                this.audioElement = null;
-            }
-            if (this.blobUrl) {
-                try {
-                    URL.revokeObjectURL(this.blobUrl);
-                } catch {
-                    // ignore
-                }
-                this.blobUrl = null;
-            }
-            this.playbackMode = null;
-        },
-        drawWaveform() {
-            const canvas = this.$refs.waveform;
-            if (!canvas || !this.audioBuffer) return;
-
-            const ctx = canvas.getContext("2d");
-            const width = canvas.clientWidth;
-            const height = canvas.clientHeight;
-
-            canvas.width = width * window.devicePixelRatio;
-            canvas.height = height * window.devicePixelRatio;
-            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
-
-            const data = this.audioBuffer.getChannelData(0);
-            const step = Math.ceil(data.length / width);
-            const amp = height / 2;
-
-            ctx.clearRect(0, 0, width, height);
-
-            // Follow the surrounding text colour so the waveform respects the
-            // active theme instead of guessing light vs dark.
-            const waveFg = getComputedStyle(canvas).color || "#000";
-
-            ctx.beginPath();
-            ctx.globalAlpha = 0.25;
-            ctx.strokeStyle = waveFg;
-            ctx.lineWidth = 1.5;
-
-            for (let i = 0; i < width; i++) {
-                let min = 1.0;
-                let max = -1.0;
-                for (let j = 0; j < step; j++) {
-                    const datum = data[i * step + j];
-                    if (datum < min) min = datum;
-                    if (datum > max) max = datum;
-                }
-                ctx.moveTo(i, amp + min * amp);
-                ctx.lineTo(i, amp + max * amp);
-            }
-            ctx.stroke();
-
-            // Progress waveform (colored)
-            const progressX = (this.progressPercent / 100) * width;
-            if (progressX > 0) {
-                ctx.beginPath();
-                ctx.globalAlpha = 0.9;
-                ctx.strokeStyle = waveFg;
-                ctx.lineWidth = 2;
-                for (let i = 0; i < progressX; i++) {
-                    let min = 1.0;
-                    let max = -1.0;
-                    for (let j = 0; j < step; j++) {
-                        const datum = data[i * step + j];
-                        if (datum < min) min = datum;
-                        if (datum > max) max = datum;
-                    }
-                    ctx.moveTo(i, amp + min * amp);
-                    ctx.lineTo(i, amp + max * amp);
-                }
-                ctx.stroke();
-            }
-        },
-        isDarkMode() {
-            return document.documentElement.classList.contains("dark");
-        },
-        formatTime(seconds) {
-            const mins = Math.floor(seconds / 60);
-            const secs = Math.floor(seconds % 60);
-            return `${mins}:${secs.toString().padStart(2, "0")}`;
-        },
-        togglePlay() {
-            if (this.isPlaying) {
-                this.stopPlayback();
-            } else {
-                this.startPlayback();
-            }
-        },
-        async startPlayback() {
-            if (!this.audioBuffer && !this.audioBytes) return;
-
-            try {
-                this.stopPlayback();
-
-                const startOffset = this.currentTime >= this.totalDuration ? 0 : this.currentTime;
-
-                if (!this.useElementPlayback) {
-                    const ctx = this.ensurePlaybackContext();
-                    const running = await ensureAudioContextRunning(ctx);
-                    if (running) {
-                        this.startBufferPlayback(running, startOffset);
-                        return;
-                    }
-                    this.useElementPlayback = true;
-                }
-                await this.startElementPlayback(startOffset);
-            } catch (error) {
-                console.error("AudioWaveformPlayer: playback failed:", error);
-            }
-        },
-        ensurePlaybackContext() {
-            if (this.audioContext) {
-                return this.audioContext;
-            }
-            const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
-            if (typeof AudioContextCtor !== "function") {
-                return null;
-            }
-            try {
-                this.audioContext = new AudioContextCtor();
+                audioElement.value.currentTime = time;
             } catch {
-                return null;
+                // ignore
             }
-            return this.audioContext;
-        },
-        startBufferPlayback(ctx, startOffset) {
-            this.sourceNode = ctx.createBufferSource();
-            this.sourceNode.buffer = this.audioBuffer;
-            this.sourceNode.connect(ctx.destination);
+        } else {
+            startPlayback();
+        }
+    } else {
+        drawWaveform();
+    }
+}
 
-            this.playbackMode = "webaudio";
-            this.playbackStartOffset = startOffset;
-            this.playbackStartTime = ctx.currentTime;
-
-            this.sourceNode.start(0, startOffset);
-            this.isPlaying = true;
-            this.$emit("play");
-
-            this.sourceNode.onended = () => {
-                if (this.isPlaying) {
-                    this.isPlaying = false;
-                    this.currentTime = this.totalDuration;
-                    this.progressPercent = 100;
-                    cancelAnimationFrame(this.animationFrame);
-                    this.drawWaveform();
-                }
-            };
-
-            this.updateProgress();
-        },
-        ensureAudioElement() {
-            if (this.audioElement) {
-                return this.audioElement;
-            }
-            if (!this.audioBytes || typeof Audio === "undefined") {
-                return null;
-            }
-            if (!this.blobUrl && typeof URL.createObjectURL === "function") {
-                const type = this.audioMimeType.startsWith("audio/") ? this.audioMimeType : "";
-                this.blobUrl = URL.createObjectURL(new Blob([this.audioBytes], { type }));
-            }
-            if (!this.blobUrl) {
-                return null;
-            }
-            const el = new Audio(this.blobUrl);
-            el.preload = "auto";
-            el.onended = () => {
-                if (this.isPlaying && this.playbackMode === "element") {
-                    this.isPlaying = false;
-                    this.currentTime = this.totalDuration;
-                    this.progressPercent = 100;
-                    cancelAnimationFrame(this.animationFrame);
-                    this.drawWaveform();
-                }
-            };
-            this.audioElement = el;
-            return el;
-        },
-        async startElementPlayback(startOffset) {
-            const el = this.ensureAudioElement();
-            if (!el) {
-                return;
-            }
-            const applyOffset = () => {
-                try {
-                    el.currentTime = startOffset;
-                } catch {
-                    // ignore
-                }
-            };
-            if (el.readyState >= 1) {
-                applyOffset();
-            } else {
-                el.addEventListener("loadedmetadata", applyOffset, { once: true });
-            }
-            try {
-                await el.play();
-            } catch (error) {
-                console.warn("AudioWaveformPlayer: element playback failed:", error);
-                return;
-            }
-            this.playbackMode = "element";
-            this.isPlaying = true;
-            this.$emit("play");
-            this.updateProgress();
-        },
-        stopPlayback() {
-            if (this.sourceNode) {
-                try {
-                    this.sourceNode.stop();
-                } catch {
-                    // ignore
-                }
-                this.sourceNode = null;
-            }
-            if (this.audioElement) {
-                try {
-                    this.audioElement.pause();
-                } catch {
-                    // ignore
-                }
-            }
-            this.isPlaying = false;
-            this.playbackMode = null;
-            cancelAnimationFrame(this.animationFrame);
-        },
-        updateProgress() {
-            if (!this.isPlaying) return;
-
-            if (this.playbackMode === "element" && this.audioElement) {
-                const el = this.audioElement;
-                const duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : this.totalDuration;
-                if (duration > 0) {
-                    this.totalDuration = duration;
-                    this.currentTime = Math.min(el.currentTime || 0, duration);
-                    this.progressPercent = (this.currentTime / duration) * 100;
-                } else {
-                    this.currentTime = el.currentTime || 0;
-                    this.progressPercent = 0;
-                }
-                this.drawWaveform();
-                if (duration > 0 && this.currentTime >= duration) {
-                    this.isPlaying = false;
-                    return;
-                }
-                this.animationFrame = requestAnimationFrame(this.updateProgress);
-                return;
-            }
-
-            if (!this.audioContext) return;
-            const elapsed = this.audioContext.currentTime - this.playbackStartTime;
-            this.currentTime = Math.min(this.playbackStartOffset + elapsed, this.totalDuration);
-            this.progressPercent = this.totalDuration > 0 ? (this.currentTime / this.totalDuration) * 100 : 0;
-
-            this.drawWaveform();
-
-            if (this.totalDuration > 0 && this.currentTime >= this.totalDuration) {
-                this.isPlaying = false;
-                return;
-            }
-
-            this.animationFrame = requestAnimationFrame(this.updateProgress);
-        },
-        handleWaveformClick(e) {
-            const canvas = this.$refs.waveform;
-            const rect = canvas.getBoundingClientRect();
-            const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
-            const time = this.totalDuration > 0 ? (x / rect.width) * this.totalDuration : 0;
-
-            this.currentTime = time;
-            this.progressPercent = this.totalDuration > 0 ? (this.currentTime / this.totalDuration) * 100 : 0;
-
-            if (this.isPlaying) {
-                if (this.playbackMode === "element" && this.audioElement) {
-                    try {
-                        this.audioElement.currentTime = time;
-                    } catch {
-                        // ignore
-                    }
-                } else {
-                    this.startPlayback();
-                }
-            } else {
-                this.drawWaveform();
-            }
-        },
+watch(
+    () => props.src,
+    () => {
+        loadAudio();
     },
-};
+    { immediate: true }
+);
+
+onMounted(() => {
+    window.addEventListener("resize", drawWaveform);
+    darkObserver = new MutationObserver(() => drawWaveform());
+    darkObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+});
+
+onBeforeUnmount(() => {
+    unmounted = true;
+    loadGeneration += 1;
+    stopPlayback();
+    window.removeEventListener("resize", drawWaveform);
+    if (darkObserver) {
+        darkObserver.disconnect();
+        darkObserver = null;
+    }
+    if (audioContext.value) {
+        audioContext.value.close();
+        audioContext.value = null;
+    }
+    teardownElementPlayback();
+});
+
+defineExpose({
+    loading,
+    totalDuration,
+    isPlaying,
+    audioContext,
+    playbackMode,
+    sourceNode,
+    audioElement,
+    audioBuffer,
+    useElementPlayback,
+    formatTime,
+    loadAudio,
+    togglePlay,
+});
 </script>
 
 <style scoped>

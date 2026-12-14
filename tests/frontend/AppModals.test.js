@@ -335,13 +335,14 @@ describe("App.vue Modals", () => {
         await router.isReady();
         await flushPromises();
 
-        const playRingtone = vi.spyOn(wrapper.vm, "playRingtone").mockImplementation(() => {});
+        const play = vi.fn().mockResolvedValue(undefined);
+        wrapper.vm.ringtonePlayer = { paused: true, play };
         wrapper.vm.ringtoneAutoplayBlocked = true;
         wrapper.vm.activeCall = { status: 4, is_incoming: true };
 
         wrapper.vm.onRingtoneUnlockGesture();
 
         expect(wrapper.vm.ringtoneAutoplayBlocked).toBe(false);
-        expect(playRingtone).toHaveBeenCalledTimes(1);
+        expect(play).toHaveBeenCalledTimes(1);
     });
 });

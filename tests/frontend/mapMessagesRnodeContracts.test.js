@@ -4,6 +4,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { rnodeIntegrityKeyForSrc } from "../../meshchatx/src/frontend/js/rnode/rnodeIntegrityKey.js";
+import { mount, flushPromises } from "@vue/test-utils";
 import MessagesPage from "../../meshchatx/src/frontend/components/messages/MessagesPage.vue";
 import MapPage from "../../meshchatx/src/frontend/components/map/MapPage.vue";
 import GlobalEmitter from "../../meshchatx/src/frontend/js/GlobalEmitter";
@@ -27,18 +28,38 @@ describe("map, messages, and rnode integrity contracts", () => {
         expect(dist).toBe("web-serial-polyfill@1.0.15/dist/serial.js");
     });
 
-    it("MessagesPage syncUnreadCount does not overwrite badge with a partial page count", () => {
+    it("MessagesPage syncUnreadCount does not overwrite badge with a partial page count", async () => {
         useUnreadStore().unreadConversationsCount = 12;
         const emitSpy = vi.spyOn(GlobalEmitter, "emit");
-        const ctx = {
-            conversations: [{ is_unread: true }, { is_unread: true }, { is_unread: false }],
-            hasMoreConversations: true,
-            filterUnreadOnly: false,
-            selectedFolderId: null,
-            conversationSearchTerm: "",
+        window.api = {
+            get: vi.fn(async () => ({ data: { conversations: [], config: {} } })),
+            post: vi.fn(async () => ({ data: {} })),
         };
+        const wrapper = mount(MessagesPage, {
+            props: { destinationHash: "" },
+            global: {
+                mocks: {
+                    $t: (key) => key,
+                    $route: { query: {} },
+                    $router: { replace: vi.fn() },
+                },
+                stubs: {
+                    MaterialDesignIcon: true,
+                    MessagesSidebar: true,
+                    ConversationViewer: true,
+                    AppModal: true,
+                },
+            },
+        });
+        await flushPromises();
+        wrapper.vm.conversations = [{ is_unread: true }, { is_unread: true }, { is_unread: false }];
+        wrapper.vm.hasMoreConversations = true;
+        wrapper.vm.filterUnreadOnly = false;
+        wrapper.vm.selectedFolderId = null;
+        wrapper.vm.conversationSearchTerm = "";
 
-        MessagesPage.methods.syncUnreadCount.call(ctx);
+        wrapper.vm.syncUnreadCount();
+        wrapper.unmount();
         expect(useUnreadStore().unreadConversationsCount).toBe(12);
         expect(emitSpy).toHaveBeenCalledWith("notifications-changed");
         emitSpy.mockRestore();
@@ -47,21 +68,34 @@ describe("map, messages, and rnode integrity contracts", () => {
     it("Map resolveMyLocationWgs84 prefers lxmf_address_hash telemetry over identity_hash", async () => {
         const lx = "aa".repeat(16);
         const id = "bb".repeat(16);
-        const ctx = {
-            config: {
-                location_source: "browser",
-                lxmf_address_hash: lx,
-                identity_hash: id,
-            },
-            telemetryList: [
-                {
-                    destination_hash: lx,
-                    telemetry: { location: { longitude: 11.1, latitude: 22.2 } },
+        const wrapper = mount(MapPage, {
+            global: {
+                mocks: {
+                    $t: (key) => key,
+                    $route: { query: {} },
                 },
-            ],
+                stubs: {
+                    MaterialDesignIcon: true,
+                    Toggle: true,
+                    LoadingSpinner: true,
+                },
+            },
+        });
+        await flushPromises();
+        wrapper.vm.config = {
+            location_source: "browser",
+            lxmf_address_hash: lx,
+            identity_hash: id,
         };
+        wrapper.vm.telemetryList = [
+            {
+                destination_hash: lx,
+                telemetry: { location: { longitude: 11.1, latitude: 22.2 } },
+            },
+        ];
 
-        const loc = await MapPage.methods.resolveMyLocationWgs84.call(ctx);
+        const loc = await wrapper.vm.resolveMyLocationWgs84();
+        wrapper.unmount();
         expect(loc).toEqual({ lon: 11.1, lat: 22.2 });
     });
 
@@ -78,27 +112,37 @@ describe("map, messages, and rnode integrity contracts", () => {
 
     it("stale remote overlay generation removes layers added after a newer load started", async () => {
         const removed = [];
-        const ctx = {
-            map: {},
-            remoteOverlayLoadGeneration: 0,
-            remoteOverlayLayers: {},
-            removeRemoteOverlayLayer(id) {
-                removed.push(id);
-                delete this.remoteOverlayLayers[id];
+        const wrapper = mount(MapPage, {
+            global: {
+                mocks: {
+                    $t: (key) => key,
+                    $route: { query: {} },
+                },
+                stubs: {
+                    MaterialDesignIcon: true,
+                    Toggle: true,
+                    LoadingSpinner: true,
+                },
             },
-            async ensureRemoteOverlayLayer(overlay) {
-                const id = String(overlay.id);
-                this.remoteOverlayLayers[id] = {
-                    layer: { setVisible: vi.fn() },
-                };
-                // Simulate a newer overlay list while fetch is in flight.
-                this.remoteOverlayLoadGeneration = 2;
-            },
-        };
-        await MapPage.methods.onRemoteOverlaysChanged.call(ctx, [
-            { id: "ov1", visible: true, status: "ready", format: "geojson" },
-        ]);
+        });
+        await flushPromises();
+        wrapper.vm.map = {};
+        wrapper.vm.remoteOverlayLoadGeneration = 0;
+        wrapper.vm.remoteOverlayLayers = {};
+        vi.spyOn(wrapper.vm, "removeRemoteOverlayLayer").mockImplementation((id) => {
+            removed.push(id);
+            delete wrapper.vm.remoteOverlayLayers[id];
+        });
+        vi.spyOn(wrapper.vm, "ensureRemoteOverlayLayer").mockImplementation(async (overlay) => {
+            const id = String(overlay.id);
+            wrapper.vm.remoteOverlayLayers[id] = {
+                layer: { setVisible: vi.fn() },
+            };
+            wrapper.vm.remoteOverlayLoadGeneration = 2;
+        });
+        await wrapper.vm.onRemoteOverlaysChanged([{ id: "ov1", visible: true, status: "ready", format: "geojson" }]);
+        wrapper.unmount();
         expect(removed).toEqual(["ov1"]);
-        expect(ctx.remoteOverlayLayers.ov1).toBeUndefined();
+        expect(wrapper.vm.remoteOverlayLayers.ov1).toBeUndefined();
     });
 });

@@ -297,7 +297,9 @@
     </SettingsSectionBlock>
 </template>
 
-<script>
+<script setup>
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import SettingsSectionBlock from "../SettingsSectionBlock.vue";
 import {
     applyUpdateFile,
@@ -311,261 +313,281 @@ import {
 } from "../../../js/api/update.js";
 import DesktopUtils from "../../../js/DesktopUtils";
 
-export default {
-    name: "UpdatesSettingsSection",
-    components: { SettingsSectionBlock },
-    props: {
-        visible: { type: Boolean, default: true },
-    },
-    data() {
-        return {
-            status: {},
-            settings: {},
-            disclosure: {},
-            checkResult: null,
-            pending: null,
-            progress: null,
-            busyCheck: false,
-            busyDownload: false,
-            busyApply: false,
-            busySettings: false,
-            notice: "",
-            errorText: "",
-            mirrorsText: "",
-            signersText: "",
-            seedsText: "",
-            progressTimer: null,
-        };
-    },
-    computed: {
-        busy() {
-            return this.busyCheck || this.busyDownload || this.busyApply || this.busySettings;
-        },
-        downloading() {
-            return this.busyDownload;
-        },
-        disclosureMirrors() {
-            return (this.disclosure && this.disclosure.mirrors) || [];
-        },
-        lastCheckLine() {
-            const lc = this.status.last_check;
-            if (!lc) return "";
-            const parts = [this.$t("updates.last_check"), lc.at, lc.result];
-            if (lc.version) parts.push(lc.version);
-            if (lc.detail) parts.push(lc.detail);
-            return parts.filter(Boolean).join(" - ");
-        },
-        pendingVersion() {
-            const arts = (this.pending && this.pending.artifacts) || [];
-            return arts.length ? arts[0].version || "" : "";
-        },
-        canApplyPending() {
-            return DesktopUtils.isDesktop() && !!window.desktop && typeof window.desktop.applyUpdate === "function";
-        },
-        pendingManualNote() {
-            const arts = (this.pending && this.pending.artifacts) || [];
-            const a = arts[0];
-            if (a && a.apply && a.apply.mode === "manual") {
-                return a.apply.instructions || this.$t("updates.manual_install_notice");
-            }
-            return "";
-        },
-    },
-    async mounted() {
-        await this.refresh();
-    },
-    beforeUnmount() {
-        this.stopProgressPolling();
-    },
-    methods: {
-        async refresh() {
-            try {
-                const [status, pending] = await Promise.all([getUpdateStatus(), getPendingUpdate()]);
-                const s = status.data || {};
-                this.status = s;
-                this.settings = s.settings || {};
-                this.disclosure = s.disclosure || {};
-                this.pending = (pending.data && pending.data.pending) || null;
-                this.syncTexts();
-            } catch {
-                this.status = {};
-                this.settings = {};
-            }
-        },
-        syncTexts() {
-            this.mirrorsText = (this.settings.custom_mirrors || []).join("\n");
-            this.signersText = (this.settings.signer_hashes || []).join("\n");
-            this.seedsText = (this.settings.rns_seeds || []).join("\n");
-        },
-        async savePatch(patch) {
-            this.busySettings = true;
-            this.errorText = "";
-            try {
-                const res = await updateSettings(patch);
-                const s = (res && res.data) || {};
-                this.status = s;
-                this.settings = s.settings || {};
-                this.disclosure = s.disclosure || {};
-                this.syncTexts();
-            } catch (e) {
-                this.errorText = this.errMsg(e) || this.$t("updates.settings_failed");
-            } finally {
-                this.busySettings = false;
-            }
-        },
-        async onEnabledToggle(event) {
-            const enabled = !!event.target.checked;
-            await this.savePatch({ enabled });
-        },
-        linesToList(text) {
-            return String(text || "")
-                .split("\n")
-                .map((l) => l.trim())
-                .filter(Boolean);
-        },
-        async onMirrorsChange(event) {
-            this.mirrorsText = event.target.value;
-            await this.savePatch({ custom_mirrors: this.linesToList(this.mirrorsText) });
-        },
-        async onSignersChange(event) {
-            this.signersText = event.target.value;
-            await this.savePatch({ signer_hashes: this.linesToList(this.signersText) });
-        },
-        async onSeedsChange(event) {
-            this.seedsText = event.target.value;
-            await this.savePatch({ rns_seeds: this.linesToList(this.seedsText) });
-        },
-        async check() {
-            this.busyCheck = true;
-            this.errorText = "";
-            this.notice = "";
-            try {
-                const res = await checkUpdate({});
-                this.checkResult = (res && res.data) || null;
-                if (this.checkResult && this.checkResult.status === "update_available") {
-                    this.notice = "";
-                } else if (this.checkResult && this.checkResult.status === "up_to_date") {
-                    this.notice = this.$t("updates.up_to_date");
-                } else if (this.checkResult && this.checkResult.error) {
-                    this.errorText = this.checkResult.error;
-                }
-                await this.refresh();
-            } catch (e) {
-                this.errorText = this.errMsg(e) || this.$t("updates.check_failed");
-            } finally {
-                this.busyCheck = false;
-            }
-        },
-        async download() {
-            this.busyDownload = true;
-            this.errorText = "";
-            this.startProgressPolling();
-            try {
-                const artifact = this.checkResult && this.checkResult.update && this.checkResult.update.artifact;
-                const res = await downloadUpdate(artifact ? { artifact } : {});
-                const d = (res && res.data) || {};
-                if (d.status === "staged") {
-                    this.notice = this.$t("updates.staged_notice");
-                    this.checkResult = null;
-                } else {
-                    this.errorText = d.detail || this.$t("updates.download_failed");
-                }
-                await this.refresh();
-            } catch (e) {
-                this.errorText = this.errMsg(e) || this.$t("updates.download_failed");
-            } finally {
-                this.busyDownload = false;
-                this.stopProgressPolling();
-                await this.refresh();
-            }
-        },
-        startProgressPolling() {
-            this.stopProgressPolling();
-            this.progressTimer = setInterval(async () => {
-                try {
-                    const res = await getUpdateProgress();
-                    this.progress = (res && res.data) || null;
-                } catch {
-                    /* ignore */
-                }
-            }, 800);
-        },
-        stopProgressPolling() {
-            if (this.progressTimer) {
-                clearInterval(this.progressTimer);
-                this.progressTimer = null;
-            }
-        },
-        async onFileChosen(event) {
-            const file = event.target.files && event.target.files[0];
-            event.target.value = "";
-            if (!file) return;
-            this.busyApply = true;
-            this.errorText = "";
-            try {
-                const res = await applyUpdateFile(file);
-                const d = (res && res.data) || {};
-                if (d.status === "staged") {
-                    this.notice = this.$t("updates.staged_notice");
-                } else {
-                    this.errorText = this.$t("updates.file_rejected");
-                }
-                await this.refresh();
-            } catch (e) {
-                this.errorText = this.errMsg(e) || this.$t("updates.file_rejected");
-            } finally {
-                this.busyApply = false;
-            }
-        },
-        async applyPending() {
-            this.busyApply = true;
-            try {
-                if (window.desktop && typeof window.desktop.applyUpdate === "function") {
-                    await window.desktop.applyUpdate();
-                }
-            } catch (e) {
-                this.errorText = this.errMsg(e) || this.$t("updates.apply_failed");
-            } finally {
-                this.busyApply = false;
-            }
-        },
-        async showPendingInFolder() {
-            const arts = (this.pending && this.pending.artifacts) || [];
-            const a = arts[0];
-            if (!a) return;
-            const dir = (await DesktopUtils.pendingUpdateDir) ? DesktopUtils.pendingUpdateDir() : null;
-            if (dir) {
-                DesktopUtils.showPathInFolder(dir);
-            } else if (a.file) {
-                DesktopUtils.copyTextToClipboard(a.file).catch(() => {});
-                this.notice = a.file;
-            }
-        },
-        async discard() {
-            this.busyApply = true;
-            try {
-                await discardUpdate();
-                this.pending = null;
-                this.checkResult = null;
-            } catch (e) {
-                this.errorText = this.errMsg(e) || this.$t("updates.apply_failed");
-            } finally {
-                this.busyApply = false;
-                await this.refresh();
-            }
-        },
-        fmtBytes(n) {
-            n = Number(n) || 0;
-            if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
-            if (n >= 1024) return (n / 1024).toFixed(1) + " KB";
-            return n + " B";
-        },
-        errMsg(e) {
-            const d = e && e.response && e.response.data;
-            if (d && typeof d === "object" && d.error) return d.error;
-            if (d && typeof d === "string") return d;
-            return (e && e.message) || "";
-        },
-    },
-};
+defineOptions({ name: "UpdatesSettingsSection" });
+
+defineProps({
+    visible: { type: Boolean, default: true },
+});
+
+let t;
+try {
+    ({ t } = useI18n({ useScope: "global" }));
+} catch {
+    const instance = getCurrentInstance();
+    t = (key, params) => {
+        const proxyT = instance?.proxy?.$t;
+        if (typeof proxyT === "function") {
+            return proxyT(key, params);
+        }
+        return key;
+    };
+}
+
+const status = ref({});
+const settings = ref({});
+const disclosure = ref({});
+const checkResult = ref(null);
+const pending = ref(null);
+const progress = ref(null);
+const busyCheck = ref(false);
+const busyDownload = ref(false);
+const busyApply = ref(false);
+const busySettings = ref(false);
+const notice = ref("");
+const errorText = ref("");
+const mirrorsText = ref("");
+const signersText = ref("");
+const seedsText = ref("");
+let progressTimer = null;
+
+const busy = computed(() => busyCheck.value || busyDownload.value || busyApply.value || busySettings.value);
+const downloading = computed(() => busyDownload.value);
+const disclosureMirrors = computed(() => (disclosure.value && disclosure.value.mirrors) || []);
+const lastCheckLine = computed(() => {
+    const lc = status.value.last_check;
+    if (!lc) return "";
+    const parts = [t("updates.last_check"), lc.at, lc.result];
+    if (lc.version) parts.push(lc.version);
+    if (lc.detail) parts.push(lc.detail);
+    return parts.filter(Boolean).join(" - ");
+});
+const pendingVersion = computed(() => {
+    const arts = (pending.value && pending.value.artifacts) || [];
+    return arts.length ? arts[0].version || "" : "";
+});
+const canApplyPending = computed(
+    () => DesktopUtils.isDesktop() && !!window.desktop && typeof window.desktop.applyUpdate === "function"
+);
+const pendingManualNote = computed(() => {
+    const arts = (pending.value && pending.value.artifacts) || [];
+    const a = arts[0];
+    if (a && a.apply && a.apply.mode === "manual") {
+        return a.apply.instructions || t("updates.manual_install_notice");
+    }
+    return "";
+});
+
+async function refresh() {
+    try {
+        const [statusRes, pendingRes] = await Promise.all([getUpdateStatus(), getPendingUpdate()]);
+        const s = statusRes.data || {};
+        status.value = s;
+        settings.value = s.settings || {};
+        disclosure.value = s.disclosure || {};
+        pending.value = (pendingRes.data && pendingRes.data.pending) || null;
+        syncTexts();
+    } catch {
+        status.value = {};
+        settings.value = {};
+    }
+}
+
+function syncTexts() {
+    mirrorsText.value = (settings.value.custom_mirrors || []).join("\n");
+    signersText.value = (settings.value.signer_hashes || []).join("\n");
+    seedsText.value = (settings.value.rns_seeds || []).join("\n");
+}
+
+async function savePatch(patch) {
+    busySettings.value = true;
+    errorText.value = "";
+    try {
+        const res = await updateSettings(patch);
+        const s = (res && res.data) || {};
+        status.value = s;
+        settings.value = s.settings || {};
+        disclosure.value = s.disclosure || {};
+        syncTexts();
+    } catch (e) {
+        errorText.value = errMsg(e) || t("updates.settings_failed");
+    } finally {
+        busySettings.value = false;
+    }
+}
+
+async function onEnabledToggle(event) {
+    const enabled = !!event.target.checked;
+    await savePatch({ enabled });
+}
+
+function linesToList(text) {
+    return String(text || "")
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean);
+}
+
+async function onMirrorsChange(event) {
+    mirrorsText.value = event.target.value;
+    await savePatch({ custom_mirrors: linesToList(mirrorsText.value) });
+}
+
+async function onSignersChange(event) {
+    signersText.value = event.target.value;
+    await savePatch({ signer_hashes: linesToList(signersText.value) });
+}
+
+async function onSeedsChange(event) {
+    seedsText.value = event.target.value;
+    await savePatch({ rns_seeds: linesToList(seedsText.value) });
+}
+
+async function check() {
+    busyCheck.value = true;
+    errorText.value = "";
+    notice.value = "";
+    try {
+        const res = await checkUpdate({});
+        checkResult.value = (res && res.data) || null;
+        if (checkResult.value && checkResult.value.status === "update_available") {
+            notice.value = "";
+        } else if (checkResult.value && checkResult.value.status === "up_to_date") {
+            notice.value = t("updates.up_to_date");
+        } else if (checkResult.value && checkResult.value.error) {
+            errorText.value = checkResult.value.error;
+        }
+        await refresh();
+    } catch (e) {
+        errorText.value = errMsg(e) || t("updates.check_failed");
+    } finally {
+        busyCheck.value = false;
+    }
+}
+
+async function download() {
+    busyDownload.value = true;
+    errorText.value = "";
+    startProgressPolling();
+    try {
+        const artifact = checkResult.value && checkResult.value.update && checkResult.value.update.artifact;
+        const res = await downloadUpdate(artifact ? { artifact } : {});
+        const d = (res && res.data) || {};
+        if (d.status === "staged") {
+            notice.value = t("updates.staged_notice");
+            checkResult.value = null;
+        } else {
+            errorText.value = d.detail || t("updates.download_failed");
+        }
+        await refresh();
+    } catch (e) {
+        errorText.value = errMsg(e) || t("updates.download_failed");
+    } finally {
+        busyDownload.value = false;
+        stopProgressPolling();
+        await refresh();
+    }
+}
+
+function startProgressPolling() {
+    stopProgressPolling();
+    progressTimer = setInterval(async () => {
+        try {
+            const res = await getUpdateProgress();
+            progress.value = (res && res.data) || null;
+        } catch {
+            /* ignore */
+        }
+    }, 800);
+}
+
+function stopProgressPolling() {
+    if (progressTimer) {
+        clearInterval(progressTimer);
+        progressTimer = null;
+    }
+}
+
+async function onFileChosen(event) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    busyApply.value = true;
+    errorText.value = "";
+    try {
+        const res = await applyUpdateFile(file);
+        const d = (res && res.data) || {};
+        if (d.status === "staged") {
+            notice.value = t("updates.staged_notice");
+        } else {
+            errorText.value = t("updates.file_rejected");
+        }
+        await refresh();
+    } catch (e) {
+        errorText.value = errMsg(e) || t("updates.file_rejected");
+    } finally {
+        busyApply.value = false;
+    }
+}
+
+async function applyPending() {
+    busyApply.value = true;
+    try {
+        if (window.desktop && typeof window.desktop.applyUpdate === "function") {
+            await window.desktop.applyUpdate();
+        }
+    } catch (e) {
+        errorText.value = errMsg(e) || t("updates.apply_failed");
+    } finally {
+        busyApply.value = false;
+    }
+}
+
+async function showPendingInFolder() {
+    const arts = (pending.value && pending.value.artifacts) || [];
+    const a = arts[0];
+    if (!a) return;
+    const dir = (await DesktopUtils.pendingUpdateDir) ? DesktopUtils.pendingUpdateDir() : null;
+    if (dir) {
+        DesktopUtils.showPathInFolder(dir);
+    } else if (a.file) {
+        DesktopUtils.copyTextToClipboard(a.file).catch(() => {});
+        notice.value = a.file;
+    }
+}
+
+async function discard() {
+    busyApply.value = true;
+    try {
+        await discardUpdate();
+        pending.value = null;
+        checkResult.value = null;
+    } catch (e) {
+        errorText.value = errMsg(e) || t("updates.apply_failed");
+    } finally {
+        busyApply.value = false;
+        await refresh();
+    }
+}
+
+function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
+    if (n >= 1024) return (n / 1024).toFixed(1) + " KB";
+    return n + " B";
+}
+
+function errMsg(e) {
+    const d = e && e.response && e.response.data;
+    if (d && typeof d === "object" && d.error) return d.error;
+    if (d && typeof d === "string") return d;
+    return (e && e.message) || "";
+}
+
+onMounted(async () => {
+    await refresh();
+});
+
+onBeforeUnmount(() => {
+    stopProgressPolling();
+});
 </script>

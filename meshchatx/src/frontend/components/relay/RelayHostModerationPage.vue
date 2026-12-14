@@ -453,7 +453,9 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SearchInput from "../SearchInput.vue";
 import DialogUtils from "../../js/DialogUtils";
@@ -477,627 +479,652 @@ import {
     RELAY_HOST_PAGE_TABS,
 } from "../../js/relayHostModerationClasses.js";
 
-const BTN_PRIMARY =
+defineOptions({ name: "RelayHostModerationPage" });
+
+const props = defineProps({
+    hub: { type: Object, default: null },
+    initialTab: { type: String, default: "rooms" },
+    roomFilter: { type: String, default: null },
+});
+
+const emit = defineEmits(["back", "refresh"]);
+
+const { t, te } = useI18n({ useScope: "global" });
+
+const btnPrimary =
     "inline-flex items-center justify-center gap-1.5 rounded-lg bg-sem-action-primary px-3 py-2 text-sm font-semibold text-sem-action-primary-text transition hover:bg-sem-action-primary-hover disabled:opacity-50";
-const BTN_SECONDARY =
+const btnSecondary =
     "inline-flex items-center justify-center gap-1.5 rounded-lg border border-sem-border bg-sem-surface-raised px-3 py-2 text-sm font-medium text-sem-fg transition hover:bg-sem-surface-muted disabled:opacity-50";
 const NAME_COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#8b5cf6", "#ec4899"];
 
-export default {
-    name: "RelayHostModerationPage",
-    components: { MaterialDesignIcon, SearchInput },
-    props: {
-        hub: { type: Object, default: null },
-        initialTab: { type: String, default: "rooms" },
-        roomFilter: { type: String, default: null },
-    },
-    emits: ["back", "refresh"],
-    data() {
-        return {
-            RELAY_HOST_PAGE_HEADER,
-            RELAY_HOST_PAGE_TABS,
-            RELAY_HOST_PAGE_TAB,
-            RELAY_HOST_PAGE_TAB_ACTIVE,
-            RELAY_HOST_PAGE_TAB_IDLE,
-            RELAY_HOST_PAGE_BODY,
-            RELAY_HOST_PAGE_LIST,
-            RELAY_HOST_PAGE_DETAIL,
-            RELAY_HOST_ICON_BTN,
-            RELAY_HOST_LIST_ITEM,
-            RELAY_HOST_LIST_ITEM_SELECTED,
-            RELAY_HOST_LIST_ITEM_IDLE,
-            RELAY_HOST_DETAIL_HEADER,
-            RELAY_HOST_MESSAGE,
-            btnPrimary: BTN_PRIMARY,
-            btnSecondary: BTN_SECONDARY,
-            tab: "rooms",
-            isNarrow: false,
-            mq: null,
-            roomsLoading: false,
-            membersLoading: false,
-            statsLoading: false,
-            hubStats: null,
-            hubEvents: [],
-            creatingRoom: false,
-            messagesLoading: false,
-            showAddRoomForm: false,
-            rooms: [],
-            recent: [],
-            members: [],
-            roomsSearch: "",
-            membersSearch: "",
-            selectedRoom: null,
-            selectedMember: null,
-            memberMessages: [],
-            memberMessagesGen: 0,
-            newRoom: { name: "", topic: "", key: "" },
-            localIdentityHash: "",
-            uptimeTick: 0,
-            uptimeAnchorMs: 0,
-            uptimeTimer: null,
-        };
-    },
-    computed: {
-        statCards() {
-            const s = this.hubStats || {};
-            const drops =
-                (s.rate_limited_drops || 0) +
-                (s.control_drops || 0) +
-                (s.session_cap_drops || 0) +
-                (s.peer_cap_drops || 0);
-            const moderation = (s.kicks || 0) + (s.bans || 0) + (s.banned_disconnects || 0);
-            return [
-                { key: "sessions", label: this.$t("relay_chat.host_stats_sessions"), value: s.sessions ?? 0 },
-                { key: "links", label: this.$t("relay_chat.host_stats_links"), value: s.links_total ?? 0 },
-                {
-                    key: "messages",
-                    label: this.$t("relay_chat.host_stats_messages"),
-                    value: s.messages_relayed ?? 0,
-                },
-                {
-                    key: "drops",
-                    label: this.$t("relay_chat.host_stats_drops"),
-                    value: drops,
-                    warn: drops > 0,
-                },
-                {
-                    key: "moderation",
-                    label: this.$t("relay_chat.host_stats_moderation"),
-                    value: moderation,
-                    warn: moderation > 0,
-                },
-                {
-                    key: "uptime",
-                    label: this.$t("relay_chat.host_stats_uptime"),
-                    value: this.formatUptime(s.uptime_s ?? 0),
-                },
-            ];
+const tab = ref("rooms");
+const isNarrow = ref(false);
+let mq = null;
+const roomsLoading = ref(false);
+const membersLoading = ref(false);
+const statsLoading = ref(false);
+const hubStats = ref(null);
+const hubEvents = ref([]);
+const creatingRoom = ref(false);
+const messagesLoading = ref(false);
+const showAddRoomForm = ref(false);
+const rooms = ref([]);
+const recent = ref([]);
+const members = ref([]);
+const roomsSearch = ref("");
+const membersSearch = ref("");
+const selectedRoom = ref(null);
+const selectedMember = ref(null);
+const memberMessages = ref([]);
+let memberMessagesGen = 0;
+const newRoom = reactive({ name: "", topic: "", key: "" });
+const localIdentityHash = ref("");
+const uptimeTick = ref(0);
+const uptimeAnchorMs = ref(0);
+let uptimeTimer = null;
+
+const statCards = computed(() => {
+    const s = hubStats.value || {};
+    const drops =
+        (s.rate_limited_drops || 0) + (s.control_drops || 0) + (s.session_cap_drops || 0) + (s.peer_cap_drops || 0);
+    const moderation = (s.kicks || 0) + (s.bans || 0) + (s.banned_disconnects || 0);
+    return [
+        { key: "sessions", label: t("relay_chat.host_stats_sessions"), value: s.sessions ?? 0 },
+        { key: "links", label: t("relay_chat.host_stats_links"), value: s.links_total ?? 0 },
+        {
+            key: "messages",
+            label: t("relay_chat.host_stats_messages"),
+            value: s.messages_relayed ?? 0,
         },
-        liveUptimeSeconds() {
-            void this.uptimeTick;
-            if (!this.hub?.running) {
-                return 0;
-            }
-            const base = Number(this.hub.uptime_seconds) || 0;
-            if (!this.uptimeAnchorMs) {
-                return base;
-            }
-            return base + Math.floor((Date.now() - this.uptimeAnchorMs) / 1000);
+        {
+            key: "drops",
+            label: t("relay_chat.host_stats_drops"),
+            value: drops,
+            warn: drops > 0,
         },
-        navbarMemberCount() {
-            if (this.roomFilter) {
-                if (this.membersLoading) {
-                    return null;
-                }
-                return this.members.length;
-            }
-            if (this.hub?.clients != null) {
-                return this.hub.clients;
-            }
-            if (!this.membersLoading) {
-                return this.members.length;
-            }
+        {
+            key: "moderation",
+            label: t("relay_chat.host_stats_moderation"),
+            value: moderation,
+            warn: moderation > 0,
+        },
+        {
+            key: "uptime",
+            label: t("relay_chat.host_stats_uptime"),
+            value: formatUptime(s.uptime_s ?? 0),
+        },
+    ];
+});
+
+const liveUptimeSeconds = computed(() => {
+    void uptimeTick.value;
+    if (!props.hub?.running) {
+        return 0;
+    }
+    const base = Number(props.hub.uptime_seconds) || 0;
+    if (!uptimeAnchorMs.value) {
+        return base;
+    }
+    return base + Math.floor((Date.now() - uptimeAnchorMs.value) / 1000);
+});
+
+const navbarMemberCount = computed(() => {
+    if (props.roomFilter) {
+        if (membersLoading.value) {
             return null;
-        },
-        filteredRooms() {
-            const q = this.roomsSearch.trim().toLowerCase();
-            if (!q) {
-                return this.rooms;
-            }
-            return this.rooms.filter((room) => {
-                const name = (room.name || "").toLowerCase();
-                const topic = (room.topic || "").toLowerCase();
-                return name.includes(q) || topic.includes(q);
-            });
-        },
-        selectedRoomObj() {
-            if (!this.selectedRoom) {
-                return null;
-            }
-            return this.rooms.find((room) => room.name === this.selectedRoom) || null;
-        },
-        pageTitle() {
-            if (!this.hub?.name) {
-                return this.$t("relay_chat.host_moderation_title");
-            }
-            if (this.roomFilter) {
-                return this.$t("relay_chat.host_moderation_title_room", {
-                    hub: this.hub.name,
-                    room: this.roomFilter,
-                });
-            }
-            return this.$t("relay_chat.host_moderation_title_hub", { hub: this.hub.name });
-        },
-        roomMessages() {
-            if (!this.selectedRoom) {
-                return [];
-            }
-            return this.recent.filter((m) => m.room === this.selectedRoom);
-        },
-        filteredMembers() {
-            const q = this.membersSearch.trim().toLowerCase();
-            if (!q) {
-                return this.members;
-            }
-            return this.members.filter((m) => {
-                const name = (m.name || "").toLowerCase();
-                const hash = (m.hash || "").toLowerCase();
-                const rooms = (m.rooms || []).join(" ").toLowerCase();
-                return name.includes(q) || hash.includes(q) || rooms.includes(q);
-            });
-        },
-    },
-    watch: {
-        hub: {
-            immediate: true,
-            handler(val, old) {
-                this.uptimeAnchorMs = Date.now();
-                // The parent's fetchServers swaps in a fresh object for
-                // the same hub. Only a different hub or a start/stop flip
-                // needs a full reload.
-                if (val && old && val.id === old.id && Boolean(val.running) === Boolean(old.running)) {
-                    return;
-                }
-                this.reload();
-            },
-        },
-        initialTab: {
-            immediate: true,
-            handler(val) {
-                this.tab = val === "members" ? "members" : "rooms";
-            },
-        },
-        tab(val) {
-            if (val === "rooms") {
-                this.fetchActivity();
-            } else if (val === "status") {
-                this.fetchStats();
-            } else {
-                this.fetchMembers();
-            }
-        },
-    },
-    mounted() {
-        this.mq = window.matchMedia("(max-width: 1023px)");
-        this.isNarrow = this.mq.matches;
-        this.mq.addEventListener("change", this.onMq);
-        this.tab = this.initialTab === "members" ? "members" : "rooms";
-        this.ensureLocalIdentity();
-        this.uptimeAnchorMs = Date.now();
-        this.uptimeTimer = window.setInterval(() => {
-            if (this.hub?.running) {
-                this.uptimeTick += 1;
-            }
-        }, 1000);
-        if (this.hub?.id) {
-            this.reload();
         }
-    },
-    beforeUnmount() {
-        if (this.mq) {
-            this.mq.removeEventListener("change", this.onMq);
+        return members.value.length;
+    }
+    if (props.hub?.clients != null) {
+        return props.hub.clients;
+    }
+    if (!membersLoading.value) {
+        return members.value.length;
+    }
+    return null;
+});
+
+const filteredRooms = computed(() => {
+    const q = roomsSearch.value.trim().toLowerCase();
+    if (!q) {
+        return rooms.value;
+    }
+    return rooms.value.filter((room) => {
+        const name = (room.name || "").toLowerCase();
+        const topic = (room.topic || "").toLowerCase();
+        return name.includes(q) || topic.includes(q);
+    });
+});
+
+const selectedRoomObj = computed(() => {
+    if (!selectedRoom.value) {
+        return null;
+    }
+    return rooms.value.find((room) => room.name === selectedRoom.value) || null;
+});
+
+const pageTitle = computed(() => {
+    if (!props.hub?.name) {
+        return t("relay_chat.host_moderation_title");
+    }
+    if (props.roomFilter) {
+        return t("relay_chat.host_moderation_title_room", {
+            hub: props.hub.name,
+            room: props.roomFilter,
+        });
+    }
+    return t("relay_chat.host_moderation_title_hub", { hub: props.hub.name });
+});
+
+const roomMessages = computed(() => {
+    if (!selectedRoom.value) {
+        return [];
+    }
+    return recent.value.filter((m) => m.room === selectedRoom.value);
+});
+
+const filteredMembers = computed(() => {
+    const q = membersSearch.value.trim().toLowerCase();
+    if (!q) {
+        return members.value;
+    }
+    return members.value.filter((m) => {
+        const name = (m.name || "").toLowerCase();
+        const hash = (m.hash || "").toLowerCase();
+        const roomList = (m.rooms || []).join(" ").toLowerCase();
+        return name.includes(q) || hash.includes(q) || roomList.includes(q);
+    });
+});
+
+function onMq() {
+    if (mq) {
+        isNarrow.value = mq.matches;
+    }
+}
+
+function setTab(next) {
+    tab.value = next;
+    if (next === "rooms") {
+        selectedMember.value = null;
+    } else {
+        selectedRoom.value = null;
+    }
+}
+
+function reload() {
+    selectedRoom.value = null;
+    selectedMember.value = null;
+    memberMessages.value = [];
+    memberMessagesGen += 1;
+    newRoom.name = "";
+    newRoom.topic = "";
+    newRoom.key = "";
+    showAddRoomForm.value = false;
+    roomsSearch.value = "";
+    if (props.hub?.running) {
+        fetchMembers();
+    } else {
+        members.value = [];
+    }
+    if (tab.value === "rooms") {
+        fetchActivity();
+    } else if (tab.value === "status") {
+        fetchStats();
+    }
+}
+
+function cancelAddRoom() {
+    showAddRoomForm.value = false;
+    newRoom.name = "";
+    newRoom.topic = "";
+    newRoom.key = "";
+}
+
+async function fetchActivity() {
+    if (!props.hub?.id) {
+        return;
+    }
+    roomsLoading.value = true;
+    try {
+        const response = await window.api.get(apiPath(`/rrc/servers/${props.hub.id}/activity`));
+        rooms.value = response.data?.rooms || [];
+        recent.value = response.data?.recent || [];
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("relay_chat.action_failed"));
+    } finally {
+        roomsLoading.value = false;
+    }
+}
+
+async function fetchMembers() {
+    if (!props.hub?.id) {
+        return;
+    }
+    membersLoading.value = true;
+    try {
+        const params = props.roomFilter ? { params: { room: props.roomFilter } } : {};
+        const response = await rrcApi.getServersMembers(props.hub.id, params);
+        members.value = response.data?.members || [];
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("relay_chat.action_failed"));
+    } finally {
+        membersLoading.value = false;
+    }
+}
+
+async function fetchStats() {
+    if (!props.hub?.id) {
+        return;
+    }
+    statsLoading.value = true;
+    try {
+        const response = await window.api.get(apiPath(`/rrc/servers/${props.hub.id}/stats`));
+        hubStats.value = response.data?.stats || null;
+        hubEvents.value = response.data?.events || [];
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("relay_chat.action_failed"));
+    } finally {
+        statsLoading.value = false;
+    }
+}
+
+async function createRoom() {
+    const name = (newRoom.name || "").trim();
+    if (!name || !props.hub?.id) {
+        ToastUtils.warning(t("relay_chat.room_required"));
+        return;
+    }
+    creatingRoom.value = true;
+    try {
+        await window.api.post(apiPath(`/rrc/servers/${props.hub.id}/rooms`), {
+            name,
+            topic: (newRoom.topic || "").trim() || undefined,
+            key: (newRoom.key || "").trim() || undefined,
+        });
+        newRoom.name = "";
+        newRoom.topic = "";
+        newRoom.key = "";
+        showAddRoomForm.value = false;
+        ToastUtils.success(t("relay_chat.host_room_created"));
+        emit("refresh");
+        await fetchActivity();
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("relay_chat.action_failed"));
+    } finally {
+        creatingRoom.value = false;
+    }
+}
+
+async function setRoomKey() {
+    if (!props.hub?.id || !selectedRoom.value) {
+        return;
+    }
+    const room = selectedRoom.value;
+    const entered = await DialogUtils.prompt(t("relay_chat.host_room_key_prompt", { room }), "", {
+        inputType: "password",
+    });
+    if (entered == null) {
+        return;
+    }
+    const key = String(entered).trim();
+    if (!key) {
+        ToastUtils.warning(t("relay_chat.host_room_key_required"));
+        return;
+    }
+    try {
+        await window.api.put(apiPath(`/rrc/servers/${props.hub.id}/rooms/${encodeURIComponent(room)}/key`), {
+            key,
+        });
+        ToastUtils.success(t("relay_chat.host_room_key_saved"));
+        emit("refresh");
+        await fetchActivity();
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("relay_chat.action_failed"));
+    }
+}
+
+async function clearRoomKey() {
+    if (!props.hub?.id || !selectedRoom.value) {
+        return;
+    }
+    const room = selectedRoom.value;
+    const confirmed = await DialogUtils.confirm(t("relay_chat.host_clear_room_key_confirm"));
+    if (!confirmed) {
+        return;
+    }
+    try {
+        await window.api.put(apiPath(`/rrc/servers/${props.hub.id}/rooms/${encodeURIComponent(room)}/key`), {
+            key: null,
+        });
+        ToastUtils.success(t("relay_chat.host_room_key_cleared"));
+        emit("refresh");
+        await fetchActivity();
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("relay_chat.action_failed"));
+    }
+}
+
+async function deleteRoom(room) {
+    const confirmed = await DialogUtils.confirm(t("relay_chat.host_delete_room_confirm"));
+    if (!confirmed || !props.hub?.id) {
+        return;
+    }
+    try {
+        await window.api.delete(apiPath(`/rrc/servers/${props.hub.id}/rooms/${encodeURIComponent(room)}`));
+        ToastUtils.success(t("relay_chat.host_room_deleted"));
+        if (selectedRoom.value === room) {
+            selectedRoom.value = null;
         }
-        if (this.uptimeTimer) {
-            clearInterval(this.uptimeTimer);
+        emit("refresh");
+        await fetchActivity();
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("relay_chat.action_failed"));
+    }
+}
+
+function selectMember(member) {
+    selectedMember.value = member;
+    loadMemberMessages();
+}
+
+async function loadMemberMessages() {
+    const member = selectedMember.value;
+    if (!member || !props.hub?.id) {
+        return;
+    }
+    const gen = ++memberMessagesGen;
+    messagesLoading.value = true;
+    try {
+        const params = { peer: member.hash, limit: 200 };
+        if (props.roomFilter) {
+            params.room = props.roomFilter;
         }
+        const response = await rrcApi.getServersMessages(props.hub.id, {
+            params,
+        });
+        if (gen !== memberMessagesGen || selectedMember.value?.hash !== member.hash) {
+            return;
+        }
+        memberMessages.value = response.data?.messages || [];
+    } catch {
+        if (gen === memberMessagesGen) {
+            memberMessages.value = [];
+        }
+    } finally {
+        if (gen === memberMessagesGen) {
+            messagesLoading.value = false;
+        }
+    }
+}
+
+async function ensureLocalIdentity() {
+    if (localIdentityHash.value) {
+        return;
+    }
+    try {
+        const response = await window.api.get(apiPath("/config"));
+        const hash = response.data?.identity_hash;
+        if (typeof hash === "string" && hash.trim()) {
+            localIdentityHash.value = hash.trim().toLowerCase();
+        }
+    } catch {
+        // config may be unavailable in tests
+    }
+}
+
+async function resolveModerationRoom(member, action) {
+    if (props.roomFilter) {
+        return props.roomFilter;
+    }
+    const needsRoom = action === "kick" || action === "room_ban";
+    if (!needsRoom) {
+        return null;
+    }
+    const roomList = (member.rooms || []).filter((r) => typeof r === "string" && r.trim());
+    if (roomList.length === 0) {
+        ToastUtils.warning(t("relay_chat.host_kick_no_room"));
+        return null;
+    }
+    if (roomList.length === 1) {
+        return roomList[0];
+    }
+    const entered = await DialogUtils.prompt(
+        t("relay_chat.host_kick_pick_room", {
+            name: member.name,
+            rooms: roomList.map((r) => "#" + r).join(", "),
+        })
+    );
+    if (!entered) {
+        return null;
+    }
+    const norm = entered.trim().replace(/^#/, "");
+    const match = roomList.find((r) => r.toLowerCase() === norm.toLowerCase());
+    if (!match) {
+        ToastUtils.warning(t("relay_chat.host_kick_room_invalid"));
+        return null;
+    }
+    return match;
+}
+
+async function moderate(member, action) {
+    if (!props.hub?.id || !member?.hash) {
+        return;
+    }
+    await ensureLocalIdentity();
+    if (localIdentityHash.value && member.hash.toLowerCase() === localIdentityHash.value) {
+        ToastUtils.warning(t("relay_chat.host_cannot_moderate_self"));
+        return;
+    }
+    const room = await resolveModerationRoom(member, action);
+    if ((action === "kick" || action === "room_ban") && !room) {
+        return;
+    }
+    const labels = {
+        kick: t("relay_chat.host_kick_confirm", { name: member.name, room }),
+        ban: t("relay_chat.host_ban_confirm", { name: member.name }),
+        room_ban: t("relay_chat.host_room_ban_confirm", {
+            name: member.name,
+            room,
+        }),
+    };
+    const confirmed = await DialogUtils.confirm(labels[action] || "");
+    if (!confirmed) {
+        return;
+    }
+    try {
+        await window.api.post(apiPath(`/rrc/servers/${props.hub.id}/moderate`), {
+            action,
+            peer: member.hash,
+            room: room || undefined,
+        });
+        ToastUtils.success(t("common.success"));
+        emit("refresh");
+        await fetchMembers();
+        if (selectedMember.value?.hash === member.hash) {
+            selectedMember.value = null;
+            memberMessages.value = [];
+        }
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("relay_chat.action_failed"));
+    }
+}
+
+function colorForHash(hash) {
+    if (!hash) {
+        return undefined;
+    }
+    let n = 0;
+    for (let i = 0; i < hash.length; i++) {
+        n = (n + hash.charCodeAt(i)) % NAME_COLORS.length;
+    }
+    return NAME_COLORS[n];
+}
+
+function formatHash(hash) {
+    if (!hash || hash.length < 16) {
+        return hash || "";
+    }
+    return hash.slice(0, 8) + "..." + hash.slice(-8);
+}
+
+function formatTime(ts) {
+    if (!ts) {
+        return "";
+    }
+    return new Date(ts).toLocaleString();
+}
+
+function formatTimeAgo(ts) {
+    if (!ts) {
+        return "";
+    }
+    const diffMs = Date.now() - ts * 1000;
+    const s = Math.max(0, Math.floor(diffMs / 1000));
+    if (s < 60) {
+        return `${s}s`;
+    }
+    if (s < 3600) {
+        return `${Math.floor(s / 60)}m`;
+    }
+    if (s < 86400) {
+        return `${Math.floor(s / 3600)}h`;
+    }
+    return `${Math.floor(s / 86400)}d`;
+}
+
+function eventLabel(ev) {
+    const key = `relay_chat.host_ev_${ev?.type}`;
+    const translated = te(key) ? t(key) : null;
+    return translated || ev?.type || "";
+}
+
+function isWarnEvent(ev) {
+    return [
+        "rate_limited",
+        "banned_disconnect",
+        "session_cap_drop",
+        "peer_cap_drop",
+        "kick",
+        "ban",
+        "room_ban",
+    ].includes(ev?.type);
+}
+
+function formatUptime(seconds) {
+    if (seconds == null || seconds < 0) {
+        return "-";
+    }
+    let s = Math.floor(seconds);
+    if (s < 60) {
+        return `${s}s`;
+    }
+    if (s < 3600) {
+        return `${Math.floor(s / 60)}m`;
+    }
+    if (s < 86400) {
+        return `${Math.floor(s / 3600)}h`;
+    }
+    if (s < 30 * 86400) {
+        return `${Math.floor(s / 86400)}d`;
+    }
+    const yearSec = 365 * 86400;
+    const monthSec = 30 * 86400;
+    const years = Math.floor(s / yearSec);
+    s -= years * yearSec;
+    const months = Math.floor(s / monthSec);
+    s -= months * monthSec;
+    const days = Math.floor(s / 86400);
+    const parts = [];
+    if (years) {
+        parts.push(`${years}y`);
+    }
+    if (months) {
+        parts.push(`${months}mo`);
+    }
+    if (days) {
+        parts.push(`${days}d`);
+    }
+    return parts.length ? parts.join(" ") : "0d";
+}
+
+function copyHash(hash) {
+    if (!hash) {
+        return;
+    }
+    try {
+        navigator.clipboard.writeText(hash);
+        ToastUtils.success(t("relay_chat.hash_copied"));
+    } catch {
+        ToastUtils.error(t("common.failed_to_copy"));
+    }
+}
+
+watch(
+    () => props.hub,
+    (val, old) => {
+        uptimeAnchorMs.value = Date.now();
+        if (val && old && val.id === old.id && Boolean(val.running) === Boolean(old.running)) {
+            return;
+        }
+        reload();
     },
-    methods: {
-        onMq() {
-            this.isNarrow = this.mq.matches;
-        },
-        setTab(next) {
-            this.tab = next;
-            if (next === "rooms") {
-                this.selectedMember = null;
-            } else {
-                this.selectedRoom = null;
-            }
-        },
-        reload() {
-            this.selectedRoom = null;
-            this.selectedMember = null;
-            this.memberMessages = [];
-            this.memberMessagesGen += 1;
-            this.newRoom = { name: "", topic: "", key: "" };
-            this.showAddRoomForm = false;
-            this.roomsSearch = "";
-            if (this.hub?.running) {
-                this.fetchMembers();
-            } else {
-                this.members = [];
-            }
-            if (this.tab === "rooms") {
-                this.fetchActivity();
-            } else if (this.tab === "status") {
-                this.fetchStats();
-            }
-        },
-        cancelAddRoom() {
-            this.showAddRoomForm = false;
-            this.newRoom = { name: "", topic: "", key: "" };
-        },
-        async fetchActivity() {
-            if (!this.hub?.id) {
-                return;
-            }
-            this.roomsLoading = true;
-            try {
-                const response = await window.api.get(apiPath(`/rrc/servers/${this.hub.id}/activity`));
-                this.rooms = response.data?.rooms || [];
-                this.recent = response.data?.recent || [];
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("relay_chat.action_failed"));
-            } finally {
-                this.roomsLoading = false;
-            }
-        },
-        async fetchMembers() {
-            if (!this.hub?.id) {
-                return;
-            }
-            this.membersLoading = true;
-            try {
-                const params = this.roomFilter ? { params: { room: this.roomFilter } } : {};
-                const response = await rrcApi.getServersMembers(this.hub.id, params);
-                this.members = response.data?.members || [];
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("relay_chat.action_failed"));
-            } finally {
-                this.membersLoading = false;
-            }
-        },
-        async fetchStats() {
-            if (!this.hub?.id) {
-                return;
-            }
-            this.statsLoading = true;
-            try {
-                const response = await window.api.get(apiPath(`/rrc/servers/${this.hub.id}/stats`));
-                this.hubStats = response.data?.stats || null;
-                this.hubEvents = response.data?.events || [];
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("relay_chat.action_failed"));
-            } finally {
-                this.statsLoading = false;
-            }
-        },
-        async createRoom() {
-            const name = (this.newRoom.name || "").trim();
-            if (!name || !this.hub?.id) {
-                ToastUtils.warning(this.$t("relay_chat.room_required"));
-                return;
-            }
-            this.creatingRoom = true;
-            try {
-                await window.api.post(apiPath(`/rrc/servers/${this.hub.id}/rooms`), {
-                    name,
-                    topic: (this.newRoom.topic || "").trim() || undefined,
-                    key: (this.newRoom.key || "").trim() || undefined,
-                });
-                this.newRoom = { name: "", topic: "", key: "" };
-                this.showAddRoomForm = false;
-                ToastUtils.success(this.$t("relay_chat.host_room_created"));
-                this.$emit("refresh");
-                await this.fetchActivity();
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("relay_chat.action_failed"));
-            } finally {
-                this.creatingRoom = false;
-            }
-        },
-        async setRoomKey() {
-            if (!this.hub?.id || !this.selectedRoom) {
-                return;
-            }
-            // Capture the room before the dialog awaits. Re-reading
-            // selectedRoom after would apply the key to whatever room the
-            // user clicked while the prompt was open.
-            const room = this.selectedRoom;
-            const entered = await DialogUtils.prompt(this.$t("relay_chat.host_room_key_prompt", { room }), "", {
-                inputType: "password",
-            });
-            if (entered == null) {
-                return;
-            }
-            const key = String(entered).trim();
-            if (!key) {
-                ToastUtils.warning(this.$t("relay_chat.host_room_key_required"));
-                return;
-            }
-            try {
-                await window.api.put(apiPath(`/rrc/servers/${this.hub.id}/rooms/${encodeURIComponent(room)}/key`), {
-                    key,
-                });
-                ToastUtils.success(this.$t("relay_chat.host_room_key_saved"));
-                this.$emit("refresh");
-                await this.fetchActivity();
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("relay_chat.action_failed"));
-            }
-        },
-        async clearRoomKey() {
-            if (!this.hub?.id || !this.selectedRoom) {
-                return;
-            }
-            const room = this.selectedRoom;
-            const confirmed = await DialogUtils.confirm(this.$t("relay_chat.host_clear_room_key_confirm"));
-            if (!confirmed) {
-                return;
-            }
-            try {
-                await window.api.put(apiPath(`/rrc/servers/${this.hub.id}/rooms/${encodeURIComponent(room)}/key`), {
-                    key: null,
-                });
-                ToastUtils.success(this.$t("relay_chat.host_room_key_cleared"));
-                this.$emit("refresh");
-                await this.fetchActivity();
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("relay_chat.action_failed"));
-            }
-        },
-        async deleteRoom(room) {
-            const confirmed = await DialogUtils.confirm(this.$t("relay_chat.host_delete_room_confirm"));
-            if (!confirmed || !this.hub?.id) {
-                return;
-            }
-            try {
-                await window.api.delete(apiPath(`/rrc/servers/${this.hub.id}/rooms/${encodeURIComponent(room)}`));
-                ToastUtils.success(this.$t("relay_chat.host_room_deleted"));
-                if (this.selectedRoom === room) {
-                    this.selectedRoom = null;
-                }
-                this.$emit("refresh");
-                await this.fetchActivity();
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("relay_chat.action_failed"));
-            }
-        },
-        selectMember(member) {
-            this.selectedMember = member;
-            this.loadMemberMessages();
-        },
-        async loadMemberMessages() {
-            const member = this.selectedMember;
-            if (!member || !this.hub?.id) {
-                return;
-            }
-            // Fast member switching fires overlapping loads. Only the last
-            // request for the still-selected member may write the pane.
-            const gen = ++this.memberMessagesGen;
-            this.messagesLoading = true;
-            try {
-                const params = { peer: member.hash, limit: 200 };
-                if (this.roomFilter) {
-                    params.room = this.roomFilter;
-                }
-                const response = await rrcApi.getServersMessages(this.hub.id, {
-                    params,
-                });
-                if (gen !== this.memberMessagesGen || this.selectedMember?.hash !== member.hash) {
-                    return;
-                }
-                this.memberMessages = response.data?.messages || [];
-            } catch {
-                if (gen === this.memberMessagesGen) {
-                    this.memberMessages = [];
-                }
-            } finally {
-                if (gen === this.memberMessagesGen) {
-                    this.messagesLoading = false;
-                }
-            }
-        },
-        async ensureLocalIdentity() {
-            if (this.localIdentityHash) {
-                return;
-            }
-            try {
-                const response = await window.api.get(apiPath("/config"));
-                const hash = response.data?.identity_hash;
-                if (typeof hash === "string" && hash.trim()) {
-                    this.localIdentityHash = hash.trim().toLowerCase();
-                }
-            } catch {
-                // config may be unavailable in tests
-            }
-        },
-        async resolveModerationRoom(member, action) {
-            if (this.roomFilter) {
-                return this.roomFilter;
-            }
-            const needsRoom = action === "kick" || action === "room_ban";
-            if (!needsRoom) {
-                return null;
-            }
-            const rooms = (member.rooms || []).filter((r) => typeof r === "string" && r.trim());
-            if (rooms.length === 0) {
-                ToastUtils.warning(this.$t("relay_chat.host_kick_no_room"));
-                return null;
-            }
-            if (rooms.length === 1) {
-                return rooms[0];
-            }
-            const entered = await DialogUtils.prompt(
-                this.$t("relay_chat.host_kick_pick_room", {
-                    name: member.name,
-                    rooms: rooms.map((r) => "#" + r).join(", "),
-                })
-            );
-            if (!entered) {
-                return null;
-            }
-            const norm = entered.trim().replace(/^#/, "");
-            const match = rooms.find((r) => r.toLowerCase() === norm.toLowerCase());
-            if (!match) {
-                ToastUtils.warning(this.$t("relay_chat.host_kick_room_invalid"));
-                return null;
-            }
-            return match;
-        },
-        async moderate(member, action) {
-            if (!this.hub?.id || !member?.hash) {
-                return;
-            }
-            await this.ensureLocalIdentity();
-            if (this.localIdentityHash && member.hash.toLowerCase() === this.localIdentityHash) {
-                ToastUtils.warning(this.$t("relay_chat.host_cannot_moderate_self"));
-                return;
-            }
-            const room = await this.resolveModerationRoom(member, action);
-            if ((action === "kick" || action === "room_ban") && !room) {
-                return;
-            }
-            const labels = {
-                kick: this.$t("relay_chat.host_kick_confirm", { name: member.name, room }),
-                ban: this.$t("relay_chat.host_ban_confirm", { name: member.name }),
-                room_ban: this.$t("relay_chat.host_room_ban_confirm", {
-                    name: member.name,
-                    room,
-                }),
-            };
-            const confirmed = await DialogUtils.confirm(labels[action] || "");
-            if (!confirmed) {
-                return;
-            }
-            try {
-                await window.api.post(apiPath(`/rrc/servers/${this.hub.id}/moderate`), {
-                    action,
-                    peer: member.hash,
-                    room: room || undefined,
-                });
-                ToastUtils.success(this.$t("common.success"));
-                this.$emit("refresh");
-                await this.fetchMembers();
-                if (this.selectedMember?.hash === member.hash) {
-                    this.selectedMember = null;
-                    this.memberMessages = [];
-                }
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("relay_chat.action_failed"));
-            }
-        },
-        colorForHash(hash) {
-            if (!hash) {
-                return undefined;
-            }
-            let n = 0;
-            for (let i = 0; i < hash.length; i++) {
-                n = (n + hash.charCodeAt(i)) % NAME_COLORS.length;
-            }
-            return NAME_COLORS[n];
-        },
-        formatHash(hash) {
-            if (!hash || hash.length < 16) {
-                return hash || "";
-            }
-            return hash.slice(0, 8) + "..." + hash.slice(-8);
-        },
-        formatTime(ts) {
-            if (!ts) {
-                return "";
-            }
-            return new Date(ts).toLocaleString();
-        },
-        formatTimeAgo(ts) {
-            if (!ts) {
-                return "";
-            }
-            const diffMs = Date.now() - ts * 1000;
-            const s = Math.max(0, Math.floor(diffMs / 1000));
-            if (s < 60) {
-                return `${s}s`;
-            }
-            if (s < 3600) {
-                return `${Math.floor(s / 60)}m`;
-            }
-            if (s < 86400) {
-                return `${Math.floor(s / 3600)}h`;
-            }
-            return `${Math.floor(s / 86400)}d`;
-        },
-        eventLabel(ev) {
-            const key = `relay_chat.host_ev_${ev?.type}`;
-            const translated = this.$te(key) ? this.$t(key) : null;
-            return translated || ev?.type || "";
-        },
-        isWarnEvent(ev) {
-            return [
-                "rate_limited",
-                "banned_disconnect",
-                "session_cap_drop",
-                "peer_cap_drop",
-                "kick",
-                "ban",
-                "room_ban",
-            ].includes(ev?.type);
-        },
-        formatUptime(seconds) {
-            if (seconds == null || seconds < 0) {
-                return "-";
-            }
-            let s = Math.floor(seconds);
-            if (s < 60) {
-                return `${s}s`;
-            }
-            if (s < 3600) {
-                return `${Math.floor(s / 60)}m`;
-            }
-            if (s < 86400) {
-                return `${Math.floor(s / 3600)}h`;
-            }
-            if (s < 30 * 86400) {
-                return `${Math.floor(s / 86400)}d`;
-            }
-            const yearSec = 365 * 86400;
-            const monthSec = 30 * 86400;
-            const years = Math.floor(s / yearSec);
-            s -= years * yearSec;
-            const months = Math.floor(s / monthSec);
-            s -= months * monthSec;
-            const days = Math.floor(s / 86400);
-            const parts = [];
-            if (years) {
-                parts.push(`${years}y`);
-            }
-            if (months) {
-                parts.push(`${months}mo`);
-            }
-            if (days) {
-                parts.push(`${days}d`);
-            }
-            return parts.length ? parts.join(" ") : "0d";
-        },
-        copyHash(hash) {
-            if (!hash) {
-                return;
-            }
-            try {
-                navigator.clipboard.writeText(hash);
-                ToastUtils.success(this.$t("relay_chat.hash_copied"));
-            } catch {
-                ToastUtils.error(this.$t("common.failed_to_copy"));
-            }
-        },
+    { immediate: true }
+);
+
+watch(
+    () => props.initialTab,
+    (val) => {
+        tab.value = val === "members" ? "members" : "rooms";
     },
-};
+    { immediate: true }
+);
+
+watch(tab, (val) => {
+    if (val === "rooms") {
+        fetchActivity();
+    } else if (val === "status") {
+        fetchStats();
+    } else {
+        fetchMembers();
+    }
+});
+
+onMounted(() => {
+    mq = window.matchMedia("(max-width: 1023px)");
+    isNarrow.value = mq.matches;
+    mq.addEventListener("change", onMq);
+    tab.value = props.initialTab === "members" ? "members" : "rooms";
+    ensureLocalIdentity();
+    uptimeAnchorMs.value = Date.now();
+    uptimeTimer = window.setInterval(() => {
+        if (props.hub?.running) {
+            uptimeTick.value += 1;
+        }
+    }, 1000);
+    if (props.hub?.id) {
+        reload();
+    }
+});
+
+onBeforeUnmount(() => {
+    if (mq) {
+        mq.removeEventListener("change", onMq);
+    }
+    if (uptimeTimer) {
+        clearInterval(uptimeTimer);
+    }
+});
+
+defineExpose({
+    tab,
+    hubStats,
+    statCards,
+    setTab,
+    fetchMembers,
+    moderate,
+    ensureLocalIdentity,
+    eventLabel,
+    isWarnEvent,
+    formatTimeAgo,
+});
 </script>

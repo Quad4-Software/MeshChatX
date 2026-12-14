@@ -626,13 +626,13 @@
     </section>
 </template>
 
-<script>
+<script setup>
+import { computed, onMounted, ref, toRef } from "vue";
 import Toggle from "../../forms/Toggle.vue";
 import SegmentedControl from "../../forms/SegmentedControl.vue";
 import MaterialDesignIcon from "../../MaterialDesignIcon.vue";
 import ThemePresetPicker from "../ThemePresetPicker.vue";
 import {
-    THEME_PRESET_CATALOG,
     buildThemeVariableOverrides,
     normalizeThemePreset,
     resolveEffectiveTheme,
@@ -648,349 +648,359 @@ import {
     topNavLayoutState,
 } from "../../../js/appTopNavLayout";
 
-export default {
-    name: "AppearanceSettingsSection",
-    components: {
-        Toggle,
-        SegmentedControl,
-        MaterialDesignIcon,
-        ThemePresetPicker,
+defineOptions({ name: "AppearanceSettingsSection" });
+
+const props = defineProps({
+    visible: {
+        type: Boolean,
+        default: true,
     },
-    props: {
-        visible: {
-            type: Boolean,
-            default: true,
-        },
-        config: {
-            type: Object,
-            required: true,
-        },
-        detailedOutboundSendStatus: {
-            type: Boolean,
-            default: false,
-        },
-        outboundTransferProgressEnabled: {
-            type: Boolean,
-            default: false,
-        },
-        messageTimestampGroupingEnabled: {
-            type: Boolean,
-            default: false,
-        },
-        messageIconPreviewStyle: {
-            type: Object,
-            default: () => ({}),
-        },
+    config: {
+        type: Object,
+        required: true,
     },
-    emits: [
-        "update-field",
-        "theme-change",
-        "theme-preset-change",
-        "accent-color-change",
-        "custom-canvas-color-change",
-        "custom-surface-color-change",
-        "messages-sidebar-position-change",
-        "app-sidebar-layout-change",
-        "message-font-size-change",
-        "message-icon-size-change",
-        "ui-transparency-change",
-        "ui-glass-enabled-change",
-        "messages-multi-pane-enabled-change",
-        "nomad-tabs-enabled-change",
-        "nomad-private-tabs-enabled-change",
-        "nomad-history-enabled-change",
-        "ui-font-family-change",
-        "ui-custom-font-change",
-        "rrc-enabled-change",
-        "rrc-unread-badges-enabled-change",
-        "reset-appearance-defaults",
-        "detailed-outbound-send-status-change",
-        "outbound-transfer-progress-enabled-change",
-        "message-timestamp-grouping-change",
-        "bubble-color-change",
-    ],
-    data() {
-        return {
-            desktopZoomLevel: null,
-            desktopZoomBusy: false,
-        };
+    detailedOutboundSendStatus: {
+        type: Boolean,
+        default: false,
     },
-    computed: {
-        themePresetCatalog() {
-            return THEME_PRESET_CATALOG;
-        },
-        themeModes() {
-            return [
-                { value: "light", icon: "weather-sunny", label: "app.light_theme" },
-                { value: "dark", icon: "weather-night", label: "app.dark_theme" },
-                { value: "system", icon: "monitor", label: "app.system_theme" },
-            ];
-        },
-        fontPreviewStyle() {
-            const key = this.config?.ui_font_family || "system";
-            if (key === "custom" && this.config?.ui_custom_font_name) {
-                const name = String(this.config.ui_custom_font_name).replace(/["\\]/g, "");
-                return { fontFamily: `"${name}", ui-sans-serif, system-ui, sans-serif` };
-            }
-            const stacks = {
-                "noto-sans": '"Noto Sans", ui-sans-serif, system-ui, sans-serif',
-                inter: '"Inter", ui-sans-serif, system-ui, sans-serif',
-                "jetbrains-mono": '"JetBrains Mono", ui-monospace, monospace',
-                "ibm-plex-sans": '"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif',
-                "space-grotesk": '"Space Grotesk", ui-sans-serif, system-ui, sans-serif',
-                "roboto-mono-nerd": '"Roboto Mono Nerd Font", ui-monospace, monospace',
-            };
-            return stacks[key] ? { fontFamily: stacks[key] } : {};
-        },
-        sidebarPositionOptions() {
-            return [
-                { value: "left", icon: "format-horizontal-align-left", label: "app.messages_sidebar_position_left" },
-                {
-                    value: "right",
-                    icon: "format-horizontal-align-right",
-                    label: "app.messages_sidebar_position_right",
-                },
-            ];
-        },
-        sidebarLayoutOptions() {
-            return [
-                { value: "grouped", icon: "view-grid-outline", label: "app.app_sidebar_layout_grouped" },
-                { value: "classic", icon: "view-list-outline", label: "app.app_sidebar_layout_classic" },
-            ];
-        },
-        sidebarLayoutValue() {
-            const layout = this.config?.app_sidebar_layout;
-            return layout === "classic" ? "classic" : "grouped";
-        },
-        themePresetValue() {
-            return normalizeThemePreset(this.config?.theme_preset);
-        },
-        accentColorInput() {
-            return this.config?.accent_color || "#2563eb";
-        },
-        customCanvasInput() {
-            return this.config?.custom_canvas_color || "#f8fafc";
-        },
-        customSurfaceInput() {
-            return this.config?.custom_surface_color || "#ffffff";
-        },
-        topNavIds() {
-            return resolveTopNavItemIds(topNavLayoutState.itemIds);
-        },
-        topNavEditorRows() {
-            const pinnedIds = this.topNavIds;
-            const allItems = listNavItems();
-            const byId = new Map(allItems.map((item) => [item.id, item]));
-            const rows = [];
-            for (const id of pinnedIds) {
-                const item = byId.get(id);
-                if (item) {
-                    rows.push({ item, pinned: true, pinnedIndex: rows.length });
-                }
-            }
-            for (const item of allItems) {
-                if (!pinnedIds.includes(item.id)) {
-                    rows.push({ item, pinned: false, pinnedIndex: -1 });
-                }
-            }
-            return rows;
-        },
-        topNavPinnedCount() {
-            return this.topNavEditorRows.filter((row) => row.pinned).length;
-        },
-        zoomAvailable() {
-            return isDesktopZoomAvailable();
-        },
-        desktopZoomPercent() {
-            if (typeof this.desktopZoomLevel !== "number") {
-                return "--";
-            }
-            return `${Math.round(this.desktopZoomLevel * 100)}%`;
-        },
-        resolvedBubbleColors() {
-            const mode = resolveEffectiveTheme(this.config?.theme, systemPrefersDark());
-            const base = mode === "dark" ? MESHCHAT_THEME_VARIABLES_DARK : MESHCHAT_THEME_VARIABLES_LIGHT;
-            const resolved = { ...base, ...buildThemeVariableOverrides(this.config, mode) };
-            return {
-                outbound: resolved["--mc-bubble-outbound"],
-                failed: resolved["--mc-bubble-failed"],
-                waiting: resolved["--mc-bubble-waiting"],
-            };
-        },
+    outboundTransferProgressEnabled: {
+        type: Boolean,
+        default: false,
     },
-    mounted() {
-        if (this.zoomAvailable) {
-            this.refreshDesktopZoom();
+    messageTimestampGroupingEnabled: {
+        type: Boolean,
+        default: false,
+    },
+    messageIconPreviewStyle: {
+        type: Object,
+        default: () => ({}),
+    },
+});
+
+const emit = defineEmits([
+    "update-field",
+    "theme-change",
+    "theme-preset-change",
+    "accent-color-change",
+    "custom-canvas-color-change",
+    "custom-surface-color-change",
+    "messages-sidebar-position-change",
+    "app-sidebar-layout-change",
+    "message-font-size-change",
+    "message-icon-size-change",
+    "ui-transparency-change",
+    "ui-glass-enabled-change",
+    "messages-multi-pane-enabled-change",
+    "nomad-tabs-enabled-change",
+    "nomad-private-tabs-enabled-change",
+    "nomad-history-enabled-change",
+    "ui-font-family-change",
+    "ui-custom-font-change",
+    "rrc-enabled-change",
+    "rrc-unread-badges-enabled-change",
+    "reset-appearance-defaults",
+    "detailed-outbound-send-status-change",
+    "outbound-transfer-progress-enabled-change",
+    "message-timestamp-grouping-change",
+    "bubble-color-change",
+]);
+
+const config = toRef(props, "config");
+
+const desktopZoomLevel = ref(null);
+const desktopZoomBusy = ref(false);
+
+const themeModes = [
+    { value: "light", icon: "weather-sunny", label: "app.light_theme" },
+    { value: "dark", icon: "weather-night", label: "app.dark_theme" },
+    { value: "system", icon: "monitor", label: "app.system_theme" },
+];
+
+const fontPreviewStyle = computed(() => {
+    const key = config.value?.ui_font_family || "system";
+    if (key === "custom" && config.value?.ui_custom_font_name) {
+        const name = String(config.value.ui_custom_font_name).replace(/["\\]/g, "");
+        return { fontFamily: `"${name}", ui-sans-serif, system-ui, sans-serif` };
+    }
+    const stacks = {
+        "noto-sans": '"Noto Sans", ui-sans-serif, system-ui, sans-serif',
+        inter: '"Inter", ui-sans-serif, system-ui, sans-serif',
+        "jetbrains-mono": '"JetBrains Mono", ui-monospace, monospace',
+        "ibm-plex-sans": '"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif',
+        "space-grotesk": '"Space Grotesk", ui-sans-serif, system-ui, sans-serif',
+        "roboto-mono-nerd": '"Roboto Mono Nerd Font", ui-monospace, monospace',
+    };
+    return stacks[key] ? { fontFamily: stacks[key] } : {};
+});
+
+const sidebarPositionOptions = [
+    { value: "left", icon: "format-horizontal-align-left", label: "app.messages_sidebar_position_left" },
+    {
+        value: "right",
+        icon: "format-horizontal-align-right",
+        label: "app.messages_sidebar_position_right",
+    },
+];
+
+const sidebarLayoutOptions = [
+    { value: "grouped", icon: "view-grid-outline", label: "app.app_sidebar_layout_grouped" },
+    { value: "classic", icon: "view-list-outline", label: "app.app_sidebar_layout_classic" },
+];
+
+const sidebarLayoutValue = computed(() => {
+    const layout = config.value?.app_sidebar_layout;
+    return layout === "classic" ? "classic" : "grouped";
+});
+
+const themePresetValue = computed(() => normalizeThemePreset(config.value?.theme_preset));
+
+const accentColorInput = computed(() => config.value?.accent_color || "#2563eb");
+
+const customCanvasInput = computed(() => config.value?.custom_canvas_color || "#f8fafc");
+
+const customSurfaceInput = computed(() => config.value?.custom_surface_color || "#ffffff");
+
+const topNavIds = computed(() => resolveTopNavItemIds(topNavLayoutState.itemIds));
+
+const topNavEditorRows = computed(() => {
+    const pinnedIds = topNavIds.value;
+    const allItems = listNavItems();
+    const byId = new Map(allItems.map((item) => [item.id, item]));
+    const rows = [];
+    for (const id of pinnedIds) {
+        const item = byId.get(id);
+        if (item) {
+            rows.push({ item, pinned: true, pinnedIndex: rows.length });
         }
-    },
-    methods: {
-        emitField(key, value, eventName, eventArg) {
-            this.$emit("update-field", { key, value });
-            if (eventName) {
-                if (eventArg !== undefined) {
-                    this.$emit(eventName, eventArg);
-                } else {
-                    this.$emit(eventName);
-                }
-            }
-        },
-        onThemeModeSelect(value) {
-            this.emitField("theme", value, "theme-change");
-        },
-        onThemePresetSelect(event) {
-            this.emitField("theme_preset", event.target.value, "theme-preset-change");
-        },
-        onThemePresetPickerChange(presetId) {
-            this.emitField("theme_preset", presetId, "theme-preset-change");
-        },
-        onAccentColorInput(event) {
-            const value = event.target.value || null;
-            this.emitField("accent_color", value, "accent-color-change");
-        },
-        onAccentColorReset() {
-            this.emitField("accent_color", null, "accent-color-change");
-        },
-        onCustomCanvasInput(event) {
-            this.emitField("custom_canvas_color", event.target.value || null, "custom-canvas-color-change");
-        },
-        onCustomSurfaceInput(event) {
-            this.emitField("custom_surface_color", event.target.value || null, "custom-surface-color-change");
-        },
-        onMessagesSidebarPositionSelect(value) {
-            this.emitField("messages_sidebar_position", value, "messages-sidebar-position-change");
-        },
-        onAppSidebarLayoutSelect(value) {
-            const next = value === "classic" ? "classic" : "grouped";
-            this.emitField("app_sidebar_layout", next, "app-sidebar-layout-change");
-        },
-        async refreshDesktopZoom() {
-            const level = await getDesktopZoom();
-            if (typeof level === "number") {
-                this.desktopZoomLevel = level;
-            }
-        },
-        async onDesktopZoom(action) {
-            if (this.desktopZoomBusy) {
-                return;
-            }
-            this.desktopZoomBusy = true;
-            try {
-                const level = await requestDesktopZoom(window, action);
-                if (typeof level === "number") {
-                    this.desktopZoomLevel = level;
-                }
-            } finally {
-                this.desktopZoomBusy = false;
-            }
-        },
-        onMessageFontSizeInput(event) {
-            this.emitField("message_font_size", Number(event.target.value), "message-font-size-change");
-        },
-        onMessageIconSizeInput(event) {
-            this.emitField("message_icon_size", Number(event.target.value), "message-icon-size-change");
-        },
-        onUiTransparencyInput(event) {
-            this.emitField("ui_transparency", Number(event.target.value), "ui-transparency-change");
-        },
-        onUiGlassEnabledToggle(value) {
-            this.emitField("ui_glass_enabled", value, "ui-glass-enabled-change");
-        },
-        onFontFamilyChange(event) {
-            const value = event.target.value;
-            this.emitField("ui_font_family", value, "ui-font-family-change");
-        },
-        async onFontFileUpload(event) {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            const name = file.name.replace(/\.(woff2|ttf|otf)$/i, "").replace(/["\\]/g, "") || "Custom Font";
-            const reader = new FileReader();
-            reader.onload = () => {
-                const base64 = btoa(new Uint8Array(reader.result).reduce((s, b) => s + String.fromCharCode(b), ""));
-                this.$emit("ui-custom-font-change", {
-                    ui_font_family: "custom",
-                    ui_custom_font_name: name,
-                    ui_custom_font_data: base64,
-                });
-            };
-            reader.readAsArrayBuffer(file);
-            event.target.value = "";
-        },
-        onMessagesMultiPaneEnabledToggle(value) {
-            this.emitField("messages_multi_pane_enabled", value, "messages-multi-pane-enabled-change");
-        },
-        onNomadTabsEnabledToggle(value) {
-            this.emitField("nomad_tabs_enabled", value, "nomad-tabs-enabled-change");
-        },
-        onNomadPrivateTabsEnabledToggle(value) {
-            this.emitField("nomad_private_tabs_enabled", value, "nomad-private-tabs-enabled-change");
-        },
-        onNomadHistoryEnabledToggle(value) {
-            this.emitField("nomad_history_enabled", value, "nomad-history-enabled-change");
-        },
-        onRrcEnabledToggle(value) {
-            this.emitField("rrc_enabled", value, "rrc-enabled-change");
-        },
-        onRrcUnreadBadgesEnabledToggle(value) {
-            this.emitField("rrc_unread_badges_enabled", value, "rrc-unread-badges-enabled-change");
-        },
-        onBubbleColorInput(type, event) {
-            this.emitField(`message_${type}_bubble_color`, event.target.value, "bubble-color-change", type);
-        },
-        isThemeBubbleColor(type) {
-            const raw = this.config?.[`message_${type}_bubble_color`];
-            const hex = String(raw ?? "")
-                .trim()
-                .toLowerCase();
-            if (hex === "") {
-                return true;
-            }
-            if (type === "outbound") {
-                return hex === "#4f46e5";
-            }
-            if (type === "failed") {
-                return hex === "#ef4444" || hex === "#dc2626";
-            }
-            if (type === "waiting") {
-                return hex === "#e5e7eb" || hex === "#3f3f46";
-            }
-            return false;
-        },
-        bubbleColorInputValue(type) {
-            if (this.isThemeBubbleColor(type)) {
-                return this.resolvedBubbleColors[type] || "#000000";
-            }
-            return String(this.config?.[`message_${type}_bubble_color`] ?? "").trim();
-        },
-        onInboundBubbleReset() {
-            this.emitField("message_inbound_bubble_color", null, "bubble-color-change", "inbound");
-        },
-        onInboundBubbleCustomize() {
-            this.emitField("message_inbound_bubble_color", "#ffffff", "bubble-color-change", "inbound");
-        },
-        toggleTopNavItem(id) {
-            const ids = [...this.topNavIds];
-            const index = ids.indexOf(id);
-            if (index >= 0) {
-                ids.splice(index, 1);
-            } else {
-                ids.push(id);
-            }
-            saveTopNavItemIds(ids);
-        },
-        moveTopNavItem(id, delta) {
-            const ids = [...this.topNavIds];
-            const index = ids.indexOf(id);
-            const target = index + delta;
-            if (index < 0 || target < 0 || target >= ids.length) {
-                return;
-            }
-            ids.splice(index, 1);
-            ids.splice(target, 0, id);
-            saveTopNavItemIds(ids);
-        },
-        resetTopNav() {
-            resetTopNavItemIds();
-        },
-    },
-};
+    }
+    for (const item of allItems) {
+        if (!pinnedIds.includes(item.id)) {
+            rows.push({ item, pinned: false, pinnedIndex: -1 });
+        }
+    }
+    return rows;
+});
+
+const topNavPinnedCount = computed(() => topNavEditorRows.value.filter((row) => row.pinned).length);
+
+const zoomAvailable = computed(() => isDesktopZoomAvailable());
+
+const desktopZoomPercent = computed(() => {
+    if (typeof desktopZoomLevel.value !== "number") {
+        return "--";
+    }
+    return `${Math.round(desktopZoomLevel.value * 100)}%`;
+});
+
+const resolvedBubbleColors = computed(() => {
+    const mode = resolveEffectiveTheme(config.value?.theme, systemPrefersDark());
+    const base = mode === "dark" ? MESHCHAT_THEME_VARIABLES_DARK : MESHCHAT_THEME_VARIABLES_LIGHT;
+    const resolved = { ...base, ...buildThemeVariableOverrides(config.value, mode) };
+    return {
+        outbound: resolved["--mc-bubble-outbound"],
+        failed: resolved["--mc-bubble-failed"],
+        waiting: resolved["--mc-bubble-waiting"],
+    };
+});
+
+function emitField(key, value, eventName, eventArg) {
+    emit("update-field", { key, value });
+    if (eventName) {
+        if (eventArg !== undefined) {
+            emit(eventName, eventArg);
+        } else {
+            emit(eventName);
+        }
+    }
+}
+
+function onThemeModeSelect(value) {
+    emitField("theme", value, "theme-change");
+}
+
+function onThemePresetPickerChange(presetId) {
+    emitField("theme_preset", presetId, "theme-preset-change");
+}
+
+function onAccentColorInput(event) {
+    const value = event.target.value || null;
+    emitField("accent_color", value, "accent-color-change");
+}
+
+function onAccentColorReset() {
+    emitField("accent_color", null, "accent-color-change");
+}
+
+function onCustomCanvasInput(event) {
+    emitField("custom_canvas_color", event.target.value || null, "custom-canvas-color-change");
+}
+
+function onCustomSurfaceInput(event) {
+    emitField("custom_surface_color", event.target.value || null, "custom-surface-color-change");
+}
+
+function onMessagesSidebarPositionSelect(value) {
+    emitField("messages_sidebar_position", value, "messages-sidebar-position-change");
+}
+
+function onAppSidebarLayoutSelect(value) {
+    const next = value === "classic" ? "classic" : "grouped";
+    emitField("app_sidebar_layout", next, "app-sidebar-layout-change");
+}
+
+async function refreshDesktopZoom() {
+    const level = await getDesktopZoom();
+    if (typeof level === "number") {
+        desktopZoomLevel.value = level;
+    }
+}
+
+async function onDesktopZoom(action) {
+    if (desktopZoomBusy.value) {
+        return;
+    }
+    desktopZoomBusy.value = true;
+    try {
+        const level = await requestDesktopZoom(window, action);
+        if (typeof level === "number") {
+            desktopZoomLevel.value = level;
+        }
+    } finally {
+        desktopZoomBusy.value = false;
+    }
+}
+
+function onMessageFontSizeInput(event) {
+    emitField("message_font_size", Number(event.target.value), "message-font-size-change");
+}
+
+function onMessageIconSizeInput(event) {
+    emitField("message_icon_size", Number(event.target.value), "message-icon-size-change");
+}
+
+function onUiTransparencyInput(event) {
+    emitField("ui_transparency", Number(event.target.value), "ui-transparency-change");
+}
+
+function onUiGlassEnabledToggle(value) {
+    emitField("ui_glass_enabled", value, "ui-glass-enabled-change");
+}
+
+function onFontFamilyChange(event) {
+    const value = event.target.value;
+    emitField("ui_font_family", value, "ui-font-family-change");
+}
+
+async function onFontFileUpload(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const name = file.name.replace(/\.(woff2|ttf|otf)$/i, "").replace(/["\\]/g, "") || "Custom Font";
+    const reader = new FileReader();
+    reader.onload = () => {
+        const base64 = btoa(new Uint8Array(reader.result).reduce((s, b) => s + String.fromCharCode(b), ""));
+        emit("ui-custom-font-change", {
+            ui_font_family: "custom",
+            ui_custom_font_name: name,
+            ui_custom_font_data: base64,
+        });
+    };
+    reader.readAsArrayBuffer(file);
+    event.target.value = "";
+}
+
+function onMessagesMultiPaneEnabledToggle(value) {
+    emitField("messages_multi_pane_enabled", value, "messages-multi-pane-enabled-change");
+}
+
+function onNomadTabsEnabledToggle(value) {
+    emitField("nomad_tabs_enabled", value, "nomad-tabs-enabled-change");
+}
+
+function onNomadPrivateTabsEnabledToggle(value) {
+    emitField("nomad_private_tabs_enabled", value, "nomad-private-tabs-enabled-change");
+}
+
+function onNomadHistoryEnabledToggle(value) {
+    emitField("nomad_history_enabled", value, "nomad-history-enabled-change");
+}
+
+function onRrcEnabledToggle(value) {
+    emitField("rrc_enabled", value, "rrc-enabled-change");
+}
+
+function onRrcUnreadBadgesEnabledToggle(value) {
+    emitField("rrc_unread_badges_enabled", value, "rrc-unread-badges-enabled-change");
+}
+
+function onBubbleColorInput(type, event) {
+    emitField(`message_${type}_bubble_color`, event.target.value, "bubble-color-change", type);
+}
+
+function isThemeBubbleColor(type) {
+    const raw = config.value?.[`message_${type}_bubble_color`];
+    const hex = String(raw ?? "")
+        .trim()
+        .toLowerCase();
+    if (hex === "") {
+        return true;
+    }
+    if (type === "outbound") {
+        return hex === "#4f46e5";
+    }
+    if (type === "failed") {
+        return hex === "#ef4444" || hex === "#dc2626";
+    }
+    if (type === "waiting") {
+        return hex === "#e5e7eb" || hex === "#3f3f46";
+    }
+    return false;
+}
+
+function bubbleColorInputValue(type) {
+    if (isThemeBubbleColor(type)) {
+        return resolvedBubbleColors.value[type] || "#000000";
+    }
+    return String(config.value?.[`message_${type}_bubble_color`] ?? "").trim();
+}
+
+function onInboundBubbleReset() {
+    emitField("message_inbound_bubble_color", null, "bubble-color-change", "inbound");
+}
+
+function onInboundBubbleCustomize() {
+    emitField("message_inbound_bubble_color", "#ffffff", "bubble-color-change", "inbound");
+}
+
+function toggleTopNavItem(id) {
+    const ids = [...topNavIds.value];
+    const index = ids.indexOf(id);
+    if (index >= 0) {
+        ids.splice(index, 1);
+    } else {
+        ids.push(id);
+    }
+    saveTopNavItemIds(ids);
+}
+
+function moveTopNavItem(id, delta) {
+    const ids = [...topNavIds.value];
+    const index = ids.indexOf(id);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= ids.length) {
+        return;
+    }
+    ids.splice(index, 1);
+    ids.splice(target, 0, id);
+    saveTopNavItemIds(ids);
+}
+
+function resetTopNav() {
+    resetTopNavItemIds();
+}
+
+onMounted(() => {
+    if (zoomAvailable.value) {
+        void refreshDesktopZoom();
+    }
+});
 </script>

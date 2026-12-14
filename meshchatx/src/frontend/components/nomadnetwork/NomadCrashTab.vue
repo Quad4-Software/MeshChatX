@@ -73,13 +73,16 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from "vue";
 import { nomadCrashTabRendererUrl, NOMAD_CRASH_TAB_CHANNEL } from "../../js/nomadCrashTabShell";
 import { getNomadDisplayMode, NOMAD_DISPLAY_MODE_EVENT } from "../../js/nomadDisplayMode";
 import { readTextFromClipboard } from "../../js/clipboardUtils";
 import ContextMenuItem from "../contextmenu/ContextMenuItem.vue";
 import ContextMenuPanel from "../contextmenu/ContextMenuPanel.vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
+
+defineOptions({ name: "NomadCrashTab" });
 
 const WATCHDOG_MS = 12000;
 const PING_INTERVAL_MS = 2000;
@@ -121,938 +124,982 @@ const NAV_GESTURE_MESSAGE_TYPES = {
     "nav-pull-cancel": { kind: "pull", phase: "cancel" },
 };
 
-export default {
-    name: "NomadCrashTab",
-    components: {
-        ContextMenuItem,
-        ContextMenuPanel,
-        MaterialDesignIcon,
-    },
-    props: {
-        path: {
-            type: String,
-            default: "",
-        },
-        content: {
-            type: String,
-            default: "",
-        },
-        showSource: {
-            type: Boolean,
-            default: false,
-        },
-        pagePartials: {
-            type: Object,
-            default: () => ({}),
-        },
-        renderOptions: {
-            type: Object,
-            default: () => ({}),
-        },
-        contentClass: {
-            type: String,
-            default: "",
-        },
-        color: {
-            type: String,
-            default: "",
-        },
-        background: {
-            type: String,
-            default: "#000000",
-        },
-        active: {
-            type: Boolean,
-            default: true,
-        },
-        /** When false, keep the frame dark/hidden (download or shell busy banner). */
-        reveal: {
-            type: Boolean,
-            default: true,
-        },
-    },
-    emits: [
-        "navigate",
-        "contextmenu",
-        "partials",
-        "images",
-        "images-added",
-        "image-action",
-        "view-source",
-        "ready",
-        "hung",
-        "render-started",
-        "render-done",
-        "aborted",
-        "shell-background",
-        "nav-gesture",
-    ],
-    data() {
-        return {
-            frameSrc: nomadCrashTabRendererUrl(),
-            // local-network-access is a Chromium Private Network Access
-            // token. Firefox logs "unsupported feature" on every parse,
-            // so only emit the allow value on Chromium engines.
-            frameAllow: typeof navigator !== "undefined" && navigator.userAgentData ? "local-network-access" : "",
-            status: "loading",
-            frameGeneration: 0,
-            pendingPingId: 0,
-            lastPongAt: 0,
-            frameReady: false,
-            framePainted: false,
-            watchdogTimer: null,
-            pingTimer: null,
-            renderEpoch: 0,
-            pushRenderQueued: false,
-            // After abort, do not re-push the same content when the iframe reloads.
-            skipRenderUntilPropChange: false,
-            renderDeadlineTimer: null,
-            lastPostedRenderKey: "",
-            chromePushQueued: false,
-            livenessPaused: false,
-            renderDeadlineParked: false,
-            renderDeadlineRemainingMs: 0,
-            renderDeadlineArmedAt: 0,
-            bootWatchdogTimer: null,
-            frameBootRetries: 0,
-            pendingTextRequestId: 0,
-            pendingTextRequests: {},
-            fieldContextMenu: {
-                show: false,
-                justOpened: false,
-                x: 0,
-                y: 0,
-            },
-            // Placeholder rect the teleported frame is parked over.
-            frameRect: { left: 0, top: 0, width: 0, height: 0 },
-        };
-    },
-    computed: {
-        frameStyle() {
-            const bg = this.background && this.background !== "transparent" ? this.background : "#000000";
-            const show = this.reveal && this.framePainted && this.status !== "rendering" && this.status !== "loading";
-            const rect = this.frameRect;
-            return {
-                position: "fixed",
-                left: `${rect.left}px`,
-                top: `${rect.top}px`,
-                width: `${rect.width}px`,
-                height: `${rect.height}px`,
-                backgroundColor: bg,
-                opacity: show ? "1" : "0",
-                visibility: this.frameVisible ? "visible" : "hidden",
-                pointerEvents: this.frameVisible && this.reveal ? "auto" : "none",
-            };
-        },
-        frameVisible() {
-            // Hide under the hung/crashed overlay too: the teleported frame is
-            // at body level, so an in-tree overlay cannot rely on z-order
-            // alone to cover it.
-            return (
-                this.active &&
-                this.status !== "hung" &&
-                this.status !== "crashed" &&
-                this.frameRect.width > 0 &&
-                this.frameRect.height > 0
-            );
-        },
-        crashTabTitle() {
-            return this.path || "Nomad";
-        },
-        renderOptionsKey() {
-            try {
-                return JSON.stringify(this.renderOptions || {});
-            } catch {
-                return "";
+const props = defineProps({
+    path: { type: String, default: "" },
+    content: { type: String, default: "" },
+    showSource: { type: Boolean, default: false },
+    pagePartials: { type: Object, default: () => ({}) },
+    renderOptions: { type: Object, default: () => ({}) },
+    contentClass: { type: String, default: "" },
+    color: { type: String, default: "" },
+    background: { type: String, default: "#000000" },
+    active: { type: Boolean, default: true },
+    reveal: { type: Boolean, default: true },
+});
+
+const emit = defineEmits([
+    "navigate",
+    "contextmenu",
+    "partials",
+    "images",
+    "images-added",
+    "image-action",
+    "view-source",
+    "ready",
+    "hung",
+    "render-started",
+    "render-done",
+    "aborted",
+    "shell-background",
+    "nav-gesture",
+]);
+
+const hostEl = ref(null);
+const frame = ref(null);
+
+const frameSrc = ref(nomadCrashTabRendererUrl());
+const frameAllow = typeof navigator !== "undefined" && navigator.userAgentData ? "local-network-access" : "";
+const status = ref("loading");
+const frameGeneration = ref(0);
+const pendingPingId = ref(0);
+const lastPongAt = ref(0);
+const frameReady = ref(false);
+const framePainted = ref(false);
+const watchdogTimer = ref(null);
+const pingTimer = ref(null);
+const renderEpoch = ref(0);
+const pushRenderQueued = ref(false);
+const skipRenderUntilPropChange = ref(false);
+const renderDeadlineTimer = ref(null);
+const lastPostedRenderKey = ref("");
+const chromePushQueued = ref(false);
+const livenessPaused = ref(false);
+const renderDeadlineParked = ref(false);
+const renderDeadlineRemainingMs = ref(0);
+const renderDeadlineArmedAt = ref(0);
+const bootWatchdogTimer = ref(null);
+const frameBootRetries = ref(0);
+const pendingTextRequestId = ref(0);
+const pendingTextRequests = ref({});
+const fieldContextMenu = ref({
+    show: false,
+    justOpened: false,
+    x: 0,
+    y: 0,
+});
+const frameRect = ref({ left: 0, top: 0, width: 0, height: 0 });
+
+let displayModeMedia = null;
+let rectObserver = null;
+let rectPollUntil = 0;
+let rectPollRaf = null;
+
+const frameStyle = computed(() => {
+    const bg = props.background && props.background !== "transparent" ? props.background : "#000000";
+    const show = props.reveal && framePainted.value && status.value !== "rendering" && status.value !== "loading";
+    const rect = frameRect.value;
+    return {
+        position: "fixed",
+        left: `${rect.left}px`,
+        top: `${rect.top}px`,
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+        backgroundColor: bg,
+        opacity: show ? "1" : "0",
+        visibility: frameVisible.value ? "visible" : "hidden",
+        pointerEvents: frameVisible.value && props.reveal ? "auto" : "none",
+    };
+});
+
+const frameVisible = computed(() => {
+    return (
+        props.active &&
+        status.value !== "hung" &&
+        status.value !== "crashed" &&
+        frameRect.value.width > 0 &&
+        frameRect.value.height > 0
+    );
+});
+
+const crashTabTitle = computed(() => props.path || "Nomad");
+
+const renderOptionsKey = computed(() => {
+    try {
+        return JSON.stringify(props.renderOptions || {});
+    } catch {
+        return "";
+    }
+});
+
+const pagePartialsKey = computed(() => {
+    try {
+        return JSON.stringify(props.pagePartials || {});
+    } catch {
+        return "";
+    }
+});
+
+const contentRenderKey = computed(() => {
+    return [
+        props.path || "",
+        props.showSource ? "1" : "0",
+        props.content || "",
+        renderOptionsKey.value,
+        pagePartialsKey.value,
+    ].join("\u0001");
+});
+
+/**
+ * postMessage requires the structured clone algorithm. Vue reactive
+ * proxies in pagePartials / renderOptions are not cloneable.
+ */
+function toCloneableMessage(msg) {
+    if (typeof structuredClone === "function") {
+        try {
+            return structuredClone({ channel: NOMAD_CRASH_TAB_CHANNEL, ...msg });
+        } catch {
+            // Fall through to JSON for Proxy-backed objects.
+        }
+    }
+    try {
+        return JSON.parse(JSON.stringify({ channel: NOMAD_CRASH_TAB_CHANNEL, ...msg }));
+    } catch {
+        return null;
+    }
+}
+
+function onDisplayModeChanged() {
+    pushDisplayMode();
+}
+
+function pushDisplayMode() {
+    // The toggle only exists below 768px. Larger screens keep the
+    // historical clipped layout, so tell the frame the mode is off.
+    const small =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(max-width: 767px)").matches;
+    const mode = small ? getNomadDisplayMode() : "off";
+    postToFrame({ type: "display-mode", mode });
+}
+
+function postToFrame(msg) {
+    const frameEl = frame.value;
+    if (!frameEl || !frameEl.contentWindow) {
+        return false;
+    }
+    const payload = toCloneableMessage(msg);
+    if (!payload) {
+        return false;
+    }
+    // Opaque-origin targets only accept "*" as targetOrigin (HTML postMessage).
+    // Receive-side still requires event.origin === "null".
+    frameEl.contentWindow.postMessage(payload, "*");
+    return true;
+}
+
+function onFrameLoad() {
+    // Readiness comes from the frame's "ready" postMessage. The iframe load
+    // event can fire after that and must not clobber frameReady / cancel a
+    // pending nextTick pushRender (that left Loading page stuck forever).
+    lastPongAt.value = Date.now();
+}
+
+function schedulePushRender() {
+    if (pushRenderQueued.value) {
+        return;
+    }
+    pushRenderQueued.value = true;
+    queueMicrotask(() => {
+        pushRenderQueued.value = false;
+        pushRender();
+    });
+}
+
+function schedulePushChrome() {
+    if (chromePushQueued.value) {
+        return;
+    }
+    chromePushQueued.value = true;
+    queueMicrotask(() => {
+        chromePushQueued.value = false;
+        pushChrome();
+    });
+}
+
+function pushChrome() {
+    if (!frameReady.value || skipRenderUntilPropChange.value) {
+        return;
+    }
+    if (props.content == null || props.content === "") {
+        return;
+    }
+    // Full paint still pending: chrome rides along with the next render.
+    if (status.value === "rendering" || status.value === "loading") {
+        return;
+    }
+    postToFrame({
+        type: "chrome",
+        className: props.contentClass || "",
+        color: props.color || "#dddddd",
+        background: props.background || "#000000",
+        showSource: props.showSource === true,
+    });
+}
+
+function isDocumentHidden() {
+    if (typeof document === "undefined") {
+        return false;
+    }
+    if (document.visibilityState === "hidden") {
+        return true;
+    }
+    return document.hidden === true;
+}
+
+function onVisibilityChange() {
+    if (isDocumentHidden()) {
+        pauseLivenessForBackground();
+        return;
+    }
+    resumeLivenessFromBackground();
+}
+
+function onPageFreeze() {
+    pauseLivenessForBackground();
+}
+
+function onPageResume() {
+    if (isDocumentHidden()) {
+        return;
+    }
+    resumeLivenessFromBackground();
+}
+
+function pauseLivenessForBackground() {
+    if (livenessPaused.value) {
+        parkRenderDeadline();
+        stopWatchdog();
+        return;
+    }
+    livenessPaused.value = true;
+    stopWatchdog();
+    parkRenderDeadline();
+}
+
+function resumeLivenessFromBackground() {
+    livenessPaused.value = false;
+    lastPongAt.value = Date.now();
+    if (props.active) {
+        startWatchdog();
+        pingNow();
+    }
+    unparkRenderDeadline();
+}
+
+function clearRenderDeadline() {
+    if (renderDeadlineTimer.value != null) {
+        clearTimeout(renderDeadlineTimer.value);
+        renderDeadlineTimer.value = null;
+    }
+    renderDeadlineParked.value = false;
+    renderDeadlineRemainingMs.value = 0;
+    renderDeadlineArmedAt.value = 0;
+}
+
+function parkRenderDeadline() {
+    if (renderDeadlineTimer.value != null) {
+        clearTimeout(renderDeadlineTimer.value);
+        renderDeadlineTimer.value = null;
+        const elapsed = Date.now() - (renderDeadlineArmedAt.value || Date.now());
+        const left = (renderDeadlineRemainingMs.value || RENDER_DEADLINE_MS) - elapsed;
+        renderDeadlineRemainingMs.value = Math.max(RENDER_DEADLINE_MIN_RESUME_MS, left);
+        renderDeadlineParked.value = true;
+        return;
+    }
+    if (status.value === "rendering" || status.value === "loading") {
+        renderDeadlineParked.value = true;
+        if (!renderDeadlineRemainingMs.value) {
+            renderDeadlineRemainingMs.value = RENDER_DEADLINE_MS;
+        }
+    }
+}
+
+function unparkRenderDeadline() {
+    if (!renderDeadlineParked.value) {
+        return;
+    }
+    renderDeadlineParked.value = false;
+    if (status.value !== "rendering" && status.value !== "loading") {
+        renderDeadlineRemainingMs.value = 0;
+        return;
+    }
+    armRenderDeadline(renderDeadlineRemainingMs.value || RENDER_DEADLINE_MS);
+}
+
+function armRenderDeadline(timeoutMs) {
+    clearRenderDeadline();
+    const wait = timeoutMs == null ? RENDER_DEADLINE_MS : timeoutMs;
+    renderDeadlineRemainingMs.value = wait;
+    if (livenessPaused.value || isDocumentHidden() || !props.active) {
+        renderDeadlineParked.value = true;
+        return;
+    }
+    const epoch = renderEpoch.value;
+    renderDeadlineArmedAt.value = Date.now();
+    renderDeadlineTimer.value = setTimeout(() => {
+        renderDeadlineTimer.value = null;
+        if (epoch !== renderEpoch.value) {
+            return;
+        }
+        if (status.value !== "rendering" && status.value !== "loading") {
+            return;
+        }
+        if (livenessPaused.value || isDocumentHidden() || !props.active) {
+            renderDeadlineParked.value = true;
+            if (!renderDeadlineRemainingMs.value) {
+                renderDeadlineRemainingMs.value = RENDER_DEADLINE_MS;
             }
-        },
-        pagePartialsKey() {
-            try {
-                return JSON.stringify(this.pagePartials || {});
-            } catch {
-                return "";
-            }
-        },
-        /**
-         * Full repaint identity. Chrome-only props are excluded so shell-background
-         * feedback cannot loop render-started and stick Loading page forever.
-         */
-        contentRenderKey() {
-            return [
-                this.path || "",
-                this.showSource ? "1" : "0",
-                this.content || "",
-                this.renderOptionsKey,
-                this.pagePartialsKey,
-            ].join("\u0001");
-        },
-    },
-    watch: {
-        path() {
-            this.skipRenderUntilPropChange = false;
-            this.schedulePushRender();
-        },
-        content() {
-            this.skipRenderUntilPropChange = false;
-            this.schedulePushRender();
-        },
-        showSource() {
-            this.skipRenderUntilPropChange = false;
-            this.schedulePushRender();
-        },
-        // Identity-stable keys. A deep watch on renderOptions re-fires every parent
-        // re-render because nomadRenderOptions() returns a fresh object, which loops
-        // render-started forever and sticks the Loading page banner.
-        renderOptionsKey() {
-            this.skipRenderUntilPropChange = false;
-            this.schedulePushRender();
-        },
-        pagePartialsKey() {
-            this.skipRenderUntilPropChange = false;
-            this.schedulePushRender();
-        },
-        // Chrome-only: update paint without a full Micron pass or render-started.
-        contentClass() {
-            this.schedulePushChrome();
-        },
-        color() {
-            this.schedulePushChrome();
-        },
-        background() {
-            this.schedulePushChrome();
-        },
-        active(isActive) {
-            if (isActive && !this.livenessPaused && !this.isDocumentHidden()) {
-                this.startWatchdog();
-                this.unparkRenderDeadline();
-            } else {
-                this.stopWatchdog();
-                this.parkRenderDeadline();
-            }
-            this.$nextTick(() => this.updateFrameRect());
-        },
-    },
-    mounted() {
-        window.addEventListener("message", this.onWindowMessage);
-        window.addEventListener("visibilitychange", this.onVisibilityChange);
-        window.addEventListener(NOMAD_DISPLAY_MODE_EVENT, this.onDisplayModeChanged);
-        this.setupFrameRectTracking();
-        this.updateFrameRect();
-        if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-            this._displayModeMedia = window.matchMedia("(max-width: 767px)");
-            if (typeof this._displayModeMedia.addEventListener === "function") {
-                this._displayModeMedia.addEventListener("change", this.onDisplayModeChanged);
-            }
+            return;
         }
-        if (typeof document !== "undefined") {
-            document.addEventListener("freeze", this.onPageFreeze);
-            document.addEventListener("resume", this.onPageResume);
+        status.value = "hung";
+        framePainted.value = false;
+        emit("hung");
+    }, wait);
+}
+
+function pushRender() {
+    if (skipRenderUntilPropChange.value) {
+        return;
+    }
+    if (!frameReady.value) {
+        // Content is waiting on a frame that has not posted ready yet.
+        if (props.content && status.value === "loading") {
+            armRenderDeadline();
         }
-        if (this.isDocumentHidden()) {
-            this.pauseLivenessForBackground();
-        } else if (this.active) {
-            this.startWatchdog();
+        return;
+    }
+    if (props.content == null || props.content === "") {
+        framePainted.value = false;
+        lastPostedRenderKey.value = "";
+        clearRenderDeadline();
+        postToFrame({ type: "clear" });
+        status.value = "ready";
+        // Do not emit render-done for clears. That raced with
+        // beginCrashTabRenderWait and could clear the busy banner early,
+        // or interact badly with a following real render.
+        return;
+    }
+    const renderKey = contentRenderKey.value;
+    if (renderKey === lastPostedRenderKey.value && status.value === "ready" && framePainted.value) {
+        pushChrome();
+        emit("render-done");
+        return;
+    }
+    renderEpoch.value += 1;
+    const epoch = renderEpoch.value;
+    framePainted.value = false;
+    status.value = "rendering";
+    lastPongAt.value = Date.now();
+    lastPostedRenderKey.value = renderKey;
+    emit("render-started");
+    armRenderDeadline();
+    // Let the shell paint the loading banner before heavy iframe work.
+    nextTick(() => {
+        if (skipRenderUntilPropChange.value || epoch !== renderEpoch.value) {
+            return;
         }
-        if (!this.frameReady) {
-            this.armBootWatchdog();
+        const posted = postToFrame({
+            type: "render",
+            path: props.path || "",
+            content: props.content || "",
+            showSource: props.showSource === true,
+            pagePartials: props.pagePartials || {},
+            renderOptions: props.renderOptions || {},
+            className: props.contentClass || "",
+            color: props.color || "#dddddd",
+            background: props.background || "#000000",
+        });
+        if (!posted) {
+            clearRenderDeadline();
+            status.value = "crashed";
+            emit("hung");
         }
-        if (this.content && this.status === "loading") {
-            this.armRenderDeadline();
-        }
-    },
-    updated() {
-        // Reactive siblings (banners, state blocks) can shift the slot without
-        // firing resize or scroll. A rect read per patch is cheap insurance.
-        this.updateFrameRect();
-    },
-    beforeUnmount() {
-        window.removeEventListener("message", this.onWindowMessage);
-        window.removeEventListener("visibilitychange", this.onVisibilityChange);
-        window.removeEventListener(NOMAD_DISPLAY_MODE_EVENT, this.onDisplayModeChanged);
-        if (this._displayModeMedia && typeof this._displayModeMedia.removeEventListener === "function") {
-            this._displayModeMedia.removeEventListener("change", this.onDisplayModeChanged);
-        }
-        this._displayModeMedia = null;
-        this.teardownFrameRectTracking();
-        if (typeof document !== "undefined") {
-            document.removeEventListener("freeze", this.onPageFreeze);
-            document.removeEventListener("resume", this.onPageResume);
-        }
-        this.stopWatchdog();
-        this.clearRenderDeadline();
-        this.clearBootWatchdog();
-        for (const pending of Object.values(this.pendingTextRequests)) {
+    });
+}
+
+function onWindowMessage(event) {
+    const frameEl = frame.value;
+    if (!frameEl || event.source !== frameEl.contentWindow) {
+        return;
+    }
+    // Opaque sandboxed renderer posts with origin "null".
+    if (event.origin !== "null") {
+        return;
+    }
+    const data = event.data;
+    if (!data || data.channel !== NOMAD_CRASH_TAB_CHANNEL) {
+        return;
+    }
+    if (data.type === "ready") {
+        frameReady.value = true;
+        frameBootRetries.value = 0;
+        clearBootWatchdog();
+        lastPostedRenderKey.value = "";
+        clearRenderDeadline();
+        status.value = skipRenderUntilPropChange.value ? "aborted" : "ready";
+        lastPongAt.value = Date.now();
+        pushDisplayMode();
+        emit("ready");
+        schedulePushRender();
+        return;
+    }
+    if (data.type === "page-text") {
+        const pending = pendingTextRequests.value[data.id];
+        if (pending) {
+            delete pendingTextRequests.value[data.id];
             clearTimeout(pending.timer);
-            pending.resolve("");
+            pending.resolve(typeof data.text === "string" ? data.text : "");
         }
-        this.pendingTextRequests = {};
-    },
-    methods: {
-        /**
-         * postMessage requires the structured clone algorithm. Vue reactive
-         * proxies in pagePartials / renderOptions are not cloneable.
-         */
-        toCloneableMessage(msg) {
-            if (typeof structuredClone === "function") {
-                try {
-                    return structuredClone({ channel: NOMAD_CRASH_TAB_CHANNEL, ...msg });
-                } catch {
-                    // Fall through to JSON for Proxy-backed objects.
-                }
-            }
+        return;
+    }
+    if (data.type === "pong") {
+        lastPongAt.value = Date.now();
+        // A live ping is not a successful paint. Recover only if we
+        // already showed a page and the sandbox stalled briefly.
+        if (status.value === "hung" && framePainted.value) {
+            status.value = "ready";
+        }
+        return;
+    }
+    if (data.type === "render-started") {
+        if (skipRenderUntilPropChange.value) {
+            return;
+        }
+        status.value = "rendering";
+        lastPongAt.value = Date.now();
+        return;
+    }
+    if (data.type === "render-done") {
+        if (skipRenderUntilPropChange.value) {
+            return;
+        }
+        clearRenderDeadline();
+        status.value = "ready";
+        framePainted.value = true;
+        lastPongAt.value = Date.now();
+        emit("render-done");
+        emit("partials", Array.isArray(data.partials) ? data.partials : []);
+        emit("images", Array.isArray(data.images) ? data.images : []);
+        return;
+    }
+    if (data.type === "render-error") {
+        if (skipRenderUntilPropChange.value) {
+            return;
+        }
+        clearRenderDeadline();
+        status.value = "crashed";
+        framePainted.value = false;
+        emit("hung");
+        return;
+    }
+    if (data.type === "shell-background") {
+        emit("shell-background", data.background || null);
+        return;
+    }
+    if (data.type === "aborted") {
+        clearRenderDeadline();
+        status.value = "aborted";
+        framePainted.value = false;
+        // abortRender already emitted. Ignore the frame echo after hard cancel.
+        if (!skipRenderUntilPropChange.value) {
+            emit("aborted");
+        }
+        return;
+    }
+    if (data.type === "navigate") {
+        emit("navigate", {
+            kind: data.kind,
+            url: data.url,
+            fields: data.fields,
+            fieldSpec: data.fieldSpec,
+            button: data.button,
+            ctrlKey: data.ctrlKey,
+            metaKey: data.metaKey,
+        });
+    }
+    if (data.type === "field-contextmenu") {
+        openFieldContextMenu(data);
+        return;
+    }
+    if (data.type === "page-contextmenu") {
+        forwardPageContextMenu(data);
+        return;
+    }
+    if (NAV_GESTURE_MESSAGE_TYPES[data.type]) {
+        forwardNavGesture(NAV_GESTURE_MESSAGE_TYPES[data.type], data);
+        return;
+    }
+    if (data.type === "images-added") {
+        emit("images-added", Array.isArray(data.images) ? data.images : []);
+        return;
+    }
+    if (data.type === "image-action") {
+        emit("image-action", {
+            action: data.action,
+            index: data.index,
+            url: data.url,
+            alt: data.alt,
+            w: data.w,
+            h: data.h,
+            size: data.size,
+            key: data.key,
+            align: data.align,
+            profile: data.profile,
+            dataUrl: data.dataUrl,
+        });
+    }
+}
+
+function setImage(index, state, payload = {}) {
+    postToFrame({ type: "set-image", index, state, ...payload });
+}
+
+function frameOffsetCoords(data) {
+    const frameEl = frame.value;
+    const rect =
+        frameEl && typeof frameEl.getBoundingClientRect === "function" ? frameEl.getBoundingClientRect() : null;
+    return {
+        x: Math.round((rect ? rect.left : 0) + (Number(data.x) || 0)),
+        y: Math.round((rect ? rect.top : 0) + (Number(data.y) || 0)),
+    };
+}
+
+function forwardPageContextMenu(data) {
+    const { x, y } = frameOffsetCoords(data);
+    emit("contextmenu", { clientX: x, clientY: y });
+}
+
+function forwardNavGesture(gesture, data) {
+    // Stale input must not drive the live page: a gesture from an
+    // inactive tab or a hung/crashed renderer is dropped here. The
+    // frame only posts distances it measured against its own document,
+    // so no further validation is needed on this side of the channel.
+    if (!props.active || status.value === "hung" || status.value === "crashed") {
+        return;
+    }
+    emit("nav-gesture", {
+        kind: gesture.kind,
+        phase: gesture.phase,
+        distance: Number(data.distance) || 0,
+    });
+}
+
+function openFieldContextMenu(data) {
+    const { x, y } = frameOffsetCoords(data);
+    fieldContextMenu.value = {
+        show: true,
+        justOpened: true,
+        x,
+        y,
+    };
+    setTimeout(() => {
+        fieldContextMenu.value.justOpened = false;
+    }, 50);
+}
+
+async function pasteIntoFrameField() {
+    fieldContextMenu.value.show = false;
+    const res = await readTextFromClipboard();
+    let text = res.ok ? res.text : null;
+    if (text == null) {
+        const bridge = typeof window !== "undefined" ? window.MeshChatXAndroid : null;
+        if (bridge && typeof bridge.getClipboardText === "function") {
             try {
-                return JSON.parse(JSON.stringify({ channel: NOMAD_CRASH_TAB_CHANNEL, ...msg }));
+                text = bridge.getClipboardText();
             } catch {
-                return null;
-            }
-        },
-        onDisplayModeChanged() {
-            this.pushDisplayMode();
-        },
-        pushDisplayMode() {
-            // The toggle only exists below 768px. Larger screens keep the
-            // historical clipped layout, so tell the frame the mode is off.
-            const small =
-                typeof window !== "undefined" &&
-                typeof window.matchMedia === "function" &&
-                window.matchMedia("(max-width: 767px)").matches;
-            const mode = small ? getNomadDisplayMode() : "off";
-            this.postToFrame({ type: "display-mode", mode });
-        },
-        postToFrame(msg) {
-            const frame = this.$refs.frame;
-            if (!frame || !frame.contentWindow) {
-                return false;
-            }
-            const payload = this.toCloneableMessage(msg);
-            if (!payload) {
-                return false;
-            }
-            // Opaque-origin targets only accept "*" as targetOrigin (HTML postMessage).
-            // Receive-side still requires event.origin === "null".
-            frame.contentWindow.postMessage(payload, "*");
-            return true;
-        },
-        onFrameLoad() {
-            // Readiness comes from the frame's "ready" postMessage. The iframe load
-            // event can fire after that and must not clobber frameReady / cancel a
-            // pending nextTick pushRender (that left Loading page stuck forever).
-            this.lastPongAt = Date.now();
-        },
-        schedulePushRender() {
-            if (this.pushRenderQueued) {
-                return;
-            }
-            this.pushRenderQueued = true;
-            queueMicrotask(() => {
-                this.pushRenderQueued = false;
-                this.pushRender();
-            });
-        },
-        schedulePushChrome() {
-            if (this.chromePushQueued) {
-                return;
-            }
-            this.chromePushQueued = true;
-            queueMicrotask(() => {
-                this.chromePushQueued = false;
-                this.pushChrome();
-            });
-        },
-        pushChrome() {
-            if (!this.frameReady || this.skipRenderUntilPropChange) {
-                return;
-            }
-            if (this.content == null || this.content === "") {
-                return;
-            }
-            // Full paint still pending: chrome rides along with the next render.
-            if (this.status === "rendering" || this.status === "loading") {
-                return;
-            }
-            this.postToFrame({
-                type: "chrome",
-                className: this.contentClass || "",
-                color: this.color || "#dddddd",
-                background: this.background || "#000000",
-                showSource: this.showSource === true,
-            });
-        },
-        isDocumentHidden() {
-            if (typeof document === "undefined") {
-                return false;
-            }
-            if (document.visibilityState === "hidden") {
-                return true;
-            }
-            return document.hidden === true;
-        },
-        onVisibilityChange() {
-            if (this.isDocumentHidden()) {
-                this.pauseLivenessForBackground();
-                return;
-            }
-            this.resumeLivenessFromBackground();
-        },
-        onPageFreeze() {
-            this.pauseLivenessForBackground();
-        },
-        onPageResume() {
-            if (this.isDocumentHidden()) {
-                return;
-            }
-            this.resumeLivenessFromBackground();
-        },
-        pauseLivenessForBackground() {
-            if (this.livenessPaused) {
-                this.parkRenderDeadline();
-                this.stopWatchdog();
-                return;
-            }
-            this.livenessPaused = true;
-            this.stopWatchdog();
-            this.parkRenderDeadline();
-        },
-        resumeLivenessFromBackground() {
-            this.livenessPaused = false;
-            this.lastPongAt = Date.now();
-            if (this.active) {
-                this.startWatchdog();
-                this.pingNow();
-            }
-            this.unparkRenderDeadline();
-        },
-        clearRenderDeadline() {
-            if (this.renderDeadlineTimer != null) {
-                clearTimeout(this.renderDeadlineTimer);
-                this.renderDeadlineTimer = null;
-            }
-            this.renderDeadlineParked = false;
-            this.renderDeadlineRemainingMs = 0;
-            this.renderDeadlineArmedAt = 0;
-        },
-        parkRenderDeadline() {
-            if (this.renderDeadlineTimer != null) {
-                clearTimeout(this.renderDeadlineTimer);
-                this.renderDeadlineTimer = null;
-                const elapsed = Date.now() - (this.renderDeadlineArmedAt || Date.now());
-                const left = (this.renderDeadlineRemainingMs || RENDER_DEADLINE_MS) - elapsed;
-                this.renderDeadlineRemainingMs = Math.max(RENDER_DEADLINE_MIN_RESUME_MS, left);
-                this.renderDeadlineParked = true;
-                return;
-            }
-            if (this.status === "rendering" || this.status === "loading") {
-                this.renderDeadlineParked = true;
-                if (!this.renderDeadlineRemainingMs) {
-                    this.renderDeadlineRemainingMs = RENDER_DEADLINE_MS;
-                }
-            }
-        },
-        unparkRenderDeadline() {
-            if (!this.renderDeadlineParked) {
-                return;
-            }
-            this.renderDeadlineParked = false;
-            if (this.status !== "rendering" && this.status !== "loading") {
-                this.renderDeadlineRemainingMs = 0;
-                return;
-            }
-            this.armRenderDeadline(this.renderDeadlineRemainingMs || RENDER_DEADLINE_MS);
-        },
-        armRenderDeadline(timeoutMs) {
-            this.clearRenderDeadline();
-            const wait = timeoutMs == null ? RENDER_DEADLINE_MS : timeoutMs;
-            this.renderDeadlineRemainingMs = wait;
-            if (this.livenessPaused || this.isDocumentHidden() || !this.active) {
-                this.renderDeadlineParked = true;
-                return;
-            }
-            const epoch = this.renderEpoch;
-            this.renderDeadlineArmedAt = Date.now();
-            this.renderDeadlineTimer = setTimeout(() => {
-                this.renderDeadlineTimer = null;
-                if (epoch !== this.renderEpoch) {
-                    return;
-                }
-                if (this.status !== "rendering" && this.status !== "loading") {
-                    return;
-                }
-                if (this.livenessPaused || this.isDocumentHidden() || !this.active) {
-                    this.renderDeadlineParked = true;
-                    if (!this.renderDeadlineRemainingMs) {
-                        this.renderDeadlineRemainingMs = RENDER_DEADLINE_MS;
-                    }
-                    return;
-                }
-                this.status = "hung";
-                this.framePainted = false;
-                this.$emit("hung");
-            }, wait);
-        },
-        pushRender() {
-            if (this.skipRenderUntilPropChange) {
-                return;
-            }
-            if (!this.frameReady) {
-                // Content is waiting on a frame that has not posted ready yet.
-                if (this.content && this.status === "loading") {
-                    this.armRenderDeadline();
-                }
-                return;
-            }
-            if (this.content == null || this.content === "") {
-                this.framePainted = false;
-                this.lastPostedRenderKey = "";
-                this.clearRenderDeadline();
-                this.postToFrame({ type: "clear" });
-                this.status = "ready";
-                // Do not emit render-done for clears. That raced with
-                // beginCrashTabRenderWait and could clear the busy banner early,
-                // or interact badly with a following real render.
-                return;
-            }
-            const renderKey = this.contentRenderKey;
-            if (renderKey === this.lastPostedRenderKey && this.status === "ready" && this.framePainted) {
-                this.pushChrome();
-                this.$emit("render-done");
-                return;
-            }
-            this.renderEpoch += 1;
-            const epoch = this.renderEpoch;
-            this.framePainted = false;
-            this.status = "rendering";
-            this.lastPongAt = Date.now();
-            this.lastPostedRenderKey = renderKey;
-            this.$emit("render-started");
-            this.armRenderDeadline();
-            // Let the shell paint the loading banner before heavy iframe work.
-            this.$nextTick(() => {
-                if (this.skipRenderUntilPropChange || epoch !== this.renderEpoch) {
-                    return;
-                }
-                const posted = this.postToFrame({
-                    type: "render",
-                    path: this.path || "",
-                    content: this.content || "",
-                    showSource: this.showSource === true,
-                    pagePartials: this.pagePartials || {},
-                    renderOptions: this.renderOptions || {},
-                    className: this.contentClass || "",
-                    color: this.color || "#dddddd",
-                    background: this.background || "#000000",
-                });
-                if (!posted) {
-                    this.clearRenderDeadline();
-                    this.status = "crashed";
-                    this.$emit("hung");
-                }
-            });
-        },
-        onWindowMessage(event) {
-            const frame = this.$refs.frame;
-            if (!frame || event.source !== frame.contentWindow) {
-                return;
-            }
-            // Opaque sandboxed renderer posts with origin "null".
-            if (event.origin !== "null") {
-                return;
-            }
-            const data = event.data;
-            if (!data || data.channel !== NOMAD_CRASH_TAB_CHANNEL) {
-                return;
-            }
-            if (data.type === "ready") {
-                this.frameReady = true;
-                this.frameBootRetries = 0;
-                this.clearBootWatchdog();
-                this.lastPostedRenderKey = "";
-                this.clearRenderDeadline();
-                this.status = this.skipRenderUntilPropChange ? "aborted" : "ready";
-                this.lastPongAt = Date.now();
-                this.pushDisplayMode();
-                this.$emit("ready");
-                this.schedulePushRender();
-                return;
-            }
-            if (data.type === "page-text") {
-                const pending = this.pendingTextRequests[data.id];
-                if (pending) {
-                    delete this.pendingTextRequests[data.id];
-                    clearTimeout(pending.timer);
-                    pending.resolve(typeof data.text === "string" ? data.text : "");
-                }
-                return;
-            }
-            if (data.type === "pong") {
-                this.lastPongAt = Date.now();
-                // A live ping is not a successful paint. Recover only if we
-                // already showed a page and the sandbox stalled briefly.
-                if (this.status === "hung" && this.framePainted) {
-                    this.status = "ready";
-                }
-                return;
-            }
-            if (data.type === "render-started") {
-                if (this.skipRenderUntilPropChange) {
-                    return;
-                }
-                this.status = "rendering";
-                this.lastPongAt = Date.now();
-                return;
-            }
-            if (data.type === "render-done") {
-                if (this.skipRenderUntilPropChange) {
-                    return;
-                }
-                this.clearRenderDeadline();
-                this.status = "ready";
-                this.framePainted = true;
-                this.lastPongAt = Date.now();
-                this.$emit("render-done");
-                this.$emit("partials", Array.isArray(data.partials) ? data.partials : []);
-                this.$emit("images", Array.isArray(data.images) ? data.images : []);
-                return;
-            }
-            if (data.type === "render-error") {
-                if (this.skipRenderUntilPropChange) {
-                    return;
-                }
-                this.clearRenderDeadline();
-                this.status = "crashed";
-                this.framePainted = false;
-                this.$emit("hung");
-                return;
-            }
-            if (data.type === "shell-background") {
-                this.$emit("shell-background", data.background || null);
-                return;
-            }
-            if (data.type === "aborted") {
-                this.clearRenderDeadline();
-                this.status = "aborted";
-                this.framePainted = false;
-                // abortRender already emitted. Ignore the frame echo after hard cancel.
-                if (!this.skipRenderUntilPropChange) {
-                    this.$emit("aborted");
-                }
-                return;
-            }
-            if (data.type === "navigate") {
-                this.$emit("navigate", {
-                    kind: data.kind,
-                    url: data.url,
-                    fields: data.fields,
-                    fieldSpec: data.fieldSpec,
-                    button: data.button,
-                    ctrlKey: data.ctrlKey,
-                    metaKey: data.metaKey,
-                });
-            }
-            if (data.type === "field-contextmenu") {
-                this.openFieldContextMenu(data);
-                return;
-            }
-            if (data.type === "page-contextmenu") {
-                this.forwardPageContextMenu(data);
-                return;
-            }
-            if (NAV_GESTURE_MESSAGE_TYPES[data.type]) {
-                this.forwardNavGesture(NAV_GESTURE_MESSAGE_TYPES[data.type], data);
-                return;
-            }
-            if (data.type === "images-added") {
-                this.$emit("images-added", Array.isArray(data.images) ? data.images : []);
-                return;
-            }
-            if (data.type === "image-action") {
-                this.$emit("image-action", {
-                    action: data.action,
-                    index: data.index,
-                    url: data.url,
-                    alt: data.alt,
-                    w: data.w,
-                    h: data.h,
-                    size: data.size,
-                    key: data.key,
-                    align: data.align,
-                    profile: data.profile,
-                    dataUrl: data.dataUrl,
-                });
-            }
-        },
-        setImage(index, state, payload = {}) {
-            this.postToFrame({ type: "set-image", index, state, ...payload });
-        },
-        frameOffsetCoords(data) {
-            const frame = this.$refs.frame;
-            const rect =
-                frame && typeof frame.getBoundingClientRect === "function" ? frame.getBoundingClientRect() : null;
-            return {
-                x: Math.round((rect ? rect.left : 0) + (Number(data.x) || 0)),
-                y: Math.round((rect ? rect.top : 0) + (Number(data.y) || 0)),
-            };
-        },
-        forwardPageContextMenu(data) {
-            const { x, y } = this.frameOffsetCoords(data);
-            this.$emit("contextmenu", { clientX: x, clientY: y });
-        },
-        forwardNavGesture(gesture, data) {
-            // Stale input must not drive the live page: a gesture from an
-            // inactive tab or a hung/crashed renderer is dropped here. The
-            // frame only posts distances it measured against its own document,
-            // so no further validation is needed on this side of the channel.
-            if (!this.active || this.status === "hung" || this.status === "crashed") {
-                return;
-            }
-            this.$emit("nav-gesture", {
-                kind: gesture.kind,
-                phase: gesture.phase,
-                distance: Number(data.distance) || 0,
-            });
-        },
-        openFieldContextMenu(data) {
-            const { x, y } = this.frameOffsetCoords(data);
-            this.fieldContextMenu = {
-                show: true,
-                justOpened: true,
-                x,
-                y,
-            };
-            setTimeout(() => {
-                this.fieldContextMenu.justOpened = false;
-            }, 50);
-        },
-        async pasteIntoFrameField() {
-            this.fieldContextMenu.show = false;
-            const res = await readTextFromClipboard();
-            let text = res.ok ? res.text : null;
-            if (text == null) {
-                const bridge = typeof window !== "undefined" ? window.MeshChatXAndroid : null;
-                if (bridge && typeof bridge.getClipboardText === "function") {
-                    try {
-                        text = bridge.getClipboardText();
-                    } catch {
-                        text = null;
-                    }
-                }
-            }
-            if (text == null || text === "") {
-                return;
-            }
-            this.postToFrame({ type: "paste-text", text });
-        },
-        pingNow() {
-            if (!this.active || !this.frameReady) {
-                return;
-            }
-            if (this.livenessPaused || this.isDocumentHidden()) {
-                return;
-            }
-            this.pendingPingId += 1;
-            this.postToFrame({ type: "ping", id: this.pendingPingId });
-        },
-        checkWatchdog() {
-            if (!this.active || !this.frameReady) {
-                return;
-            }
-            if (this.livenessPaused || this.isDocumentHidden()) {
-                return;
-            }
-            if (this.status !== "ready") {
-                return;
-            }
-            const silentMs = Date.now() - this.lastPongAt;
-            if (silentMs <= WATCHDOG_MS) {
-                return;
-            }
-            if (silentMs > WATCHDOG_STALL_MS) {
-                this.lastPongAt = Date.now();
-                this.pingNow();
-                return;
-            }
-            if (this.status !== "hung") {
-                this.clearRenderDeadline();
-                this.status = "hung";
-                this.$emit("hung");
-            }
-        },
-        startWatchdog() {
-            this.stopWatchdog();
-            if (!this.active || this.livenessPaused || this.isDocumentHidden()) {
-                return;
-            }
-            this.lastPongAt = Date.now();
-            this.pingTimer = setInterval(() => {
-                this.pingNow();
-            }, PING_INTERVAL_MS);
-            this.watchdogTimer = setInterval(() => {
-                this.checkWatchdog();
-            }, 1000);
-        },
-        stopWatchdog() {
-            if (this.pingTimer != null) {
-                clearInterval(this.pingTimer);
-                this.pingTimer = null;
-            }
-            if (this.watchdogTimer != null) {
-                clearInterval(this.watchdogTimer);
-                this.watchdogTimer = null;
-            }
-        },
-        updateFrameRect() {
-            const host = this.$refs.hostEl;
-            const rect = host && typeof host.getBoundingClientRect === "function" ? host.getBoundingClientRect() : null;
-            const next = rect
-                ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
-                : { left: 0, top: 0, width: 0, height: 0 };
-            const prev = this.frameRect;
-            // Skip the write when nothing moved. Assigning a fresh object in
-            // updated() would re-render and loop forever on identical rects.
-            if (
-                next.left === prev.left &&
-                next.top === prev.top &&
-                next.width === prev.width &&
-                next.height === prev.height
-            ) {
-                return;
-            }
-            this.frameRect = next;
-        },
-        setupFrameRectTracking() {
-            const host = this.$refs.hostEl;
-            if (typeof window === "undefined" || !host) {
-                return;
-            }
-            if (typeof ResizeObserver === "function") {
-                this._rectObserver = new ResizeObserver(() => this.updateFrameRect());
-                this._rectObserver.observe(host);
-                this._rectObserver.observe(document.documentElement);
-            }
-            window.addEventListener("resize", this.updateFrameRect);
-            document.addEventListener("scroll", this.updateFrameRect, true);
-            document.addEventListener("transitionrun", this.onGeometryTransition, true);
-            document.addEventListener("animationstart", this.onGeometryTransition, true);
-        },
-        teardownFrameRectTracking() {
-            if (this._rectObserver) {
-                this._rectObserver.disconnect();
-                this._rectObserver = null;
-            }
-            this._rectPollUntil = 0;
-            if (this._rectPollRaf != null && typeof cancelAnimationFrame === "function") {
-                cancelAnimationFrame(this._rectPollRaf);
-                this._rectPollRaf = null;
-            }
-            if (typeof window !== "undefined") {
-                window.removeEventListener("resize", this.updateFrameRect);
-            }
-            if (typeof document !== "undefined") {
-                document.removeEventListener("scroll", this.updateFrameRect, true);
-                document.removeEventListener("transitionrun", this.onGeometryTransition, true);
-                document.removeEventListener("animationstart", this.onGeometryTransition, true);
-            }
-        },
-        onGeometryTransition(event) {
-            const prop = event ? event.propertyName : null;
-            if (prop != null && !GEOMETRY_TRANSITION_RE.test(prop)) {
-                return;
-            }
-            this._rectPollUntil = Date.now() + RECT_POLL_TAIL_MS;
-            if (this._rectPollRaf != null) {
-                return;
-            }
-            const step = () => {
-                this._rectPollRaf = null;
-                if (Date.now() >= (this._rectPollUntil || 0)) {
-                    return;
-                }
-                this.updateFrameRect();
-                this._rectPollRaf = requestAnimationFrame(step);
-            };
-            this._rectPollRaf = requestAnimationFrame(step);
-        },
-        clearBootWatchdog() {
-            if (this.bootWatchdogTimer != null) {
-                clearTimeout(this.bootWatchdogTimer);
-                this.bootWatchdogTimer = null;
-            }
-        },
-        armBootWatchdog() {
-            this.clearBootWatchdog();
-            this.bootWatchdogTimer = setTimeout(() => {
-                this.bootWatchdogTimer = null;
-                if (this.frameReady) {
-                    return;
-                }
-                if (this.livenessPaused || this.isDocumentHidden() || !this.active) {
-                    // Retry the boot once the tab returns instead of firing
-                    // reloads into a frozen frame.
-                    this.armBootWatchdog();
-                    return;
-                }
-                if (this.frameBootRetries >= MAX_FRAME_BOOT_RETRIES) {
-                    // Boot retries exhausted: the frame genuinely cannot boot.
-                    if (this.status === "loading" || this.status === "rendering") {
-                        this.status = "hung";
-                        this.framePainted = false;
-                        this.$emit("hung");
-                    }
-                    return;
-                }
-                this.frameBootRetries += 1;
-                this.reloadFrame();
-            }, FRAME_BOOT_WATCHDOG_MS);
-        },
-        reloadFrame() {
-            this.clearRenderDeadline();
-            this.status = "loading";
-            this.frameReady = false;
-            this.framePainted = false;
-            this.lastPostedRenderKey = "";
-            this.frameSrc = `${nomadCrashTabRendererUrl()}?t=${Date.now()}`;
-            this.frameGeneration += 1;
-            this.lastPongAt = Date.now();
-            this.armBootWatchdog();
-        },
-        abortRender() {
-            this.renderEpoch += 1;
-            this.skipRenderUntilPropChange = true;
-            this.framePainted = false;
-            this.lastPostedRenderKey = "";
-            this.clearRenderDeadline();
-            this.postToFrame({ type: "abort" });
-            // Hard cancel: tear down the sandboxed renderer process/context.
-            this.reloadFrame();
-            this.status = "aborted";
-            this.$emit("render-done");
-            this.$emit("aborted");
-        },
-        setPartialHtml(partialId, html) {
-            if (this.skipRenderUntilPropChange) {
-                return;
-            }
-            this.postToFrame({ type: "set-partial", id: partialId, html: html || "" });
-        },
-        getPageText(timeoutMs = 3000) {
-            return new Promise((resolve) => {
-                if (!this.frameReady) {
-                    resolve("");
-                    return;
-                }
-                this.pendingTextRequestId += 1;
-                const id = this.pendingTextRequestId;
-                const timer = setTimeout(() => {
-                    delete this.pendingTextRequests[id];
-                    resolve("");
-                }, timeoutMs);
-                this.pendingTextRequests[id] = { resolve, timer };
-                if (!this.postToFrame({ type: "extract-text", id })) {
-                    delete this.pendingTextRequests[id];
-                    clearTimeout(timer);
-                    resolve("");
-                }
-            });
-        },
-    },
-};
+                text = null;
+            }
+        }
+    }
+    if (text == null || text === "") {
+        return;
+    }
+    postToFrame({ type: "paste-text", text });
+}
+
+function pingNow() {
+    if (!props.active || !frameReady.value) {
+        return;
+    }
+    if (livenessPaused.value || isDocumentHidden()) {
+        return;
+    }
+    pendingPingId.value += 1;
+    postToFrame({ type: "ping", id: pendingPingId.value });
+}
+
+function checkWatchdog() {
+    if (!props.active || !frameReady.value) {
+        return;
+    }
+    if (livenessPaused.value || isDocumentHidden()) {
+        return;
+    }
+    if (status.value !== "ready") {
+        return;
+    }
+    const silentMs = Date.now() - lastPongAt.value;
+    if (silentMs <= WATCHDOG_MS) {
+        return;
+    }
+    if (silentMs > WATCHDOG_STALL_MS) {
+        lastPongAt.value = Date.now();
+        pingNow();
+        return;
+    }
+    if (status.value !== "hung") {
+        clearRenderDeadline();
+        status.value = "hung";
+        emit("hung");
+    }
+}
+
+function startWatchdog() {
+    stopWatchdog();
+    if (!props.active || livenessPaused.value || isDocumentHidden()) {
+        return;
+    }
+    lastPongAt.value = Date.now();
+    pingTimer.value = setInterval(() => {
+        pingNow();
+    }, PING_INTERVAL_MS);
+    watchdogTimer.value = setInterval(() => {
+        checkWatchdog();
+    }, 1000);
+}
+
+function stopWatchdog() {
+    if (pingTimer.value != null) {
+        clearInterval(pingTimer.value);
+        pingTimer.value = null;
+    }
+    if (watchdogTimer.value != null) {
+        clearInterval(watchdogTimer.value);
+        watchdogTimer.value = null;
+    }
+}
+
+function updateFrameRect() {
+    const host = hostEl.value;
+    const rect = host && typeof host.getBoundingClientRect === "function" ? host.getBoundingClientRect() : null;
+    const next = rect
+        ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+        : { left: 0, top: 0, width: 0, height: 0 };
+    const prev = frameRect.value;
+    // Skip the write when nothing moved. Assigning a fresh object in
+    // updated() would re-render and loop forever on identical rects.
+    if (next.left === prev.left && next.top === prev.top && next.width === prev.width && next.height === prev.height) {
+        return;
+    }
+    frameRect.value = next;
+}
+
+function setupFrameRectTracking() {
+    const host = hostEl.value;
+    if (typeof window === "undefined" || !host) {
+        return;
+    }
+    if (typeof ResizeObserver === "function") {
+        rectObserver = new ResizeObserver(() => updateFrameRect());
+        rectObserver.observe(host);
+        rectObserver.observe(document.documentElement);
+    }
+    window.addEventListener("resize", updateFrameRect);
+    document.addEventListener("scroll", updateFrameRect, true);
+    document.addEventListener("transitionrun", onGeometryTransition, true);
+    document.addEventListener("animationstart", onGeometryTransition, true);
+}
+
+function teardownFrameRectTracking() {
+    if (rectObserver) {
+        rectObserver.disconnect();
+        rectObserver = null;
+    }
+    rectPollUntil = 0;
+    if (rectPollRaf != null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rectPollRaf);
+        rectPollRaf = null;
+    }
+    if (typeof window !== "undefined") {
+        window.removeEventListener("resize", updateFrameRect);
+    }
+    if (typeof document !== "undefined") {
+        document.removeEventListener("scroll", updateFrameRect, true);
+        document.removeEventListener("transitionrun", onGeometryTransition, true);
+        document.removeEventListener("animationstart", onGeometryTransition, true);
+    }
+}
+
+function onGeometryTransition(event) {
+    const prop = event ? event.propertyName : null;
+    if (prop != null && !GEOMETRY_TRANSITION_RE.test(prop)) {
+        return;
+    }
+    rectPollUntil = Date.now() + RECT_POLL_TAIL_MS;
+    if (rectPollRaf != null) {
+        return;
+    }
+    const step = () => {
+        rectPollRaf = null;
+        if (Date.now() >= (rectPollUntil || 0)) {
+            return;
+        }
+        updateFrameRect();
+        rectPollRaf = requestAnimationFrame(step);
+    };
+    rectPollRaf = requestAnimationFrame(step);
+}
+
+function clearBootWatchdog() {
+    if (bootWatchdogTimer.value != null) {
+        clearTimeout(bootWatchdogTimer.value);
+        bootWatchdogTimer.value = null;
+    }
+}
+
+function armBootWatchdog() {
+    clearBootWatchdog();
+    bootWatchdogTimer.value = setTimeout(() => {
+        bootWatchdogTimer.value = null;
+        if (frameReady.value) {
+            return;
+        }
+        if (livenessPaused.value || isDocumentHidden() || !props.active) {
+            // Retry the boot once the tab returns instead of firing
+            // reloads into a frozen frame.
+            armBootWatchdog();
+            return;
+        }
+        if (frameBootRetries.value >= MAX_FRAME_BOOT_RETRIES) {
+            // Boot retries exhausted: the frame genuinely cannot boot.
+            if (status.value === "loading" || status.value === "rendering") {
+                status.value = "hung";
+                framePainted.value = false;
+                emit("hung");
+            }
+            return;
+        }
+        frameBootRetries.value += 1;
+        reloadFrame();
+    }, FRAME_BOOT_WATCHDOG_MS);
+}
+
+function reloadFrame() {
+    clearRenderDeadline();
+    status.value = "loading";
+    frameReady.value = false;
+    framePainted.value = false;
+    lastPostedRenderKey.value = "";
+    frameSrc.value = `${nomadCrashTabRendererUrl()}?t=${Date.now()}`;
+    frameGeneration.value += 1;
+    lastPongAt.value = Date.now();
+    armBootWatchdog();
+}
+
+function abortRender() {
+    renderEpoch.value += 1;
+    skipRenderUntilPropChange.value = true;
+    framePainted.value = false;
+    lastPostedRenderKey.value = "";
+    clearRenderDeadline();
+    postToFrame({ type: "abort" });
+    // Hard cancel: tear down the sandboxed renderer process/context.
+    reloadFrame();
+    status.value = "aborted";
+    emit("render-done");
+    emit("aborted");
+}
+
+function setPartialHtml(partialId, html) {
+    if (skipRenderUntilPropChange.value) {
+        return;
+    }
+    postToFrame({ type: "set-partial", id: partialId, html: html || "" });
+}
+
+function getPageText(timeoutMs = 3000) {
+    return new Promise((resolve) => {
+        if (!frameReady.value) {
+            resolve("");
+            return;
+        }
+        pendingTextRequestId.value += 1;
+        const id = pendingTextRequestId.value;
+        const timer = setTimeout(() => {
+            delete pendingTextRequests.value[id];
+            resolve("");
+        }, timeoutMs);
+        pendingTextRequests.value[id] = { resolve, timer };
+        if (!postToFrame({ type: "extract-text", id })) {
+            delete pendingTextRequests.value[id];
+            clearTimeout(timer);
+            resolve("");
+        }
+    });
+}
+
+watch(
+    () => props.path,
+    () => {
+        skipRenderUntilPropChange.value = false;
+        schedulePushRender();
+    }
+);
+watch(
+    () => props.content,
+    () => {
+        skipRenderUntilPropChange.value = false;
+        schedulePushRender();
+    }
+);
+watch(
+    () => props.showSource,
+    () => {
+        skipRenderUntilPropChange.value = false;
+        schedulePushRender();
+    }
+);
+watch(renderOptionsKey, () => {
+    skipRenderUntilPropChange.value = false;
+    schedulePushRender();
+});
+watch(pagePartialsKey, () => {
+    skipRenderUntilPropChange.value = false;
+    schedulePushRender();
+});
+watch(
+    () => props.contentClass,
+    () => {
+        schedulePushChrome();
+    }
+);
+watch(
+    () => props.color,
+    () => {
+        schedulePushChrome();
+    }
+);
+watch(
+    () => props.background,
+    () => {
+        schedulePushChrome();
+    }
+);
+watch(
+    () => props.active,
+    (isActive) => {
+        if (isActive && !livenessPaused.value && !isDocumentHidden()) {
+            startWatchdog();
+            unparkRenderDeadline();
+        } else {
+            stopWatchdog();
+            parkRenderDeadline();
+        }
+        nextTick(() => updateFrameRect());
+    }
+);
+
+onMounted(() => {
+    window.addEventListener("message", onWindowMessage);
+    window.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener(NOMAD_DISPLAY_MODE_EVENT, onDisplayModeChanged);
+    setupFrameRectTracking();
+    updateFrameRect();
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+        displayModeMedia = window.matchMedia("(max-width: 767px)");
+        if (typeof displayModeMedia.addEventListener === "function") {
+            displayModeMedia.addEventListener("change", onDisplayModeChanged);
+        }
+    }
+    if (typeof document !== "undefined") {
+        document.addEventListener("freeze", onPageFreeze);
+        document.addEventListener("resume", onPageResume);
+    }
+    if (isDocumentHidden()) {
+        pauseLivenessForBackground();
+    } else if (props.active) {
+        startWatchdog();
+    }
+    if (!frameReady.value) {
+        armBootWatchdog();
+    }
+    if (props.content && status.value === "loading") {
+        armRenderDeadline();
+    }
+});
+
+onUpdated(() => {
+    updateFrameRect();
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener("message", onWindowMessage);
+    window.removeEventListener("visibilitychange", onVisibilityChange);
+    window.removeEventListener(NOMAD_DISPLAY_MODE_EVENT, onDisplayModeChanged);
+    if (displayModeMedia && typeof displayModeMedia.removeEventListener === "function") {
+        displayModeMedia.removeEventListener("change", onDisplayModeChanged);
+    }
+    displayModeMedia = null;
+    teardownFrameRectTracking();
+    if (typeof document !== "undefined") {
+        document.removeEventListener("freeze", onPageFreeze);
+        document.removeEventListener("resume", onPageResume);
+    }
+    stopWatchdog();
+    clearRenderDeadline();
+    clearBootWatchdog();
+    for (const pending of Object.values(pendingTextRequests.value)) {
+        clearTimeout(pending.timer);
+        pending.resolve("");
+    }
+    pendingTextRequests.value = {};
+});
+
+defineExpose({
+    hostEl,
+    frame,
+    abortRender,
+    getPageText,
+    setImage,
+    setPartialHtml,
+    pushRender,
+    postToFrame,
+    onWindowMessage,
+    updateFrameRect,
+    onGeometryTransition,
+    pasteIntoFrameField,
+    checkWatchdog,
+    startWatchdog,
+    onVisibilityChange,
+    onPageFreeze,
+    onPageResume,
+    frameReady,
+    framePainted,
+    status,
+    skipRenderUntilPropChange,
+    pendingTextRequests,
+    frameSrc,
+    frameBootRetries,
+    frameGeneration,
+    lastPongAt,
+    lastPostedRenderKey,
+    contentRenderKey,
+    renderOptionsKey,
+    pagePartialsKey,
+    watchdogTimer,
+    pingTimer,
+    fieldContextMenu,
+    frameRect,
+});
 </script>

@@ -250,7 +250,9 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, onMounted, ref } from "vue";
+import { useTranslateUi } from "../../js/localeLoader.js";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SearchInput from "../SearchInput.vue";
 import DialogUtils from "../../js/DialogUtils";
@@ -258,269 +260,278 @@ import { apiPath } from "../../js/constants";
 import ToastUtils from "../../js/ToastUtils";
 import Utils from "../../js/Utils";
 
-export default {
-    name: "BlockedPage",
-    components: {
-        MaterialDesignIcon,
-        SearchInput,
-    },
-    data() {
-        return {
-            blockedIdentities: {},
-            isLoading: false,
-            searchQuery: "",
-            selectMode: false,
-            selectedIdentities: [],
-            typeFilter: "all",
-            dateSort: "newest",
+defineOptions({ name: "BlockedPage" });
+
+const t = useTranslateUi();
+
+const blockedIdentities = ref({});
+const isLoading = ref(false);
+const searchQuery = ref("");
+const selectMode = ref(false);
+const selectedIdentities = ref([]);
+const typeFilter = ref("all");
+const dateSort = ref("newest");
+
+const allBlockedIdentities = computed(() => Object.values(blockedIdentities.value));
+
+const filteredBlockedIdentities = computed(() => {
+    let list = [...allBlockedIdentities.value];
+    const query = searchQuery.value.trim().toLowerCase();
+    if (query) {
+        list = list.filter((identity) => {
+            if (identity.identity_hash.toLowerCase().includes(query)) return true;
+            if ((identity.display_name || "").toLowerCase().includes(query)) return true;
+            return identity.blocked_destinations.some((d) => d.destination_hash.toLowerCase().includes(query));
+        });
+    }
+
+    if (typeFilter.value === "user") {
+        list = list.filter((identity) => !identity.is_node && !identity.is_rns_blackholed);
+    } else if (typeFilter.value === "node") {
+        list = list.filter((identity) => identity.is_node);
+    } else if (typeFilter.value === "rns") {
+        list = list.filter((identity) => identity.is_rns_blackholed);
+    }
+
+    if (dateSort.value === "name") {
+        list.sort((a, b) => {
+            const nameA = (a.display_name || a.identity_hash).toLowerCase();
+            const nameB = (b.display_name || b.identity_hash).toLowerCase();
+            return nameA.localeCompare(nameB);
+        });
+    } else if (dateSort.value === "oldest") {
+        list.sort((a, b) => compareBlockedAt(a, b));
+    } else {
+        list.sort((a, b) => compareBlockedAt(b, a));
+    }
+
+    return list;
+});
+
+const isAllSelected = computed(() => {
+    if (filteredBlockedIdentities.value.length === 0) {
+        return false;
+    }
+    return filteredBlockedIdentities.value.every((identity) =>
+        selectedIdentities.value.includes(identity.identity_hash)
+    );
+});
+
+onMounted(() => {
+    loadBlockedDestinations();
+});
+
+async function loadBlockedDestinations() {
+    isLoading.value = true;
+    try {
+        const response = await window.api.get(apiPath("/blocked-destinations"));
+        const blockedHashes = response.data.blocked_destinations || [];
+
+        let reticulumBlackholed = {};
+        try {
+            const rnsResponse = await window.api.get(apiPath("/reticulum/blackhole"));
+            reticulumBlackholed = rnsResponse.data.blackholed_identities || {};
+        } catch (e) {
+            console.error("Failed to load Reticulum blackhole", e);
+        }
+
+        const identityMap = {};
+
+        const ensureIdentity = (identityHash) => {
+            if (!identityMap[identityHash]) {
+                identityMap[identityHash] = {
+                    identity_hash: identityHash,
+                    display_name: null,
+                    is_node: false,
+                    blocked_destinations: [],
+                    is_rns_blackholed: false,
+                    rns_source: null,
+                    rns_reason: null,
+                    rns_until: null,
+                };
+            }
+            return identityMap[identityHash];
         };
-    },
-    computed: {
-        allBlockedIdentities() {
-            return Object.values(this.blockedIdentities);
-        },
-        filteredBlockedIdentities() {
-            let list = [...this.allBlockedIdentities];
-            const query = this.searchQuery.trim().toLowerCase();
-            if (query) {
-                list = list.filter((identity) => {
-                    if (identity.identity_hash.toLowerCase().includes(query)) return true;
-                    if ((identity.display_name || "").toLowerCase().includes(query)) return true;
-                    return identity.blocked_destinations.some((d) => d.destination_hash.toLowerCase().includes(query));
-                });
-            }
 
-            if (this.typeFilter === "user") {
-                list = list.filter((identity) => !identity.is_node && !identity.is_rns_blackholed);
-            } else if (this.typeFilter === "node") {
-                list = list.filter((identity) => identity.is_node);
-            } else if (this.typeFilter === "rns") {
-                list = list.filter((identity) => identity.is_rns_blackholed);
-            }
+        const processBlockedHash = async (blocked) => {
+            const hash = blocked.destination_hash;
+            let identityHash = hash;
+            let displayName = null;
+            let isNode = false;
 
-            if (this.dateSort === "name") {
-                list.sort((a, b) => {
-                    const nameA = (a.display_name || a.identity_hash).toLowerCase();
-                    const nameB = (b.display_name || b.identity_hash).toLowerCase();
-                    return nameA.localeCompare(nameB);
-                });
-            } else if (this.dateSort === "oldest") {
-                list.sort((a, b) => this.compareBlockedAt(a, b));
-            } else {
-                list.sort((a, b) => this.compareBlockedAt(b, a));
-            }
-
-            return list;
-        },
-        isAllSelected() {
-            if (this.filteredBlockedIdentities.length === 0) {
-                return false;
-            }
-            return this.filteredBlockedIdentities.every((identity) =>
-                this.selectedIdentities.includes(identity.identity_hash)
-            );
-        },
-    },
-    mounted() {
-        this.loadBlockedDestinations();
-    },
-    methods: {
-        async loadBlockedDestinations() {
-            this.isLoading = true;
             try {
-                const response = await window.api.get(apiPath("/blocked-destinations"));
-                const blockedHashes = response.data.blocked_destinations || [];
-
-                let reticulumBlackholed = {};
-                try {
-                    const rnsResponse = await window.api.get(apiPath("/reticulum/blackhole"));
-                    reticulumBlackholed = rnsResponse.data.blackholed_identities || {};
-                } catch (e) {
-                    console.error("Failed to load Reticulum blackhole", e);
-                }
-
-                const identityMap = {};
-
-                const ensureIdentity = (identityHash) => {
-                    if (!identityMap[identityHash]) {
-                        identityMap[identityHash] = {
-                            identity_hash: identityHash,
-                            display_name: null,
-                            is_node: false,
-                            blocked_destinations: [],
-                            is_rns_blackholed: false,
-                            rns_source: null,
-                            rns_reason: null,
-                            rns_until: null,
-                        };
-                    }
-                    return identityMap[identityHash];
-                };
-
-                const processBlockedHash = async (blocked) => {
-                    const hash = blocked.destination_hash;
-                    let identityHash = hash;
-                    let displayName = null;
-                    let isNode = false;
-
-                    try {
-                        const announceResponse = await window.api.get(apiPath("/announces"), {
-                            params: {
-                                destination_hash: hash,
-                                include_blocked: true,
-                                limit: 1,
-                            },
-                        });
-
-                        if (announceResponse.data.announces && announceResponse.data.announces.length > 0) {
-                            const announce = announceResponse.data.announces[0];
-                            identityHash = announce.identity_hash || hash;
-                            displayName = announce.display_name || null;
-                            isNode = announce.aspect === "nomadnetwork.node";
-                        }
-                    } catch {
-                        // ignore error
-                    }
-
-                    const identity = ensureIdentity(identityHash);
-                    identity.display_name = identity.display_name || displayName;
-                    identity.is_node = identity.is_node || isNode;
-                    identity.blocked_destinations.push({
+                const announceResponse = await window.api.get(apiPath("/announces"), {
+                    params: {
                         destination_hash: hash,
-                        created_at: blocked.created_at || null,
-                    });
-                };
+                        include_blocked: true,
+                        limit: 1,
+                    },
+                });
 
-                await Promise.all(blockedHashes.map((blocked) => processBlockedHash(blocked)));
-
-                for (const [hash, info] of Object.entries(reticulumBlackholed)) {
-                    const identity = ensureIdentity(hash);
-                    identity.is_rns_blackholed = true;
-                    identity.rns_source = info.source || null;
-                    identity.rns_reason = info.reason || null;
-                    identity.rns_until = info.until || null;
-
-                    if (!identity.display_name) {
-                        try {
-                            const announceResponse = await window.api.get(apiPath("/announces"), {
-                                params: {
-                                    identity_hash: hash,
-                                    include_blocked: true,
-                                    limit: 1,
-                                },
-                            });
-                            if (announceResponse.data.announces && announceResponse.data.announces.length > 0) {
-                                const announce = announceResponse.data.announces[0];
-                                identity.display_name = announce.display_name || null;
-                                identity.is_node = announce.aspect === "nomadnetwork.node";
-                            }
-                        } catch {
-                            // ignore
-                        }
-                    }
+                if (announceResponse.data.announces && announceResponse.data.announces.length > 0) {
+                    const announce = announceResponse.data.announces[0];
+                    identityHash = announce.identity_hash || hash;
+                    displayName = announce.display_name || null;
+                    isNode = announce.aspect === "nomadnetwork.node";
                 }
-
-                this.blockedIdentities = identityMap;
-            } catch (e) {
-                console.log(e);
-                ToastUtils.error(this.$t("banishment.failed_load_banished"));
-            } finally {
-                this.isLoading = false;
-            }
-        },
-        async onUnblock(identity) {
-            if (
-                !(await DialogUtils.confirm(
-                    this.$t("banishment.lift_banishment_confirm", {
-                        name: identity.display_name || identity.identity_hash,
-                    })
-                ))
-            ) {
-                return;
+            } catch {
+                // ignore error
             }
 
-            try {
-                await this.unblockIdentity(identity);
-                await this.loadBlockedDestinations();
-                ToastUtils.success(this.$t("banishment.banishment_lifted"));
-            } catch (e) {
-                console.log(e);
-                ToastUtils.error(this.$t("banishment.failed_lift_banishment"));
-            }
-        },
-        async onUnblockSelected() {
-            if (this.selectedIdentities.length === 0) {
-                return;
-            }
-            if (
-                !(await DialogUtils.confirm(
-                    this.$t("banishment.lift_selected_confirm", { count: this.selectedIdentities.length })
-                ))
-            ) {
-                return;
-            }
+            const identity = ensureIdentity(identityHash);
+            identity.display_name = identity.display_name || displayName;
+            identity.is_node = identity.is_node || isNode;
+            identity.blocked_destinations.push({
+                destination_hash: hash,
+                created_at: blocked.created_at || null,
+            });
+        };
 
-            const selected = this.allBlockedIdentities.filter((identity) =>
-                this.selectedIdentities.includes(identity.identity_hash)
-            );
-            let lifted = 0;
-            for (const identity of selected) {
+        await Promise.all(blockedHashes.map((blocked) => processBlockedHash(blocked)));
+
+        for (const [hash, info] of Object.entries(reticulumBlackholed)) {
+            const identity = ensureIdentity(hash);
+            identity.is_rns_blackholed = true;
+            identity.rns_source = info.source || null;
+            identity.rns_reason = info.reason || null;
+            identity.rns_until = info.until || null;
+
+            if (!identity.display_name) {
                 try {
-                    await this.unblockIdentity(identity);
-                    lifted += 1;
-                } catch (e) {
-                    console.log(e);
+                    const announceResponse = await window.api.get(apiPath("/announces"), {
+                        params: {
+                            identity_hash: hash,
+                            include_blocked: true,
+                            limit: 1,
+                        },
+                    });
+                    if (announceResponse.data.announces && announceResponse.data.announces.length > 0) {
+                        const announce = announceResponse.data.announces[0];
+                        identity.display_name = announce.display_name || null;
+                        identity.is_node = announce.aspect === "nomadnetwork.node";
+                    }
+                } catch {
+                    // ignore
                 }
             }
+        }
 
-            this.exitSelectMode();
-            await this.loadBlockedDestinations();
-            if (lifted > 0) {
-                ToastUtils.success(this.$t("banishment.lift_selected_success", { count: lifted }));
-            }
-            if (lifted < selected.length) {
-                ToastUtils.error(this.$t("banishment.failed_lift_banishment"));
-            }
-        },
-        async unblockIdentity(identity) {
-            const targetHash =
-                identity.blocked_destinations.length > 0
-                    ? identity.blocked_destinations[0].destination_hash
-                    : identity.identity_hash;
-            await window.api.delete(apiPath(`/blocked-destinations/${targetHash}`));
-        },
-        toggleSelectAll() {
-            if (this.isAllSelected) {
-                this.selectedIdentities = [];
-                return;
-            }
-            this.selectedIdentities = this.filteredBlockedIdentities.map((identity) => identity.identity_hash);
-        },
-        exitSelectMode() {
-            this.selectMode = false;
-            this.selectedIdentities = [];
-        },
-        onSearchInput() {},
-        identityBlockedAt(identity) {
-            const dates = identity.blocked_destinations.map((dest) => dest.created_at).filter(Boolean);
-            if (dates.length === 0) {
-                return null;
-            }
-            return dates.sort().reverse()[0];
-        },
-        compareBlockedAt(a, b) {
-            const atA = this.identityBlockedAt(a) || "";
-            const atB = this.identityBlockedAt(b) || "";
-            if (atA === atB) {
-                const nameA = (a.display_name || a.identity_hash).toLowerCase();
-                const nameB = (b.display_name || b.identity_hash).toLowerCase();
-                return nameA.localeCompare(nameB);
-            }
-            return atA.localeCompare(atB);
-        },
-        formatTimeAgo(datetimeString) {
-            return Utils.formatTimeAgo(datetimeString);
-        },
-    },
-};
+        blockedIdentities.value = identityMap;
+    } catch (e) {
+        console.log(e);
+        ToastUtils.error(t("banishment.failed_load_banished"));
+    } finally {
+        isLoading.value = false;
+    }
+}
+
+async function onUnblock(identity) {
+    if (
+        !(await DialogUtils.confirm(
+            t("banishment.lift_banishment_confirm", {
+                name: identity.display_name || identity.identity_hash,
+            })
+        ))
+    ) {
+        return;
+    }
+
+    try {
+        await unblockIdentity(identity);
+        await loadBlockedDestinations();
+        ToastUtils.success(t("banishment.banishment_lifted"));
+    } catch (e) {
+        console.log(e);
+        ToastUtils.error(t("banishment.failed_lift_banishment"));
+    }
+}
+
+async function onUnblockSelected() {
+    if (selectedIdentities.value.length === 0) {
+        return;
+    }
+    if (
+        !(await DialogUtils.confirm(t("banishment.lift_selected_confirm", { count: selectedIdentities.value.length })))
+    ) {
+        return;
+    }
+
+    const selected = allBlockedIdentities.value.filter((identity) =>
+        selectedIdentities.value.includes(identity.identity_hash)
+    );
+    let lifted = 0;
+    for (const identity of selected) {
+        try {
+            await unblockIdentity(identity);
+            lifted += 1;
+        } catch (e) {
+            console.log(e);
+        }
+    }
+
+    exitSelectMode();
+    await loadBlockedDestinations();
+    if (lifted > 0) {
+        ToastUtils.success(t("banishment.lift_selected_success", { count: lifted }));
+    }
+    if (lifted < selected.length) {
+        ToastUtils.error(t("banishment.failed_lift_banishment"));
+    }
+}
+
+async function unblockIdentity(identity) {
+    const targetHash =
+        identity.blocked_destinations.length > 0
+            ? identity.blocked_destinations[0].destination_hash
+            : identity.identity_hash;
+    await window.api.delete(apiPath(`/blocked-destinations/${targetHash}`));
+}
+
+function toggleSelectAll() {
+    if (isAllSelected.value) {
+        selectedIdentities.value = [];
+        return;
+    }
+    selectedIdentities.value = filteredBlockedIdentities.value.map((identity) => identity.identity_hash);
+}
+
+function exitSelectMode() {
+    selectMode.value = false;
+    selectedIdentities.value = [];
+}
+
+function onSearchInput() {}
+
+function identityBlockedAt(identity) {
+    const dates = identity.blocked_destinations.map((dest) => dest.created_at).filter(Boolean);
+    if (dates.length === 0) {
+        return null;
+    }
+    return dates.sort().reverse()[0];
+}
+
+function compareBlockedAt(a, b) {
+    const atA = identityBlockedAt(a) || "";
+    const atB = identityBlockedAt(b) || "";
+    if (atA === atB) {
+        const nameA = (a.display_name || a.identity_hash).toLowerCase();
+        const nameB = (b.display_name || b.identity_hash).toLowerCase();
+        return nameA.localeCompare(nameB);
+    }
+    return atA.localeCompare(atB);
+}
+
+function formatTimeAgo(datetimeString) {
+    return Utils.formatTimeAgo(datetimeString);
+}
+
+defineExpose({
+    isLoading,
+    allBlockedIdentities,
+    searchQuery,
+    selectMode,
+    selectedIdentities,
+    loadBlockedDestinations,
+    filteredBlockedIdentities,
+});
 </script>

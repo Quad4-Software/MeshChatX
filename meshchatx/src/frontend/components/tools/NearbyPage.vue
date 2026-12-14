@@ -536,7 +536,9 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import QRCode from "qrcode";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
@@ -552,558 +554,622 @@ import {
 } from "../../js/qrScannerUtils";
 import { buildWifiQrPayload, parseWifiQrPayload } from "../../js/locallinkUri";
 
-export default {
-    name: "NearbyPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-    },
-    data() {
-        return {
-            loading: false,
-            capabilities: null,
-            nearbyWifiGranted: true,
-            requestingPermission: false,
-            hotspotActive: false,
-            hotspotSsid: null,
-            hotspotPassphrase: null,
-            startingHotspot: false,
-            wifiQrDataUrl: null,
-            joinSsid: "",
-            joinPassphrase: "",
-            joinStatus: "idle",
-            joining: false,
-            pendingJoin: null,
-            isScannerDialogOpen: false,
-            scannerError: null,
-            scannerStream: null,
-            scannerAnimationFrame: null,
-            autoInterfaceHint: false,
-            androidBridge: new AndroidBridge(),
-            cameraSupported: isCameraSupported(),
-            p2pActive: false,
-            p2pSsid: null,
-            p2pPassphrase: null,
-            startingP2p: false,
-            p2pQrDataUrl: null,
-            awareMode: "subscribe",
-            awareStatus: { role: "off", session: false, peers: 0, links: 0 },
-            startingAware: false,
-            nfcSharing: false,
-            nfcReading: false,
-            nfcLastPayload: null,
-        };
-    },
-    computed: {
-        capabilityBadges() {
-            const caps = this.capabilities || {};
-            const t = (key) => this.$t(`tools.nearby.cap_${key}`);
-            return [
-                { key: "hotspot", label: t("hotspot"), ok: Boolean(caps.hotspot) },
-                { key: "join", label: t("join"), ok: Boolean(caps.wifi_join_specifier) },
-                { key: "aware", label: t("aware"), ok: Boolean(caps.wifi_aware_available) },
-                { key: "direct", label: t("direct"), ok: Boolean(caps.wifi_direct) },
-                { key: "nfc", label: t("nfc"), ok: Boolean(caps.nfc) },
-                { key: "satellite", label: t("satellite"), ok: Boolean(caps.satellite?.feature) },
-            ];
-        },
-        satelliteEnabled() {
-            return Boolean(this.capabilities?.satellite?.enabled);
-        },
-        canUseHotspot() {
-            return Boolean(this.capabilities?.supported && this.capabilities?.hotspot);
-        },
-        canUseP2p() {
-            return Boolean(this.capabilities?.supported && this.capabilities?.wifi_direct);
-        },
-        canUseAware() {
-            return Boolean(this.capabilities?.supported && this.capabilities?.wifi_aware_available);
-        },
-        canUseNfc() {
-            return Boolean(this.capabilities?.supported && this.capabilities?.nfc);
-        },
-        awareActive() {
-            return this.awareStatus.role !== "off" || this.awareStatus.session;
-        },
-        nfcSharePayload() {
-            if (this.hotspotActive && this.hotspotSsid && this.hotspotPassphrase) {
-                return buildWifiQrPayload({
-                    ssid: this.hotspotSsid,
-                    passphrase: this.hotspotPassphrase,
-                });
-            }
-            if (this.p2pActive && this.p2pSsid && this.p2pPassphrase) {
-                return buildWifiQrPayload({
-                    ssid: this.p2pSsid,
-                    passphrase: this.p2pPassphrase,
-                });
-            }
-            return null;
-        },
-        nfcPayloadJoinable() {
-            return Boolean(this.nfcLastPayload && parseWifiQrPayload(this.nfcLastPayload));
-        },
-        joinConnected() {
-            return Boolean(this.capabilities?.join_network_connected);
-        },
-    },
-    async mounted() {
-        this._permListener = (event) => {
-            if (event?.detail?.group === "nearby_wifi") {
-                this.nearbyWifiGranted = Boolean(event.detail.granted);
-                this.loadCapabilities();
-            }
-        };
-        window.addEventListener("meshchatx-android-permission", this._permListener);
-        await this.refreshAll();
-        await Promise.all([this.loadP2pStatus(), this.loadAwareStatus(), this.loadNfcStatus()]);
-    },
-    beforeUnmount() {
-        this.isScannerDialogOpen = false;
-        this.stopScanner();
-        this.stopJoinPolling();
-        this.stopAwarePolling();
-        this.stopNfcPolling();
-        // NFC emits only while this screen is open.
-        if (this.nfcSharing) {
-            window.api.post(apiPath("/locallink/nfc/share"), { payload: null }).catch(() => {});
+defineOptions({ name: "NearbyPage" });
+
+const { t } = useI18n({ useScope: "global" });
+
+const loading = ref(false);
+const capabilities = ref(null);
+const nearbyWifiGranted = ref(true);
+const requestingPermission = ref(false);
+const hotspotActive = ref(false);
+const hotspotSsid = ref(null);
+const hotspotPassphrase = ref(null);
+const startingHotspot = ref(false);
+const wifiQrDataUrl = ref(null);
+const joinSsid = ref("");
+const joinPassphrase = ref("");
+const joinStatus = ref("idle");
+const joining = ref(false);
+const pendingJoin = ref(null);
+const isScannerDialogOpen = ref(false);
+const scannerError = ref(null);
+const scannerStream = ref(null);
+const autoInterfaceHint = ref(false);
+const androidBridge = new AndroidBridge();
+const cameraSupported = isCameraSupported();
+const p2pActive = ref(false);
+const p2pSsid = ref(null);
+const p2pPassphrase = ref(null);
+const startingP2p = ref(false);
+const p2pQrDataUrl = ref(null);
+const awareMode = ref("subscribe");
+const awareStatus = ref({ role: "off", session: false, peers: 0, links: 0 });
+const startingAware = ref(false);
+const nfcSharing = ref(false);
+const nfcReading = ref(false);
+const nfcLastPayload = ref(null);
+const scannerVideo = ref(null);
+let scannerAnimationFrame = null;
+let permListener = null;
+let joinPoll = null;
+let awarePoll = null;
+let nfcPoll = null;
+
+const capabilityBadges = computed(() => {
+    const caps = capabilities.value || {};
+    const capT = (key) => t(`tools.nearby.cap_${key}`);
+    return [
+        { key: "hotspot", label: capT("hotspot"), ok: Boolean(caps.hotspot) },
+        { key: "join", label: capT("join"), ok: Boolean(caps.wifi_join_specifier) },
+        { key: "aware", label: capT("aware"), ok: Boolean(caps.wifi_aware_available) },
+        { key: "direct", label: capT("direct"), ok: Boolean(caps.wifi_direct) },
+        { key: "nfc", label: capT("nfc"), ok: Boolean(caps.nfc) },
+        { key: "satellite", label: capT("satellite"), ok: Boolean(caps.satellite?.feature) },
+    ];
+});
+
+const satelliteEnabled = computed(() => {
+    return Boolean(capabilities.value?.satellite?.enabled);
+});
+
+const canUseHotspot = computed(() => {
+    return Boolean(capabilities.value?.supported && capabilities.value?.hotspot);
+});
+
+const canUseP2p = computed(() => {
+    return Boolean(capabilities.value?.supported && capabilities.value?.wifi_direct);
+});
+
+const canUseAware = computed(() => {
+    return Boolean(capabilities.value?.supported && capabilities.value?.wifi_aware_available);
+});
+
+const canUseNfc = computed(() => {
+    return Boolean(capabilities.value?.supported && capabilities.value?.nfc);
+});
+
+const awareActive = computed(() => {
+    return awareStatus.value.role !== "off" || awareStatus.value.session;
+});
+
+const nfcSharePayload = computed(() => {
+    if (hotspotActive.value && hotspotSsid.value && hotspotPassphrase.value) {
+        return buildWifiQrPayload({
+            ssid: hotspotSsid.value,
+            passphrase: hotspotPassphrase.value,
+        });
+    }
+    if (p2pActive.value && p2pSsid.value && p2pPassphrase.value) {
+        return buildWifiQrPayload({
+            ssid: p2pSsid.value,
+            passphrase: p2pPassphrase.value,
+        });
+    }
+    return null;
+});
+
+const nfcPayloadJoinable = computed(() => {
+    return Boolean(nfcLastPayload.value && parseWifiQrPayload(nfcLastPayload.value));
+});
+
+const joinConnected = computed(() => {
+    return Boolean(capabilities.value?.join_network_connected);
+});
+
+async function refreshAll() {
+    loading.value = true;
+    try {
+        await Promise.all([loadCapabilities(), loadInterfaces()]);
+    } finally {
+        loading.value = false;
+    }
+}
+
+async function loadCapabilities() {
+    try {
+        const res = await window.api.get(apiPath("/locallink/capabilities"));
+        capabilities.value = res.data || {};
+        if (capabilities.value.supported) {
+            nearbyWifiGranted.value =
+                Boolean(capabilities.value.permission_nearby_wifi) ||
+                androidBridge.hasPermission(AndroidBridge.PERM_NEARBY_WIFI);
         }
-        if (this.nfcReading) {
-            window.api.post(apiPath("/locallink/nfc/read/stop"), {}).catch(() => {});
+        if (capabilities.value.hotspot_active && !hotspotActive.value) {
+            await loadHotspotStatus();
         }
-        if (this._permListener) {
-            window.removeEventListener("meshchatx-android-permission", this._permListener);
+    } catch {
+        capabilities.value = { supported: false };
+    }
+}
+
+async function loadHotspotStatus() {
+    try {
+        const res = await window.api.get(apiPath("/locallink/hotspot/status"));
+        hotspotActive.value = Boolean(res.data?.active);
+        if (hotspotActive.value && !hotspotSsid.value) {
+            hotspotSsid.value = res.data?.ssid || null;
         }
-    },
-    methods: {
-        async refreshAll() {
-            this.loading = true;
-            try {
-                await Promise.all([this.loadCapabilities(), this.loadInterfaces()]);
-            } finally {
-                this.loading = false;
-            }
-        },
-        async loadCapabilities() {
-            try {
-                const res = await window.api.get(apiPath("/locallink/capabilities"));
-                this.capabilities = res.data || {};
-                if (this.capabilities.supported) {
-                    this.nearbyWifiGranted =
-                        Boolean(this.capabilities.permission_nearby_wifi) ||
-                        this.androidBridge.hasPermission(AndroidBridge.PERM_NEARBY_WIFI);
-                }
-                if (this.capabilities.hotspot_active && !this.hotspotActive) {
-                    await this.loadHotspotStatus();
-                }
-            } catch {
-                this.capabilities = { supported: false };
-            }
-        },
-        async loadHotspotStatus() {
-            try {
-                const res = await window.api.get(apiPath("/locallink/hotspot/status"));
-                this.hotspotActive = Boolean(res.data?.active);
-                if (this.hotspotActive && !this.hotspotSsid) {
-                    this.hotspotSsid = res.data?.ssid || null;
-                }
-            } catch {
-                // status is best effort
-            }
-        },
-        async loadInterfaces() {
-            try {
-                const res = await window.api.get(apiPath("/reticulum/interfaces"));
-                const interfaces = res.data?.interfaces || {};
-                const hasAuto = Object.values(interfaces).some(
-                    (iface) => iface && iface.type === "AutoInterface" && iface.enabled
-                );
-                this.autoInterfaceHint = !hasAuto;
-            } catch {
-                this.autoInterfaceHint = false;
-            }
-        },
-        async requestNearbyPermission() {
-            this.requestingPermission = true;
-            try {
-                const result = await this.androidBridge.requestPermission(AndroidBridge.PERM_NEARBY_WIFI);
-                if (result === "granted") {
-                    this.nearbyWifiGranted = true;
-                    await this.loadCapabilities();
-                } else if (result === "settings") {
-                    ToastUtils.warning(this.$t("tools.nearby.permission_settings"));
-                } else if (result !== "requested") {
-                    ToastUtils.warning(this.$t("tools.nearby.permission_failed"));
-                }
-            } finally {
-                this.requestingPermission = false;
-            }
-        },
-        async startHotspot() {
-            this.startingHotspot = true;
-            try {
-                const res = await window.api.post(apiPath("/locallink/hotspot/start"), {});
-                const data = res.data || {};
-                if (!data.ok) {
-                    ToastUtils.error(data.error || this.$t("tools.nearby.hotspot_failed"));
-                    return;
-                }
-                this.hotspotActive = true;
-                this.hotspotSsid = data.ssid;
-                this.hotspotPassphrase = data.passphrase;
-                await this.renderWifiQr();
-                ToastUtils.success(this.$t("tools.nearby.hotspot_started"));
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.nearby.hotspot_failed"));
-            } finally {
-                this.startingHotspot = false;
-            }
-        },
-        async stopHotspot() {
-            try {
-                await window.api.post(apiPath("/locallink/hotspot/stop"), {});
-                this.hotspotActive = false;
-                this.hotspotSsid = null;
-                this.hotspotPassphrase = null;
-                this.wifiQrDataUrl = null;
-                ToastUtils.info(this.$t("tools.nearby.hotspot_stopped"));
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.nearby.hotspot_failed"));
-            }
-        },
-        async rotateHotspot() {
-            await this.stopHotspot();
-            await this.startHotspot();
-        },
-        async renderWifiQr() {
-            const payload = buildWifiQrPayload({
-                ssid: this.hotspotSsid,
-                passphrase: this.hotspotPassphrase,
-            });
-            this.wifiQrDataUrl = payload ? await QRCode.toDataURL(payload, { margin: 1, scale: 6 }) : null;
-        },
-        async copyValue(value) {
-            if (!value) return;
-            try {
-                await navigator.clipboard.writeText(value);
-                ToastUtils.success(this.$t("common.copied"));
-            } catch {
-                ToastUtils.error(this.$t("common.failed_to_copy"));
-            }
-        },
-        async openScannerDialog() {
-            this.isScannerDialogOpen = true;
-            this.scannerError = null;
-            await this.$nextTick();
-            await this.startScanner();
-        },
-        async startScanner() {
-            if (!this.cameraSupported) {
-                this.scannerError = this.$t("tools.nearby.camera_not_supported");
+    } catch {
+        // status is best effort
+    }
+}
+
+async function loadInterfaces() {
+    try {
+        const res = await window.api.get(apiPath("/reticulum/interfaces"));
+        const interfaces = res.data?.interfaces || {};
+        const hasAuto = Object.values(interfaces).some(
+            (iface) => iface && iface.type === "AutoInterface" && iface.enabled
+        );
+        autoInterfaceHint.value = !hasAuto;
+    } catch {
+        autoInterfaceHint.value = false;
+    }
+}
+
+async function requestNearbyPermission() {
+    requestingPermission.value = true;
+    try {
+        const result = await androidBridge.requestPermission(AndroidBridge.PERM_NEARBY_WIFI);
+        if (result === "granted") {
+            nearbyWifiGranted.value = true;
+            await loadCapabilities();
+        } else if (result === "settings") {
+            ToastUtils.warning(t("tools.nearby.permission_settings"));
+        } else if (result !== "requested") {
+            ToastUtils.warning(t("tools.nearby.permission_failed"));
+        }
+    } finally {
+        requestingPermission.value = false;
+    }
+}
+
+async function startHotspot() {
+    startingHotspot.value = true;
+    try {
+        const res = await window.api.post(apiPath("/locallink/hotspot/start"), {});
+        const data = res.data || {};
+        if (!data.ok) {
+            ToastUtils.error(data.error || t("tools.nearby.hotspot_failed"));
+            return;
+        }
+        hotspotActive.value = true;
+        hotspotSsid.value = data.ssid;
+        hotspotPassphrase.value = data.passphrase;
+        await renderWifiQr();
+        ToastUtils.success(t("tools.nearby.hotspot_started"));
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.nearby.hotspot_failed"));
+    } finally {
+        startingHotspot.value = false;
+    }
+}
+
+async function stopHotspot() {
+    try {
+        await window.api.post(apiPath("/locallink/hotspot/stop"), {});
+        hotspotActive.value = false;
+        hotspotSsid.value = null;
+        hotspotPassphrase.value = null;
+        wifiQrDataUrl.value = null;
+        ToastUtils.info(t("tools.nearby.hotspot_stopped"));
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.nearby.hotspot_failed"));
+    }
+}
+
+async function rotateHotspot() {
+    await stopHotspot();
+    await startHotspot();
+}
+
+async function renderWifiQr() {
+    const payload = buildWifiQrPayload({
+        ssid: hotspotSsid.value,
+        passphrase: hotspotPassphrase.value,
+    });
+    wifiQrDataUrl.value = payload ? await QRCode.toDataURL(payload, { margin: 1, scale: 6 }) : null;
+}
+
+async function copyValue(value) {
+    if (!value) return;
+    try {
+        await navigator.clipboard.writeText(value);
+        ToastUtils.success(t("common.copied"));
+    } catch {
+        ToastUtils.error(t("common.failed_to_copy"));
+    }
+}
+
+async function openScannerDialog() {
+    isScannerDialogOpen.value = true;
+    scannerError.value = null;
+    await nextTick();
+    await startScanner();
+}
+
+async function startScanner() {
+    if (!cameraSupported) {
+        scannerError.value = t("tools.nearby.camera_not_supported");
+        return;
+    }
+    try {
+        const stream = await startCameraStream();
+        if (!stream.getVideoTracks().length) {
+            scannerError.value = t("tools.nearby.camera_not_found");
+            stream.getTracks().forEach((track) => track.stop());
+            return;
+        }
+        scannerStream.value = stream;
+        const video = scannerVideo.value;
+        if (!(await attachStreamToVideo(stream, video))) {
+            return;
+        }
+        detectQrLoop();
+    } catch (e) {
+        scannerError.value = describeQrCameraError(e, {
+            permissionDenied: t("tools.nearby.camera_denied"),
+            notFound: t("tools.nearby.camera_not_found"),
+            failed: t("tools.nearby.camera_failed"),
+        });
+    }
+}
+
+function detectQrLoop() {
+    if (!isScannerDialogOpen.value) return;
+    const video = scannerVideo.value;
+    decodeQrFromVideo(video)
+        .then((qr) => {
+            if (!isScannerDialogOpen.value) return;
+            if (qr) {
+                onQrScanned(qr);
                 return;
             }
-            try {
-                const stream = await startCameraStream();
-                if (!stream.getVideoTracks().length) {
-                    this.scannerError = this.$t("tools.nearby.camera_not_found");
-                    stream.getTracks().forEach((track) => track.stop());
-                    return;
-                }
-                this.scannerStream = stream;
-                const video = this.$refs.scannerVideo;
-                if (!(await attachStreamToVideo(stream, video))) {
-                    return;
-                }
-                this.detectQrLoop();
-            } catch (e) {
-                this.scannerError = describeQrCameraError(e, {
-                    permissionDenied: this.$t("tools.nearby.camera_denied"),
-                    notFound: this.$t("tools.nearby.camera_not_found"),
-                    failed: this.$t("tools.nearby.camera_failed"),
-                });
+            scannerAnimationFrame = requestAnimationFrame(() => detectQrLoop());
+        })
+        .catch(() => {
+            if (isScannerDialogOpen.value) {
+                scannerAnimationFrame = requestAnimationFrame(() => detectQrLoop());
             }
-        },
-        detectQrLoop() {
-            if (!this.isScannerDialogOpen) return;
-            const video = this.$refs.scannerVideo;
-            decodeQrFromVideo(video)
-                .then((qr) => {
-                    if (!this.isScannerDialogOpen) return;
-                    if (qr) {
-                        this.onQrScanned(qr);
-                        return;
-                    }
-                    this.scannerAnimationFrame = requestAnimationFrame(() => this.detectQrLoop());
-                })
-                .catch(() => {
-                    if (this.isScannerDialogOpen) {
-                        this.scannerAnimationFrame = requestAnimationFrame(() => this.detectQrLoop());
-                    }
-                });
-        },
-        onQrScanned(raw) {
-            const parsed = parseWifiQrPayload(raw);
-            if (!parsed) {
-                this.scannerError = this.$t("tools.nearby.qr_not_wifi");
-                this.scannerAnimationFrame = requestAnimationFrame(() => this.detectQrLoop());
-                return;
-            }
-            this.closeScannerDialog();
-            this.pendingJoin = parsed;
-        },
-        stopScanner() {
-            if (this.scannerAnimationFrame) {
-                cancelAnimationFrame(this.scannerAnimationFrame);
-                this.scannerAnimationFrame = null;
-            }
-            if (this.scannerStream) {
-                this.scannerStream.getTracks().forEach((track) => track.stop());
-                this.scannerStream = null;
-            }
-        },
-        closeScannerDialog() {
-            this.isScannerDialogOpen = false;
-            this.stopScanner();
-        },
-        async confirmJoin() {
-            if (!this.pendingJoin) return;
-            const { ssid, passphrase } = this.pendingJoin;
-            this.pendingJoin = null;
-            await this.joinNetwork(ssid, passphrase);
-        },
-        async joinManual() {
-            if (!this.joinSsid) return;
-            await this.joinNetwork(this.joinSsid.trim(), this.joinPassphrase || null);
-        },
-        async joinNetwork(ssid, passphrase) {
-            this.joining = true;
-            try {
-                const res = await window.api.post(apiPath("/locallink/wifi/join"), {
-                    ssid,
-                    passphrase,
-                });
-                const data = res.data || {};
-                if (!data.ok && data.status !== "requested") {
-                    ToastUtils.error(data.error || this.$t("tools.nearby.join_failed"));
-                    return;
-                }
-                this.joinStatus = data.status || "requested";
-                ToastUtils.info(this.$t("tools.nearby.join_requested"));
-                this.startJoinPolling();
-                await this.loadCapabilities();
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.nearby.join_failed"));
-            } finally {
-                this.joining = false;
-            }
-        },
-        startJoinPolling() {
-            this.stopJoinPolling();
-            let attempts = 0;
-            this._joinPoll = setInterval(async () => {
-                attempts += 1;
-                await this.loadCapabilities();
-                if (this.joinConnected || attempts >= 10 || this.capabilities?.join_status === "idle") {
-                    this.stopJoinPolling();
-                }
-            }, 3000);
-        },
-        stopJoinPolling() {
-            if (this._joinPoll) {
-                clearInterval(this._joinPoll);
-                this._joinPoll = null;
-            }
-        },
-        async leaveNetwork() {
-            try {
-                await window.api.post(apiPath("/locallink/wifi/leave"), {});
-                this.joinStatus = "idle";
-                this.stopJoinPolling();
-                await this.loadCapabilities();
-                ToastUtils.info(this.$t("tools.nearby.left"));
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.nearby.join_failed"));
-            }
-        },
-        async loadP2pStatus() {
-            try {
-                const res = await window.api.get(apiPath("/locallink/p2p/status"));
-                this.p2pActive = Boolean(res.data?.active);
-                if (this.p2pActive && !this.p2pSsid) {
-                    this.p2pSsid = res.data?.ssid || null;
-                }
-            } catch {
-                this.p2pActive = false;
-            }
-        },
-        async startP2p() {
-            this.startingP2p = true;
-            try {
-                const res = await window.api.post(apiPath("/locallink/p2p/start"), {});
-                const data = res.data || {};
-                if (!data.ok) {
-                    ToastUtils.error(data.error || this.$t("tools.nearby.group_failed"));
-                    return;
-                }
-                this.p2pActive = true;
-                this.p2pSsid = data.ssid;
-                this.p2pPassphrase = data.passphrase;
-                const payload = buildWifiQrPayload({
-                    ssid: this.p2pSsid,
-                    passphrase: this.p2pPassphrase,
-                });
-                this.p2pQrDataUrl = payload ? await QRCode.toDataURL(payload, { margin: 1, scale: 6 }) : null;
-                ToastUtils.success(this.$t("tools.nearby.group_started"));
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.nearby.group_failed"));
-            } finally {
-                this.startingP2p = false;
-            }
-        },
-        async stopP2p() {
-            try {
-                await window.api.post(apiPath("/locallink/p2p/stop"), {});
-                this.p2pActive = false;
-                this.p2pSsid = null;
-                this.p2pPassphrase = null;
-                this.p2pQrDataUrl = null;
-                ToastUtils.info(this.$t("tools.nearby.group_stopped"));
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.nearby.group_failed"));
-            }
-        },
-        async loadAwareStatus() {
-            try {
-                const res = await window.api.get(apiPath("/locallink/aware/status"));
-                const data = res.data || {};
-                this.awareStatus = {
-                    role: data.role || "off",
-                    session: Boolean(data.session),
-                    peers: data.peers || 0,
-                    links: data.links || 0,
-                };
-            } catch {
-                this.awareStatus = { role: "off", session: false, peers: 0, links: 0 };
-            }
-        },
-        async startAware() {
-            this.startingAware = true;
-            try {
-                const res = await window.api.post(apiPath("/locallink/aware/start"), {
-                    mode: this.awareMode,
-                });
-                const data = res.data || {};
-                if (!data.ok) {
-                    ToastUtils.error(data.error || this.$t("tools.nearby.aware_failed"));
-                    return;
-                }
-                this.awareStatus.role = this.awareMode;
-                this.awareStatus.session = true;
-                ToastUtils.success(this.$t("tools.nearby.aware_started"));
-                this.startAwarePolling();
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.nearby.aware_failed"));
-            } finally {
-                this.startingAware = false;
-            }
-        },
-        async stopAware() {
-            try {
-                await window.api.post(apiPath("/locallink/aware/stop"), {});
-                this.awareStatus = { role: "off", session: false, peers: 0, links: 0 };
-                this.stopAwarePolling();
-                ToastUtils.info(this.$t("tools.nearby.aware_stopped"));
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.nearby.aware_failed"));
-            }
-        },
-        startAwarePolling() {
-            this.stopAwarePolling();
-            this._awarePoll = setInterval(() => this.loadAwareStatus(), 3000);
-        },
-        stopAwarePolling() {
-            if (this._awarePoll) {
-                clearInterval(this._awarePoll);
-                this._awarePoll = null;
-            }
-        },
-        async loadNfcStatus() {
-            try {
-                const res = await window.api.get(apiPath("/locallink/nfc/status"));
-                const data = res.data || {};
-                this.nfcSharing = Boolean(data.sharing);
-                this.nfcReading = Boolean(data.reading);
-                if (data.last_payload) {
-                    this.nfcLastPayload = data.last_payload;
-                }
-            } catch {
-                // status is best effort
-            }
-        },
-        async startNfcShare() {
-            try {
-                const res = await window.api.post(apiPath("/locallink/nfc/share"), {
-                    payload: this.nfcSharePayload,
-                });
-                const data = res.data || {};
-                if (!data.ok) {
-                    ToastUtils.error(data.error || this.$t("tools.nearby.nfc_failed"));
-                    return;
-                }
-                this.nfcSharing = true;
-                ToastUtils.info(this.$t("tools.nearby.nfc_sharing_note"));
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.nearby.nfc_failed"));
-            }
-        },
-        async stopNfcShare() {
-            try {
-                await window.api.post(apiPath("/locallink/nfc/share"), { payload: null });
-                this.nfcSharing = false;
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.nearby.nfc_failed"));
-            }
-        },
-        async startNfcRead() {
-            try {
-                const res = await window.api.post(apiPath("/locallink/nfc/read/start"), {});
-                const data = res.data || {};
-                if (!data.ok) {
-                    ToastUtils.error(data.error || this.$t("tools.nearby.nfc_failed"));
-                    return;
-                }
-                this.nfcReading = true;
-                this.nfcLastPayload = null;
-                this.startNfcPolling();
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.nearby.nfc_failed"));
-            }
-        },
-        async stopNfcRead() {
-            try {
-                await window.api.post(apiPath("/locallink/nfc/read/stop"), {});
-                this.nfcReading = false;
-                this.stopNfcPolling();
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.error || this.$t("tools.nearby.nfc_failed"));
-            }
-        },
-        startNfcPolling() {
-            this.stopNfcPolling();
-            this._nfcPoll = setInterval(() => this.loadNfcStatus(), 1500);
-        },
-        stopNfcPolling() {
-            if (this._nfcPoll) {
-                clearInterval(this._nfcPoll);
-                this._nfcPoll = null;
-            }
-        },
-        joinFromNfc() {
-            const parsed = parseWifiQrPayload(this.nfcLastPayload);
-            if (parsed) {
-                this.pendingJoin = parsed;
-            }
-        },
-    },
-};
+        });
+}
+
+function onQrScanned(raw) {
+    const parsed = parseWifiQrPayload(raw);
+    if (!parsed) {
+        scannerError.value = t("tools.nearby.qr_not_wifi");
+        scannerAnimationFrame = requestAnimationFrame(() => detectQrLoop());
+        return;
+    }
+    closeScannerDialog();
+    pendingJoin.value = parsed;
+}
+
+function stopScanner() {
+    if (scannerAnimationFrame) {
+        cancelAnimationFrame(scannerAnimationFrame);
+        scannerAnimationFrame = null;
+    }
+    if (scannerStream.value) {
+        scannerStream.value.getTracks().forEach((track) => track.stop());
+        scannerStream.value = null;
+    }
+}
+
+function closeScannerDialog() {
+    isScannerDialogOpen.value = false;
+    stopScanner();
+}
+
+async function confirmJoin() {
+    if (!pendingJoin.value) return;
+    const { ssid, passphrase } = pendingJoin.value;
+    pendingJoin.value = null;
+    await joinNetwork(ssid, passphrase);
+}
+
+async function joinManual() {
+    if (!joinSsid.value) return;
+    await joinNetwork(joinSsid.value.trim(), joinPassphrase.value || null);
+}
+
+async function joinNetwork(ssid, passphrase) {
+    joining.value = true;
+    try {
+        const res = await window.api.post(apiPath("/locallink/wifi/join"), {
+            ssid,
+            passphrase,
+        });
+        const data = res.data || {};
+        if (!data.ok && data.status !== "requested") {
+            ToastUtils.error(data.error || t("tools.nearby.join_failed"));
+            return;
+        }
+        joinStatus.value = data.status || "requested";
+        ToastUtils.info(t("tools.nearby.join_requested"));
+        startJoinPolling();
+        await loadCapabilities();
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.nearby.join_failed"));
+    } finally {
+        joining.value = false;
+    }
+}
+
+function startJoinPolling() {
+    stopJoinPolling();
+    let attempts = 0;
+    joinPoll = setInterval(async () => {
+        attempts += 1;
+        await loadCapabilities();
+        if (joinConnected.value || attempts >= 10 || capabilities.value?.join_status === "idle") {
+            stopJoinPolling();
+        }
+    }, 3000);
+}
+
+function stopJoinPolling() {
+    if (joinPoll) {
+        clearInterval(joinPoll);
+        joinPoll = null;
+    }
+}
+
+async function leaveNetwork() {
+    try {
+        await window.api.post(apiPath("/locallink/wifi/leave"), {});
+        joinStatus.value = "idle";
+        stopJoinPolling();
+        await loadCapabilities();
+        ToastUtils.info(t("tools.nearby.left"));
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.nearby.join_failed"));
+    }
+}
+
+async function loadP2pStatus() {
+    try {
+        const res = await window.api.get(apiPath("/locallink/p2p/status"));
+        p2pActive.value = Boolean(res.data?.active);
+        if (p2pActive.value && !p2pSsid.value) {
+            p2pSsid.value = res.data?.ssid || null;
+        }
+    } catch {
+        p2pActive.value = false;
+    }
+}
+
+async function startP2p() {
+    startingP2p.value = true;
+    try {
+        const res = await window.api.post(apiPath("/locallink/p2p/start"), {});
+        const data = res.data || {};
+        if (!data.ok) {
+            ToastUtils.error(data.error || t("tools.nearby.group_failed"));
+            return;
+        }
+        p2pActive.value = true;
+        p2pSsid.value = data.ssid;
+        p2pPassphrase.value = data.passphrase;
+        const payload = buildWifiQrPayload({
+            ssid: p2pSsid.value,
+            passphrase: p2pPassphrase.value,
+        });
+        p2pQrDataUrl.value = payload ? await QRCode.toDataURL(payload, { margin: 1, scale: 6 }) : null;
+        ToastUtils.success(t("tools.nearby.group_started"));
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.nearby.group_failed"));
+    } finally {
+        startingP2p.value = false;
+    }
+}
+
+async function stopP2p() {
+    try {
+        await window.api.post(apiPath("/locallink/p2p/stop"), {});
+        p2pActive.value = false;
+        p2pSsid.value = null;
+        p2pPassphrase.value = null;
+        p2pQrDataUrl.value = null;
+        ToastUtils.info(t("tools.nearby.group_stopped"));
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.nearby.group_failed"));
+    }
+}
+
+async function loadAwareStatus() {
+    try {
+        const res = await window.api.get(apiPath("/locallink/aware/status"));
+        const data = res.data || {};
+        awareStatus.value = {
+            role: data.role || "off",
+            session: Boolean(data.session),
+            peers: data.peers || 0,
+            links: data.links || 0,
+        };
+    } catch {
+        awareStatus.value = { role: "off", session: false, peers: 0, links: 0 };
+    }
+}
+
+async function startAware() {
+    startingAware.value = true;
+    try {
+        const res = await window.api.post(apiPath("/locallink/aware/start"), {
+            mode: awareMode.value,
+        });
+        const data = res.data || {};
+        if (!data.ok) {
+            ToastUtils.error(data.error || t("tools.nearby.aware_failed"));
+            return;
+        }
+        awareStatus.value.role = awareMode.value;
+        awareStatus.value.session = true;
+        ToastUtils.success(t("tools.nearby.aware_started"));
+        startAwarePolling();
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.nearby.aware_failed"));
+    } finally {
+        startingAware.value = false;
+    }
+}
+
+async function stopAware() {
+    try {
+        await window.api.post(apiPath("/locallink/aware/stop"), {});
+        awareStatus.value = { role: "off", session: false, peers: 0, links: 0 };
+        stopAwarePolling();
+        ToastUtils.info(t("tools.nearby.aware_stopped"));
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.nearby.aware_failed"));
+    }
+}
+
+function startAwarePolling() {
+    stopAwarePolling();
+    awarePoll = setInterval(() => loadAwareStatus(), 3000);
+}
+
+function stopAwarePolling() {
+    if (awarePoll) {
+        clearInterval(awarePoll);
+        awarePoll = null;
+    }
+}
+
+async function loadNfcStatus() {
+    try {
+        const res = await window.api.get(apiPath("/locallink/nfc/status"));
+        const data = res.data || {};
+        nfcSharing.value = Boolean(data.sharing);
+        nfcReading.value = Boolean(data.reading);
+        if (data.last_payload) {
+            nfcLastPayload.value = data.last_payload;
+        }
+    } catch {
+        // status is best effort
+    }
+}
+
+async function startNfcShare() {
+    try {
+        const res = await window.api.post(apiPath("/locallink/nfc/share"), {
+            payload: nfcSharePayload.value,
+        });
+        const data = res.data || {};
+        if (!data.ok) {
+            ToastUtils.error(data.error || t("tools.nearby.nfc_failed"));
+            return;
+        }
+        nfcSharing.value = true;
+        ToastUtils.info(t("tools.nearby.nfc_sharing_note"));
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.nearby.nfc_failed"));
+    }
+}
+
+async function stopNfcShare() {
+    try {
+        await window.api.post(apiPath("/locallink/nfc/share"), { payload: null });
+        nfcSharing.value = false;
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.nearby.nfc_failed"));
+    }
+}
+
+async function startNfcRead() {
+    try {
+        const res = await window.api.post(apiPath("/locallink/nfc/read/start"), {});
+        const data = res.data || {};
+        if (!data.ok) {
+            ToastUtils.error(data.error || t("tools.nearby.nfc_failed"));
+            return;
+        }
+        nfcReading.value = true;
+        nfcLastPayload.value = null;
+        startNfcPolling();
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.nearby.nfc_failed"));
+    }
+}
+
+async function stopNfcRead() {
+    try {
+        await window.api.post(apiPath("/locallink/nfc/read/stop"), {});
+        nfcReading.value = false;
+        stopNfcPolling();
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.error || t("tools.nearby.nfc_failed"));
+    }
+}
+
+function startNfcPolling() {
+    stopNfcPolling();
+    nfcPoll = setInterval(() => loadNfcStatus(), 1500);
+}
+
+function stopNfcPolling() {
+    if (nfcPoll) {
+        clearInterval(nfcPoll);
+        nfcPoll = null;
+    }
+}
+
+function joinFromNfc() {
+    const parsed = parseWifiQrPayload(nfcLastPayload.value);
+    if (parsed) {
+        pendingJoin.value = parsed;
+    }
+}
+
+onMounted(async () => {
+    permListener = (event) => {
+        if (event?.detail?.group === "nearby_wifi") {
+            nearbyWifiGranted.value = Boolean(event.detail.granted);
+            loadCapabilities();
+        }
+    };
+    window.addEventListener("meshchatx-android-permission", permListener);
+    await refreshAll();
+    await Promise.all([loadP2pStatus(), loadAwareStatus(), loadNfcStatus()]);
+});
+
+onBeforeUnmount(() => {
+    isScannerDialogOpen.value = false;
+    stopScanner();
+    stopJoinPolling();
+    stopAwarePolling();
+    stopNfcPolling();
+    // NFC emits only while this screen is open.
+    if (nfcSharing.value) {
+        window.api.post(apiPath("/locallink/nfc/share"), { payload: null }).catch(() => {});
+    }
+    if (nfcReading.value) {
+        window.api.post(apiPath("/locallink/nfc/read/stop"), {}).catch(() => {});
+    }
+    if (permListener) {
+        window.removeEventListener("meshchatx-android-permission", permListener);
+    }
+});
+
+defineExpose({
+    onQrScanned,
+    pendingJoin,
+    confirmJoin,
+    startP2p,
+    p2pActive,
+    p2pSsid,
+    awareMode,
+    startAware,
+    awareStatus,
+    stopAwarePolling,
+    nfcSharePayload,
+    hotspotActive,
+    hotspotSsid,
+    hotspotPassphrase,
+    nfcLastPayload,
+    nfcPayloadJoinable,
+    joinFromNfc,
+});
 </script>

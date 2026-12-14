@@ -380,21 +380,24 @@
                     </div>
 
                     <main id="main-content" class="flex flex-1 min-w-0 overflow-hidden">
-                        <RouterView v-slot="{ Component, route }" class="flex-1 min-w-0 h-full bg-sem-canvas">
+                        <RouterView
+                            v-slot="{ Component, route: viewRoute }"
+                            class="flex-1 min-w-0 h-full bg-sem-canvas"
+                        >
                             <template v-if="Component">
                                 <KeepAlive>
                                     <component
                                         :is="Component"
-                                        v-if="route.meta.keepAlive"
-                                        :key="route.name"
+                                        v-if="viewRoute.meta.keepAlive"
+                                        :key="viewRoute.name"
                                         class="flex-1 min-w-0 h-full bg-sem-canvas"
                                     />
                                 </KeepAlive>
                                 <Transition name="route-view-fade" mode="out-in">
                                     <component
                                         :is="Component"
-                                        v-if="!route.meta.keepAlive"
-                                        :key="route.meta.stableKey ? route.name : route.fullPath"
+                                        v-if="!viewRoute.meta.keepAlive"
+                                        :key="viewRoute.meta.stableKey ? viewRoute.name : viewRoute.fullPath"
                                         class="flex-1 min-w-0 h-full bg-sem-canvas"
                                     />
                                 </Transition>
@@ -488,17 +491,14 @@
     </div>
 </template>
 
-<script>
-import { mapStores } from "pinia";
+<script setup>
 import { useAuthStore } from "../js/stores/authStore";
 import { useNetworkStore } from "../js/stores/networkStore";
 import { useConfigStore } from "../js/stores/configStore";
 import { useInterfaceChangesStore } from "../js/stores/interfaceChangesStore.js";
 import { useUnreadStore } from "../js/stores/unreadStore";
 import { useIdentityStore } from "../js/stores/identityStore";
-import { getCurrentInstance, watch } from "vue";
 import { prewarmEmojiPicker } from "../js/emojiPickerPrewarm.js";
-import SidebarLink from "./SidebarLink.vue";
 import DialogUtils from "../js/DialogUtils";
 import LiveTransport from "../js/liveTransport.js";
 import { installWsLiveSync } from "../js/wsLiveSync.js";
@@ -519,19 +519,27 @@ import {
     shouldShowOsMessageNotification,
 } from "../js/notificationPolicy.js";
 import { listOpenDestinationHashes, subscribeOpenDestinationHashes } from "../js/activeConversationStore.js";
-import LxmfUserIcon from "./LxmfUserIcon.vue";
 import Toast from "./Toast.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import PromptDialog from "./PromptDialog.vue";
 import ToastUtils from "../js/ToastUtils";
 import {
-    CLIENT_HEAP_SAMPLE_INTERVAL_MS,
     MEMORY_WARNING_TOAST_KEY,
     evaluateClientHeapSample,
     handleHealthWarningPayload,
     markMemoryWarningDismissed,
     showMemoryWarningToastIfNeeded,
 } from "../js/healthMemoryWarning.js";
+import {
+    HEAP_SAMPLE_MS,
+    beginLatest,
+    documentIsHidden,
+    isLatest,
+    noteVisibilityEdge,
+    runSingleFlight,
+    shellPollPlan,
+    takeVisibleResume,
+} from "../js/idlePower.js";
 import { showDatabaseHealthIssuesToastIfNeeded, resetDatabaseHealthWarningState } from "../js/databaseHealthWarning.js";
 import MaterialDesignIcon from "./MaterialDesignIcon.vue";
 import QRCode from "qrcode";
@@ -607,2415 +615,2806 @@ import {
     resolveEffectiveTheme,
     shellCanvasBackgroundStyle,
     subscribeSystemTheme,
-    systemPrefersDark,
+    systemPrefersDark as readSystemPrefersDark,
 } from "../theme/themeEngine.js";
 import { applyFontConfig } from "../js/fontLoader.js";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, toRefs, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { useRoute, useRouter } from "vue-router";
 
 const IDENTITY_SAVE_DEBOUNCE_MS = 500;
 
-export default {
-    name: "App",
-    components: {
-        LxmfUserIcon,
-        SidebarLink,
-        Toast,
-        ConfirmDialog,
-        PromptDialog,
-        MaterialDesignIcon,
-        LanguageSelector,
-        CallOverlay,
-        CommandPalette,
-        IntegrityWarningModal,
-        ChangelogModal,
-        ChannelPromptModal,
-        TutorialModal,
-        AndroidStorageChoicePrompt,
-        ReticulumConfigChoicePrompt,
-        PostInstallPromptHost,
-        AppShellBanners,
-        AppIdentitySwitchOverlay,
-        AppSidebarAccountFooter,
-        AppSidebarNav,
-        AppSidebarClassicNav,
-        AppSidebarClassicFooter,
-        FatalErrorPage,
-    },
-    setup() {
-        const inst = getCurrentInstance();
-        return {
-            ...useWsDisconnectBanner({
-                isShellRunning: () => Boolean(inst?.proxy.shellRunning),
-                onTransportDown: () => {
-                    if (inst?.proxy) {
-                        inst.proxy.liveTransportReady = false;
-                        useNetworkStore().liveTransportReady = false;
-                        inst.proxy.startShellPollIntervals();
-                    }
+defineOptions({ name: "App" });
+
+const i18n = useI18n({ useScope: "global" });
+const { t } = i18n;
+const router = useRouter();
+const route = useRoute();
+const authStore = useAuthStore();
+const isShowingAnnounceSection = ref(false);
+
+const state = reactive({
+    reloadInterval: null,
+    appInfoInterval: null,
+    unreadCountInterval: null,
+    liveTransportReady: false,
+    wsLiveSyncHandle: null,
+    lastAnnouncedTick: 0,
+    isSidebarOpen: false,
+    isSidebarCollapsed: false,
+    isShowingMoreNav: false,
+    isSidebarNavEditing: false,
+    sidebarNavLayoutSaved: null,
+    sidebarNavLayoutDraft: null,
+    isSwitchingIdentity: false,
+    shellRunning: false,
+    displayName: "Anonymous Peer",
+    identitySaveTimer: null,
+    config: null,
+    appInfo: null,
+    bootVersionSignature: null,
+    hasCheckedForModals: false,
+    skipChangelogAfterTutorial: false,
+    lanBindNoAuthBannerDismissed: isLanBindNoAuthBannerDismissed(),
+    insecureRemoteAccessBannerDismissed: isInsecureRemoteAccessBannerDismissed(),
+    showLxmfQr: false,
+    lxmfQrDataUrl: null,
+    activeCall: null,
+    propagationNodeStatus: null,
+    // null | "success" | "error" - transient result badge on the sync icon
+    propagationSyncResult: null,
+    isCallEnded: false,
+    wasDeclined: false,
+    lastCall: null,
+    voicemailStatus: null,
+    isMicMuting: false,
+    isSpeakerMuting: false,
+    endedTimeout: null,
+    ringtonePlayer: null,
+    ringtoneAutoplayBlocked: false,
+    toneGenerator: new ToneGenerator(),
+    isFetchingRingtone: false,
+    initiationStatus: null,
+    initiationTargetHash: null,
+    initiationTargetName: null,
+    isCallWindowOpen: false,
+    backendRestarting: false,
+    networkRecovering: false,
+    databaseAutoRecovering: false,
+    userInitiatedPropagationSync: false,
+    identitySwitchDedupeHash: null,
+    identitySwitchDedupeAt: 0,
+    shellWsHandlerCleanups: [],
+    multiSessionWarningActive: false,
+    systemPrefersDark: readSystemPrefersDark(),
+    unsubscribeSystemTheme: null,
+});
+const {
+    reloadInterval,
+    appInfoInterval,
+    unreadCountInterval,
+    liveTransportReady,
+    wsLiveSyncHandle,
+    lastAnnouncedTick,
+    isSidebarOpen,
+    isSidebarCollapsed,
+    isShowingMoreNav,
+    isSidebarNavEditing,
+    sidebarNavLayoutSaved,
+    sidebarNavLayoutDraft,
+    isSwitchingIdentity,
+    shellRunning,
+    displayName,
+    identitySaveTimer,
+    config,
+    appInfo,
+    bootVersionSignature,
+    hasCheckedForModals,
+    skipChangelogAfterTutorial,
+    lanBindNoAuthBannerDismissed,
+    insecureRemoteAccessBannerDismissed,
+    showLxmfQr,
+    lxmfQrDataUrl,
+    activeCall,
+    propagationNodeStatus,
+    propagationSyncResult,
+    isCallEnded,
+    wasDeclined,
+    lastCall,
+    voicemailStatus,
+    isMicMuting,
+    isSpeakerMuting,
+    endedTimeout,
+    ringtonePlayer,
+    ringtoneAutoplayBlocked,
+    toneGenerator,
+    isFetchingRingtone,
+    initiationStatus,
+    initiationTargetHash,
+    initiationTargetName,
+    isCallWindowOpen,
+    backendRestarting,
+    networkRecovering,
+    databaseAutoRecovering,
+    userInitiatedPropagationSync,
+    identitySwitchDedupeHash,
+    identitySwitchDedupeAt,
+    shellWsHandlerCleanups,
+    multiSessionWarningActive,
+    systemPrefersDark,
+    unsubscribeSystemTheme,
+} = toRefs(state);
+
+let _shellAuthWatchStop;
+let _meshWaitStarted;
+let _shellVis;
+let _shellResume;
+let _telephoneLatest;
+let _telephoneFlight;
+let _shellVisibilityHandler;
+let _clientHeapMemoryTimer;
+let _unreadCountTimeout;
+let _relayUnreadCountTimeout;
+let _pendingConfigSet;
+let _isPropagationSyncPolling;
+let _propagationSyncPollTimer;
+let _networkDegradedRecoveryWatchStop;
+let _unsubOpenConversations;
+let _propagationSyncResultTimer;
+const middle = ref(null);
+const commandPalette = ref(null);
+const changelogModal = ref(null);
+const channelPromptModal = ref(null);
+const tutorialModal = ref(null);
+const androidStorageUpgradePrompt = ref(null);
+const postInstallPromptHost = ref(null);
+
+function isNavItemVisible(item) {
+    if (!item) {
+        return false;
+    }
+    if (item.visibleWhen === "rrcEnabled") {
+        return rrcEnabled.value;
+    }
+    return true;
+}
+
+function navBadgeCount(item) {
+    const source = item?.badge?.source;
+    if (source === "unreadConversationsCount") {
+        return unreadConversationsCount.value;
+    }
+    if (source === "relayChatUnreadCount") {
+        return relayChatUnreadCount.value;
+    }
+    if (source === "missedCallsCount") {
+        return missedCallsCount.value;
+    }
+    return 0;
+}
+
+function navBadgeText(item) {
+    const count = navBadgeCount(item);
+    const cap = item?.badge?.cap ?? 99;
+    return count > cap ? `${cap}+` : String(count);
+}
+
+function onNavItemClick(item) {
+    if (item.action === "syncMessages") {
+        syncPropagationNode();
+    } else if (item.action === "toggleTheme") {
+        toggleTheme();
+    } else if (item.route) {
+        router.push(item.route);
+    }
+}
+
+function enterSidebarNavEdit() {
+    if (isSidebarCollapsed.value || isSidebarNavEditing.value) {
+        return;
+    }
+    const view = applyNavLayout(rawVisibleNavItems.value, sidebarNavLayoutSaved.value, {
+        includeEmptyGroups: useGroupedAppSidebar.value,
+    });
+    sidebarNavLayoutDraft.value = captureNavLayout(view.primaryGroups, view.moreItems);
+    isSidebarNavEditing.value = true;
+    if (useGroupedAppSidebar.value) {
+        isShowingMoreNav.value = true;
+    }
+}
+
+function discardSidebarNavEdit() {
+    isSidebarNavEditing.value = false;
+    sidebarNavLayoutDraft.value = null;
+}
+
+function saveSidebarNavLayout() {
+    if (isSidebarCollapsed.value || !isSidebarNavEditing.value) {
+        return;
+    }
+    const layout = sidebarNavLayoutDraft.value;
+    if (!layout) {
+        discardSidebarNavEdit();
+        return;
+    }
+    saveAppSidebarNavLayout(layout);
+    sidebarNavLayoutSaved.value = cloneNavLayout(layout);
+    discardSidebarNavEdit();
+    ToastUtils.success(t("app.nav_layout_saved"));
+}
+
+function onSidebarNavReorder(op) {
+    if (!isSidebarNavEditing.value || isSidebarCollapsed.value || !op) {
+        return;
+    }
+    const preservePlacement = !useGroupedAppSidebar.value;
+    const items = rawVisibleNavItems.value;
+    let layout = sidebarNavLayoutDraft.value;
+    if (!layout) {
+        return;
+    }
+    if (op.kind === "item") {
+        layout = moveNavItem(layout, op.itemId, op.target, items, {
+            preservePlacement,
+        });
+    } else if (op.kind === "group") {
+        layout = moveNavGroup(layout, op.groupId, op.beforeGroupId);
+    } else if (op.kind === "item-offset") {
+        layout = moveNavItemByOffset(layout, op.itemId, op.delta, items, {
+            preservePlacement,
+        });
+    } else if (op.kind === "group-offset") {
+        layout = moveNavGroupByOffset(layout, op.groupId, op.delta);
+    }
+    sidebarNavLayoutDraft.value = layout;
+}
+
+function onMoreNavToggle() {
+    if (isSidebarCollapsed.value) {
+        router.push({
+            name: "about",
+        });
+        return;
+    }
+    isShowingMoreNav.value = !isShowingMoreNav.value;
+}
+
+function openCommandPalette() {
+    const palette = commandPalette.value;
+    if (palette && typeof palette.open === "function") {
+        void palette.open();
+    }
+}
+
+function onRingtoneUnlockGesture() {
+    NotificationSoundUtils.unlockAutoplay();
+    if (!ringtoneAutoplayBlocked.value) {
+        return;
+    }
+    ringtoneAutoplayBlocked.value = false;
+    if (activeCall.value?.status === 4 && activeCall.value?.is_incoming) {
+        playRingtone();
+    }
+}
+
+function startShellAuthWatch() {
+    if (typeof _shellAuthWatchStop === "function") {
+        _shellAuthWatchStop();
+    }
+    _shellAuthWatchStop = watch(
+        () => [
+            useAuthStore().authSessionResolved,
+            useAuthStore().authEnabled,
+            useAuthStore().authenticated,
+            route?.name,
+        ],
+        () => applyShellAuthState(),
+        {
+            immediate: true,
+        }
+    );
+}
+
+function applyShellAuthState() {
+    if (!useAuthStore().authSessionResolved) {
+        return;
+    }
+    const needShell = !useAuthStore().authEnabled || (useAuthStore().authenticated && route.name !== "auth");
+    if (needShell && !shellRunning.value) {
+        if (
+            useNetworkStore().networkStarting &&
+            !useNetworkStore().networkReady &&
+            !useNetworkStore().networkDegraded
+        ) {
+            waitForMeshThenStartShell();
+            return;
+        }
+        startShell();
+    } else if (!needShell && shellRunning.value) {
+        stopShell();
+    }
+}
+
+function waitForMeshThenStartShell() {
+    if (_meshWaitStarted) {
+        return;
+    }
+    _meshWaitStarted = true;
+    const stopWatch = watch(
+        () => [useNetworkStore().networkReady, useNetworkStore().networkDegraded, useNetworkStore().networkStarting],
+        () => {
+            if (
+                useNetworkStore().networkReady ||
+                useNetworkStore().networkDegraded ||
+                !useNetworkStore().networkStarting
+            ) {
+                stopWatch();
+                _meshWaitStarted = false;
+                if (!shellRunning.value) {
+                    applyShellAuthState();
+                }
+            }
+        },
+        {
+            immediate: true,
+        }
+    );
+}
+
+function startShell() {
+    if (shellRunning.value) {
+        return;
+    }
+    shellRunning.value = true;
+    wsLiveSyncHandle.value = installWsLiveSync({
+        connection: LiveTransport,
+        onNeedsResync: async () => {
+            await resyncShellAfterWebsocketReconnect();
+        },
+    });
+    LiveTransport.on("disconnected", onWsShellDisconnected);
+    LiveTransport.on("connected", onWsShellConnected);
+    LiveTransport.on("ready", onLiveTransportReady);
+    LiveTransport.on("queue_expired", onLiveQueueExpired);
+    LiveTransport.on("transport_fallback", onTransportFallback);
+    void bootstrapLiveTransport();
+    registerShellWsHandlers();
+    startClientHeapMemoryWatch();
+    GlobalEmitter.on(EMITTER_EVENTS.TOAST_DISMISSED, onToastDismissedShell);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHING_START, onIdentitySwitchingStartShell);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT, onIdentitySwitchingAbortShell);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED_APPLY, onIdentitySwitchedApplyShell);
+    GlobalEmitter.on(EMITTER_EVENTS.SYNC_PROPAGATION_NODE, onSyncPropagationNodeShell);
+    GlobalEmitter.on(EMITTER_EVENTS.CONFIG_UPDATED, onConfigUpdatedExternally);
+    GlobalEmitter.on(EMITTER_EVENTS.KEYBOARD_SHORTCUT, onKeyboardShortcutShell);
+    GlobalEmitter.on(EMITTER_EVENTS.BLOCK_STATUS_CHANGED, onBlockStatusChangedShell);
+    GlobalEmitter.on(EMITTER_EVENTS.SHOW_CHANGELOG, onShowChangelogShell);
+    GlobalEmitter.on(EMITTER_EVENTS.SHOW_TUTORIAL, onShowTutorialShell);
+    GlobalEmitter.on(EMITTER_EVENTS.TUTORIAL_FINISHED, onTutorialFinishedShell);
+    GlobalEmitter.on(EMITTER_EVENTS.CHANGELOG_CLOSED, onChangelogClosedShell);
+    GlobalEmitter.on(EMITTER_EVENTS.NOTIFICATIONS_CHANGED, updateUnreadConversationsCount);
+    GlobalEmitter.on("open-lxmf-qr", openLxmfQr);
+    GlobalEmitter.on("send-announce", sendAnnounce);
+    getAppInfo();
+    getConfig();
+    getBlockedDestinations();
+    getKeyboardShortcuts();
+    updateRingtonePlayer();
+    updateTelephoneStatus();
+    updatePropagationNodeStatus();
+    GlobalEmitter.on(BATTERY_SAVER_CHANGED_EVENT, onBatterySaverPrefsChangedShell);
+    _shellVis = {
+        hidden: documentIsHidden(),
+    };
+    _shellResume = {
+        last: null,
+    };
+    _telephoneLatest = {
+        seq: 0,
+    };
+    _telephoneFlight = {
+        busy: false,
+        again: false,
+    };
+    if (!_shellVisibilityHandler && typeof document !== "undefined") {
+        _shellVisibilityHandler = () => onShellDocumentVisibilityChange();
+        document.addEventListener("visibilitychange", _shellVisibilityHandler);
+    }
+    startShellPollIntervals();
+    updateUnreadConversationsCount();
+    updateRelayChatUnreadCount();
+}
+
+async function bootstrapLiveTransport() {
+    try {
+        const status = await window.api.get(apiPath("/status"));
+        const wt = status?.data?.webtransport || {};
+        const mode = config.value?.live_transport_mode || "auto";
+        LiveTransport.configure({
+            mode,
+            webtransport: wt,
+        });
+    } catch {
+        LiveTransport.configure({
+            mode: config.value?.live_transport_mode || "auto",
+            webtransport: {
+                server_available: false,
+            },
+        });
+    }
+    await LiveTransport.connect();
+}
+
+function onLiveTransportReady() {
+    liveTransportReady.value = true;
+    useNetworkStore().liveTransportReady = true;
+    startShellPollIntervals();
+    onWsShellReady();
+}
+
+function onLiveQueueExpired() {
+    ToastUtils.warning(t("app.live_queue_expired"));
+}
+
+function onTransportFallback() {
+    ToastUtils.warning(t("app.live_transport_fallback_websocket"));
+}
+
+function onShellDocumentVisibilityChange() {
+    if (!shellRunning.value) {
+        return;
+    }
+    if (!_shellVis) {
+        _shellVis = {
+            hidden: false,
+        };
+    }
+    const edge = noteVisibilityEdge(_shellVis, documentIsHidden());
+    if (!edge.changed) {
+        return;
+    }
+    startShellPollIntervals();
+    startClientHeapMemoryWatch();
+    if (!edge.becameVisible) {
+        return;
+    }
+    if (!_shellResume) {
+        _shellResume = {
+            last: null,
+        };
+    }
+    if (!takeVisibleResume(_shellResume)) {
+        return;
+    }
+    updateTelephoneStatus();
+    updatePropagationNodeStatus();
+    updateUnreadConversationsCount();
+    updateRelayChatUnreadCount();
+    getAppInfo();
+    lastAnnouncedTick.value += 1;
+}
+
+function startShellPollIntervals() {
+    clearInterval(reloadInterval.value);
+    clearInterval(appInfoInterval.value);
+    clearInterval(unreadCountInterval.value);
+    reloadInterval.value = null;
+    appInfoInterval.value = null;
+    unreadCountInterval.value = null;
+    if (!shellRunning.value) {
+        return;
+    }
+    const prefs = loadBatterySaverPrefs();
+    const plan = shellPollPlan({
+        liveReady: liveTransportReady.value === true,
+        documentHidden: documentIsHidden(),
+        callActive: activeCall.value != null,
+    });
+    if (plan.telephoneMs != null) {
+        reloadInterval.value = setInterval(
+            () => {
+                if (!_telephoneFlight) {
+                    _telephoneFlight = {
+                        busy: false,
+                        again: false,
+                    };
+                }
+                void runSingleFlight(_telephoneFlight, () => pollShellTelephoneOnce());
+            },
+            applyBackgroundPollInterval(plan.telephoneMs, prefs)
+        );
+    }
+    if (plan.appInfoMs != null) {
+        appInfoInterval.value = setInterval(
+            () => {
+                getAppInfo();
+            },
+            applyBackgroundPollInterval(plan.appInfoMs, prefs)
+        );
+    }
+    if (plan.unreadMs != null) {
+        unreadCountInterval.value = setInterval(
+            () => {
+                updateUnreadConversationsCount();
+                updateRelayChatUnreadCount();
+            },
+            applyBackgroundPollInterval(plan.unreadMs, prefs)
+        );
+    }
+}
+
+async function pollShellTelephoneOnce() {
+    if (!shellRunning.value) {
+        return;
+    }
+    await updateTelephoneStatus();
+    if (!shellRunning.value) {
+        return;
+    }
+    await updatePropagationNodeStatus();
+    if (!shellRunning.value) {
+        return;
+    }
+    lastAnnouncedTick.value += 1;
+    if (documentIsHidden() && activeCall.value == null) {
+        startShellPollIntervals();
+        startClientHeapMemoryWatch();
+    }
+}
+
+function onBatterySaverPrefsChangedShell() {
+    if (shellRunning.value) {
+        startShellPollIntervals();
+    }
+}
+
+function onToastDismissedShell({ key }) {
+    if (key === MEMORY_WARNING_TOAST_KEY) {
+        markMemoryWarningDismissed();
+    }
+}
+
+function startClientHeapMemoryWatch() {
+    stopClientHeapMemoryWatch();
+    if (documentIsHidden()) {
+        return;
+    }
+    _clientHeapMemoryTimer = setInterval(() => {
+        sampleClientHeapMemory();
+    }, HEAP_SAMPLE_MS);
+    sampleClientHeapMemory();
+}
+
+function stopClientHeapMemoryWatch() {
+    if (_clientHeapMemoryTimer != null) {
+        clearInterval(_clientHeapMemoryTimer);
+        _clientHeapMemoryTimer = null;
+    }
+}
+
+function sampleClientHeapMemory() {
+    if (documentIsHidden()) {
+        return;
+    }
+    let memoryInfo;
+    try {
+        memoryInfo = performance?.memory ?? null;
+    } catch {
+        memoryInfo = null;
+    }
+    const result = evaluateClientHeapSample(memoryInfo);
+    if (result.shouldWarn) {
+        showMemoryWarningToastIfNeeded(ToastUtils, {
+            fromClientHeap: true,
+        });
+    }
+}
+
+function stopShell() {
+    if (!shellRunning.value) {
+        return;
+    }
+    shellRunning.value = false;
+    stopClientHeapMemoryWatch();
+    if (_shellVisibilityHandler && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", _shellVisibilityHandler);
+        _shellVisibilityHandler = null;
+    }
+    GlobalEmitter.off(EMITTER_EVENTS.TOAST_DISMISSED, onToastDismissedShell);
+    clearInterval(reloadInterval.value);
+    reloadInterval.value = null;
+    clearInterval(appInfoInterval.value);
+    appInfoInterval.value = null;
+    clearInterval(unreadCountInterval.value);
+    unreadCountInterval.value = null;
+    GlobalEmitter.off(BATTERY_SAVER_CHANGED_EVENT, onBatterySaverPrefsChangedShell);
+    LiveTransport.off("disconnected", onWsShellDisconnected);
+    LiveTransport.off("connected", onWsShellConnected);
+    LiveTransport.off("ready", onLiveTransportReady);
+    LiveTransport.off("queue_expired", onLiveQueueExpired);
+    LiveTransport.off("transport_fallback", onTransportFallback);
+    if (wsLiveSyncHandle.value) {
+        wsLiveSyncHandle.value.dispose();
+        wsLiveSyncHandle.value = null;
+    }
+    unregisterShellWsHandlers();
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHING_START, onIdentitySwitchingStartShell);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT, onIdentitySwitchingAbortShell);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED_APPLY, onIdentitySwitchedApplyShell);
+    GlobalEmitter.off(EMITTER_EVENTS.SYNC_PROPAGATION_NODE, onSyncPropagationNodeShell);
+    GlobalEmitter.off(EMITTER_EVENTS.CONFIG_UPDATED, onConfigUpdatedExternally);
+    GlobalEmitter.off(EMITTER_EVENTS.KEYBOARD_SHORTCUT, onKeyboardShortcutShell);
+    GlobalEmitter.off(EMITTER_EVENTS.BLOCK_STATUS_CHANGED, onBlockStatusChangedShell);
+    GlobalEmitter.off(EMITTER_EVENTS.SHOW_CHANGELOG, onShowChangelogShell);
+    GlobalEmitter.off(EMITTER_EVENTS.SHOW_TUTORIAL, onShowTutorialShell);
+    GlobalEmitter.off(EMITTER_EVENTS.TUTORIAL_FINISHED, onTutorialFinishedShell);
+    GlobalEmitter.off(EMITTER_EVENTS.CHANGELOG_CLOSED, onChangelogClosedShell);
+    GlobalEmitter.off(EMITTER_EVENTS.NOTIFICATIONS_CHANGED, updateUnreadConversationsCount);
+    GlobalEmitter.off("open-lxmf-qr", openLxmfQr);
+    GlobalEmitter.off("send-announce", sendAnnounce);
+    resetWsDisconnectBanner();
+    backendRestarting.value = false;
+    liveTransportReady.value = false;
+    useNetworkStore().liveTransportReady = false;
+    LiveTransport.destroy();
+}
+
+async function onRestartBackend() {
+    if (!window.desktop?.restartBackend) {
+        return;
+    }
+    backendRestarting.value = true;
+    try {
+        const result = await window.desktop.restartBackend();
+        if (!result?.ok) {
+            ToastUtils.error(result?.error || t("app.restart_backend_failed"));
+            return;
+        }
+        ToastUtils.info(t("app.restart_backend_started"));
+    } catch {
+        ToastUtils.error(t("app.restart_backend_failed"));
+    } finally {
+        backendRestarting.value = false;
+    }
+}
+
+function onOpenInterfacesForRecovery() {
+    router.push({
+        name: "interfaces",
+    });
+}
+
+function onOpenSettingsForRecovery() {
+    router.push({
+        name: "settings",
+    });
+}
+
+function onDismissLanBindNoAuthBanner() {
+    dismissLanBindNoAuthBanner();
+    lanBindNoAuthBannerDismissed.value = true;
+}
+
+function onDismissInsecureRemoteAccessBanner() {
+    dismissInsecureRemoteAccessBanner();
+    insecureRemoteAccessBannerDismissed.value = true;
+}
+
+function onOpenBackupsForRecovery() {
+    router.push({
+        name: "about",
+        hash: "#about-database-backups",
+    });
+}
+
+async function onAutoRecoverDatabase() {
+    if (databaseAutoRecovering.value) {
+        return;
+    }
+    if (!(await DialogUtils.confirm(t("about.auto_recover_confirm")))) {
+        return;
+    }
+    databaseAutoRecovering.value = true;
+    try {
+        const response = await window.api.post(apiPath("/database/auto-recover"), {
+            relaunch: true,
+        });
+        const strategy = response.data?.strategy;
+        const msg = response.data?.message;
+        if (strategy === "restore_backup") {
+            ToastUtils.success(msg || t("about.auto_recover_backup"));
+            if (response.data?.requires_relaunch) {
+                return;
+            }
+        } else if (strategy === "sqlite_recovery") {
+            ToastUtils.success(msg || t("about.recovery_complete"));
+            await onRecoverNetwork();
+        } else {
+            ToastUtils.error(msg || t("about.auto_recover_failed"));
+        }
+    } catch (e) {
+        const err = e.response?.data?.message || e.response?.data?.error || t("about.auto_recover_failed");
+        ToastUtils.error(err);
+    } finally {
+        databaseAutoRecovering.value = false;
+    }
+}
+
+function maybeNavigateNetworkRecovery() {
+    if (!useNetworkStore().networkDegraded || route?.name === "auth") {
+        return;
+    }
+    const loc = recoveryLocationForNetworkError(useNetworkStore().networkDegradedError);
+    if (!loc) {
+        return;
+    }
+    if (loc.name === "about" && route?.name === "about" && route?.hash === "#about-database-backups") {
+        return;
+    }
+    router.push(loc).catch(() => {});
+}
+
+async function onRecoverNetwork() {
+    if (networkRecovering.value) {
+        return;
+    }
+    networkRecovering.value = true;
+    try {
+        const response = await window.api.post(apiPath("/reticulum/recover"), {});
+        if (response.data?.status?.network_ready) {
+            useNetworkStore().networkDegraded = false;
+            useNetworkStore().networkDegradedError = null;
+            ToastUtils.success(response.data.message || t("app.network_recovered"));
+            return;
+        }
+        const err = response.data?.error || response.data?.message || t("app.network_recover_failed");
+        useNetworkStore().networkDegradedError = err;
+        ToastUtils.error(err);
+    } catch (e) {
+        const err = e.response?.data?.error || e.response?.data?.message || t("app.network_recover_failed");
+        useNetworkStore().networkDegradedError = err;
+        ToastUtils.error(err);
+    } finally {
+        networkRecovering.value = false;
+    }
+}
+
+async function onViewBackendCrashReport() {
+    if (!window.desktop?.openBackendCrashReport) {
+        return;
+    }
+    try {
+        const result = await window.desktop.openBackendCrashReport();
+        if (!result?.ok) {
+            ToastUtils.error(result?.error || t("app.view_backend_logs_failed"));
+        }
+    } catch {
+        ToastUtils.error(t("app.view_backend_logs_failed"));
+    }
+}
+
+async function resyncShellAfterWebsocketReconnect() {
+    const failed = [];
+    const step = async (name, fn) => {
+        try {
+            await fn();
+        } catch {
+            failed.push(name);
+        }
+    };
+    await step("authStatus", async () => {
+        const status = await fetchAuthStatus(window.api);
+        applyAuthStatusToStores(status);
+    });
+    await step("csrfToken", () => fetchCsrfToken(window.api));
+    await step("appInfo", () => getAppInfo());
+    await step("config", () => getConfig());
+    await step("blockedDestinations", () => getBlockedDestinations());
+    await step("keyboardShortcuts", () => getKeyboardShortcuts());
+    await step("ringtone", () => updateRingtonePlayer());
+    await step("telephoneStatus", () => updateTelephoneStatus());
+    await step("propagationStatus", () => updatePropagationNodeStatus());
+    if (failed.length) {
+        console.warn(`resync after websocket reconnect: failed steps: ${failed.join(", ")}`);
+    }
+    GlobalEmitter.emit(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, {
+        degraded: failed.length > 0,
+        failed,
+    });
+}
+
+function onIdentitySwitchingStartShell() {
+    isSwitchingIdentity.value = true;
+    setTimeout(() => {
+        if (isSwitchingIdentity.value) {
+            isSwitchingIdentity.value = false;
+        }
+    }, 45000);
+}
+
+function onIdentitySwitchingAbortShell() {
+    isSwitchingIdentity.value = false;
+}
+
+function onIdentitySwitchedApplyShell(payload) {
+    applyIdentitySwitched(payload).catch(() => {});
+}
+
+async function applyIdentitySwitched(json) {
+    const hash = json?.identity_hash;
+    const endSwitchUi = (aborted = false) => {
+        isSwitchingIdentity.value = false;
+        if (aborted) {
+            GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT);
+        }
+    };
+    if (hash == null || hash === "") {
+        endSwitchUi(true);
+        return;
+    }
+    const now = Date.now();
+    if (identitySwitchDedupeHash.value === hash && now - identitySwitchDedupeAt.value < 10000) {
+        endSwitchUi(false);
+        return;
+    }
+    identitySwitchDedupeHash.value = hash;
+    identitySwitchDedupeAt.value = now;
+    try {
+        if (json?.requires_reauth && useAuthStore().authEnabled) {
+            ToastUtils.info(t("identities.sign_in_after_switch"));
+            useAuthStore().authenticated = false;
+            try {
+                await fetchCsrfToken(window.api);
+            } catch {
+                // Next mutating request will refresh CSRF when auth completes.
+            }
+            if (route?.name !== "auth") {
+                router.push("/auth");
+            }
+            endSwitchUi(true);
+            return;
+        }
+        ToastUtils.success(t("identities.switched"));
+        resetDatabaseHealthWarningState();
+        if (wsLiveSyncHandle.value) {
+            wsLiveSyncHandle.value.clearCursor();
+        }
+        useUnreadStore().unreadConversationsCount = 0;
+        useUnreadStore().missedCallsCount = 0;
+        useUnreadStore().relayChatUnreadCount = 0;
+        useIdentityStore().blockedDestinations = [];
+        // Config merges keep stale keys from the old identity, and a
+        // pending interface-reload banner belongs to the old one too.
+        useConfigStore().resetConfig();
+        useInterfaceChangesStore().$reset();
+
+        // Drop device-global UI caches that must not follow the new identity.
+        clearMessagePanes();
+        try {
+            if (typeof window !== "undefined" && window.localStorage) {
+                window.localStorage.removeItem(STORAGE_KEYS.MICRON_EDITOR_CONTENT);
+            }
+        } catch {
+            // ignore
+        }
+        try {
+            await micronStorage.clearAll();
+        } catch {
+            // ignore
+        }
+        await getConfig();
+        await updateRingtonePlayer();
+        await getAppInfo();
+        await getBlockedDestinations();
+        updateTelephoneStatus();
+        updateUnreadConversationsCount();
+        updateRelayChatUnreadCount();
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, json);
+    } catch (e) {
+        console.error("applyIdentitySwitched failed", e);
+        ToastUtils.error(t("identities.failed_switch"));
+        endSwitchUi(true);
+        return;
+    }
+    endSwitchUi(false);
+}
+
+function onSyncPropagationNodeShell() {
+    syncPropagationNode();
+}
+
+function onKeyboardShortcutShell(action) {
+    handleKeyboardShortcut(action);
+}
+
+function onBlockStatusChangedShell() {
+    getBlockedDestinations();
+}
+
+function onShowChangelogShell() {
+    changelogModal.value?.show();
+}
+
+function onShowTutorialShell() {
+    skipChangelogAfterTutorial.value = false;
+    tutorialModal.value?.show();
+}
+
+function onTutorialFinishedShell() {
+    skipChangelogAfterTutorial.value = true;
+}
+
+function onChangelogClosedShell() {
+    maybeShowChannelPrompt();
+}
+
+function maybeShowAndroidStorageUpgrade() {
+    const prompt = androidStorageUpgradePrompt.value;
+    if (!prompt || typeof prompt.showUpgrade !== "function") {
+        return false;
+    }
+    return prompt.showUpgrade();
+}
+
+async function maybeShowPostInstallPrompt() {
+    const host = postInstallPromptHost.value;
+    if (!host || typeof host.showNext !== "function") {
+        return false;
+    }
+    return host.showNext();
+}
+
+function onAndroidStorageUpgradeCompleted() {
+    // prompt handles restart when user copies to external storage
+}
+
+function updateUnreadConversationsCount() {
+    if (_unreadCountTimeout) {
+        clearTimeout(_unreadCountTimeout);
+    }
+    _unreadCountTimeout = setTimeout(async () => {
+        try {
+            const response = await notificationsApi.listNotifications({
+                params: {
+                    unread: true,
+                    limit: 1,
                 },
-                onReconnect: () => inst?.proxy.resyncShellAfterWebsocketReconnect(),
-            }),
-        };
-    },
-    data() {
-        return {
-            logoUrl,
-            DesktopUtils,
-            reloadInterval: null,
-            appInfoInterval: null,
-            unreadCountInterval: null,
-            liveTransportReady: false,
-            wsLiveSyncHandle: null,
-            lastAnnouncedTick: 0,
+            });
+            useUnreadStore().unreadConversationsCount = response.data?.lxmf_total_unread_count ?? 0;
+        } catch (e) {
+            if (!isRetryableHttpError(e)) {
+                console.error("Failed to update unread conversations count", e);
+            }
+        }
+    }, 300);
+}
 
-            isSidebarOpen: false,
-            isSidebarCollapsed: false,
-            isShowingMoreNav: false,
-            isSidebarNavEditing: false,
-            sidebarNavLayoutSaved: null,
-            sidebarNavLayoutDraft: null,
+function updateRelayChatUnreadCount() {
+    if (!rrcEnabled.value) {
+        useUnreadStore().relayChatUnreadCount = 0;
+        return;
+    }
+    if (_relayUnreadCountTimeout) {
+        clearTimeout(_relayUnreadCountTimeout);
+    }
+    _relayUnreadCountTimeout = setTimeout(async () => {
+        try {
+            const response = await window.api.get(apiPath("/rrc/hubs"));
+            const hubs = response.data?.hubs || [];
+            useUnreadStore().relayChatUnreadCount = countRelayMentions(hubs);
+        } catch (e) {
+            if (!isRetryableHttpError(e)) {
+                console.error("Failed to update relay chat mention count", e);
+            }
+        }
+    }, 300);
+}
 
-            isSwitchingIdentity: false,
-            shellRunning: false,
+function onConfigUpdatedExternally(newConfig) {
+    if (!newConfig || typeof newConfig !== "object") {
+        return;
+    }
+    useConfigStore().mergeConfig(newConfig);
+    config.value = newConfig;
+    displayName.value = newConfig.display_name;
+}
 
-            displayName: "Anonymous Peer",
-            identitySaveTimer: null,
-            config: null,
-            appInfo: null,
-            bootVersionSignature: null,
-            hasCheckedForModals: false,
-            skipChangelogAfterTutorial: false,
-            lanBindNoAuthBannerDismissed: isLanBindNoAuthBannerDismissed(),
-            insecureRemoteAccessBannerDismissed: isInsecureRemoteAccessBannerDismissed(),
+function applyAppearanceThemeFromConfig(config) {
+    applyAppearanceTheme(config, {
+        prefersDark: systemPrefersDark.value,
+    });
+    applyFontConfig(config);
+}
 
-            showLxmfQr: false,
-            lxmfQrDataUrl: null,
+function applyShellAppearance() {
+    if (typeof document === "undefined") {
+        return;
+    }
+    const glassOn = config.value?.ui_glass_enabled !== false;
+    document.documentElement.dataset.uiGlass = glassOn ? "1" : "0";
+}
 
-            activeCall: null,
-            propagationNodeStatus: null,
-            // null | "success" | "error" - transient result badge on the sync icon
-            propagationSyncResult: null,
-            isCallEnded: false,
-            wasDeclined: false,
-            lastCall: null,
-            voicemailStatus: null,
-            isMicMuting: false,
-            isSpeakerMuting: false,
-            endedTimeout: null,
-            ringtonePlayer: null,
-            ringtoneAutoplayBlocked: false,
-            toneGenerator: new ToneGenerator(),
-            isFetchingRingtone: false,
-            initiationStatus: null,
-            initiationTargetHash: null,
-            initiationTargetName: null,
-            isCallWindowOpen: false,
+function getHashPopoutValue() {
+    const hash = window.location.hash || "";
+    const match = hash.match(/popout=([^&]+)/);
+    return match ? decodeURIComponent(match[1]) : null;
+}
 
-            backendRestarting: false,
-            networkRecovering: false,
-            databaseAutoRecovering: false,
-            userInitiatedPropagationSync: false,
+function registerShellWsHandlers() {
+    unregisterShellWsHandlers();
+    const handlers = getShellWsHandlers();
+    for (const [type, handler] of Object.entries(handlers)) {
+        const bound = (payload) => handler(payload);
+        onWsEvent(type, bound);
+        shellWsHandlerCleanups.value.push(() => offWsEvent(type, bound));
+    }
+}
 
-            identitySwitchDedupeHash: null,
-            identitySwitchDedupeAt: 0,
-            shellWsHandlerCleanups: [],
-            multiSessionWarningActive: false,
-            systemPrefersDark: systemPrefersDark(),
-            unsubscribeSystemTheme: null,
-        };
-    },
-    computed: {
-        ...mapStores(useAuthStore),
-        showMainShell() {
-            if (!useAuthStore().authSessionResolved) {
-                return false;
+function handleActiveSessionsUpdated(json) {
+    const count = Number(json?.count ?? 0);
+    const warningEnabled =
+        json?.warning_enabled !== undefined
+            ? json.warning_enabled !== false
+            : config.value?.multi_session_warning_enabled !== false;
+    const decision = shouldShowMultiSessionToast(
+        count,
+        warningEnabled,
+        multiSessionWarningActive.value,
+        json?.sessions
+    );
+    multiSessionWarningActive.value = decision.warned;
+    if (decision.show) {
+        ToastUtils.warning(
+            t("app.multi_session_warning", {
+                count,
+            })
+        );
+    }
+}
+
+function unregisterShellWsHandlers() {
+    for (const cleanup of shellWsHandlerCleanups.value) {
+        cleanup();
+    }
+    shellWsHandlerCleanups.value = [];
+}
+
+function getShellWsHandlers() {
+    return {
+        error: (json) => {
+            const code = json?.code;
+            if (code === "auth_required") {
+                useAuthStore().authenticated = false;
+                if (route?.name !== "auth") {
+                    router.push("/auth");
+                }
+                ToastUtils.error(t("app.live_auth_required"));
+                return;
             }
-            if (this.$route?.name === "auth") {
-                return false;
+            if (code === "rate_limited") {
+                ToastUtils.warning(json?.message || t("app.live_rate_limited"));
+                return;
             }
-            if (!useAuthStore().authEnabled) {
-                return true;
+            if (code === "config_set_failed") {
+                ToastUtils.error(t("common.save_failed"));
+                return;
             }
-            return useAuthStore().authenticated;
-        },
-        fatalError() {
-            return fatalErrorState.active;
-        },
-        currentPopoutType() {
-            if (this.$route?.meta?.popoutType) {
-                return this.$route.meta.popoutType;
+            if (json?.message) {
+                ToastUtils.warning(String(json.message));
             }
-            return this.$route?.query?.popout ?? this.getHashPopoutValue();
         },
-        isPopoutMode() {
-            return this.currentPopoutType != null;
-        },
-        sidebarDisplayVersion() {
-            const info = this.appInfo || {};
-            if (info.display_version) {
-                return info.display_version;
+        "config.set": (json) => {
+            if (json?.status === "success" && json?.request_id && _pendingConfigSet) {
+                const pending = _pendingConfigSet;
+                if (pending.requestId === json.request_id) {
+                    pending.resolve(true);
+                    _pendingConfigSet = null;
+                }
             }
-            const base = info.version || "";
-            if (info.is_dev_build && base && !String(base).endsWith("-dev")) {
-                return `${base}-dev`;
+        },
+        [WS_EVENTS.CONFIG]: (json) => {
+            const next = json?.config;
+            if (next && typeof next === "object") {
+                useConfigStore().mergeConfig(next);
+                config.value = next;
+                displayName.value = next.display_name;
+                LiveTransport.configure({
+                    mode: next.live_transport_mode || "auto",
+                });
             }
-            return base;
         },
-        sidebarVersionLabel() {
-            const version = this.sidebarDisplayVersion;
-            if (!version) {
-                return "";
+        [WS_EVENTS.APP_SESSIONS_UPDATED]: (json) => {
+            handleActiveSessionsUpdated(json);
+        },
+        [WS_EVENTS.KEYBOARD_SHORTCUTS]: (json) => {
+            KeyboardShortcuts.setShortcuts(json.shortcuts);
+        },
+        announced: (json) => {
+            applyAnnouncedEvent(json);
+        },
+        telephone_ringing: (json) => {
+            if (config.value?.do_not_disturb_enabled) {
+                return;
             }
-            const label = this.$t("about.version", { version });
-            const short =
-                this.appInfo?.git_commit_short ||
-                (this.appInfo?.git_commit ? String(this.appInfo.git_commit).slice(0, 7) : "");
-            if (this.appInfo?.is_dev_build && short) {
-                return `${label} ${short}`;
+            if (
+                (config.value?.telephone_allow_calls_from_contacts_only || config.value?.block_all_from_strangers) &&
+                !json.is_contact
+            ) {
+                return;
             }
-            return label;
-        },
-        sidebarChannel() {
-            return normalizeReleaseChannel(this.appInfo?.build_channel);
-        },
-        sidebarChannelLabel() {
-            if (!this.appInfo?.version) {
-                return "";
+            if (initiationStatus.value) {
+                return;
             }
-            return this.$t(channelLabelKey(this.sidebarChannel));
+            NotificationUtils.showIncomingCallNotification(json.remote_identity_name || json.remote_identity_hash);
+            updateTelephoneStatus();
+            playRingtone();
         },
-        sidebarChannelBadgeClass() {
-            return channelBadgeClass(this.sidebarChannel);
+        telephone_missed_call: (json) => {
+            NotificationUtils.showMissedCallNotification(json.remote_identity_name || json.remote_identity_hash);
+            updateTelephoneStatus();
         },
-        sidebarVersionTitle() {
-            const base = this.sidebarVersionLabel;
-            const channel = this.sidebarChannelLabel;
-            if (base && channel) {
-                return `${base} (${channel})`;
+        telephone_initiation_status: (json) => {
+            initiationStatus.value = json.status;
+            initiationTargetHash.value = json.target_hash;
+            initiationTargetName.value = json.target_name;
+            if (initiationStatus.value === "Ringing...") {
+                if (config.value?.telephone_tone_generator_enabled) {
+                    toneGenerator.value.setVolume(config.value.telephone_tone_generator_volume);
+                    toneGenerator.value.playRingback();
+                }
+            } else if (initiationStatus.value === null) {
+                toneGenerator.value.stop();
             }
-            return base;
         },
-        unreadConversationsCount() {
-            return useUnreadStore().unreadConversationsCount;
+        new_voicemail: (json) => {
+            NotificationUtils.showNewVoicemailNotification(json.remote_identity_name || json.remote_identity_hash);
+            updateTelephoneStatus();
         },
-        relayChatUnreadCount() {
-            return useUnreadStore().relayChatUnreadCount;
-        },
-        missedCallsCount() {
-            return useUnreadStore().missedCallsCount;
-        },
-        rrcEnabled() {
-            return useConfigStore().config?.rrc_enabled !== false;
-        },
-        rawVisibleNavItems() {
-            return listNavItems().filter((item) => !item.action && this.isNavItemVisible(item));
-        },
-        rawTopNavItems() {
-            return listNavItems().filter((item) => this.isNavItemVisible(item));
-        },
-        topNavItems() {
-            void topNavLayoutState.itemIds;
-            return orderedTopNavItems(this.rawTopNavItems, topNavLayoutState.itemIds);
-        },
-        activeNavLayout() {
-            if (this.isSidebarNavEditing && this.sidebarNavLayoutDraft) {
-                return this.sidebarNavLayoutDraft;
+        telephone_call_established: () => {
+            stopRingtone();
+            ringtonePlayer.value = null;
+            toneGenerator.value.stop();
+            NotificationUtils.cancelIncomingCallNotification();
+            updateTelephoneStatus();
+            // Ensure CallPage is mounted so Android native audio / web
+            // audio can attach after answer from overlay or notification.
+            if (route?.name !== "call" || route?.query?.tab !== "phone") {
+                router.push({
+                    name: "call",
+                    query: {
+                        tab: "phone",
+                    },
+                });
             }
-            return this.sidebarNavLayoutSaved;
         },
-        navLayoutView() {
-            return applyNavLayout(this.rawVisibleNavItems, this.activeNavLayout, {
-                includeEmptyGroups: this.isSidebarNavEditing && this.useGroupedAppSidebar,
+        telephone_call_ended: async () => {
+            stopRingtone();
+            NotificationUtils.cancelIncomingCallNotification();
+            ringtonePlayer.value = null;
+            if (config.value?.telephone_tone_generator_enabled) {
+                toneGenerator.value.setVolume(config.value.telephone_tone_generator_volume);
+                toneGenerator.value.playBusyTone();
+            }
+            await updateTelephoneStatus({
+                forceHistoryRefresh: true,
             });
         },
-        visibleNavItems() {
-            if (!this.useGroupedAppSidebar) {
-                return orderItemsByLayout(this.rawVisibleNavItems, this.activeNavLayout);
+        blocked_destinations: (json) => {
+            useIdentityStore().blockedDestinations = json.blocked_destinations || [];
+        },
+        [WS_EVENTS.RRC_MESSAGE]: (json) => {
+            if (json.mention || json.message?.mention) {
+                updateRelayChatUnreadCount();
             }
-            const view = this.navLayoutView;
-            return [...view.primaryGroups.flatMap((group) => group.items), ...view.moreItems];
         },
-        moreNavItems() {
-            return this.navLayoutView.moreItems;
+        [WS_EVENTS.RRC_CHANGE]: () => {
+            updateRelayChatUnreadCount();
         },
-        primaryNavGroups() {
-            return this.navLayoutView.primaryGroups;
-        },
-        useGroupedAppSidebar() {
-            const layout = this.config?.app_sidebar_layout;
-            return layout !== "classic";
-        },
-        commandPaletteTitle() {
-            return this.$t("command_palette.open_hint");
-        },
-        lastAnnouncedSidebarLabel() {
-            if (!this.config?.last_announced_at) {
-                return "";
+        [WS_EVENTS.LXMF_DELIVERY]: async (json) => {
+            if (json.sieve_suppress_notifications) {
+                return;
             }
-            void this.lastAnnouncedTick;
-            return this.formatSecondsAgo(this.config.last_announced_at);
+            const lxmfMessage = json.lxmf_message;
+            const isIncoming = lxmfMessage?.is_incoming === true;
+            const userFacing = isUserFacingLxmfDeliveryMessage(lxmfMessage);
+            const sourceHash = deliverySourceHash(json);
+            const openHashes = listOpenDestinationHashes();
+            const sourceOpen = openHashes.includes(String(sourceHash || "").toLowerCase());
+            // Minimized desktop windows often keep hasFocus true while
+            // visibilityState is hidden. Require both for "in foreground".
+            const hasFocus =
+                typeof document !== "undefined" ? document.visibilityState !== "hidden" && document.hasFocus() : true;
+            const policyBase = {
+                isIncoming,
+                sieveSuppress: Boolean(json.sieve_suppress_notifications),
+                dnd: Boolean(config.value?.do_not_disturb_enabled),
+                hasFocus,
+                openDestinationHashes: openHashes,
+                sourceHash,
+                userFacing,
+            };
+
+            // DND suppresses OS notifications and sound only. Unread badge must
+            // still refresh so the Messages nav does not freeze while DND is on.
+            if (isIncoming && userFacing && !sourceOpen) {
+                updateUnreadConversationsCount();
+            }
+            let playedNotificationSound = false;
+            if (shouldPlayMessageSound(policyBase)) {
+                playedNotificationSound = await NotificationSoundUtils.play(config.value);
+            }
+            if (shouldShowOsMessageNotification(policyBase)) {
+                NotificationUtils.showNewMessageNotification(
+                    json.remote_identity_name,
+                    lxmfMessage?.content || lxmfMessage?.title || "",
+                    playedNotificationSound,
+                    sourceHash
+                );
+            }
         },
-        propagationSyncOverlayIcon() {
-            if (this.isSyncingPropagationNode) {
-                return "sync";
+        [WS_EVENTS.LXM_INGEST_URI_RESULT]: async (json) => {
+            const handled = await handleLxmIngestUriResult(json, {
+                router: router,
+                toast: ToastUtils,
+            });
+            if (handled) {
+                return;
             }
-            if (this.propagationSyncResult === "success") {
-                return "check-circle";
+            if (json.status === "success") {
+                ToastUtils.success(json.message);
+            } else if (json.status === "error") {
+                ToastUtils.error(json.message);
+            } else if (json.status === "warning") {
+                ToastUtils.warning(json.message);
+            } else {
+                ToastUtils.info(json.message);
             }
-            if (this.propagationSyncResult === "error") {
-                return "alert-circle";
-            }
-            return "sync";
         },
-        isSyncingPropagationNode() {
-            // Only treat sync as "running" in the chrome when the user started it.
-            // Background auto-sync must not keep the header spinner forever.
-            if (!this.userInitiatedPropagationSync) {
-                return false;
+        database_health_warning: (json) => {
+            showDatabaseHealthIssuesToastIfNeeded(json.issues, ToastUtils);
+        },
+        health_warning: (json) => {
+            handleHealthWarningPayload(json, ToastUtils);
+        },
+        identity_switched: async (json) => {
+            await applyIdentitySwitched(json);
+        },
+        [WS_EVENTS.RNCP_RECEIVE_COMPLETED]: (json) => {
+            if (route?.name !== "rncp") {
+                const detail =
+                    json.status === "completed" && json.saved_path ? json.saved_path : json.error || json.status || "";
+                if (json.status === "completed") {
+                    ToastUtils.success(`${t("rncp.received_file")}${detail ? ": " + detail : ""}`);
+                    if (DesktopUtils.isDesktop()) {
+                        DesktopUtils.showNotification(t("rncp.received_file"), detail || "");
+                    }
+                } else {
+                    ToastUtils.error(`${t("rncp.receive_failed")}${detail ? ": " + detail : ""}`);
+                }
             }
-            return [
+        },
+    };
+}
+
+async function getAppInfo() {
+    try {
+        const response = await window.api.get(apiPath("/app/info"));
+        const info = response.data.app_info;
+        // A backend restart into a different build leaves cached shell
+        // assets stale. Reload once rather than run a mixed-version UI.
+        const signature = info ? `${info.version || ""}|${info.git_commit || ""}` : "";
+        if (signature && bootVersionSignature.value == null) {
+            bootVersionSignature.value = signature;
+        } else if (signature && signature !== bootVersionSignature.value) {
+            if (!sessionStorage.getItem("meshchatx.version_reload")) {
+                sessionStorage.setItem("meshchatx.version_reload", "1");
+                window.location.reload();
+                return;
+            }
+        }
+        appInfo.value = info;
+
+        // Gate features that need a newer backend - hide/disable UI
+        // for capabilities absent from older backends.
+        if (info) {
+            useConfigStore().backendCapabilities = info.capabilities || {};
+            useConfigStore().backendApiVersion = info.api_version ?? 1;
+        }
+        showDatabaseHealthIssuesToastIfNeeded(appInfo.value.database_health_issues, ToastUtils);
+
+        // check URL params for modal triggers
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has("show-guide")) {
+            tutorialModal.value.show();
+            // remove param from URL
+            urlParams.delete("show-guide");
+            const newUrl = window.location.pathname + (urlParams.toString() ? `?${urlParams.toString()}` : "");
+            window.history.replaceState({}, "", newUrl);
+        } else if (urlParams.has("changelog")) {
+            if (!tutorialModal.value?.visible) {
+                changelogModal.value.show();
+            }
+            // remove param from URL
+            urlParams.delete("changelog");
+            const newUrl = window.location.pathname + (urlParams.toString() ? `?${urlParams.toString()}` : "");
+            window.history.replaceState({}, "", newUrl);
+        } else if (!hasCheckedForModals.value) {
+            // check if we should show tutorial or changelog (only on first load)
+            hasCheckedForModals.value = true;
+            if (appInfo.value && !appInfo.value.tutorial_seen) {
+                tutorialModal.value.show();
+            } else if (maybeShowAndroidStorageUpgrade()) {
+                // upgrade prompt for existing internal-storage installs
+            } else if (await maybeShowPostInstallPrompt()) {
+                // registry prompts for existing users (bump revision to re-show)
+            } else if (
+                appInfo.value &&
+                !skipChangelogAfterTutorial.value &&
+                appInfo.value.changelog_seen_version !== "999.999.999" &&
+                appInfo.value.changelog_seen_version !== appInfo.value.version
+            ) {
+                // never stack the changelog over a tutorial that is
+                // already on screen. It wins the next check instead
+                if (tutorialModal.value?.visible) {
+                    return;
+                }
+                // show changelog if version changed and not silenced forever
+                changelogModal.value.show();
+            } else if (maybeShowChannelPrompt()) {
+                // Testing/Beta one-time prompt after changelog
+            }
+        }
+    } catch (e) {
+        // do nothing if failed to load app info
+        console.log(e);
+    }
+}
+
+function maybeShowChannelPrompt() {
+    if (!shouldShowChannelPrompt(appInfo.value)) {
+        return false;
+    }
+    const modal = channelPromptModal.value;
+    if (!modal || typeof modal.show !== "function") {
+        return false;
+    }
+    return modal.show(appInfo.value) === true;
+}
+
+async function getConfig() {
+    try {
+        const response = await window.api.get(apiPath("/config"));
+        const next = response.data?.config;
+        if (next && typeof next === "object") {
+            useConfigStore().mergeConfig(next);
+            config.value = next;
+            displayName.value = next.display_name;
+        }
+    } catch (e) {
+        // do nothing if failed to load config
+        console.log(e);
+    }
+}
+
+function applyAnnouncedEvent(json) {
+    const identityHash = typeof json?.identity_hash === "string" ? json.identity_hash : "";
+    if (identityHash && config.value?.identity_hash && identityHash !== config.value.identity_hash) {
+        return;
+    }
+    const raw = json?.last_announced_at;
+    if (raw != null && raw !== "") {
+        const ts = Number(raw);
+        if (config.value && Number.isFinite(ts)) {
+            useConfigStore().mergeConfig({
+                last_announced_at: ts,
+            });
+            config.value = {
+                ...config.value,
+                last_announced_at: ts,
+            };
+            return;
+        }
+    }
+    getConfig();
+}
+
+async function getBlockedDestinations() {
+    try {
+        const response = await window.api.get(apiPath("/blocked-destinations"));
+        useIdentityStore().blockedDestinations = response.data.blocked_destinations || [];
+    } catch (e) {
+        console.log("Failed to load blocked destinations:", e);
+    }
+}
+
+async function getKeyboardShortcuts() {
+    LiveTransport.send(
+        JSON.stringify({
+            type: "keyboard_shortcuts.get",
+        })
+    );
+}
+
+async function sendAnnounce() {
+    try {
+        await window.api.post(apiPath("/announce"));
+        ToastUtils.success(t("app.announce_sent"));
+    } catch (e) {
+        ToastUtils.error(t("app.failed_announce"));
+        console.log(e);
+    }
+    await getConfig();
+}
+
+async function copyValue(value, label) {
+    if (!value) return;
+    try {
+        await navigator.clipboard.writeText(value);
+        ToastUtils.success(`${label} copied`);
+    } catch {
+        ToastUtils.success(value);
+    }
+}
+
+async function openLxmfQr() {
+    if (!config.value?.lxmf_address_hash) return;
+    try {
+        const uri = getMyIdentityUri();
+        lxmfQrDataUrl.value = await QRCode.toDataURL(uri, {
+            margin: 1,
+            scale: 6,
+        });
+        showLxmfQr.value = true;
+    } catch {
+        ToastUtils.error(t("common.error"));
+    }
+}
+
+function getMyIdentityUri() {
+    if (!config.value?.lxmf_address_hash) return null;
+    const publicKey = config.value?.identity_public_key;
+    // Bare hash when the pubkey is unknown: lxmf:// is not accepted
+    // by every LXMF client, while the 32-hex form is.
+    return publicKey ? `lxma://${config.value.lxmf_address_hash}:${publicKey}` : config.value.lxmf_address_hash;
+}
+
+async function copyIdentityUri() {
+    const uri = getMyIdentityUri();
+    if (!uri) return;
+    await copyValue(uri, "Identity URI");
+}
+
+async function updateConfig(config, label = null) {
+    try {
+        if (window.api?.patch) {
+            const next = await patchServerConfig(config, window.api);
+            useConfigStore().mergeConfig(next);
+            config.value = {
+                ...config.value,
+                ...next,
+            };
+        } else {
+            const requestId = `cfg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const ok = await new Promise((resolve) => {
+                const timer = setTimeout(() => {
+                    if (_pendingConfigSet?.requestId === requestId) {
+                        _pendingConfigSet = null;
+                    }
+                    resolve(false);
+                }, 8000);
+                _pendingConfigSet = {
+                    requestId,
+                    resolve: (value) => {
+                        clearTimeout(timer);
+                        resolve(value);
+                    },
+                };
+                LiveTransport.sendQueued(
+                    JSON.stringify({
+                        type: "config.set",
+                        config: config,
+                        request_id: requestId,
+                    })
+                );
+            });
+            if (!ok) {
+                throw new Error("config.set failed or timed out");
+            }
+            useConfigStore().mergeConfig(config);
+            config.value = {
+                ...config.value,
+                ...config,
+            };
+        }
+        if (label) {
+            ToastUtils.success(
+                t("app.setting_auto_saved", {
+                    label: t(`app.${label.toLowerCase().replace(/ /g, "_")}`),
+                })
+            );
+        }
+    } catch (e) {
+        console.error(e);
+        if (label) {
+            ToastUtils.error(t("common.save_failed"));
+        }
+    }
+}
+
+function onDisplayNameUpdate(value) {
+    displayName.value = value;
+    if (!String(value ?? "").trim()) {
+        // An empty field is a step towards typing a new name. Saving
+        // it would report a save that changed nothing.
+        if (identitySaveTimer.value != null) {
+            clearTimeout(identitySaveTimer.value);
+            identitySaveTimer.value = null;
+        }
+        return;
+    }
+    scheduleIdentitySave();
+}
+
+function scheduleIdentitySave() {
+    if (identitySaveTimer.value != null) {
+        clearTimeout(identitySaveTimer.value);
+    }
+    identitySaveTimer.value = setTimeout(() => {
+        identitySaveTimer.value = null;
+        void saveIdentitySettings();
+    }, IDENTITY_SAVE_DEBOUNCE_MS);
+}
+
+function flushIdentitySave() {
+    if (identitySaveTimer.value != null) {
+        clearTimeout(identitySaveTimer.value);
+        identitySaveTimer.value = null;
+    }
+    if (!String(displayName.value ?? "").trim()) {
+        // Leaving the field empty restores the saved name and says
+        // so, instead of silently reverting after a claimed save.
+        displayName.value = config.value?.display_name ?? "";
+        ToastUtils.info(t("app.display_name_required"));
+        return;
+    }
+    void saveIdentitySettings();
+}
+
+async function saveIdentitySettings() {
+    const nextName = displayName.value;
+    const currentName = config.value?.display_name ?? "";
+    if (String(nextName) === String(currentName)) {
+        return;
+    }
+    if (!String(nextName ?? "").trim()) {
+        return;
+    }
+    await updateConfig(
+        {
+            display_name: nextName,
+        },
+        "display_name_placeholder"
+    );
+}
+
+async function onAnnounceIntervalSecondsChange() {
+    await updateConfig(
+        {
+            auto_announce_interval_seconds: config.value.auto_announce_interval_seconds,
+        },
+        "announce_interval"
+    );
+}
+
+async function onAnnounceIntervalChange(seconds) {
+    if (!config.value) {
+        return;
+    }
+    config.value.auto_announce_interval_seconds = seconds;
+    await onAnnounceIntervalSecondsChange();
+}
+
+async function toggleTheme() {
+    if (!config.value) {
+        return;
+    }
+    const nextTheme = isDarkTheme.value ? "light" : "dark";
+    config.value.theme = nextTheme;
+    await updateConfig(
+        {
+            theme: nextTheme,
+        },
+        "theme"
+    );
+}
+
+async function applyLocale(langCode) {
+    if (!langCode) {
+        return;
+    }
+    const ok = await setLocale(i18n, langCode);
+    if (!ok) {
+        await setLocale(i18n, "en");
+    }
+}
+
+async function onLanguageChange(langCode) {
+    const code = normalizeUiLocaleCode(langCode);
+    // Switch UI first so a slow or failed PATCH cannot leave the shell stuck on English.
+    await applyLocale(code);
+    await updateConfig(
+        {
+            language: code,
+        },
+        "language"
+    );
+}
+
+async function composeNewMessage() {
+    // go to messages route
+    await router.push({
+        name: "messages",
+    });
+
+    // emit global event handled by MessagesPage
+    GlobalEmitter.emit(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE);
+}
+
+function emitPropagationSyncState() {
+    GlobalEmitter.emit(EMITTER_EVENTS.PROPAGATION_SYNC_STATE, {
+        syncing: isSyncingPropagationNode.value,
+        result: propagationSyncResult.value,
+    });
+}
+
+function markPropagationSyncResult(result) {
+    propagationSyncResult.value = result;
+    if (_propagationSyncResultTimer != null) {
+        clearTimeout(_propagationSyncResultTimer);
+    }
+    _propagationSyncResultTimer = setTimeout(() => {
+        propagationSyncResult.value = null;
+        _propagationSyncResultTimer = null;
+        emitPropagationSyncState();
+    }, 8000);
+    emitPropagationSyncState();
+}
+
+async function syncPropagationNode() {
+    const propagationSyncToastKey = "propagation-sync-status";
+    // ask to stop syncing if already syncing
+    if (isSyncingPropagationNode.value) {
+        if (await DialogUtils.confirm(t("app.stop_sync_confirm"))) {
+            await stopSyncingPropagationNode();
+        }
+        return;
+    }
+    userInitiatedPropagationSync.value = true;
+
+    // request sync
+    try {
+        const preferredHash = config.value?.lxmf_preferred_propagation_node_destination_hash;
+        if (preferredHash) {
+            // Best-effort path priming. /sync also requests a path.
+            // Do not abort sync if this POST fails (stale CSRF / brief offline
+            // after a backgrounded web tab).
+            try {
+                await postRequestPath(window.api, preferredHash);
+            } catch {
+                // continue to sync
+            }
+        }
+        await window.api.post(apiPath("/lxmf/propagation-node/sync"));
+    } catch (e) {
+        userInitiatedPropagationSync.value = false;
+        markPropagationSyncResult("error");
+        const errorMessage = e.response?.data?.message ?? e.response?.data?.error ?? t("app.sync_error_generic");
+        if (e.response?.data?.code === "propagation_node_not_configured") {
+            ToastUtils.show(errorMessage, "error", 8000, "propagation-node-not-configured", {
+                label: t("common.configure"),
+                handler: () =>
+                    router.push({
+                        name: "propagation-nodes",
+                    }),
+            });
+        } else {
+            ToastUtils.error(errorMessage);
+        }
+        return;
+    }
+    await updatePropagationNodeStatus();
+
+    // Guard to prevent overlapping poll calls
+    _isPropagationSyncPolling = false;
+    const pollStartedAt = Date.now();
+    const propagationSyncPollTimeoutMs = 120000;
+    const poll = async () => {
+        if (_isPropagationSyncPolling) return;
+        _isPropagationSyncPolling = true;
+        try {
+            await updatePropagationNodeStatus();
+            if (isSyncingPropagationNode.value) {
+                if (Date.now() - pollStartedAt > propagationSyncPollTimeoutMs) {
+                    if (_propagationSyncPollTimer != null) {
+                        clearInterval(_propagationSyncPollTimer);
+                        _propagationSyncPollTimer = null;
+                    }
+                    await stopSyncingPropagationNode();
+                    userInitiatedPropagationSync.value = false;
+                    markPropagationSyncResult("error");
+                    ToastUtils.error(
+                        t("app.sync_error", {
+                            status: propagationSyncStatusLabel("path_timeout"),
+                        })
+                    );
+                    return;
+                }
+                ToastUtils.loading(propagationSyncLiveToastMessage(), 0, propagationSyncToastKey);
+                return;
+            }
+            if (_propagationSyncPollTimer != null) {
+                clearInterval(_propagationSyncPollTimer);
+                _propagationSyncPollTimer = null;
+            }
+            userInitiatedPropagationSync.value = false;
+            ToastUtils.dismiss(propagationSyncToastKey);
+            const status = propagationNodeStatus.value?.state;
+            const messagesReceived = propagationNodeStatus.value?.messages_received ?? 0;
+            const messagesStored = propagationNodeStatus.value?.messages_stored ?? 0;
+            const deliveryConfirmations = propagationNodeStatus.value?.delivery_confirmations ?? 0;
+            const messagesHidden = propagationNodeStatus.value?.messages_hidden ?? 0;
+            if (status === "complete" || status === "idle") {
+                markPropagationSyncResult("success");
+                const base = t("app.sync_complete", {
+                    count: messagesReceived,
+                });
+                const details = `${messagesStored} stored, ${deliveryConfirmations} confirmations, ${messagesHidden} hidden`;
+                ToastUtils.success(`${base} (${details})`);
+            } else {
+                markPropagationSyncResult("error");
+                ToastUtils.error(
+                    t("app.sync_error", {
+                        status: propagationSyncStatusLabel(status),
+                    })
+                );
+            }
+        } finally {
+            _isPropagationSyncPolling = false;
+        }
+    };
+    if (isSyncingPropagationNode.value) {
+        ToastUtils.loading(propagationSyncLiveToastMessage(), 0, propagationSyncToastKey);
+        emitPropagationSyncState();
+        _propagationSyncPollTimer = setInterval(poll, 500);
+    } else {
+        userInitiatedPropagationSync.value = false;
+    }
+    await poll();
+}
+
+function propagationSyncStatusLabel(state) {
+    if (state == null || state === "") {
+        return t("app.propagation_sync_state.unknown");
+    }
+    const key = `app.propagation_sync_state.${state}`;
+    const translated = t(key);
+    return translated !== key ? translated : t("app.propagation_sync_state.unknown");
+}
+
+function propagationSyncLiveToastMessage() {
+    const status = propagationNodeStatus.value?.state ?? "unknown";
+    const progress = Math.round(propagationNodeStatus.value?.progress ?? 0);
+    return t("app.propagation_sync_live", {
+        status: propagationSyncStatusLabel(status),
+        progress,
+    });
+}
+
+async function stopSyncingPropagationNode() {
+    const propagationSyncToastKey = "propagation-sync-status";
+    try {
+        await window.api.post(apiPath("/lxmf/propagation-node/stop-sync"));
+    } catch {
+        // do nothing on error
+    }
+    if (_propagationSyncPollTimer != null) {
+        clearInterval(_propagationSyncPollTimer);
+        _propagationSyncPollTimer = null;
+    }
+    // Clear the polling guard flag
+    _isPropagationSyncPolling = false;
+    userInitiatedPropagationSync.value = false;
+    ToastUtils.dismiss(propagationSyncToastKey);
+    await updatePropagationNodeStatus();
+}
+
+async function cancelInboundDeliveries() {
+    const count = inboundDeliveryCount.value;
+    if (count <= 0) {
+        return;
+    }
+    if (
+        !(await DialogUtils.confirm(
+            t("app.cancel_inbound_confirm", {
+                count,
+            })
+        ))
+    ) {
+        return;
+    }
+    try {
+        const response = await window.api.post(apiPath("/lxmf/propagation-node/cancel-inbound"), {});
+        const cancelled = response?.data?.cancelled ?? 0;
+        ToastUtils.success(
+            t("app.cancel_inbound_done", {
+                count: cancelled,
+            })
+        );
+        if (response?.data?.inbound_deliveries) {
+            propagationNodeStatus.value = {
+                ...(propagationNodeStatus.value || {}),
+                inbound_delivery_count: response.data.inbound_delivery_count ?? 0,
+                inbound_deliveries: response.data.inbound_deliveries,
+            };
+        } else {
+            await updatePropagationNodeStatus();
+        }
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message ?? t("app.cancel_inbound_failed"));
+    }
+}
+
+async function updatePropagationNodeStatus() {
+    try {
+        const response = await window.api.get(apiPath("/lxmf/propagation-node/status"));
+        propagationNodeStatus.value = response.data.propagation_node_status;
+        const state = propagationNodeStatus.value?.state;
+        if (
+            userInitiatedPropagationSync.value &&
+            state &&
+            ![
                 "path_requested",
                 "link_establishing",
                 "link_established",
                 "request_sent",
                 "receiving",
                 "response_received",
-            ].includes(this.propagationNodeStatus?.state);
-        },
-        inboundDeliveryCount() {
-            const count = this.propagationNodeStatus?.inbound_delivery_count;
-            return Number.isFinite(Number(count)) ? Math.max(0, Number(count)) : 0;
-        },
-        activeCallTab() {
-            return useConfigStore().activeCallTab;
-        },
-        showWsDisconnectedBanner() {
-            return this.shellRunning && this.wsDisconnected && this.$route?.name !== "auth";
-        },
-        backendOfflineBannerLabel() {
-            const duration = this.wsDisconnectedDurationText;
-            const durationSuffix = duration ? ` · ${duration}` : "";
-            if (this.backendProcessExited) {
-                const code =
-                    this.backendExitCode != null && this.backendExitCode !== "" ? ` (${this.backendExitCode})` : "";
-                return `${this.$t("app.backend_process_stopped")}${code}${durationSuffix}`;
-            }
-            return `${this.$t("app.backend_disconnected")}${durationSuffix}`;
-        },
-        showBackendRecoveryActions() {
-            return (
-                this.showWsDisconnectedBanner &&
-                this.backendProcessExited &&
-                DesktopUtils.isDesktop() &&
-                typeof window.desktop?.restartBackend === "function"
-            );
-        },
-        showNetworkDegradedBanner() {
-            return Boolean(useNetworkStore().networkDegraded) && this.$route?.name !== "auth";
-        },
-        showNetworkStartingBanner() {
-            return (
-                Boolean(useNetworkStore().networkStarting) &&
-                !useNetworkStore().networkDegraded &&
-                !useNetworkStore().networkReady &&
-                this.$route?.name !== "auth"
-            );
-        },
-        showLanBindNoAuthBanner() {
-            return shouldShowLanBindNoAuthBanner({
-                dismissed: this.lanBindNoAuthBannerDismissed,
-                isDesktop: DesktopUtils.isDesktop(),
-                isAndroid: isMeshChatXAndroid(),
-                authEnabled: useAuthStore().authEnabled,
-                isLoopbackBind: useAuthStore().isLoopbackBind,
-                routeName: this.$route?.name,
-            });
-        },
-        showInsecureRemoteAccessBanner() {
-            return shouldShowInsecureRemoteAccessBanner({
-                dismissed: this.insecureRemoteAccessBannerDismissed,
-                appInfo: this.appInfo,
-                routeName: this.$route?.name,
-            });
-        },
-        networkDegradedBannerLabel() {
-            const detail = useNetworkStore().networkDegradedError;
-            if (detail && String(detail).trim()) {
-                return String(detail).trim();
-            }
-            return this.$t("app.network_degraded");
-        },
-        showDatabaseRecoveryActions() {
-            return isDatabaseRecoveryError(useNetworkStore().networkDegradedError);
-        },
-        identitySidebarLabel() {
-            const raw = this.displayName;
-            const name = raw != null && String(raw).trim() !== "" ? String(raw).trim() : "";
-            return name || this.$t("app.my_identity");
-        },
-        shellCanvasStyle() {
-            if (!this.config) {
-                return {};
-            }
-            return {
-                backgroundColor: shellCanvasBackgroundStyle(this.config, this.effectiveThemeMode),
-            };
-        },
-        effectiveThemeMode() {
-            return resolveEffectiveTheme(this.config?.theme, this.systemPrefersDark);
-        },
-        isDarkTheme() {
-            return this.effectiveThemeMode === "dark";
-        },
-        themeToggleIcon() {
-            if (this.config?.theme === "system") {
-                return "theme-light-dark";
-            }
-            return this.isDarkTheme ? "brightness-6" : "brightness-4";
-        },
-        themeToggleTitle() {
-            if (this.config?.theme === "system") {
-                return this.$t("app.system_theme");
-            }
-            return this.isDarkTheme ? this.$t("app.light_theme") : this.$t("app.dark_theme");
-        },
-    },
-    watch: {
-        $route(to, from) {
-            this.isSidebarOpen = false;
-            // Close tutorial modal if it's open and we navigate away
-            if (from && from.name && this.$refs.tutorialModal && this.$refs.tutorialModal.visible) {
-                this.$refs.tutorialModal.visible = false;
-            }
-        },
-        config: {
-            handler(newConfig) {
-                if (newConfig && newConfig.language) {
-                    void this.applyLocale(newConfig.language);
-                }
-                if (newConfig && newConfig.custom_ringtone_enabled !== undefined) {
-                    this.updateRingtonePlayer();
-                }
-                if (newConfig) {
-                    this.applyAppearanceThemeFromConfig(newConfig);
-                }
-                this.applyShellAppearance();
-                NotificationUtils.syncAndroidNotificationContext(
-                    listOpenDestinationHashes(),
-                    Boolean(newConfig?.do_not_disturb_enabled)
-                );
-            },
-            deep: true,
-        },
-        isSidebarCollapsed(collapsed) {
-            saveFeatureSidebarCollapsed("app", collapsed);
-            if (collapsed) {
-                this.discardSidebarNavEdit();
-            }
-        },
-    },
-    beforeUnmount() {
-        if (this.identitySaveTimer != null) {
-            clearTimeout(this.identitySaveTimer);
-            this.identitySaveTimer = null;
+            ].includes(state)
+        ) {
+            userInitiatedPropagationSync.value = false;
         }
-        if (typeof this._shellAuthWatchStop === "function") {
-            this._shellAuthWatchStop();
-            this._shellAuthWatchStop = null;
-        }
-        if (this._propagationSyncPollTimer != null) {
-            clearInterval(this._propagationSyncPollTimer);
-            this._propagationSyncPollTimer = null;
-        }
-        // Clear polling guard flag on unmount
-        this._isPropagationSyncPolling = false;
-        this.stopShell();
-        this.clearWsShellUiTimers();
-        if (this.endedTimeout) clearTimeout(this.endedTimeout);
-        this.stopRingtone();
-        this.toneGenerator.stop();
-        window.removeEventListener("meshchatx-intent-uri", this.onAndroidIntentUri);
-        window.removeEventListener("pointerdown", this.onRingtoneUnlockGesture, true);
-        window.removeEventListener("keydown", this.onRingtoneUnlockGesture, true);
-        if (typeof this._unsubOpenConversations === "function") {
-            this._unsubOpenConversations();
-            this._unsubOpenConversations = null;
-        }
-        if (typeof this._networkDegradedRecoveryWatchStop === "function") {
-            this._networkDegradedRecoveryWatchStop();
-            this._networkDegradedRecoveryWatchStop = null;
-        }
-        if (typeof this.unsubscribeSystemTheme === "function") {
-            this.unsubscribeSystemTheme();
-            this.unsubscribeSystemTheme = null;
-        }
-    },
-    mounted() {
+    } catch {
+        // do nothing on error
+    }
+}
+
+function formatSecondsAgo(seconds) {
+    return Utils.formatSecondsAgo(seconds);
+}
+
+async function updateRingtonePlayer() {
+    // Stop current player if any
+    if (ringtonePlayer.value) {
+        ringtonePlayer.value.pause();
+        ringtonePlayer.value = null;
+    }
+    if (config.value?.custom_ringtone_enabled) {
         try {
-            prewarmEmojiPicker();
-            const savedSidebarCollapsed = loadFeatureSidebarCollapsed("app");
-            if (savedSidebarCollapsed !== null) {
-                this.isSidebarCollapsed = savedSidebarCollapsed;
+            const response = await window.api.get(apiPath("/telephone/ringtones/status"));
+            const status = response.data;
+            if (status.has_custom_ringtone && status.id) {
+                ringtonePlayer.value = new Audio(apiPath(`/telephone/ringtones/${status.id}/audio`));
+                ringtonePlayer.value.loop = true;
+                if (status.volume !== undefined) {
+                    ringtonePlayer.value.volume = status.volume;
+                }
             }
-            this.sidebarNavLayoutSaved = loadAppSidebarNavLayout();
-            const v = localStorage.getItem(STORAGE_KEYS.DETAILED_OUTBOUND_SEND_STATUS);
-            if (v === "true" || v === "false") {
-                useConfigStore().detailedOutboundSendStatus = v === "true";
+        } catch (e) {
+            console.error("Failed to update ringtone player:", e);
+        }
+    }
+}
+
+function playRingtone() {
+    if (!ringtonePlayer.value || ringtoneAutoplayBlocked.value) {
+        return;
+    }
+    if (ringtonePlayer.value.paused) {
+        ringtonePlayer.value.play().catch((e) => {
+            if (e?.name === "NotAllowedError") {
+                // Browser autoplay policy blocked playback until user gesture.
+                // Stop retry spam. We retry once user interacts again.
+                ringtoneAutoplayBlocked.value = true;
+                return;
             }
-            const tg = localStorage.getItem(STORAGE_KEYS.MESSAGE_TIMESTAMP_GROUPING_ENABLED);
-            if (tg === "true" || tg === "false") {
-                useConfigStore().messageTimestampGroupingEnabled = tg === "true";
-            }
-            const tp = localStorage.getItem(STORAGE_KEYS.OUTBOUND_TRANSFER_PROGRESS_ENABLED);
-            if (tp === "true" || tp === "false") {
-                useConfigStore().outboundTransferProgressEnabled = tp === "true";
-            }
+            console.warn("Failed to play custom ringtone:", e);
+        });
+    }
+}
+
+function stopRingtone() {
+    if (ringtonePlayer.value) {
+        try {
+            ringtonePlayer.value.pause();
+            ringtonePlayer.value.currentTime = 0;
         } catch {
-            // ignore
+            // ignore errors during pause
         }
-        this.startShellAuthWatch();
-        this._networkDegradedRecoveryWatchStop = watch(
-            () => [useNetworkStore().networkDegraded, useNetworkStore().networkDegradedError],
-            () => {
-                this.maybeNavigateNetworkRecovery();
+    }
+}
+
+async function updateTelephoneStatus(options = {}) {
+    if (!_telephoneLatest) {
+        _telephoneLatest = {
+            seq: 0,
+        };
+    }
+    const seq = beginLatest(_telephoneLatest);
+    try {
+        // fetch status
+        const response = await window.api.get(apiPath("/telephone/status"));
+        if (!isLatest(_telephoneLatest, seq)) {
+            return;
+        }
+        const oldCall = activeCall.value;
+        const newCall = response.data.active_call;
+
+        // update ui
+        activeCall.value = newCall;
+        const callPresenceChanged = (oldCall != null) !== (newCall != null);
+        if (callPresenceChanged && shellRunning.value) {
+            startShellPollIntervals();
+        }
+        if (activeCall.value) {
+            toneGenerator.value.stop();
+        }
+        voicemailStatus.value = response.data.voicemail;
+        initiationStatus.value = response.data.initiation_status;
+        initiationTargetHash.value = response.data.initiation_target_hash;
+        initiationTargetName.value = response.data.initiation_target_name;
+        useUnreadStore().missedCallsCount = response.data?.missed_calls_unread_count ?? 0;
+
+        // Update call ended state if needed
+        const justEnded = oldCall != null && activeCall.value == null;
+        const forceHistory = options.forceHistoryRefresh === true;
+        if (justEnded || forceHistory) {
+            if (justEnded) {
+                lastCall.value = oldCall;
+                if (config.value?.telephone_tone_generator_enabled) {
+                    toneGenerator.value.setVolume(config.value.telephone_tone_generator_volume);
+                    toneGenerator.value.playBusyTone();
+                }
             }
-        );
-        this.maybeNavigateNetworkRecovery();
-        this.unsubscribeSystemTheme = subscribeSystemTheme(window, (prefersDark) => {
-            this.systemPrefersDark = prefersDark;
-            if (this.config?.theme === "system") {
-                this.applyAppearanceThemeFromConfig(this.config);
+
+            // Trigger history refresh
+            GlobalEmitter.emit(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED);
+            if (justEnded && !wasDeclined.value) {
+                isCallEnded.value = true;
             }
-        });
-        this.applyShellAppearance();
+            if (justEnded) {
+                if (endedTimeout.value) clearTimeout(endedTimeout.value);
+                endedTimeout.value = setTimeout(() => {
+                    isCallEnded.value = false;
+                    wasDeclined.value = false;
+                    lastCall.value = null;
+                }, 5000);
+            }
+        }
+
+        // Handle outgoing ringback tone
+        if (initiationStatus.value === "Ringing...") {
+            if (config.value?.telephone_tone_generator_enabled) {
+                toneGenerator.value.setVolume(config.value.telephone_tone_generator_volume);
+                toneGenerator.value.playRingback();
+            }
+        } else if (!initiationStatus.value && !activeCall.value && !isCallEnded.value) {
+            // Only stop if we're not ringing, in a call, or just finished a call (busy tone playing)
+            toneGenerator.value.stop();
+        }
+
+        // Handle power management for calls
         if (DesktopUtils.isDesktop()) {
-            if (typeof window.desktop.onBackendProcessExited === "function") {
-                window.desktop.onBackendProcessExited((payload) => {
-                    this.onBackendProcessExited(payload);
-                });
+            if (activeCall.value) {
+                window.desktop.setPowerSaveBlocker(true);
+            } else if (!initiationStatus.value) {
+                window.desktop.setPowerSaveBlocker(false);
             }
-            window.desktop.onProtocolLink((url) => {
-                this.handleProtocolLink(url);
-            });
         }
-        window.addEventListener("meshchatx-intent-uri", this.onAndroidIntentUri);
-        window.addEventListener("pointerdown", this.onRingtoneUnlockGesture, true);
-        window.addEventListener("keydown", this.onRingtoneUnlockGesture, true);
-        this._unsubOpenConversations = subscribeOpenDestinationHashes((hashes) => {
-            NotificationUtils.syncAndroidNotificationContext(hashes, Boolean(this.config?.do_not_disturb_enabled));
-        });
-        NotificationUtils.syncAndroidNotificationContext(
-            listOpenDestinationHashes(),
-            Boolean(this.config?.do_not_disturb_enabled)
-        );
-    },
-    methods: {
-        isNavItemVisible(item) {
-            if (!item) {
-                return false;
-            }
-            if (item.visibleWhen === "rrcEnabled") {
-                return this.rrcEnabled;
-            }
-            return true;
-        },
-        navBadgeCount(item) {
-            const source = item?.badge?.source;
-            if (source === "unreadConversationsCount") {
-                return this.unreadConversationsCount;
-            }
-            if (source === "relayChatUnreadCount") {
-                return this.relayChatUnreadCount;
-            }
-            if (source === "missedCallsCount") {
-                return this.missedCallsCount;
-            }
-            return 0;
-        },
-        navBadgeText(item) {
-            const count = this.navBadgeCount(item);
-            const cap = item?.badge?.cap ?? 99;
-            return count > cap ? `${cap}+` : String(count);
-        },
-        onNavItemClick(item) {
-            if (item.action === "syncMessages") {
-                this.syncPropagationNode();
-            } else if (item.action === "toggleTheme") {
-                this.toggleTheme();
-            } else if (item.route) {
-                this.$router.push(item.route);
-            }
-        },
-        enterSidebarNavEdit() {
-            if (this.isSidebarCollapsed || this.isSidebarNavEditing) {
-                return;
-            }
-            const view = applyNavLayout(this.rawVisibleNavItems, this.sidebarNavLayoutSaved, {
-                includeEmptyGroups: this.useGroupedAppSidebar,
-            });
-            this.sidebarNavLayoutDraft = captureNavLayout(view.primaryGroups, view.moreItems);
-            this.isSidebarNavEditing = true;
-            if (this.useGroupedAppSidebar) {
-                this.isShowingMoreNav = true;
-            }
-        },
-        discardSidebarNavEdit() {
-            this.isSidebarNavEditing = false;
-            this.sidebarNavLayoutDraft = null;
-        },
-        saveSidebarNavLayout() {
-            if (this.isSidebarCollapsed || !this.isSidebarNavEditing) {
-                return;
-            }
-            const layout = this.sidebarNavLayoutDraft;
-            if (!layout) {
-                this.discardSidebarNavEdit();
-                return;
-            }
-            saveAppSidebarNavLayout(layout);
-            this.sidebarNavLayoutSaved = cloneNavLayout(layout);
-            this.discardSidebarNavEdit();
-            ToastUtils.success(this.$t("app.nav_layout_saved"));
-        },
-        onSidebarNavReorder(op) {
-            if (!this.isSidebarNavEditing || this.isSidebarCollapsed || !op) {
-                return;
-            }
-            const preservePlacement = !this.useGroupedAppSidebar;
-            const items = this.rawVisibleNavItems;
-            let layout = this.sidebarNavLayoutDraft;
-            if (!layout) {
-                return;
-            }
-            if (op.kind === "item") {
-                layout = moveNavItem(layout, op.itemId, op.target, items, { preservePlacement });
-            } else if (op.kind === "group") {
-                layout = moveNavGroup(layout, op.groupId, op.beforeGroupId);
-            } else if (op.kind === "item-offset") {
-                layout = moveNavItemByOffset(layout, op.itemId, op.delta, items, { preservePlacement });
-            } else if (op.kind === "group-offset") {
-                layout = moveNavGroupByOffset(layout, op.groupId, op.delta);
-            }
-            this.sidebarNavLayoutDraft = layout;
-        },
-        onMoreNavToggle() {
-            if (this.isSidebarCollapsed) {
-                this.$router.push({ name: "about" });
-                return;
-            }
-            this.isShowingMoreNav = !this.isShowingMoreNav;
-        },
-        openCommandPalette() {
-            const palette = this.$refs.commandPalette;
-            if (palette && typeof palette.open === "function") {
-                void palette.open();
-            }
-        },
-        onRingtoneUnlockGesture() {
-            NotificationSoundUtils.unlockAutoplay();
-            if (!this.ringtoneAutoplayBlocked) {
-                return;
-            }
-            this.ringtoneAutoplayBlocked = false;
-            if (this.activeCall?.status === 4 && this.activeCall?.is_incoming) {
-                this.playRingtone();
-            }
-        },
-        startShellAuthWatch() {
-            if (typeof this._shellAuthWatchStop === "function") {
-                this._shellAuthWatchStop();
-            }
-            this._shellAuthWatchStop = watch(
-                () => [
-                    useAuthStore().authSessionResolved,
-                    useAuthStore().authEnabled,
-                    useAuthStore().authenticated,
-                    this.$route?.name,
-                ],
-                () => this.applyShellAuthState(),
-                { immediate: true }
-            );
-        },
-        applyShellAuthState() {
-            if (!useAuthStore().authSessionResolved) {
-                return;
-            }
-            const needShell =
-                !useAuthStore().authEnabled || (useAuthStore().authenticated && this.$route.name !== "auth");
-            if (needShell && !this.shellRunning) {
-                if (
-                    useNetworkStore().networkStarting &&
-                    !useNetworkStore().networkReady &&
-                    !useNetworkStore().networkDegraded
-                ) {
-                    this.waitForMeshThenStartShell();
-                    return;
-                }
-                this.startShell();
-            } else if (!needShell && this.shellRunning) {
-                this.stopShell();
-            }
-        },
-        waitForMeshThenStartShell() {
-            if (this._meshWaitStarted) {
-                return;
-            }
-            this._meshWaitStarted = true;
-            const stopWatch = watch(
-                () => [
-                    useNetworkStore().networkReady,
-                    useNetworkStore().networkDegraded,
-                    useNetworkStore().networkStarting,
-                ],
-                () => {
-                    if (
-                        useNetworkStore().networkReady ||
-                        useNetworkStore().networkDegraded ||
-                        !useNetworkStore().networkStarting
-                    ) {
-                        stopWatch();
-                        this._meshWaitStarted = false;
-                        if (!this.shellRunning) {
-                            this.applyShellAuthState();
-                        }
-                    }
-                },
-                { immediate: true }
-            );
-        },
-        startShell() {
-            if (this.shellRunning) {
-                return;
-            }
-            this.shellRunning = true;
-            this.wsLiveSyncHandle = installWsLiveSync({
-                connection: LiveTransport,
-                onNeedsResync: async () => {
-                    await this.resyncShellAfterWebsocketReconnect();
-                },
-            });
-            LiveTransport.on("disconnected", this.onWsShellDisconnected);
-            LiveTransport.on("connected", this.onWsShellConnected);
-            LiveTransport.on("ready", this.onLiveTransportReady);
-            LiveTransport.on("queue_expired", this.onLiveQueueExpired);
-            LiveTransport.on("transport_fallback", this.onTransportFallback);
-            void this.bootstrapLiveTransport();
-            this.registerShellWsHandlers();
-            this.startClientHeapMemoryWatch();
-            GlobalEmitter.on(EMITTER_EVENTS.TOAST_DISMISSED, this.onToastDismissedShell);
-            GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHING_START, this.onIdentitySwitchingStartShell);
-            GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT, this.onIdentitySwitchingAbortShell);
-            GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED_APPLY, this.onIdentitySwitchedApplyShell);
-            GlobalEmitter.on(EMITTER_EVENTS.SYNC_PROPAGATION_NODE, this.onSyncPropagationNodeShell);
-            GlobalEmitter.on(EMITTER_EVENTS.CONFIG_UPDATED, this.onConfigUpdatedExternally);
-            GlobalEmitter.on(EMITTER_EVENTS.KEYBOARD_SHORTCUT, this.onKeyboardShortcutShell);
-            GlobalEmitter.on(EMITTER_EVENTS.BLOCK_STATUS_CHANGED, this.onBlockStatusChangedShell);
-            GlobalEmitter.on(EMITTER_EVENTS.SHOW_CHANGELOG, this.onShowChangelogShell);
-            GlobalEmitter.on(EMITTER_EVENTS.SHOW_TUTORIAL, this.onShowTutorialShell);
-            GlobalEmitter.on(EMITTER_EVENTS.TUTORIAL_FINISHED, this.onTutorialFinishedShell);
-            GlobalEmitter.on(EMITTER_EVENTS.CHANGELOG_CLOSED, this.onChangelogClosedShell);
-            GlobalEmitter.on(EMITTER_EVENTS.NOTIFICATIONS_CHANGED, this.updateUnreadConversationsCount);
-            GlobalEmitter.on("open-lxmf-qr", this.openLxmfQr);
-            GlobalEmitter.on("send-announce", this.sendAnnounce);
 
-            this.getAppInfo();
-            this.getConfig();
-            this.getBlockedDestinations();
-            this.getKeyboardShortcuts();
-            this.updateRingtonePlayer();
-            this.updateTelephoneStatus();
-            this.updatePropagationNodeStatus();
+        // Handle opening call in separate window if enabled
+        if (
+            (activeCall.value || initiationStatus.value) &&
+            config.value?.desktop_open_calls_in_separate_window &&
+            DesktopUtils.isDesktop()
+        ) {
+            if (!isCallWindowOpen.value && !route.meta.isPopout) {
+                isCallWindowOpen.value = true;
+                window.open("/call.html", "MeshChatXCallWindow", "width=600,height=800,noopener");
+            }
+        } else {
+            isCallWindowOpen.value = false;
+        }
 
-            GlobalEmitter.on(BATTERY_SAVER_CHANGED_EVENT, this.onBatterySaverPrefsChangedShell);
-            this.startShellPollIntervals();
-            this.updateUnreadConversationsCount();
-            this.updateRelayChatUnreadCount();
-        },
-        async bootstrapLiveTransport() {
-            try {
-                const status = await window.api.get(apiPath("/status"));
-                const wt = status?.data?.webtransport || {};
-                const mode = this.config?.live_transport_mode || "auto";
-                LiveTransport.configure({ mode, webtransport: wt });
-            } catch {
-                LiveTransport.configure({
-                    mode: this.config?.live_transport_mode || "auto",
-                    webtransport: { server_available: false },
-                });
-            }
-            await LiveTransport.connect();
-        },
-        onLiveTransportReady() {
-            this.liveTransportReady = true;
-            useNetworkStore().liveTransportReady = true;
-            this.startShellPollIntervals();
-            this.onWsShellReady();
-        },
-        onLiveQueueExpired() {
-            ToastUtils.warning(this.$t("app.live_queue_expired"));
-        },
-        onTransportFallback() {
-            ToastUtils.warning(this.$t("app.live_transport_fallback_websocket"));
-        },
-        startShellPollIntervals() {
-            clearInterval(this.reloadInterval);
-            clearInterval(this.appInfoInterval);
-            clearInterval(this.unreadCountInterval);
-            this.reloadInterval = null;
-            this.appInfoInterval = null;
-            this.unreadCountInterval = null;
-            if (!this.shellRunning) {
-                return;
-            }
-            const prefs = loadBatterySaverPrefs();
-            const ready = this.liveTransportReady === true;
-            const telephoneMs = ready ? 15000 : 1000;
-            const unreadMs = ready ? 30000 : 5000;
-            const appInfoMs = 15000;
-            this.reloadInterval = setInterval(
-                () => {
-                    this.updateTelephoneStatus();
-                    this.updatePropagationNodeStatus();
-                    this.lastAnnouncedTick += 1;
-                },
-                applyBackgroundPollInterval(telephoneMs, prefs)
-            );
-            this.appInfoInterval = setInterval(
-                () => {
-                    this.getAppInfo();
-                },
-                applyBackgroundPollInterval(appInfoMs, prefs)
-            );
-            this.unreadCountInterval = setInterval(
-                () => {
-                    this.updateUnreadConversationsCount();
-                    this.updateRelayChatUnreadCount();
-                },
-                applyBackgroundPollInterval(unreadMs, prefs)
-            );
-        },
-        onBatterySaverPrefsChangedShell() {
-            if (this.shellRunning) {
-                this.startShellPollIntervals();
-            }
-        },
-        onToastDismissedShell({ key }) {
-            if (key === MEMORY_WARNING_TOAST_KEY) {
-                markMemoryWarningDismissed();
-            }
-        },
-        startClientHeapMemoryWatch() {
-            this.stopClientHeapMemoryWatch();
-            this._clientHeapMemoryTimer = setInterval(() => {
-                this.sampleClientHeapMemory();
-            }, CLIENT_HEAP_SAMPLE_INTERVAL_MS);
-            this.sampleClientHeapMemory();
-        },
-        stopClientHeapMemoryWatch() {
-            if (this._clientHeapMemoryTimer != null) {
-                clearInterval(this._clientHeapMemoryTimer);
-                this._clientHeapMemoryTimer = null;
-            }
-        },
-        sampleClientHeapMemory() {
-            let memoryInfo;
-            try {
-                memoryInfo = performance?.memory ?? null;
-            } catch {
-                memoryInfo = null;
-            }
-            const result = evaluateClientHeapSample(memoryInfo);
-            if (result.shouldWarn) {
-                showMemoryWarningToastIfNeeded(ToastUtils, { fromClientHeap: true });
-            }
-        },
-        stopShell() {
-            if (!this.shellRunning) {
-                return;
-            }
-            this.shellRunning = false;
-            this.stopClientHeapMemoryWatch();
-            GlobalEmitter.off(EMITTER_EVENTS.TOAST_DISMISSED, this.onToastDismissedShell);
-            clearInterval(this.reloadInterval);
-            this.reloadInterval = null;
-            clearInterval(this.appInfoInterval);
-            this.appInfoInterval = null;
-            clearInterval(this.unreadCountInterval);
-            this.unreadCountInterval = null;
-            GlobalEmitter.off(BATTERY_SAVER_CHANGED_EVENT, this.onBatterySaverPrefsChangedShell);
-            LiveTransport.off("disconnected", this.onWsShellDisconnected);
-            LiveTransport.off("connected", this.onWsShellConnected);
-            LiveTransport.off("ready", this.onLiveTransportReady);
-            LiveTransport.off("queue_expired", this.onLiveQueueExpired);
-            LiveTransport.off("transport_fallback", this.onTransportFallback);
-            if (this.wsLiveSyncHandle) {
-                this.wsLiveSyncHandle.dispose();
-                this.wsLiveSyncHandle = null;
-            }
-            this.unregisterShellWsHandlers();
-            GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHING_START, this.onIdentitySwitchingStartShell);
-            GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT, this.onIdentitySwitchingAbortShell);
-            GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED_APPLY, this.onIdentitySwitchedApplyShell);
-            GlobalEmitter.off(EMITTER_EVENTS.SYNC_PROPAGATION_NODE, this.onSyncPropagationNodeShell);
-            GlobalEmitter.off(EMITTER_EVENTS.CONFIG_UPDATED, this.onConfigUpdatedExternally);
-            GlobalEmitter.off(EMITTER_EVENTS.KEYBOARD_SHORTCUT, this.onKeyboardShortcutShell);
-            GlobalEmitter.off(EMITTER_EVENTS.BLOCK_STATUS_CHANGED, this.onBlockStatusChangedShell);
-            GlobalEmitter.off(EMITTER_EVENTS.SHOW_CHANGELOG, this.onShowChangelogShell);
-            GlobalEmitter.off(EMITTER_EVENTS.SHOW_TUTORIAL, this.onShowTutorialShell);
-            GlobalEmitter.off(EMITTER_EVENTS.TUTORIAL_FINISHED, this.onTutorialFinishedShell);
-            GlobalEmitter.off(EMITTER_EVENTS.CHANGELOG_CLOSED, this.onChangelogClosedShell);
-            GlobalEmitter.off(EMITTER_EVENTS.NOTIFICATIONS_CHANGED, this.updateUnreadConversationsCount);
-            GlobalEmitter.off("open-lxmf-qr", this.openLxmfQr);
-            GlobalEmitter.off("send-announce", this.sendAnnounce);
-            this.resetWsDisconnectBanner();
-            this.backendRestarting = false;
-            this.liveTransportReady = false;
-            useNetworkStore().liveTransportReady = false;
-            LiveTransport.destroy();
-        },
-        async onRestartBackend() {
-            if (!window.desktop?.restartBackend) {
-                return;
-            }
-            this.backendRestarting = true;
-            try {
-                const result = await window.desktop.restartBackend();
-                if (!result?.ok) {
-                    ToastUtils.error(result?.error || this.$t("app.restart_backend_failed"));
-                    return;
-                }
-                ToastUtils.info(this.$t("app.restart_backend_started"));
-            } catch {
-                ToastUtils.error(this.$t("app.restart_backend_failed"));
-            } finally {
-                this.backendRestarting = false;
-            }
-        },
-        onOpenInterfacesForRecovery() {
-            this.$router.push({ name: "interfaces" });
-        },
-        onOpenSettingsForRecovery() {
-            this.$router.push({ name: "settings" });
-        },
-        onDismissLanBindNoAuthBanner() {
-            dismissLanBindNoAuthBanner();
-            this.lanBindNoAuthBannerDismissed = true;
-        },
-        onDismissInsecureRemoteAccessBanner() {
-            dismissInsecureRemoteAccessBanner();
-            this.insecureRemoteAccessBannerDismissed = true;
-        },
-        onOpenBackupsForRecovery() {
-            this.$router.push({ name: "about", hash: "#about-database-backups" });
-        },
-        async onAutoRecoverDatabase() {
-            if (this.databaseAutoRecovering) {
-                return;
-            }
-            if (!(await DialogUtils.confirm(this.$t("about.auto_recover_confirm")))) {
-                return;
-            }
-            this.databaseAutoRecovering = true;
-            try {
-                const response = await window.api.post(apiPath("/database/auto-recover"), {
-                    relaunch: true,
-                });
-                const strategy = response.data?.strategy;
-                const msg = response.data?.message;
-                if (strategy === "restore_backup") {
-                    ToastUtils.success(msg || this.$t("about.auto_recover_backup"));
-                    if (response.data?.requires_relaunch) {
-                        return;
-                    }
-                } else if (strategy === "sqlite_recovery") {
-                    ToastUtils.success(msg || this.$t("about.recovery_complete"));
-                    await this.onRecoverNetwork();
-                } else {
-                    ToastUtils.error(msg || this.$t("about.auto_recover_failed"));
-                }
-            } catch (e) {
-                const err =
-                    e.response?.data?.message || e.response?.data?.error || this.$t("about.auto_recover_failed");
-                ToastUtils.error(err);
-            } finally {
-                this.databaseAutoRecovering = false;
-            }
-        },
-        maybeNavigateNetworkRecovery() {
-            if (!useNetworkStore().networkDegraded || this.$route?.name === "auth") {
-                return;
-            }
-            const loc = recoveryLocationForNetworkError(useNetworkStore().networkDegradedError);
-            if (!loc) {
-                return;
-            }
-            if (
-                loc.name === "about" &&
-                this.$route?.name === "about" &&
-                this.$route?.hash === "#about-database-backups"
-            ) {
-                return;
-            }
-            this.$router.push(loc).catch(() => {});
-        },
-        async onRecoverNetwork() {
-            if (this.networkRecovering) {
-                return;
-            }
-            this.networkRecovering = true;
-            try {
-                const response = await window.api.post(apiPath("/reticulum/recover"), {});
-                if (response.data?.status?.network_ready) {
-                    useNetworkStore().networkDegraded = false;
-                    useNetworkStore().networkDegradedError = null;
-                    ToastUtils.success(response.data.message || this.$t("app.network_recovered"));
-                    return;
-                }
-                const err = response.data?.error || response.data?.message || this.$t("app.network_recover_failed");
-                useNetworkStore().networkDegradedError = err;
-                ToastUtils.error(err);
-            } catch (e) {
-                const err =
-                    e.response?.data?.error || e.response?.data?.message || this.$t("app.network_recover_failed");
-                useNetworkStore().networkDegradedError = err;
-                ToastUtils.error(err);
-            } finally {
-                this.networkRecovering = false;
-            }
-        },
-        async onViewBackendCrashReport() {
-            if (!window.desktop?.openBackendCrashReport) {
-                return;
-            }
-            try {
-                const result = await window.desktop.openBackendCrashReport();
-                if (!result?.ok) {
-                    ToastUtils.error(result?.error || this.$t("app.view_backend_logs_failed"));
-                }
-            } catch {
-                ToastUtils.error(this.$t("app.view_backend_logs_failed"));
-            }
-        },
-
-        async resyncShellAfterWebsocketReconnect() {
-            const failed = [];
-            const step = async (name, fn) => {
+        // Handle ringtone (only for incoming ringing)
+        if (activeCall.value?.status === 4 && activeCall.value?.is_incoming) {
+            // Call is ringing
+            if (!ringtonePlayer.value && config.value?.custom_ringtone_enabled && !isFetchingRingtone.value) {
+                isFetchingRingtone.value = true;
                 try {
-                    await fn();
-                } catch {
-                    failed.push(name);
-                }
-            };
-            await step("authStatus", async () => {
-                const status = await fetchAuthStatus(window.api);
-                applyAuthStatusToStores(status);
-            });
-            await step("csrfToken", () => fetchCsrfToken(window.api));
-            await step("appInfo", () => this.getAppInfo());
-            await step("config", () => this.getConfig());
-            await step("blockedDestinations", () => this.getBlockedDestinations());
-            await step("keyboardShortcuts", () => this.getKeyboardShortcuts());
-            await step("ringtone", () => this.updateRingtonePlayer());
-            await step("telephoneStatus", () => this.updateTelephoneStatus());
-            await step("propagationStatus", () => this.updatePropagationNodeStatus());
-            if (failed.length) {
-                console.warn(`resync after websocket reconnect: failed steps: ${failed.join(", ")}`);
-            }
-            GlobalEmitter.emit(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, { degraded: failed.length > 0, failed });
-        },
-        onIdentitySwitchingStartShell() {
-            this.isSwitchingIdentity = true;
-            setTimeout(() => {
-                if (this.isSwitchingIdentity) {
-                    this.isSwitchingIdentity = false;
-                }
-            }, 45000);
-        },
-        onIdentitySwitchingAbortShell() {
-            this.isSwitchingIdentity = false;
-        },
-        onIdentitySwitchedApplyShell(payload) {
-            this.applyIdentitySwitched(payload).catch(() => {});
-        },
-        async applyIdentitySwitched(json) {
-            const hash = json?.identity_hash;
-            const endSwitchUi = (aborted = false) => {
-                this.isSwitchingIdentity = false;
-                if (aborted) {
-                    GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT);
-                }
-            };
-            if (hash == null || hash === "") {
-                endSwitchUi(true);
-                return;
-            }
-            const now = Date.now();
-            if (this.identitySwitchDedupeHash === hash && now - this.identitySwitchDedupeAt < 10000) {
-                endSwitchUi(false);
-                return;
-            }
-            this.identitySwitchDedupeHash = hash;
-            this.identitySwitchDedupeAt = now;
-
-            try {
-                if (json?.requires_reauth && useAuthStore().authEnabled) {
-                    ToastUtils.info(this.$t("identities.sign_in_after_switch"));
-                    useAuthStore().authenticated = false;
-                    try {
-                        await fetchCsrfToken(window.api);
-                    } catch {
-                        // Next mutating request will refresh CSRF when auth completes.
-                    }
-                    if (this.$route?.name !== "auth") {
-                        this.$router.push("/auth");
-                    }
-                    endSwitchUi(true);
-                    return;
-                }
-
-                ToastUtils.success(this.$t("identities.switched"));
-                resetDatabaseHealthWarningState();
-                if (this.wsLiveSyncHandle) {
-                    this.wsLiveSyncHandle.clearCursor();
-                }
-
-                useUnreadStore().unreadConversationsCount = 0;
-                useUnreadStore().missedCallsCount = 0;
-                useUnreadStore().relayChatUnreadCount = 0;
-                useIdentityStore().blockedDestinations = [];
-                // Config merges keep stale keys from the old identity, and a
-                // pending interface-reload banner belongs to the old one too.
-                useConfigStore().resetConfig();
-                useInterfaceChangesStore().$reset();
-
-                // Drop device-global UI caches that must not follow the new identity.
-                clearMessagePanes();
-                try {
-                    if (typeof window !== "undefined" && window.localStorage) {
-                        window.localStorage.removeItem(STORAGE_KEYS.MICRON_EDITOR_CONTENT);
-                    }
-                } catch {
-                    // ignore
-                }
-                try {
-                    await micronStorage.clearAll();
-                } catch {
-                    // ignore
-                }
-
-                await this.getConfig();
-                await this.updateRingtonePlayer();
-                await this.getAppInfo();
-                await this.getBlockedDestinations();
-                this.updateTelephoneStatus();
-                this.updateUnreadConversationsCount();
-                this.updateRelayChatUnreadCount();
-
-                GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, json);
-            } catch (e) {
-                console.error("applyIdentitySwitched failed", e);
-                ToastUtils.error(this.$t("identities.failed_switch"));
-                endSwitchUi(true);
-                return;
-            }
-            endSwitchUi(false);
-        },
-        onSyncPropagationNodeShell() {
-            this.syncPropagationNode();
-        },
-        onKeyboardShortcutShell(action) {
-            this.handleKeyboardShortcut(action);
-        },
-        onBlockStatusChangedShell() {
-            this.getBlockedDestinations();
-        },
-        onShowChangelogShell() {
-            this.$refs.changelogModal?.show();
-        },
-        onShowTutorialShell() {
-            this.skipChangelogAfterTutorial = false;
-            this.$refs.tutorialModal?.show();
-        },
-        onTutorialFinishedShell() {
-            this.skipChangelogAfterTutorial = true;
-        },
-        onChangelogClosedShell() {
-            this.maybeShowChannelPrompt();
-        },
-        maybeShowAndroidStorageUpgrade() {
-            const prompt = this.$refs.androidStorageUpgradePrompt;
-            if (!prompt || typeof prompt.showUpgrade !== "function") {
-                return false;
-            }
-            return prompt.showUpgrade();
-        },
-        async maybeShowPostInstallPrompt() {
-            const host = this.$refs.postInstallPromptHost;
-            if (!host || typeof host.showNext !== "function") {
-                return false;
-            }
-            return host.showNext();
-        },
-        onAndroidStorageUpgradeCompleted() {
-            // prompt handles restart when user copies to external storage
-        },
-        updateUnreadConversationsCount() {
-            if (this._unreadCountTimeout) {
-                clearTimeout(this._unreadCountTimeout);
-            }
-            this._unreadCountTimeout = setTimeout(async () => {
-                try {
-                    const response = await notificationsApi.listNotifications({
-                        params: { unread: true, limit: 1 },
-                    });
-                    useUnreadStore().unreadConversationsCount = response.data?.lxmf_total_unread_count ?? 0;
-                } catch (e) {
-                    if (!isRetryableHttpError(e)) {
-                        console.error("Failed to update unread conversations count", e);
-                    }
-                }
-            }, 300);
-        },
-        updateRelayChatUnreadCount() {
-            if (!this.rrcEnabled) {
-                useUnreadStore().relayChatUnreadCount = 0;
-                return;
-            }
-            if (this._relayUnreadCountTimeout) {
-                clearTimeout(this._relayUnreadCountTimeout);
-            }
-            this._relayUnreadCountTimeout = setTimeout(async () => {
-                try {
-                    const response = await window.api.get(apiPath("/rrc/hubs"));
-                    const hubs = response.data?.hubs || [];
-                    useUnreadStore().relayChatUnreadCount = countRelayMentions(hubs);
-                } catch (e) {
-                    if (!isRetryableHttpError(e)) {
-                        console.error("Failed to update relay chat mention count", e);
-                    }
-                }
-            }, 300);
-        },
-        onConfigUpdatedExternally(newConfig) {
-            if (!newConfig || typeof newConfig !== "object") {
-                return;
-            }
-            useConfigStore().mergeConfig(newConfig);
-            this.config = newConfig;
-            this.displayName = newConfig.display_name;
-        },
-        applyAppearanceThemeFromConfig(config) {
-            applyAppearanceTheme(config, {
-                prefersDark: this.systemPrefersDark,
-            });
-            applyFontConfig(config);
-        },
-        applyShellAppearance() {
-            if (typeof document === "undefined") {
-                return;
-            }
-            const glassOn = this.config?.ui_glass_enabled !== false;
-            document.documentElement.dataset.uiGlass = glassOn ? "1" : "0";
-        },
-        getHashPopoutValue() {
-            const hash = window.location.hash || "";
-            const match = hash.match(/popout=([^&]+)/);
-            return match ? decodeURIComponent(match[1]) : null;
-        },
-        registerShellWsHandlers() {
-            this.unregisterShellWsHandlers();
-            const handlers = this.getShellWsHandlers();
-            for (const [type, handler] of Object.entries(handlers)) {
-                const bound = (payload) => handler(payload);
-                onWsEvent(type, bound);
-                this.shellWsHandlerCleanups.push(() => offWsEvent(type, bound));
-            }
-        },
-        handleActiveSessionsUpdated(json) {
-            const count = Number(json?.count ?? 0);
-            const warningEnabled =
-                json?.warning_enabled !== undefined
-                    ? json.warning_enabled !== false
-                    : this.config?.multi_session_warning_enabled !== false;
-            const decision = shouldShowMultiSessionToast(
-                count,
-                warningEnabled,
-                this.multiSessionWarningActive,
-                json?.sessions
-            );
-            this.multiSessionWarningActive = decision.warned;
-            if (decision.show) {
-                ToastUtils.warning(this.$t("app.multi_session_warning", { count }));
-            }
-        },
-        unregisterShellWsHandlers() {
-            for (const cleanup of this.shellWsHandlerCleanups) {
-                cleanup();
-            }
-            this.shellWsHandlerCleanups = [];
-        },
-        getShellWsHandlers() {
-            return {
-                error: (json) => {
-                    const code = json?.code;
-                    if (code === "auth_required") {
-                        useAuthStore().authenticated = false;
-                        if (this.$route?.name !== "auth") {
-                            this.$router.push("/auth");
-                        }
-                        ToastUtils.error(this.$t("app.live_auth_required"));
-                        return;
-                    }
-                    if (code === "rate_limited") {
-                        ToastUtils.warning(json?.message || this.$t("app.live_rate_limited"));
-                        return;
-                    }
-                    if (code === "config_set_failed") {
-                        ToastUtils.error(this.$t("common.save_failed"));
-                        return;
-                    }
-                    if (json?.message) {
-                        ToastUtils.warning(String(json.message));
-                    }
-                },
-                "config.set": (json) => {
-                    if (json?.status === "success" && json?.request_id && this._pendingConfigSet) {
-                        const pending = this._pendingConfigSet;
-                        if (pending.requestId === json.request_id) {
-                            pending.resolve(true);
-                            this._pendingConfigSet = null;
-                        }
-                    }
-                },
-                [WS_EVENTS.CONFIG]: (json) => {
-                    const next = json?.config;
-                    if (next && typeof next === "object") {
-                        useConfigStore().mergeConfig(next);
-                        this.config = next;
-                        this.displayName = next.display_name;
-                        LiveTransport.configure({
-                            mode: next.live_transport_mode || "auto",
-                        });
-                    }
-                },
-                [WS_EVENTS.APP_SESSIONS_UPDATED]: (json) => {
-                    this.handleActiveSessionsUpdated(json);
-                },
-                [WS_EVENTS.KEYBOARD_SHORTCUTS]: (json) => {
-                    KeyboardShortcuts.setShortcuts(json.shortcuts);
-                },
-                announced: (json) => {
-                    this.applyAnnouncedEvent(json);
-                },
-                telephone_ringing: (json) => {
-                    if (this.config?.do_not_disturb_enabled) {
-                        return;
-                    }
-                    if (
-                        (this.config?.telephone_allow_calls_from_contacts_only ||
-                            this.config?.block_all_from_strangers) &&
-                        !json.is_contact
-                    ) {
-                        return;
-                    }
-                    if (this.initiationStatus) {
-                        return;
-                    }
-                    NotificationUtils.showIncomingCallNotification(
-                        json.remote_identity_name || json.remote_identity_hash
+                    const caller_hash = activeCall.value.remote_identity_hash;
+                    const ringResponse = await window.api.get(
+                        apiPath(`/telephone/ringtones/status?caller_hash=${caller_hash}`)
                     );
-                    this.updateTelephoneStatus();
-                    this.playRingtone();
-                },
-                telephone_missed_call: (json) => {
-                    NotificationUtils.showMissedCallNotification(
-                        json.remote_identity_name || json.remote_identity_hash
-                    );
-                    this.updateTelephoneStatus();
-                },
-                telephone_initiation_status: (json) => {
-                    this.initiationStatus = json.status;
-                    this.initiationTargetHash = json.target_hash;
-                    this.initiationTargetName = json.target_name;
-
-                    if (this.initiationStatus === "Ringing...") {
-                        if (this.config?.telephone_tone_generator_enabled) {
-                            this.toneGenerator.setVolume(this.config.telephone_tone_generator_volume);
-                            this.toneGenerator.playRingback();
-                        }
-                    } else if (this.initiationStatus === null) {
-                        this.toneGenerator.stop();
-                    }
-                },
-                new_voicemail: (json) => {
-                    NotificationUtils.showNewVoicemailNotification(
-                        json.remote_identity_name || json.remote_identity_hash
-                    );
-                    this.updateTelephoneStatus();
-                },
-                telephone_call_established: () => {
-                    this.stopRingtone();
-                    this.ringtonePlayer = null;
-                    this.toneGenerator.stop();
-                    NotificationUtils.cancelIncomingCallNotification();
-                    this.updateTelephoneStatus();
-                    // Ensure CallPage is mounted so Android native audio / web
-                    // audio can attach after answer from overlay or notification.
-                    if (this.$route?.name !== "call" || this.$route?.query?.tab !== "phone") {
-                        this.$router.push({ name: "call", query: { tab: "phone" } });
-                    }
-                },
-                telephone_call_ended: async () => {
-                    this.stopRingtone();
-                    NotificationUtils.cancelIncomingCallNotification();
-                    this.ringtonePlayer = null;
-                    if (this.config?.telephone_tone_generator_enabled) {
-                        this.toneGenerator.setVolume(this.config.telephone_tone_generator_volume);
-                        this.toneGenerator.playBusyTone();
-                    }
-                    await this.updateTelephoneStatus({ forceHistoryRefresh: true });
-                },
-                blocked_destinations: (json) => {
-                    useIdentityStore().blockedDestinations = json.blocked_destinations || [];
-                },
-                [WS_EVENTS.RRC_MESSAGE]: (json) => {
-                    if (json.mention || json.message?.mention) {
-                        this.updateRelayChatUnreadCount();
-                    }
-                },
-                [WS_EVENTS.RRC_CHANGE]: () => {
-                    this.updateRelayChatUnreadCount();
-                },
-                [WS_EVENTS.LXMF_DELIVERY]: async (json) => {
-                    if (json.sieve_suppress_notifications) {
-                        return;
-                    }
-                    const lxmfMessage = json.lxmf_message;
-                    const isIncoming = lxmfMessage?.is_incoming === true;
-                    const userFacing = isUserFacingLxmfDeliveryMessage(lxmfMessage);
-                    const sourceHash = deliverySourceHash(json);
-                    const openHashes = listOpenDestinationHashes();
-                    const sourceOpen = openHashes.includes(String(sourceHash || "").toLowerCase());
-                    // Minimized desktop windows often keep hasFocus true while
-                    // visibilityState is hidden. Require both for "in foreground".
-                    const hasFocus =
-                        typeof document !== "undefined"
-                            ? document.visibilityState !== "hidden" && document.hasFocus()
-                            : true;
-                    const policyBase = {
-                        isIncoming,
-                        sieveSuppress: Boolean(json.sieve_suppress_notifications),
-                        dnd: Boolean(this.config?.do_not_disturb_enabled),
-                        hasFocus,
-                        openDestinationHashes: openHashes,
-                        sourceHash,
-                        userFacing,
-                    };
-
-                    // DND suppresses OS notifications and sound only. Unread badge must
-                    // still refresh so the Messages nav does not freeze while DND is on.
-                    if (isIncoming && userFacing && !sourceOpen) {
-                        this.updateUnreadConversationsCount();
-                    }
-
-                    let playedNotificationSound = false;
-                    if (shouldPlayMessageSound(policyBase)) {
-                        playedNotificationSound = await NotificationSoundUtils.play(this.config);
-                    }
-                    if (shouldShowOsMessageNotification(policyBase)) {
-                        NotificationUtils.showNewMessageNotification(
-                            json.remote_identity_name,
-                            lxmfMessage?.content || lxmfMessage?.title || "",
-                            playedNotificationSound,
-                            sourceHash
-                        );
-                    }
-                },
-                [WS_EVENTS.LXM_INGEST_URI_RESULT]: async (json) => {
-                    const handled = await handleLxmIngestUriResult(json, {
-                        router: this.$router,
-                        toast: ToastUtils,
-                    });
-                    if (handled) {
-                        return;
-                    }
-                    if (json.status === "success") {
-                        ToastUtils.success(json.message);
-                    } else if (json.status === "error") {
-                        ToastUtils.error(json.message);
-                    } else if (json.status === "warning") {
-                        ToastUtils.warning(json.message);
-                    } else {
-                        ToastUtils.info(json.message);
-                    }
-                },
-                database_health_warning: (json) => {
-                    showDatabaseHealthIssuesToastIfNeeded(json.issues, ToastUtils);
-                },
-                health_warning: (json) => {
-                    handleHealthWarningPayload(json, ToastUtils);
-                },
-                identity_switched: async (json) => {
-                    await this.applyIdentitySwitched(json);
-                },
-                [WS_EVENTS.RNCP_RECEIVE_COMPLETED]: (json) => {
-                    if (this.$route?.name !== "rncp") {
-                        const detail =
-                            json.status === "completed" && json.saved_path
-                                ? json.saved_path
-                                : json.error || json.status || "";
-                        if (json.status === "completed") {
-                            ToastUtils.success(`${this.$t("rncp.received_file")}${detail ? ": " + detail : ""}`);
-                            if (DesktopUtils.isDesktop()) {
-                                DesktopUtils.showNotification(this.$t("rncp.received_file"), detail || "");
+                    const status = ringResponse.data;
+                    if (status.has_custom_ringtone && status.id) {
+                        // Double check if we still need to play it (call might have ended during await)
+                        if (activeCall.value?.status === 4) {
+                            // Stop any existing player just in case
+                            stopRingtone();
+                            ringtonePlayer.value = new Audio(apiPath(`/telephone/ringtones/${status.id}/audio`));
+                            ringtonePlayer.value.loop = true;
+                            if (status.volume !== undefined) {
+                                ringtonePlayer.value.volume = status.volume;
                             }
-                        } else {
-                            ToastUtils.error(`${this.$t("rncp.receive_failed")}${detail ? ": " + detail : ""}`);
+                            playRingtone();
                         }
-                    }
-                },
-            };
-        },
-        async getAppInfo() {
-            try {
-                const response = await window.api.get(apiPath("/app/info"));
-                const info = response.data.app_info;
-                // A backend restart into a different build leaves cached shell
-                // assets stale. Reload once rather than run a mixed-version UI.
-                const signature = info ? `${info.version || ""}|${info.git_commit || ""}` : "";
-                if (signature && this.bootVersionSignature == null) {
-                    this.bootVersionSignature = signature;
-                } else if (signature && signature !== this.bootVersionSignature) {
-                    if (!sessionStorage.getItem("meshchatx.version_reload")) {
-                        sessionStorage.setItem("meshchatx.version_reload", "1");
-                        window.location.reload();
-                        return;
-                    }
-                }
-                this.appInfo = info;
-
-                // Gate features that need a newer backend - hide/disable UI
-                // for capabilities absent from older backends.
-                if (info) {
-                    useConfigStore().backendCapabilities = info.capabilities || {};
-                    useConfigStore().backendApiVersion = info.api_version ?? 1;
-                }
-
-                showDatabaseHealthIssuesToastIfNeeded(this.appInfo.database_health_issues, ToastUtils);
-
-                // check URL params for modal triggers
-                const urlParams = new URLSearchParams(window.location.search);
-                if (urlParams.has("show-guide")) {
-                    this.$refs.tutorialModal.show();
-                    // remove param from URL
-                    urlParams.delete("show-guide");
-                    const newUrl = window.location.pathname + (urlParams.toString() ? `?${urlParams.toString()}` : "");
-                    window.history.replaceState({}, "", newUrl);
-                } else if (urlParams.has("changelog")) {
-                    if (!this.$refs.tutorialModal?.visible) {
-                        this.$refs.changelogModal.show();
-                    }
-                    // remove param from URL
-                    urlParams.delete("changelog");
-                    const newUrl = window.location.pathname + (urlParams.toString() ? `?${urlParams.toString()}` : "");
-                    window.history.replaceState({}, "", newUrl);
-                } else if (!this.hasCheckedForModals) {
-                    // check if we should show tutorial or changelog (only on first load)
-                    this.hasCheckedForModals = true;
-                    if (this.appInfo && !this.appInfo.tutorial_seen) {
-                        this.$refs.tutorialModal.show();
-                    } else if (this.maybeShowAndroidStorageUpgrade()) {
-                        // upgrade prompt for existing internal-storage installs
-                    } else if (await this.maybeShowPostInstallPrompt()) {
-                        // registry prompts for existing users (bump revision to re-show)
-                    } else if (
-                        this.appInfo &&
-                        !this.skipChangelogAfterTutorial &&
-                        this.appInfo.changelog_seen_version !== "999.999.999" &&
-                        this.appInfo.changelog_seen_version !== this.appInfo.version
-                    ) {
-                        // never stack the changelog over a tutorial that is
-                        // already on screen. It wins the next check instead
-                        if (this.$refs.tutorialModal?.visible) {
-                            return;
-                        }
-                        // show changelog if version changed and not silenced forever
-                        this.$refs.changelogModal.show();
-                    } else if (this.maybeShowChannelPrompt()) {
-                        // Testing/Beta one-time prompt after changelog
-                    }
-                }
-            } catch (e) {
-                // do nothing if failed to load app info
-                console.log(e);
-            }
-        },
-        maybeShowChannelPrompt() {
-            if (!shouldShowChannelPrompt(this.appInfo)) {
-                return false;
-            }
-            const modal = this.$refs.channelPromptModal;
-            if (!modal || typeof modal.show !== "function") {
-                return false;
-            }
-            return modal.show(this.appInfo) === true;
-        },
-        async getConfig() {
-            try {
-                const response = await window.api.get(apiPath("/config"));
-                const next = response.data?.config;
-                if (next && typeof next === "object") {
-                    useConfigStore().mergeConfig(next);
-                    this.config = next;
-                    this.displayName = next.display_name;
-                }
-            } catch (e) {
-                // do nothing if failed to load config
-                console.log(e);
-            }
-        },
-        applyAnnouncedEvent(json) {
-            const identityHash = typeof json?.identity_hash === "string" ? json.identity_hash : "";
-            if (identityHash && this.config?.identity_hash && identityHash !== this.config.identity_hash) {
-                return;
-            }
-            const raw = json?.last_announced_at;
-            if (raw != null && raw !== "") {
-                const ts = Number(raw);
-                if (this.config && Number.isFinite(ts)) {
-                    useConfigStore().mergeConfig({ last_announced_at: ts });
-                    this.config = { ...this.config, last_announced_at: ts };
-                    return;
-                }
-            }
-            this.getConfig();
-        },
-        async getBlockedDestinations() {
-            try {
-                const response = await window.api.get(apiPath("/blocked-destinations"));
-                useIdentityStore().blockedDestinations = response.data.blocked_destinations || [];
-            } catch (e) {
-                console.log("Failed to load blocked destinations:", e);
-            }
-        },
-        async getKeyboardShortcuts() {
-            LiveTransport.send(
-                JSON.stringify({
-                    type: "keyboard_shortcuts.get",
-                })
-            );
-        },
-        async sendAnnounce() {
-            try {
-                await window.api.post(apiPath("/announce"));
-                ToastUtils.success(this.$t("app.announce_sent"));
-            } catch (e) {
-                ToastUtils.error(this.$t("app.failed_announce"));
-                console.log(e);
-            }
-
-            await this.getConfig();
-        },
-        async copyValue(value, label) {
-            if (!value) return;
-            try {
-                await navigator.clipboard.writeText(value);
-                ToastUtils.success(`${label} copied`);
-            } catch {
-                ToastUtils.success(value);
-            }
-        },
-        async openLxmfQr() {
-            if (!this.config?.lxmf_address_hash) return;
-            try {
-                const uri = this.getMyIdentityUri();
-                this.lxmfQrDataUrl = await QRCode.toDataURL(uri, { margin: 1, scale: 6 });
-                this.showLxmfQr = true;
-            } catch {
-                ToastUtils.error(this.$t("common.error"));
-            }
-        },
-        getMyIdentityUri() {
-            if (!this.config?.lxmf_address_hash) return null;
-            const publicKey = this.config?.identity_public_key;
-            // Bare hash when the pubkey is unknown: lxmf:// is not accepted
-            // by every LXMF client, while the 32-hex form is.
-            return publicKey ? `lxma://${this.config.lxmf_address_hash}:${publicKey}` : this.config.lxmf_address_hash;
-        },
-        async copyIdentityUri() {
-            const uri = this.getMyIdentityUri();
-            if (!uri) return;
-            await this.copyValue(uri, "Identity URI");
-        },
-        async updateConfig(config, label = null) {
-            try {
-                if (window.api?.patch) {
-                    const next = await patchServerConfig(config, window.api);
-                    useConfigStore().mergeConfig(next);
-                    this.config = { ...this.config, ...next };
-                } else {
-                    const requestId = `cfg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-                    const ok = await new Promise((resolve) => {
-                        const timer = setTimeout(() => {
-                            if (this._pendingConfigSet?.requestId === requestId) {
-                                this._pendingConfigSet = null;
-                            }
-                            resolve(false);
-                        }, 8000);
-                        this._pendingConfigSet = {
-                            requestId,
-                            resolve: (value) => {
-                                clearTimeout(timer);
-                                resolve(value);
-                            },
-                        };
-                        LiveTransport.sendQueued(
-                            JSON.stringify({
-                                type: "config.set",
-                                config: config,
-                                request_id: requestId,
-                            })
-                        );
-                    });
-                    if (!ok) {
-                        throw new Error("config.set failed or timed out");
-                    }
-                    useConfigStore().mergeConfig(config);
-                    this.config = { ...this.config, ...config };
-                }
-                if (label) {
-                    ToastUtils.success(
-                        this.$t("app.setting_auto_saved", {
-                            label: this.$t(`app.${label.toLowerCase().replace(/ /g, "_")}`),
-                        })
-                    );
-                }
-            } catch (e) {
-                console.error(e);
-                if (label) {
-                    ToastUtils.error(this.$t("common.save_failed"));
-                }
-            }
-        },
-        onDisplayNameUpdate(value) {
-            this.displayName = value;
-            if (!String(value ?? "").trim()) {
-                // An empty field is a step towards typing a new name. Saving
-                // it would report a save that changed nothing.
-                if (this.identitySaveTimer != null) {
-                    clearTimeout(this.identitySaveTimer);
-                    this.identitySaveTimer = null;
-                }
-                return;
-            }
-            this.scheduleIdentitySave();
-        },
-        scheduleIdentitySave() {
-            if (this.identitySaveTimer != null) {
-                clearTimeout(this.identitySaveTimer);
-            }
-            this.identitySaveTimer = setTimeout(() => {
-                this.identitySaveTimer = null;
-                void this.saveIdentitySettings();
-            }, IDENTITY_SAVE_DEBOUNCE_MS);
-        },
-        flushIdentitySave() {
-            if (this.identitySaveTimer != null) {
-                clearTimeout(this.identitySaveTimer);
-                this.identitySaveTimer = null;
-            }
-            if (!String(this.displayName ?? "").trim()) {
-                // Leaving the field empty restores the saved name and says
-                // so, instead of silently reverting after a claimed save.
-                this.displayName = this.config?.display_name ?? "";
-                ToastUtils.info(this.$t("app.display_name_required"));
-                return;
-            }
-            void this.saveIdentitySettings();
-        },
-        async saveIdentitySettings() {
-            const nextName = this.displayName;
-            const currentName = this.config?.display_name ?? "";
-            if (String(nextName) === String(currentName)) {
-                return;
-            }
-            if (!String(nextName ?? "").trim()) {
-                return;
-            }
-            await this.updateConfig(
-                {
-                    display_name: nextName,
-                },
-                "display_name_placeholder"
-            );
-        },
-        async onAnnounceIntervalSecondsChange() {
-            await this.updateConfig(
-                {
-                    auto_announce_interval_seconds: this.config.auto_announce_interval_seconds,
-                },
-                "announce_interval"
-            );
-        },
-        async onAnnounceIntervalChange(seconds) {
-            if (!this.config) {
-                return;
-            }
-            this.config.auto_announce_interval_seconds = seconds;
-            await this.onAnnounceIntervalSecondsChange();
-        },
-        async toggleTheme() {
-            if (!this.config) {
-                return;
-            }
-            const nextTheme = this.isDarkTheme ? "light" : "dark";
-            this.config.theme = nextTheme;
-            await this.updateConfig(
-                {
-                    theme: nextTheme,
-                },
-                "theme"
-            );
-        },
-        async applyLocale(langCode) {
-            if (!langCode) {
-                return;
-            }
-            const ok = await setLocale(this.$i18n, langCode);
-            if (!ok) {
-                await setLocale(this.$i18n, "en");
-            }
-        },
-        async onLanguageChange(langCode) {
-            const code = normalizeUiLocaleCode(langCode);
-            // Switch UI first so a slow or failed PATCH cannot leave the shell stuck on English.
-            await this.applyLocale(code);
-            await this.updateConfig(
-                {
-                    language: code,
-                },
-                "language"
-            );
-        },
-        async composeNewMessage() {
-            // go to messages route
-            await this.$router.push({ name: "messages" });
-
-            // emit global event handled by MessagesPage
-            GlobalEmitter.emit(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE);
-        },
-        emitPropagationSyncState() {
-            GlobalEmitter.emit(EMITTER_EVENTS.PROPAGATION_SYNC_STATE, {
-                syncing: this.isSyncingPropagationNode,
-                result: this.propagationSyncResult,
-            });
-        },
-        markPropagationSyncResult(result) {
-            this.propagationSyncResult = result;
-            if (this.propagationSyncResultTimer != null) {
-                clearTimeout(this.propagationSyncResultTimer);
-            }
-            this.propagationSyncResultTimer = setTimeout(() => {
-                this.propagationSyncResult = null;
-                this.propagationSyncResultTimer = null;
-                this.emitPropagationSyncState();
-            }, 8000);
-            this.emitPropagationSyncState();
-        },
-        async syncPropagationNode() {
-            const propagationSyncToastKey = "propagation-sync-status";
-            // ask to stop syncing if already syncing
-            if (this.isSyncingPropagationNode) {
-                if (await DialogUtils.confirm(this.$t("app.stop_sync_confirm"))) {
-                    await this.stopSyncingPropagationNode();
-                }
-                return;
-            }
-
-            this.userInitiatedPropagationSync = true;
-
-            // request sync
-            try {
-                const preferredHash = this.config?.lxmf_preferred_propagation_node_destination_hash;
-                if (preferredHash) {
-                    // Best-effort path priming. /sync also requests a path.
-                    // Do not abort sync if this POST fails (stale CSRF / brief offline
-                    // after a backgrounded web tab).
-                    try {
-                        await postRequestPath(window.api, preferredHash);
-                    } catch {
-                        // continue to sync
-                    }
-                }
-                await window.api.post(apiPath("/lxmf/propagation-node/sync"));
-            } catch (e) {
-                this.userInitiatedPropagationSync = false;
-                this.markPropagationSyncResult("error");
-                const errorMessage =
-                    e.response?.data?.message ?? e.response?.data?.error ?? this.$t("app.sync_error_generic");
-                if (e.response?.data?.code === "propagation_node_not_configured") {
-                    ToastUtils.show(errorMessage, "error", 8000, "propagation-node-not-configured", {
-                        label: this.$t("common.configure"),
-                        handler: () => this.$router.push({ name: "propagation-nodes" }),
-                    });
-                } else {
-                    ToastUtils.error(errorMessage);
-                }
-                return;
-            }
-
-            await this.updatePropagationNodeStatus();
-
-            // Guard to prevent overlapping poll calls
-            this._isPropagationSyncPolling = false;
-            const pollStartedAt = Date.now();
-            const propagationSyncPollTimeoutMs = 120000;
-
-            const poll = async () => {
-                if (this._isPropagationSyncPolling) return;
-                this._isPropagationSyncPolling = true;
-                try {
-                    await this.updatePropagationNodeStatus();
-                    if (this.isSyncingPropagationNode) {
-                        if (Date.now() - pollStartedAt > propagationSyncPollTimeoutMs) {
-                            if (this._propagationSyncPollTimer != null) {
-                                clearInterval(this._propagationSyncPollTimer);
-                                this._propagationSyncPollTimer = null;
-                            }
-                            await this.stopSyncingPropagationNode();
-                            this.userInitiatedPropagationSync = false;
-                            this.markPropagationSyncResult("error");
-                            ToastUtils.error(
-                                this.$t("app.sync_error", {
-                                    status: this.propagationSyncStatusLabel("path_timeout"),
-                                })
-                            );
-                            return;
-                        }
-                        ToastUtils.loading(this.propagationSyncLiveToastMessage(), 0, propagationSyncToastKey);
-                        return;
-                    }
-                    if (this._propagationSyncPollTimer != null) {
-                        clearInterval(this._propagationSyncPollTimer);
-                        this._propagationSyncPollTimer = null;
-                    }
-                    this.userInitiatedPropagationSync = false;
-                    ToastUtils.dismiss(propagationSyncToastKey);
-                    const status = this.propagationNodeStatus?.state;
-                    const messagesReceived = this.propagationNodeStatus?.messages_received ?? 0;
-                    const messagesStored = this.propagationNodeStatus?.messages_stored ?? 0;
-                    const deliveryConfirmations = this.propagationNodeStatus?.delivery_confirmations ?? 0;
-                    const messagesHidden = this.propagationNodeStatus?.messages_hidden ?? 0;
-                    if (status === "complete" || status === "idle") {
-                        this.markPropagationSyncResult("success");
-                        const base = this.$t("app.sync_complete", { count: messagesReceived });
-                        const details = `${messagesStored} stored, ${deliveryConfirmations} confirmations, ${messagesHidden} hidden`;
-                        ToastUtils.success(`${base} (${details})`);
-                    } else {
-                        this.markPropagationSyncResult("error");
-                        ToastUtils.error(
-                            this.$t("app.sync_error", {
-                                status: this.propagationSyncStatusLabel(status),
-                            })
-                        );
                     }
                 } finally {
-                    this._isPropagationSyncPolling = false;
+                    isFetchingRingtone.value = false;
                 }
-            };
+            } else if (ringtonePlayer.value && activeCall.value?.status === 4) {
+                playRingtone();
+            }
+        } else {
+            // Not ringing
+            if (ringtonePlayer.value) {
+                stopRingtone();
+                ringtonePlayer.value = null;
+            }
+        }
 
-            if (this.isSyncingPropagationNode) {
-                ToastUtils.loading(this.propagationSyncLiveToastMessage(), 0, propagationSyncToastKey);
-                this.emitPropagationSyncState();
-                this._propagationSyncPollTimer = setInterval(poll, 500);
-            } else {
-                this.userInitiatedPropagationSync = false;
-            }
-            await poll();
-        },
-        propagationSyncStatusLabel(state) {
-            if (state == null || state === "") {
-                return this.$t("app.propagation_sync_state.unknown");
-            }
-            const key = `app.propagation_sync_state.${state}`;
-            const translated = this.$t(key);
-            return translated !== key ? translated : this.$t("app.propagation_sync_state.unknown");
-        },
-        propagationSyncLiveToastMessage() {
-            const status = this.propagationNodeStatus?.state ?? "unknown";
-            const progress = Math.round(this.propagationNodeStatus?.progress ?? 0);
-            return this.$t("app.propagation_sync_live", {
-                status: this.propagationSyncStatusLabel(status),
-                progress,
+        // Preserve local mute state if we're currently toggling
+        if (newCall && oldCall) {
+            newCall.is_mic_muted = oldCall.is_mic_muted;
+            newCall.is_speaker_muted = oldCall.is_speaker_muted;
+        }
+
+        // If call just ended, show ended state for a few seconds
+        if (justEnded) {
+            // Handled above
+        } else if (activeCall.value != null) {
+            // if a new call starts, clear ended state
+            isCallEnded.value = false;
+            wasDeclined.value = false;
+            lastCall.value = null;
+            if (endedTimeout.value) clearTimeout(endedTimeout.value);
+        } else if (!endedTimeout.value) {
+            // If no call and no ended state timeout active, ensure everything is reset
+            isCallEnded.value = false;
+            wasDeclined.value = false;
+            lastCall.value = null;
+        }
+    } catch {
+        // do nothing on error
+    }
+}
+
+function onOverlayHangup() {
+    if (activeCall.value && activeCall.value.is_incoming && activeCall.value.status === 4) {
+        wasDeclined.value = true;
+    }
+}
+
+function onToggleMic(isMuted) {
+    isMicMuting.value = true;
+    if (activeCall.value) {
+        activeCall.value.is_mic_muted = isMuted;
+    }
+    setTimeout(() => {
+        isMicMuting.value = false;
+    }, 2000);
+}
+
+function onToggleSpeaker(isMuted) {
+    isSpeakerMuting.value = true;
+    if (activeCall.value) {
+        activeCall.value.is_speaker_muted = isMuted;
+    }
+    setTimeout(() => {
+        isSpeakerMuting.value = false;
+    }, 2000);
+}
+
+function onAppNameClick() {
+    // user may be on mobile, and is unable to scroll back to sidebar, so let them tap app name to do it
+    middle.value?.scrollTo({
+        top: 0,
+        left: 0,
+        behavior: "smooth",
+    });
+    router.push("/messages");
+}
+
+function onAndroidIntentUri(event) {
+    const uri = event?.detail;
+    if (typeof uri !== "string" || uri.trim() === "") {
+        return;
+    }
+    handleProtocolLink(uri.trim());
+}
+
+function handleProtocolLink(url) {
+    try {
+        const normalizedUrl = String(url || "").trim();
+        if (!normalizedUrl) {
+            return;
+        }
+        if (/^meshchatx:\/\/app\/messages\/?/i.test(normalizedUrl)) {
+            router.push({
+                name: "messages",
             });
-        },
-        async stopSyncingPropagationNode() {
-            const propagationSyncToastKey = "propagation-sync-status";
-            try {
-                await window.api.post(apiPath("/lxmf/propagation-node/stop-sync"));
-            } catch {
-                // do nothing on error
-            }
-            if (this._propagationSyncPollTimer != null) {
-                clearInterval(this._propagationSyncPollTimer);
-                this._propagationSyncPollTimer = null;
-            }
-            // Clear the polling guard flag
-            this._isPropagationSyncPolling = false;
-            this.userInitiatedPropagationSync = false;
-            ToastUtils.dismiss(propagationSyncToastKey);
-            await this.updatePropagationNodeStatus();
-        },
-        async cancelInboundDeliveries() {
-            const count = this.inboundDeliveryCount;
-            if (count <= 0) {
-                return;
-            }
-            if (!(await DialogUtils.confirm(this.$t("app.cancel_inbound_confirm", { count })))) {
-                return;
-            }
-            try {
-                const response = await window.api.post(apiPath("/lxmf/propagation-node/cancel-inbound"), {});
-                const cancelled = response?.data?.cancelled ?? 0;
-                ToastUtils.success(this.$t("app.cancel_inbound_done", { count: cancelled }));
-                if (response?.data?.inbound_deliveries) {
-                    this.propagationNodeStatus = {
-                        ...(this.propagationNodeStatus || {}),
-                        inbound_delivery_count: response.data.inbound_delivery_count ?? 0,
-                        inbound_deliveries: response.data.inbound_deliveries,
-                    };
-                } else {
-                    await this.updatePropagationNodeStatus();
-                }
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message ?? this.$t("app.cancel_inbound_failed"));
-            }
-        },
-        async updatePropagationNodeStatus() {
-            try {
-                const response = await window.api.get(apiPath("/lxmf/propagation-node/status"));
-                this.propagationNodeStatus = response.data.propagation_node_status;
-                const state = this.propagationNodeStatus?.state;
-                if (
-                    this.userInitiatedPropagationSync &&
-                    state &&
-                    ![
-                        "path_requested",
-                        "link_establishing",
-                        "link_established",
-                        "request_sent",
-                        "receiving",
-                        "response_received",
-                    ].includes(state)
-                ) {
-                    this.userInitiatedPropagationSync = false;
-                }
-            } catch {
-                // do nothing on error
-            }
-        },
-        formatSecondsAgo: function (seconds) {
-            return Utils.formatSecondsAgo(seconds);
-        },
-        async updateRingtonePlayer() {
-            // Stop current player if any
-            if (this.ringtonePlayer) {
-                this.ringtonePlayer.pause();
-                this.ringtonePlayer = null;
-            }
-
-            if (this.config?.custom_ringtone_enabled) {
-                try {
-                    const response = await window.api.get(apiPath("/telephone/ringtones/status"));
-                    const status = response.data;
-                    if (status.has_custom_ringtone && status.id) {
-                        this.ringtonePlayer = new Audio(apiPath(`/telephone/ringtones/${status.id}/audio`));
-                        this.ringtonePlayer.loop = true;
-                        if (status.volume !== undefined) {
-                            this.ringtonePlayer.volume = status.volume;
-                        }
-                    }
-                } catch (e) {
-                    console.error("Failed to update ringtone player:", e);
-                }
-            }
-        },
-        playRingtone() {
-            if (!this.ringtonePlayer || this.ringtoneAutoplayBlocked) {
-                return;
-            }
-            if (this.ringtonePlayer.paused) {
-                this.ringtonePlayer.play().catch((e) => {
-                    if (e?.name === "NotAllowedError") {
-                        // Browser autoplay policy blocked playback until user gesture.
-                        // Stop retry spam. We retry once user interacts again.
-                        this.ringtoneAutoplayBlocked = true;
-                        return;
-                    }
-                    console.warn("Failed to play custom ringtone:", e);
-                });
-            }
-        },
-        stopRingtone() {
-            if (this.ringtonePlayer) {
-                try {
-                    this.ringtonePlayer.pause();
-                    this.ringtonePlayer.currentTime = 0;
-                } catch {
-                    // ignore errors during pause
-                }
-            }
-        },
-        async updateTelephoneStatus(options = {}) {
-            try {
-                // fetch status
-                const response = await window.api.get(apiPath("/telephone/status"));
-                const oldCall = this.activeCall;
-                const newCall = response.data.active_call;
-
-                // update ui
-                this.activeCall = newCall;
-                if (this.activeCall) {
-                    this.toneGenerator.stop();
-                }
-                this.voicemailStatus = response.data.voicemail;
-                this.initiationStatus = response.data.initiation_status;
-                this.initiationTargetHash = response.data.initiation_target_hash;
-                this.initiationTargetName = response.data.initiation_target_name;
-                useUnreadStore().missedCallsCount = response.data?.missed_calls_unread_count ?? 0;
-
-                // Update call ended state if needed
-                const justEnded = oldCall != null && this.activeCall == null;
-                const forceHistory = options.forceHistoryRefresh === true;
-                if (justEnded || forceHistory) {
-                    if (justEnded) {
-                        this.lastCall = oldCall;
-                        if (this.config?.telephone_tone_generator_enabled) {
-                            this.toneGenerator.setVolume(this.config.telephone_tone_generator_volume);
-                            this.toneGenerator.playBusyTone();
-                        }
-                    }
-
-                    // Trigger history refresh
-                    GlobalEmitter.emit(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED);
-
-                    if (justEnded && !this.wasDeclined) {
-                        this.isCallEnded = true;
-                    }
-
-                    if (justEnded) {
-                        if (this.endedTimeout) clearTimeout(this.endedTimeout);
-                        this.endedTimeout = setTimeout(() => {
-                            this.isCallEnded = false;
-                            this.wasDeclined = false;
-                            this.lastCall = null;
-                        }, 5000);
-                    }
-                }
-
-                // Handle outgoing ringback tone
-                if (this.initiationStatus === "Ringing...") {
-                    if (this.config?.telephone_tone_generator_enabled) {
-                        this.toneGenerator.setVolume(this.config.telephone_tone_generator_volume);
-                        this.toneGenerator.playRingback();
-                    }
-                } else if (!this.initiationStatus && !this.activeCall && !this.isCallEnded) {
-                    // Only stop if we're not ringing, in a call, or just finished a call (busy tone playing)
-                    this.toneGenerator.stop();
-                }
-
-                // Handle power management for calls
-                if (DesktopUtils.isDesktop()) {
-                    if (this.activeCall) {
-                        window.desktop.setPowerSaveBlocker(true);
-                    } else if (!this.initiationStatus) {
-                        window.desktop.setPowerSaveBlocker(false);
-                    }
-                }
-
-                // Handle opening call in separate window if enabled
-                if (
-                    (this.activeCall || this.initiationStatus) &&
-                    this.config?.desktop_open_calls_in_separate_window &&
-                    DesktopUtils.isDesktop()
-                ) {
-                    if (!this.isCallWindowOpen && !this.$route.meta.isPopout) {
-                        this.isCallWindowOpen = true;
-                        window.open("/call.html", "MeshChatXCallWindow", "width=600,height=800,noopener");
-                    }
-                } else {
-                    this.isCallWindowOpen = false;
-                }
-
-                // Handle ringtone (only for incoming ringing)
-                if (this.activeCall?.status === 4 && this.activeCall?.is_incoming) {
-                    // Call is ringing
-                    if (!this.ringtonePlayer && this.config?.custom_ringtone_enabled && !this.isFetchingRingtone) {
-                        this.isFetchingRingtone = true;
-                        try {
-                            const caller_hash = this.activeCall.remote_identity_hash;
-                            const ringResponse = await window.api.get(
-                                apiPath(`/telephone/ringtones/status?caller_hash=${caller_hash}`)
-                            );
-                            const status = ringResponse.data;
-                            if (status.has_custom_ringtone && status.id) {
-                                // Double check if we still need to play it (call might have ended during await)
-                                if (this.activeCall?.status === 4) {
-                                    // Stop any existing player just in case
-                                    this.stopRingtone();
-
-                                    this.ringtonePlayer = new Audio(apiPath(`/telephone/ringtones/${status.id}/audio`));
-                                    this.ringtonePlayer.loop = true;
-                                    if (status.volume !== undefined) {
-                                        this.ringtonePlayer.volume = status.volume;
-                                    }
-                                    this.playRingtone();
-                                }
-                            }
-                        } finally {
-                            this.isFetchingRingtone = false;
-                        }
-                    } else if (this.ringtonePlayer && this.activeCall?.status === 4) {
-                        this.playRingtone();
-                    }
-                } else {
-                    // Not ringing
-                    if (this.ringtonePlayer) {
-                        this.stopRingtone();
-                        this.ringtonePlayer = null;
-                    }
-                }
-
-                // Preserve local mute state if we're currently toggling
-                if (newCall && oldCall) {
-                    newCall.is_mic_muted = oldCall.is_mic_muted;
-                    newCall.is_speaker_muted = oldCall.is_speaker_muted;
-                }
-
-                // If call just ended, show ended state for a few seconds
-                if (justEnded) {
-                    // Handled above
-                } else if (this.activeCall != null) {
-                    // if a new call starts, clear ended state
-                    this.isCallEnded = false;
-                    this.wasDeclined = false;
-                    this.lastCall = null;
-                    if (this.endedTimeout) clearTimeout(this.endedTimeout);
-                } else if (!this.endedTimeout) {
-                    // If no call and no ended state timeout active, ensure everything is reset
-                    this.isCallEnded = false;
-                    this.wasDeclined = false;
-                    this.lastCall = null;
-                }
-            } catch {
-                // do nothing on error
-            }
-        },
-        onOverlayHangup() {
-            if (this.activeCall && this.activeCall.is_incoming && this.activeCall.status === 4) {
-                this.wasDeclined = true;
-            }
-        },
-        onToggleMic(isMuted) {
-            this.isMicMuting = true;
-            if (this.activeCall) {
-                this.activeCall.is_mic_muted = isMuted;
-            }
-            setTimeout(() => {
-                this.isMicMuting = false;
-            }, 2000);
-        },
-        onToggleSpeaker(isMuted) {
-            this.isSpeakerMuting = true;
-            if (this.activeCall) {
-                this.activeCall.is_speaker_muted = isMuted;
-            }
-            setTimeout(() => {
-                this.isSpeakerMuting = false;
-            }, 2000);
-        },
-        onAppNameClick() {
-            // user may be on mobile, and is unable to scroll back to sidebar, so let them tap app name to do it
-            this.$refs["middle"]?.scrollTo({
-                top: 0,
-                left: 0,
-                behavior: "smooth",
+            return;
+        }
+        if (/^meshchatx:\/\/app\/call\/?/i.test(normalizedUrl)) {
+            router.push({
+                name: "call",
+                query: {
+                    tab: "phone",
+                },
             });
-            this.$router.push("/messages");
-        },
-        onAndroidIntentUri(event) {
-            const uri = event?.detail;
-            if (typeof uri !== "string" || uri.trim() === "") {
-                return;
-            }
-            this.handleProtocolLink(uri.trim());
-        },
-        handleProtocolLink(url) {
-            try {
-                const normalizedUrl = String(url || "").trim();
-                if (!normalizedUrl) {
-                    return;
-                }
-                if (/^meshchatx:\/\/app\/messages\/?/i.test(normalizedUrl)) {
-                    this.$router.push({ name: "messages" });
-                    return;
-                }
-                if (/^meshchatx:\/\/app\/call\/?/i.test(normalizedUrl)) {
-                    this.$router.push({ name: "call", query: { tab: "phone" } });
-                    return;
-                }
-                try {
-                    const u = new URL(normalizedUrl);
-                    const proto = u.protocol.toLowerCase();
-                    const host = u.hostname.toLowerCase();
-                    if ((proto === "meshchatx:" || proto === "meshchat:") && host === "docs") {
-                        let rel = u.searchParams.get("reticulum") ?? u.searchParams.get("path") ?? "";
-                        rel = String(rel).trim();
-                        if (!rel && u.pathname && u.pathname !== "/") {
-                            try {
-                                rel = decodeURIComponent(u.pathname.replace(/^\/+/, ""));
-                            } catch {
-                                rel = u.pathname.replace(/^\/+/, "");
-                            }
-                        }
-                        if (rel) {
-                            this.$router.push({
-                                name: "documentation",
-                                query: { reticulum: encodeURIComponent(rel) },
-                            });
-                        } else {
-                            this.$router.push({ name: "documentation" });
-                        }
-                        return;
-                    }
-                } catch {
-                    /* not a valid URL, continue */
-                }
-                if (/^(meshchatx|meshchat):\/\/map\b/i.test(normalizedUrl)) {
-                    this.confirmProtocolLinkIngest(normalizedUrl, true);
-                    return;
-                }
-                if (/^(meshchatx|meshchat):\/\/relay\b/i.test(normalizedUrl)) {
-                    this.openRelayShareLink(normalizedUrl);
-                    return;
-                }
-                if (/^(meshchatx|meshchat):\/\//i.test(normalizedUrl)) {
+            return;
+        }
+        try {
+            const u = new URL(normalizedUrl);
+            const proto = u.protocol.toLowerCase();
+            const host = u.hostname.toLowerCase();
+            if ((proto === "meshchatx:" || proto === "meshchat:") && host === "docs") {
+                let rel = u.searchParams.get("reticulum") ?? u.searchParams.get("path") ?? "";
+                rel = String(rel).trim();
+                if (!rel && u.pathname && u.pathname !== "/") {
                     try {
-                        const u = new URL(normalizedUrl);
-                        const host = (u.hostname || "").toLowerCase();
-                        if (host && !["map", "docs", "relay", "app"].includes(host)) {
-                            ToastUtils.error(this.$t("messages.unknown_meshchatx_link", { host }));
-                            return;
-                        }
+                        rel = decodeURIComponent(u.pathname.replace(/^\/+/, ""));
                     } catch {
-                        ToastUtils.error(this.$t("messages.unknown_meshchatx_link_generic"));
-                        return;
+                        rel = u.pathname.replace(/^\/+/, "");
                     }
                 }
-                if (/^lxm(a|f)?:\/\//i.test(normalizedUrl) && !/^lxmf:\/\/[0-9a-f]{32}\/?$/i.test(normalizedUrl)) {
-                    this.confirmProtocolLinkIngest(normalizedUrl, false);
-                }
-
-                // lxma://<hash>:<pubkey> or lxmf://<hash> or rns://<hash>
-                const cleanUrl = normalizedUrl
-                    .replace(/^lxma:\/\//i, "")
-                    .replace(/^lxmf:\/\//i, "")
-                    .replace(/^rns:\/\//i, "");
-                const hash = cleanUrl.split(":")[0].split("/")[0].replace("/", "");
-                if (hash && hash.length === 32) {
-                    this.$router.push({
-                        name: "messages",
-                        params: { destinationHash: hash },
+                if (rel) {
+                    router.push({
+                        name: "documentation",
+                        query: {
+                            reticulum: encodeURIComponent(rel),
+                        },
+                    });
+                } else {
+                    router.push({
+                        name: "documentation",
                     });
                 }
-            } catch (e) {
-                console.error("Failed to handle protocol link:", e);
+                return;
             }
-        },
-        confirmProtocolLinkIngest(uri, isMap) {
-            const scheme = isMap
-                ? ""
-                : (String(uri).match(/^lxm[af]?:\/\//i) || [""])[0].replace(/:\/\/$/i, "") || "lxm";
-            const message = isMap
-                ? this.$t("app.confirm_ingest_map_link")
-                : this.$t("app.confirm_ingest_message_link", {
-                      scheme,
-                      size: Math.max(1, Math.round(String(uri).length / 1024)),
-                  });
-            DialogUtils.confirm(message).then((confirmed) => {
-                if (!confirmed) {
+        } catch {
+            /* not a valid URL, continue */
+        }
+        if (/^(meshchatx|meshchat):\/\/map\b/i.test(normalizedUrl)) {
+            confirmProtocolLinkIngest(normalizedUrl, true);
+            return;
+        }
+        if (/^(meshchatx|meshchat):\/\/relay\b/i.test(normalizedUrl)) {
+            openRelayShareLink(normalizedUrl);
+            return;
+        }
+        if (/^(meshchatx|meshchat):\/\//i.test(normalizedUrl)) {
+            try {
+                const u = new URL(normalizedUrl);
+                const host = (u.hostname || "").toLowerCase();
+                if (host && !["map", "docs", "relay", "app"].includes(host)) {
+                    ToastUtils.error(
+                        t("messages.unknown_meshchatx_link", {
+                            host,
+                        })
+                    );
                     return;
                 }
-                LiveTransport.send(
-                    JSON.stringify({
-                        type: "lxm.ingest_uri",
-                        uri,
-                    })
-                );
+            } catch {
+                ToastUtils.error(t("messages.unknown_meshchatx_link_generic"));
+                return;
+            }
+        }
+        if (/^lxm(a|f)?:\/\//i.test(normalizedUrl) && !/^lxmf:\/\/[0-9a-f]{32}\/?$/i.test(normalizedUrl)) {
+            confirmProtocolLinkIngest(normalizedUrl, false);
+        }
+
+        // lxma://<hash>:<pubkey> or lxmf://<hash> or rns://<hash>
+        const cleanUrl = normalizedUrl
+            .replace(/^lxma:\/\//i, "")
+            .replace(/^lxmf:\/\//i, "")
+            .replace(/^rns:\/\//i, "");
+        const hash = cleanUrl.split(":")[0].split("/")[0].replace("/", "");
+        if (hash && hash.length === 32) {
+            router.push({
+                name: "messages",
+                params: {
+                    destinationHash: hash,
+                },
             });
-        },
-        async openRelayShareLink(uri) {
-            const parsed = parseRelayUri(uri);
-            if (!parsed) {
-                ToastUtils.error(this.$t("messages.relay_link_invalid"));
-                return;
-            }
-            if (useConfigStore().config?.rrc_enabled === false) {
-                ToastUtils.warning(this.$t("messages.relay_link_disabled"));
-                return;
-            }
-            try {
-                const result = await applyRelayShareLink(parsed);
-                await this.$router.push({
-                    name: "relay-chat",
-                    query: {
-                        hub: result.hub_hash,
-                        ...(result.room ? { room: result.room } : {}),
-                    },
-                });
-                ToastUtils.success(this.$t("messages.relay_link_opened"));
-            } catch (e) {
-                ToastUtils.error(e.response?.data?.message || this.$t("messages.relay_link_failed"));
-            }
-        },
-        handleKeyboardShortcut(action) {
-            switch (action) {
-                case "nav_messages":
-                    this.$router.push({ name: "messages" });
-                    break;
-                case "nav_nomad":
-                    this.$router.push({ name: "nomadnetwork" });
-                    break;
-                case "nav_map":
-                    this.$router.push({ name: "map" });
-                    break;
-                case "nav_paper":
-                    this.$router.push({ name: "paper-message" });
-                    break;
-                case "nav_archives":
-                    this.$router.push({ name: "archives" });
-                    break;
-                case "nav_calls":
-                    this.$router.push({ name: "call" });
-                    break;
-                case "nav_settings":
-                    this.$router.push({ name: "settings" });
-                    break;
-                case "compose_message":
-                    this.composeNewMessage();
-                    break;
-                case "sync_messages":
-                    this.syncPropagationNode();
-                    break;
-                case "command_palette":
-                    this.$refs.commandPalette?.toggle();
-                    break;
-                case "toggle_sidebar":
-                    this.isSidebarCollapsed = !this.isSidebarCollapsed;
-                    break;
-            }
-        },
+        }
+    } catch (e) {
+        console.error("Failed to handle protocol link:", e);
+    }
+}
+
+function confirmProtocolLinkIngest(uri, isMap) {
+    const scheme = isMap ? "" : (String(uri).match(/^lxm[af]?:\/\//i) || [""])[0].replace(/:\/\/$/i, "") || "lxm";
+    const message = isMap
+        ? t("app.confirm_ingest_map_link")
+        : t("app.confirm_ingest_message_link", {
+              scheme,
+              size: Math.max(1, Math.round(String(uri).length / 1024)),
+          });
+    DialogUtils.confirm(message).then((confirmed) => {
+        if (!confirmed) {
+            return;
+        }
+        LiveTransport.send(
+            JSON.stringify({
+                type: "lxm.ingest_uri",
+                uri,
+            })
+        );
+    });
+}
+
+async function openRelayShareLink(uri) {
+    const parsed = parseRelayUri(uri);
+    if (!parsed) {
+        ToastUtils.error(t("messages.relay_link_invalid"));
+        return;
+    }
+    if (useConfigStore().config?.rrc_enabled === false) {
+        ToastUtils.warning(t("messages.relay_link_disabled"));
+        return;
+    }
+    try {
+        const result = await applyRelayShareLink(parsed);
+        await router.push({
+            name: "relay-chat",
+            query: {
+                hub: result.hub_hash,
+                ...(result.room
+                    ? {
+                          room: result.room,
+                      }
+                    : {}),
+            },
+        });
+        ToastUtils.success(t("messages.relay_link_opened"));
+    } catch (e) {
+        ToastUtils.error(e.response?.data?.message || t("messages.relay_link_failed"));
+    }
+}
+
+function handleKeyboardShortcut(action) {
+    switch (action) {
+        case "nav_messages":
+            router.push({
+                name: "messages",
+            });
+            break;
+        case "nav_nomad":
+            router.push({
+                name: "nomadnetwork",
+            });
+            break;
+        case "nav_map":
+            router.push({
+                name: "map",
+            });
+            break;
+        case "nav_paper":
+            router.push({
+                name: "paper-message",
+            });
+            break;
+        case "nav_archives":
+            router.push({
+                name: "archives",
+            });
+            break;
+        case "nav_calls":
+            router.push({
+                name: "call",
+            });
+            break;
+        case "nav_settings":
+            router.push({
+                name: "settings",
+            });
+            break;
+        case "compose_message":
+            composeNewMessage();
+            break;
+        case "sync_messages":
+            syncPropagationNode();
+            break;
+        case "command_palette":
+            commandPalette.value?.toggle();
+            break;
+        case "toggle_sidebar":
+            isSidebarCollapsed.value = !isSidebarCollapsed.value;
+            break;
+    }
+}
+
+const {
+    wsDisconnected,
+    wsDisconnectedDurationText,
+    wsReconnectedBanner,
+    backendProcessExited,
+    backendExitCode,
+    onWsShellDisconnected,
+    onWsShellConnected,
+    onWsShellReady,
+    onBackendProcessExited,
+    clearWsShellUiTimers,
+    resetWsDisconnectBanner,
+} = useWsDisconnectBanner({
+    isShellRunning: () => shellRunning.value,
+    onTransportDown: () => {
+        liveTransportReady.value = false;
+        useNetworkStore().liveTransportReady = false;
+        startShellPollIntervals();
     },
-};
+    onReconnect: () => resyncShellAfterWebsocketReconnect(),
+});
+
+const showMainShell = computed(() => {
+    if (!useAuthStore().authSessionResolved) {
+        return false;
+    }
+    if (route?.name === "auth") {
+        return false;
+    }
+    if (!useAuthStore().authEnabled) {
+        return true;
+    }
+    return useAuthStore().authenticated;
+});
+
+const fatalError = computed(() => {
+    return fatalErrorState.active;
+});
+
+const currentPopoutType = computed(() => {
+    if (route?.meta?.popoutType) {
+        return route.meta.popoutType;
+    }
+    return route?.query?.popout ?? getHashPopoutValue();
+});
+
+const isPopoutMode = computed(() => {
+    return currentPopoutType.value != null;
+});
+
+const sidebarDisplayVersion = computed(() => {
+    const info = appInfo.value || {};
+    if (info.display_version) {
+        return info.display_version;
+    }
+    const base = info.version || "";
+    if (info.is_dev_build && base && !String(base).endsWith("-dev")) {
+        return `${base}-dev`;
+    }
+    return base;
+});
+
+const sidebarVersionLabel = computed(() => {
+    const version = sidebarDisplayVersion.value;
+    if (!version) {
+        return "";
+    }
+    const label = t("about.version", {
+        version,
+    });
+    const short =
+        appInfo.value?.git_commit_short ||
+        (appInfo.value?.git_commit ? String(appInfo.value.git_commit).slice(0, 7) : "");
+    if (appInfo.value?.is_dev_build && short) {
+        return `${label} ${short}`;
+    }
+    return label;
+});
+
+const sidebarChannel = computed(() => {
+    return normalizeReleaseChannel(appInfo.value?.build_channel);
+});
+
+const sidebarChannelLabel = computed(() => {
+    if (!appInfo.value?.version) {
+        return "";
+    }
+    return t(channelLabelKey(sidebarChannel.value));
+});
+
+const sidebarChannelBadgeClass = computed(() => {
+    return channelBadgeClass(sidebarChannel.value);
+});
+
+const sidebarVersionTitle = computed(() => {
+    const base = sidebarVersionLabel.value;
+    const channel = sidebarChannelLabel.value;
+    if (base && channel) {
+        return `${base} (${channel})`;
+    }
+    return base;
+});
+
+const unreadConversationsCount = computed(() => {
+    return useUnreadStore().unreadConversationsCount;
+});
+
+const relayChatUnreadCount = computed(() => {
+    return useUnreadStore().relayChatUnreadCount;
+});
+
+const missedCallsCount = computed(() => {
+    return useUnreadStore().missedCallsCount;
+});
+
+const rrcEnabled = computed(() => {
+    return useConfigStore().config?.rrc_enabled !== false;
+});
+
+const rawVisibleNavItems = computed(() => {
+    return listNavItems().filter((item) => !item.action && isNavItemVisible(item));
+});
+
+const rawTopNavItems = computed(() => {
+    return listNavItems().filter((item) => isNavItemVisible(item));
+});
+
+const topNavItems = computed(() => {
+    void topNavLayoutState.itemIds;
+    return orderedTopNavItems(rawTopNavItems.value, topNavLayoutState.itemIds);
+});
+
+const activeNavLayout = computed(() => {
+    if (isSidebarNavEditing.value && sidebarNavLayoutDraft.value) {
+        return sidebarNavLayoutDraft.value;
+    }
+    return sidebarNavLayoutSaved.value;
+});
+
+const navLayoutView = computed(() => {
+    return applyNavLayout(rawVisibleNavItems.value, activeNavLayout.value, {
+        includeEmptyGroups: isSidebarNavEditing.value && useGroupedAppSidebar.value,
+    });
+});
+
+const visibleNavItems = computed(() => {
+    if (!useGroupedAppSidebar.value) {
+        return orderItemsByLayout(rawVisibleNavItems.value, activeNavLayout.value);
+    }
+    const view = navLayoutView.value;
+    return [...view.primaryGroups.flatMap((group) => group.items), ...view.moreItems];
+});
+
+const moreNavItems = computed(() => {
+    return navLayoutView.value.moreItems;
+});
+
+const primaryNavGroups = computed(() => {
+    return navLayoutView.value.primaryGroups;
+});
+
+const useGroupedAppSidebar = computed(() => {
+    const layout = config.value?.app_sidebar_layout;
+    return layout !== "classic";
+});
+
+const commandPaletteTitle = computed(() => {
+    return t("command_palette.open_hint");
+});
+
+const lastAnnouncedSidebarLabel = computed(() => {
+    if (!config.value?.last_announced_at) {
+        return "";
+    }
+    void lastAnnouncedTick.value;
+    return formatSecondsAgo(config.value.last_announced_at);
+});
+
+const propagationSyncOverlayIcon = computed(() => {
+    if (isSyncingPropagationNode.value) {
+        return "sync";
+    }
+    if (propagationSyncResult.value === "success") {
+        return "check-circle";
+    }
+    if (propagationSyncResult.value === "error") {
+        return "alert-circle";
+    }
+    return "sync";
+});
+
+const isSyncingPropagationNode = computed(() => {
+    // Only treat sync as "running" in the chrome when the user started it.
+    // Background auto-sync must not keep the header spinner forever.
+    if (!userInitiatedPropagationSync.value) {
+        return false;
+    }
+    return [
+        "path_requested",
+        "link_establishing",
+        "link_established",
+        "request_sent",
+        "receiving",
+        "response_received",
+    ].includes(propagationNodeStatus.value?.state);
+});
+
+const inboundDeliveryCount = computed(() => {
+    const count = propagationNodeStatus.value?.inbound_delivery_count;
+    return Number.isFinite(Number(count)) ? Math.max(0, Number(count)) : 0;
+});
+
+const activeCallTab = computed(() => {
+    return useConfigStore().activeCallTab;
+});
+
+const showWsDisconnectedBanner = computed(() => {
+    return shellRunning.value && wsDisconnected.value && route?.name !== "auth";
+});
+
+const backendOfflineBannerLabel = computed(() => {
+    const duration = wsDisconnectedDurationText.value;
+    const durationSuffix = duration ? ` · ${duration}` : "";
+    if (backendProcessExited.value) {
+        const code = backendExitCode.value != null && backendExitCode.value !== "" ? ` (${backendExitCode.value})` : "";
+        return `${t("app.backend_process_stopped")}${code}${durationSuffix}`;
+    }
+    return `${t("app.backend_disconnected")}${durationSuffix}`;
+});
+
+const showBackendRecoveryActions = computed(() => {
+    return (
+        showWsDisconnectedBanner.value &&
+        backendProcessExited.value &&
+        DesktopUtils.isDesktop() &&
+        typeof window.desktop?.restartBackend === "function"
+    );
+});
+
+const showNetworkDegradedBanner = computed(() => {
+    return Boolean(useNetworkStore().networkDegraded) && route?.name !== "auth";
+});
+
+const showNetworkStartingBanner = computed(() => {
+    return (
+        Boolean(useNetworkStore().networkStarting) &&
+        !useNetworkStore().networkDegraded &&
+        !useNetworkStore().networkReady &&
+        route?.name !== "auth"
+    );
+});
+
+const showLanBindNoAuthBanner = computed(() => {
+    return shouldShowLanBindNoAuthBanner({
+        dismissed: lanBindNoAuthBannerDismissed.value,
+        isDesktop: DesktopUtils.isDesktop(),
+        isAndroid: isMeshChatXAndroid(),
+        authEnabled: useAuthStore().authEnabled,
+        isLoopbackBind: useAuthStore().isLoopbackBind,
+        routeName: route?.name,
+    });
+});
+
+const showInsecureRemoteAccessBanner = computed(() => {
+    return shouldShowInsecureRemoteAccessBanner({
+        dismissed: insecureRemoteAccessBannerDismissed.value,
+        appInfo: appInfo.value,
+        routeName: route?.name,
+    });
+});
+
+const networkDegradedBannerLabel = computed(() => {
+    const detail = useNetworkStore().networkDegradedError;
+    if (detail && String(detail).trim()) {
+        return String(detail).trim();
+    }
+    return t("app.network_degraded");
+});
+
+const showDatabaseRecoveryActions = computed(() => {
+    return isDatabaseRecoveryError(useNetworkStore().networkDegradedError);
+});
+
+const identitySidebarLabel = computed(() => {
+    const raw = displayName.value;
+    const name = raw != null && String(raw).trim() !== "" ? String(raw).trim() : "";
+    return name || t("app.my_identity");
+});
+
+const shellCanvasStyle = computed(() => {
+    if (!config.value) {
+        return {};
+    }
+    return {
+        backgroundColor: shellCanvasBackgroundStyle(config.value, effectiveThemeMode.value),
+    };
+});
+
+const effectiveThemeMode = computed(() => {
+    return resolveEffectiveTheme(config.value?.theme, systemPrefersDark.value);
+});
+
+const isDarkTheme = computed(() => {
+    return effectiveThemeMode.value === "dark";
+});
+
+const themeToggleIcon = computed(() => {
+    if (config.value?.theme === "system") {
+        return "theme-light-dark";
+    }
+    return isDarkTheme.value ? "brightness-6" : "brightness-4";
+});
+
+const themeToggleTitle = computed(() => {
+    if (config.value?.theme === "system") {
+        return t("app.system_theme");
+    }
+    return isDarkTheme.value ? t("app.light_theme") : t("app.dark_theme");
+});
+
+watch(route, (to, from) => {
+    isSidebarOpen.value = false;
+    // Close tutorial modal if it's open and we navigate away
+    // Close tutorial modal if it's open and we navigate away
+    if (from && from.name && tutorialModal.value && tutorialModal.value.visible) {
+        tutorialModal.value.visible = false;
+    }
+});
+
+watch(
+    config,
+    (newConfig) => {
+        if (newConfig && newConfig.language) {
+            void applyLocale(newConfig.language);
+        }
+        if (newConfig && newConfig.custom_ringtone_enabled !== undefined) {
+            updateRingtonePlayer();
+        }
+        if (newConfig) {
+            applyAppearanceThemeFromConfig(newConfig);
+        }
+        applyShellAppearance();
+        NotificationUtils.syncAndroidNotificationContext(
+            listOpenDestinationHashes(),
+            Boolean(newConfig?.do_not_disturb_enabled)
+        );
+    },
+    { deep: true }
+);
+
+watch(isSidebarCollapsed, (collapsed) => {
+    saveFeatureSidebarCollapsed("app", collapsed);
+    if (collapsed) {
+        discardSidebarNavEdit();
+    }
+});
+
+onMounted(() => {
+    try {
+        prewarmEmojiPicker();
+        const savedSidebarCollapsed = loadFeatureSidebarCollapsed("app");
+        if (savedSidebarCollapsed !== null) {
+            isSidebarCollapsed.value = savedSidebarCollapsed;
+        }
+        sidebarNavLayoutSaved.value = loadAppSidebarNavLayout();
+        const v = localStorage.getItem(STORAGE_KEYS.DETAILED_OUTBOUND_SEND_STATUS);
+        if (v === "true" || v === "false") {
+            useConfigStore().detailedOutboundSendStatus = v === "true";
+        }
+        const tg = localStorage.getItem(STORAGE_KEYS.MESSAGE_TIMESTAMP_GROUPING_ENABLED);
+        if (tg === "true" || tg === "false") {
+            useConfigStore().messageTimestampGroupingEnabled = tg === "true";
+        }
+        const tp = localStorage.getItem(STORAGE_KEYS.OUTBOUND_TRANSFER_PROGRESS_ENABLED);
+        if (tp === "true" || tp === "false") {
+            useConfigStore().outboundTransferProgressEnabled = tp === "true";
+        }
+    } catch {
+        // ignore
+    }
+    startShellAuthWatch();
+    _networkDegradedRecoveryWatchStop = watch(
+        () => [useNetworkStore().networkDegraded, useNetworkStore().networkDegradedError],
+        () => {
+            maybeNavigateNetworkRecovery();
+        }
+    );
+    maybeNavigateNetworkRecovery();
+    unsubscribeSystemTheme.value = subscribeSystemTheme(window, (prefersDark) => {
+        systemPrefersDark.value = prefersDark;
+        if (config.value?.theme === "system") {
+            applyAppearanceThemeFromConfig(config.value);
+        }
+    });
+    applyShellAppearance();
+    if (DesktopUtils.isDesktop()) {
+        if (typeof window.desktop.onBackendProcessExited === "function") {
+            window.desktop.onBackendProcessExited((payload) => {
+                onBackendProcessExited(payload);
+            });
+        }
+        window.desktop.onProtocolLink((url) => {
+            handleProtocolLink(url);
+        });
+    }
+    window.addEventListener("meshchatx-intent-uri", onAndroidIntentUri);
+    window.addEventListener("pointerdown", onRingtoneUnlockGesture, true);
+    window.addEventListener("keydown", onRingtoneUnlockGesture, true);
+    _unsubOpenConversations = subscribeOpenDestinationHashes((hashes) => {
+        NotificationUtils.syncAndroidNotificationContext(hashes, Boolean(config.value?.do_not_disturb_enabled));
+    });
+    NotificationUtils.syncAndroidNotificationContext(
+        listOpenDestinationHashes(),
+        Boolean(config.value?.do_not_disturb_enabled)
+    );
+});
+onBeforeUnmount(() => {
+    if (identitySaveTimer.value != null) {
+        clearTimeout(identitySaveTimer.value);
+        identitySaveTimer.value = null;
+    }
+    if (typeof _shellAuthWatchStop === "function") {
+        _shellAuthWatchStop();
+        _shellAuthWatchStop = null;
+    }
+    if (_propagationSyncPollTimer != null) {
+        clearInterval(_propagationSyncPollTimer);
+        _propagationSyncPollTimer = null;
+    }
+    // Clear polling guard flag on unmount
+    _isPropagationSyncPolling = false;
+    stopShell();
+    clearWsShellUiTimers();
+    if (endedTimeout.value) clearTimeout(endedTimeout.value);
+    stopRingtone();
+    toneGenerator.value.stop();
+    window.removeEventListener("meshchatx-intent-uri", onAndroidIntentUri);
+    window.removeEventListener("pointerdown", onRingtoneUnlockGesture, true);
+    window.removeEventListener("keydown", onRingtoneUnlockGesture, true);
+    if (typeof _unsubOpenConversations === "function") {
+        _unsubOpenConversations();
+        _unsubOpenConversations = null;
+    }
+    if (typeof _networkDegradedRecoveryWatchStop === "function") {
+        _networkDegradedRecoveryWatchStop();
+        _networkDegradedRecoveryWatchStop = null;
+    }
+    if (typeof unsubscribeSystemTheme.value === "function") {
+        unsubscribeSystemTheme.value();
+        unsubscribeSystemTheme.value = null;
+    }
+});
+
+defineExpose({
+    config,
+    displayName,
+    enterSidebarNavEdit,
+    flushIdentitySave,
+    identitySidebarLabel,
+    isShowingAnnounceSection,
+    isSidebarCollapsed,
+    isShowingMoreNav,
+    isSidebarNavEditing,
+    lastAnnouncedTick,
+    moreNavItems,
+    onDisplayNameUpdate,
+    onSidebarNavReorder,
+    primaryNavGroups,
+    startShellPollIntervals,
+});
 </script>
 
 <style>

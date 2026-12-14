@@ -593,10 +593,10 @@ describe("NomadNetworkBrowser.vue", () => {
             params: { destinationHash: dest },
             query: {},
         };
-        wrapper.vm.$options.activated.call(wrapper.vm);
+        wrapper.vm.onActivatedHandler(wrapper.vm);
         expect(wrapper.vm.isRouteActive).toBe(true);
         expect(wrapper.vm.activeTab.destinationHash).toBe(dest);
-        wrapper.vm.$options.deactivated.call(wrapper.vm);
+        wrapper.vm.onDeactivatedHandler();
         expect(wrapper.vm.isRouteActive).toBe(false);
     });
 
@@ -758,7 +758,7 @@ describe("NomadNetworkBrowser.vue", () => {
         window.history.replaceState({ position: 3, current: "/tools" }, "");
         const next = vi.fn();
 
-        wrapper.vm.$options.beforeRouteLeave.call(wrapper.vm, { name: "tools" }, { name: "nomadnetwork" }, next);
+        wrapper.vm.beforeRouteLeaveHandler({ name: "tools" }, { name: "nomadnetwork" }, next);
 
         expect(next).toHaveBeenCalledWith(false);
         expect(page.consumeNomadBack).not.toHaveBeenCalled();
@@ -777,7 +777,7 @@ describe("NomadNetworkBrowser.vue", () => {
         window.history.replaceState({ position: 3, current: "/tools" }, "");
         const next = vi.fn();
 
-        wrapper.vm.$options.beforeRouteLeave.call(wrapper.vm, { name: "tools" }, { name: "nomadnetwork" }, next);
+        wrapper.vm.beforeRouteLeaveHandler({ name: "tools" }, { name: "nomadnetwork" }, next);
 
         expect(next).toHaveBeenCalledTimes(1);
         expect(next).not.toHaveBeenCalledWith(false);
@@ -795,7 +795,7 @@ describe("NomadNetworkBrowser.vue", () => {
         window.history.replaceState({ position: 4, current: "/nomadnetwork" }, "");
         const next = vi.fn();
 
-        wrapper.vm.$options.beforeRouteLeave.call(wrapper.vm, { name: "messages" }, { name: "nomadnetwork" }, next);
+        wrapper.vm.beforeRouteLeaveHandler({ name: "messages" }, { name: "nomadnetwork" }, next);
 
         expect(next).toHaveBeenCalledTimes(1);
         expect(next).not.toHaveBeenCalledWith(false);

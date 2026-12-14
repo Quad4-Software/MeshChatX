@@ -563,7 +563,9 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { useTranslateUi } from "../../js/localeLoader.js";
 import Utils from "../../js/Utils";
 import ToastUtils from "../../js/ToastUtils";
 import { copyTextToClipboard, readTextFromClipboard } from "../../js/clipboardUtils.js";
@@ -582,585 +584,646 @@ import {
     syncIncomingDeliveryFieldsFromBytes,
 } from "../../js/settings/incomingDeliveryLimit";
 
-export default {
-    name: "PropagationNodesPage",
-    components: {
-        MaterialDesignIcon,
-        ToolsPageHeader,
-        SegmentedControl,
-        SliderSelect,
-    },
-    data() {
-        return {
-            searchTerm: "",
-            sortBy: "preferred",
-            propagationNodes: [],
-            config: {
-                lxmf_preferred_propagation_node_destination_hash: null,
-                lxmf_preferred_propagation_node_auto_select: false,
-                lxmf_local_propagation_node_address_hash: null,
-                lxmf_delivery_transfer_limit_in_bytes: 1000 * 1000 * 10,
-                lxmf_propagation_transfer_limit_in_bytes: 1000 * 256,
-                lxmf_propagation_sync_limit_in_bytes: 1000 * 10240,
-                lxmf_propagation_node_stamp_cost: 16,
+defineOptions({ name: "PropagationNodesPage" });
+
+const t = useTranslateUi();
+
+let exposedSetupState = null;
+
+const searchTerm = ref("");
+const sortBy = ref("preferred");
+const propagationNodes = ref([]);
+const config = ref({
+    lxmf_preferred_propagation_node_destination_hash: null,
+    lxmf_preferred_propagation_node_auto_select: false,
+    lxmf_local_propagation_node_address_hash: null,
+    lxmf_delivery_transfer_limit_in_bytes: 1000 * 1000 * 10,
+    lxmf_propagation_transfer_limit_in_bytes: 1000 * 256,
+    lxmf_propagation_sync_limit_in_bytes: 1000 * 10240,
+    lxmf_propagation_node_stamp_cost: 16,
+});
+const manualHashDraft = ref("");
+const isSavingPreferred = ref(false);
+const currentPage = ref(1);
+const itemsPerPage = ref(20);
+const saveTimeouts = reactive({
+    deliveryLimit: null,
+    propagationLimit: null,
+    propagationSyncLimit: null,
+    propagationStampCost: null,
+});
+const isLocalManagerCollapsed = ref(true);
+const localNodeDisplayNameDraft = ref("");
+const lxmfIncomingDeliveryPreset = ref("10mb");
+const lxmfIncomingDeliveryCustomAmount = ref(10);
+const lxmfIncomingDeliveryCustomUnit = ref("mb");
+const propagationLimitInputMb = ref(0);
+const propagationSyncLimitInputMb = ref(0);
+const nodePathsByHash = ref({});
+
+const incomingSizeOptions = computed(() => [
+    { value: "1mb", label: "app.incoming_message_size_1mb" },
+    { value: "10mb", label: "app.incoming_message_size_10mb" },
+    { value: "25mb", label: "app.incoming_message_size_25mb" },
+    { value: "50mb", label: "app.incoming_message_size_50mb" },
+    { value: "1gb", label: "app.incoming_message_size_1gb" },
+    { value: "custom", label: "app.incoming_message_size_custom" },
+]);
+
+const sortOptions = computed(() => [
+    { value: "preferred", label: "tools.propagation_nodes.sort_preferred" },
+    { value: "recent", label: "tools.propagation_nodes.sort_recent" },
+    { value: "oldest", label: "tools.propagation_nodes.sort_oldest" },
+    { value: "name", label: "tools.propagation_nodes.sort_name" },
+    { value: "name-desc", label: "tools.propagation_nodes.sort_name_desc" },
+]);
+
+const localPropagationNode = computed(() => (propagationNodes.value || []).find((node) => node.is_local_node) ?? null);
+
+const localNodeIsRunning = computed(() => {
+    const running = localPropagationNode.value?.local_node_stats?.is_running;
+    if (typeof running === "boolean") {
+        return running;
+    }
+    return Boolean(localPropagationNode.value?.is_propagation_enabled);
+});
+
+const localNodeStatsVisible = computed(() =>
+    Boolean(localPropagationNode.value?.local_node_stats && localNodeIsRunning.value)
+);
+
+const searchedPropagationNodes = computed(() =>
+    propagationNodes.value.filter((propagationNode) => {
+        const search = searchTerm.value.toLowerCase();
+        const matchesOperatorDisplayName =
+            propagationNode.operator_display_name?.toLowerCase()?.includes(search) ?? false;
+        const matchesDestinationHash = String(propagationNode.destination_hash || "")
+            .toLowerCase()
+            .includes(search);
+        return matchesOperatorDisplayName || matchesDestinationHash;
+    })
+);
+
+const sortedAndSearchedPropagationNodes = computed(() => {
+    let nodes = [...searchedPropagationNodes.value];
+
+    switch (sortBy.value) {
+        case "name":
+            nodes.sort((a, b) => {
+                const nameA = (a.operator_display_name || t("tools.propagation_nodes.unknown_operator")).toLowerCase();
+                const nameB = (b.operator_display_name || t("tools.propagation_nodes.unknown_operator")).toLowerCase();
+                return nameA.localeCompare(nameB);
+            });
+            break;
+        case "name-desc":
+            nodes.sort((a, b) => {
+                const nameA = (a.operator_display_name || t("tools.propagation_nodes.unknown_operator")).toLowerCase();
+                const nameB = (b.operator_display_name || t("tools.propagation_nodes.unknown_operator")).toLowerCase();
+                return nameB.localeCompare(nameA);
+            });
+            break;
+        case "recent":
+            nodes.sort((a, b) => {
+                const timeA = new Date(a.updated_at).getTime();
+                const timeB = new Date(b.updated_at).getTime();
+                return timeB - timeA;
+            });
+            break;
+        case "oldest":
+            nodes.sort((a, b) => {
+                const timeA = new Date(a.updated_at).getTime();
+                const timeB = new Date(b.updated_at).getTime();
+                return timeA - timeB;
+            });
+            break;
+        case "preferred":
+        default:
+            nodes.sort((a, b) => {
+                const aIsPreferred =
+                    config.value.lxmf_preferred_propagation_node_destination_hash === a.destination_hash;
+                const bIsPreferred =
+                    config.value.lxmf_preferred_propagation_node_destination_hash === b.destination_hash;
+                if (aIsPreferred && !bIsPreferred) return -1;
+                if (!aIsPreferred && bIsPreferred) return 1;
+                if (a.is_local_node && !b.is_local_node) return -1;
+                if (!a.is_local_node && b.is_local_node) return 1;
+                const timeA = new Date(a.updated_at).getTime();
+                const timeB = new Date(b.updated_at).getTime();
+                return timeB - timeA;
+            });
+            break;
+    }
+
+    return nodes;
+});
+
+const totalPages = computed(() => Math.ceil(sortedAndSearchedPropagationNodes.value.length / itemsPerPage.value));
+
+const startIndex = computed(() => (currentPage.value - 1) * itemsPerPage.value);
+
+const endIndex = computed(() =>
+    Math.min(startIndex.value + itemsPerPage.value, sortedAndSearchedPropagationNodes.value.length)
+);
+
+const paginatedNodes = computed(() => sortedAndSearchedPropagationNodes.value.slice(startIndex.value, endIndex.value));
+
+watch(searchTerm, () => {
+    currentPage.value = 1;
+});
+
+watch(sortBy, () => {
+    currentPage.value = 1;
+});
+
+function onWebsocketReconnected() {
+    void Promise.all([getConfig(), loadPropagationNodes()]);
+}
+function onConfigEvent(json) {
+    config.value = json.config;
+    syncManagerInputsFromConfig();
+    syncManualHashDraftFromConfig();
+}
+async function getConfig() {
+    try {
+        const response = await window.api.get(apiPath("/config"));
+        config.value = response.data.config;
+        syncManagerInputsFromConfig();
+        syncManualHashDraftFromConfig();
+    } catch (e) {
+        console.log(e);
+        ToastUtils.error(t("common.save_failed"));
+    }
+}
+async function updateConfig(configPatch) {
+    try {
+        const response = await window.api.patch(apiPath("/config"), configPatch);
+        config.value = response.data.config;
+        syncManagerInputsFromConfig();
+        return true;
+    } catch (e) {
+        ToastUtils.error(t("common.save_failed"));
+        console.log(e);
+        return false;
+    }
+}
+async function loadPropagationNodes() {
+    try {
+        const response = await lxmfApi.listPropagationNodes({
+            params: {
+                limit: 500,
             },
-            manualHashDraft: "",
-            isSavingPreferred: false,
-            currentPage: 1,
-            itemsPerPage: 20,
-            saveTimeouts: {
-                deliveryLimit: null,
-                propagationLimit: null,
-                propagationSyncLimit: null,
-                propagationStampCost: null,
-            },
-            isLocalManagerCollapsed: true,
-            localNodeDisplayNameDraft: "",
-            lxmfIncomingDeliveryPreset: "10mb",
-            lxmfIncomingDeliveryCustomAmount: 10,
-            lxmfIncomingDeliveryCustomUnit: "mb",
-            propagationLimitInputMb: 0,
-            propagationSyncLimitInputMb: 0,
-            nodePathsByHash: {},
+        });
+        propagationNodes.value = response.data.lxmf_propagation_nodes || [];
+        await refreshPriorityNodePaths();
+    } catch {
+        ToastUtils.error(t("tools.propagation_nodes.load_failed"));
+    }
+}
+async function usePropagationNode(destination_hash) {
+    const parsed = Utils.parseDestinationHash(destination_hash);
+    if (!parsed) {
+        ToastUtils.error(t("tools.propagation_nodes.invalid_hash"));
+        return false;
+    }
+    const patch = {
+        lxmf_preferred_propagation_node_destination_hash: parsed,
+    };
+    if (config.value.lxmf_preferred_propagation_node_auto_select) {
+        patch.lxmf_preferred_propagation_node_auto_select = false;
+    }
+    const patchFn = exposedSetupState?.updateConfig ?? updateConfig;
+    const didUpdate = await patchFn(patch);
+    if (!didUpdate) {
+        return false;
+    }
+    manualHashDraft.value = parsed;
+    ToastUtils.success(t("tools.propagation_nodes.preferred_set"));
+    const pathFn = exposedSetupState?.requestPathForNode ?? requestPathForNode;
+    await pathFn(parsed);
+    return true;
+}
+function isPreferredNode(destinationHash) {
+    return config.value.lxmf_preferred_propagation_node_destination_hash === destinationHash;
+}
+async function selectPreferredNode(destinationHash) {
+    const preferredCheck = exposedSetupState?.isPreferredNode ?? isPreferredNode;
+    if (preferredCheck(destinationHash)) {
+        return;
+    }
+    const selectFn = exposedSetupState?.usePropagationNode ?? usePropagationNode;
+    await selectFn(destinationHash);
+}
+async function stopUsingPropagationNode() {
+    const patchFn = exposedSetupState?.updateConfig ?? updateConfig;
+    const didUpdate = await patchFn({
+        lxmf_preferred_propagation_node_destination_hash: null,
+    });
+    if (!didUpdate) {
+        return;
+    }
+    manualHashDraft.value = "";
+    ToastUtils.success(t("tools.propagation_nodes.preferred_cleared"));
+}
+function syncManualHashDraftFromConfig() {
+    const preferred = config.value.lxmf_preferred_propagation_node_destination_hash || "";
+    manualHashDraft.value = preferred;
+}
+function onManualHashPaste(event) {
+    const text = event.clipboardData?.getData("text") || "";
+    const parsed = Utils.parseDestinationHash(text);
+    if (!parsed) {
+        return;
+    }
+    event.preventDefault();
+    manualHashDraft.value = parsed;
+}
+async function pastePreferredHash() {
+    const result = await readTextFromClipboard();
+    if (!result.ok) {
+        ToastUtils.error(t("messages.failed_read_clipboard"));
+        return;
+    }
+    const parsed = Utils.parseDestinationHash(result.text);
+    if (!parsed) {
+        ToastUtils.error(t("tools.propagation_nodes.invalid_hash"));
+        return;
+    }
+    manualHashDraft.value = parsed;
+    const selectFn = exposedSetupState?.usePropagationNode ?? usePropagationNode;
+    await selectFn(parsed);
+}
+async function copyPreferredHash() {
+    const hash = config.value.lxmf_preferred_propagation_node_destination_hash;
+    if (!hash) {
+        return;
+    }
+    const ok = await copyTextToClipboard(hash);
+    if (ok) {
+        ToastUtils.success(t("common.copied"));
+    } else {
+        ToastUtils.error(t("common.failed_to_copy"));
+    }
+}
+async function copyLocalNodeHash() {
+    const hash = config.value.lxmf_local_propagation_node_address_hash;
+    if (!hash) {
+        return;
+    }
+    const ok = await copyTextToClipboard(hash);
+    if (ok) {
+        ToastUtils.success(t("common.copied"));
+    } else {
+        ToastUtils.error(t("common.failed_to_copy"));
+    }
+}
+async function setPreferredFromDraft() {
+    if (isSavingPreferred.value) {
+        return;
+    }
+    isSavingPreferred.value = true;
+    try {
+        await usePropagationNode(manualHashDraft.value);
+    } finally {
+        isSavingPreferred.value = false;
+    }
+}
+async function useLocalPropagationNode() {
+    if (!localPropagationNode.value) return;
+    const hash = localPropagationNode.value.destination_hash;
+    const selectFn = exposedSetupState?.usePropagationNode ?? usePropagationNode;
+    const pathFn = exposedSetupState?.requestPathForNode ?? requestPathForNode;
+    await selectFn(hash);
+    await pathFn(hash);
+}
+async function restartLocalPropagationNode() {
+    try {
+        await window.api.post(apiPath("/lxmf/propagation-node/restart"));
+        ToastUtils.success(t("tools.propagation_nodes.local_restarted"));
+        await Promise.all([getConfig(), loadPropagationNodes()]);
+        await refreshPriorityNodePaths();
+    } catch {
+        ToastUtils.error(t("common.save_failed"));
+    }
+}
+async function stopLocalPropagationNode() {
+    try {
+        await window.api.post(apiPath("/lxmf/propagation-node/stop"));
+        ToastUtils.success(t("tools.propagation_nodes.local_stopped"));
+        await Promise.all([getConfig(), loadPropagationNodes()]);
+        await refreshPriorityNodePaths();
+    } catch {
+        ToastUtils.error(t("common.save_failed"));
+    }
+}
+async function startLocalPropagationNode() {
+    try {
+        const didUpdate = await updateConfig({ lxmf_local_propagation_node_enabled: true });
+        if (!didUpdate) {
+            return;
+        }
+        ToastUtils.success(t("tools.propagation_nodes.local_started"));
+        await Promise.all([getConfig(), loadPropagationNodes()]);
+        await refreshPriorityNodePaths();
+    } catch {
+        ToastUtils.error(t("common.save_failed"));
+    }
+}
+async function announceNow(showSuccessToast = true) {
+    try {
+        await window.api.post(apiPath("/announce"));
+        if (showSuccessToast) {
+            ToastUtils.success(t("tools.propagation_nodes.announce_triggered"));
+        }
+        await loadPropagationNodes();
+        await refreshPriorityNodePaths();
+    } catch {
+        ToastUtils.error(t("common.save_failed"));
+    }
+}
+async function saveLocalNodeDisplayName() {
+    const nextName = (localNodeDisplayNameDraft.value || "").trim() || "Anonymous Peer";
+    try {
+        const didUpdate = await updateConfig({ display_name: nextName });
+        if (!didUpdate) {
+            return;
+        }
+        localNodeDisplayNameDraft.value = nextName;
+        const announceFn = exposedSetupState?.announceNow ?? announceNow;
+        await announceFn(false);
+        ToastUtils.success(t("tools.propagation_nodes.name_saved"));
+        await loadPropagationNodes();
+        await refreshPriorityNodePaths();
+    } catch {
+        ToastUtils.error(t("common.save_failed"));
+    }
+}
+async function resetLocalNodeDisplayName() {
+    localNodeDisplayNameDraft.value = "Anonymous Peer";
+    const saveFn = exposedSetupState?.saveLocalNodeDisplayName ?? saveLocalNodeDisplayName;
+    await saveFn();
+}
+function syncManagerInputsFromConfig() {
+    const displayName = (config.value.display_name || "").trim();
+    localNodeDisplayNameDraft.value = displayName || "Anonymous Peer";
+    const incoming = syncIncomingDeliveryFieldsFromBytes(config.value.lxmf_delivery_transfer_limit_in_bytes);
+    lxmfIncomingDeliveryPreset.value = incoming.preset;
+    lxmfIncomingDeliveryCustomAmount.value = incoming.customAmount;
+    lxmfIncomingDeliveryCustomUnit.value = incoming.customUnit;
+    propagationLimitInputMb.value = bytesToMb(config.value.lxmf_propagation_transfer_limit_in_bytes);
+    propagationSyncLimitInputMb.value = bytesToMb(config.value.lxmf_propagation_sync_limit_in_bytes);
+}
+function bytesToMb(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) {
+        return 0;
+    }
+    return Math.max(0.001, Math.round((n / 1000000) * 1000) / 1000);
+}
+function mbToBytes(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) {
+        return 1000;
+    }
+    return Math.max(1000, Math.round(n * 1000000));
+}
+async function refreshPriorityNodePaths() {
+    const hashes = new Set();
+    const localHash = config.value.lxmf_local_propagation_node_address_hash;
+    if (localHash) {
+        hashes.add(localHash);
+    }
+    const preferredHash = config.value.lxmf_preferred_propagation_node_destination_hash;
+    if (preferredHash) {
+        hashes.add(preferredHash);
+    }
+    for (const hash of hashes) {
+        await requestPathForNode(hash);
+    }
+}
+async function requestPathForNode(destinationHash) {
+    const hash = (destinationHash || "").trim();
+    if (!hash) {
+        return;
+    }
+    try {
+        const response = await postDestinationPath(window.api, hash, {
+            timeout: 4,
+        });
+        nodePathsByHash.value = {
+            ...nodePathsByHash.value,
+            [hash]: response.data.path || null,
         };
-    },
-    computed: {
-        incomingSizeOptions() {
-            return [
-                { value: "1mb", label: "app.incoming_message_size_1mb" },
-                { value: "10mb", label: "app.incoming_message_size_10mb" },
-                { value: "25mb", label: "app.incoming_message_size_25mb" },
-                { value: "50mb", label: "app.incoming_message_size_50mb" },
-                { value: "1gb", label: "app.incoming_message_size_1gb" },
-                { value: "custom", label: "app.incoming_message_size_custom" },
-            ];
-        },
-        sortOptions() {
-            return [
-                { value: "preferred", label: "tools.propagation_nodes.sort_preferred" },
-                { value: "recent", label: "tools.propagation_nodes.sort_recent" },
-                { value: "oldest", label: "tools.propagation_nodes.sort_oldest" },
-                { value: "name", label: "tools.propagation_nodes.sort_name" },
-                { value: "name-desc", label: "tools.propagation_nodes.sort_name_desc" },
-            ];
-        },
-        localPropagationNode() {
-            return this.propagationNodes.find((node) => node.is_local_node) ?? null;
-        },
-        localNodeIsRunning() {
-            const running = this.localPropagationNode?.local_node_stats?.is_running;
-            if (typeof running === "boolean") {
-                return running;
-            }
-            return Boolean(this.localPropagationNode?.is_propagation_enabled);
-        },
-        localNodeStatsVisible() {
-            return Boolean(this.localPropagationNode?.local_node_stats && this.localNodeIsRunning);
-        },
-        searchedPropagationNodes() {
-            return this.propagationNodes.filter((propagationNode) => {
-                const search = this.searchTerm.toLowerCase();
-                const matchesOperatorDisplayName =
-                    propagationNode.operator_display_name?.toLowerCase()?.includes(search) ?? false;
-                const matchesDestinationHash = String(propagationNode.destination_hash || "")
-                    .toLowerCase()
-                    .includes(search);
-                return matchesOperatorDisplayName || matchesDestinationHash;
-            });
-        },
-        sortedAndSearchedPropagationNodes() {
-            let nodes = [...this.searchedPropagationNodes];
-
-            switch (this.sortBy) {
-                case "name":
-                    nodes.sort((a, b) => {
-                        const nameA = (
-                            a.operator_display_name || this.$t("tools.propagation_nodes.unknown_operator")
-                        ).toLowerCase();
-                        const nameB = (
-                            b.operator_display_name || this.$t("tools.propagation_nodes.unknown_operator")
-                        ).toLowerCase();
-                        return nameA.localeCompare(nameB);
-                    });
-                    break;
-                case "name-desc":
-                    nodes.sort((a, b) => {
-                        const nameA = (
-                            a.operator_display_name || this.$t("tools.propagation_nodes.unknown_operator")
-                        ).toLowerCase();
-                        const nameB = (
-                            b.operator_display_name || this.$t("tools.propagation_nodes.unknown_operator")
-                        ).toLowerCase();
-                        return nameB.localeCompare(nameA);
-                    });
-                    break;
-                case "recent":
-                    nodes.sort((a, b) => {
-                        const timeA = new Date(a.updated_at).getTime();
-                        const timeB = new Date(b.updated_at).getTime();
-                        return timeB - timeA;
-                    });
-                    break;
-                case "oldest":
-                    nodes.sort((a, b) => {
-                        const timeA = new Date(a.updated_at).getTime();
-                        const timeB = new Date(b.updated_at).getTime();
-                        return timeA - timeB;
-                    });
-                    break;
-                case "preferred":
-                default:
-                    nodes.sort((a, b) => {
-                        const aIsPreferred =
-                            this.config.lxmf_preferred_propagation_node_destination_hash === a.destination_hash;
-                        const bIsPreferred =
-                            this.config.lxmf_preferred_propagation_node_destination_hash === b.destination_hash;
-                        if (aIsPreferred && !bIsPreferred) return -1;
-                        if (!aIsPreferred && bIsPreferred) return 1;
-                        if (a.is_local_node && !b.is_local_node) return -1;
-                        if (!a.is_local_node && b.is_local_node) return 1;
-                        const timeA = new Date(a.updated_at).getTime();
-                        const timeB = new Date(b.updated_at).getTime();
-                        return timeB - timeA;
-                    });
-                    break;
-            }
-
-            return nodes;
-        },
-        totalPages() {
-            return Math.ceil(this.sortedAndSearchedPropagationNodes.length / this.itemsPerPage);
-        },
-        startIndex() {
-            return (this.currentPage - 1) * this.itemsPerPage;
-        },
-        endIndex() {
-            return Math.min(this.startIndex + this.itemsPerPage, this.sortedAndSearchedPropagationNodes.length);
-        },
-        paginatedNodes() {
-            return this.sortedAndSearchedPropagationNodes.slice(this.startIndex, this.endIndex);
-        },
-    },
-    watch: {
-        searchTerm() {
-            this.currentPage = 1;
-        },
-        sortBy() {
-            this.currentPage = 1;
-        },
-    },
-    beforeUnmount() {
-        offWsEvent(WS_EVENTS.CONFIG, this.onConfigEvent);
-        GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
-        for (const timeoutKey of Object.keys(this.saveTimeouts)) {
-            if (this.saveTimeouts[timeoutKey]) {
-                clearTimeout(this.saveTimeouts[timeoutKey]);
-            }
+    } catch {
+        nodePathsByHash.value = {
+            ...nodePathsByHash.value,
+            [hash]: null,
+        };
+    }
+}
+function nodePathFor(destinationHash) {
+    const hash = (destinationHash || "").trim();
+    if (!hash) {
+        return null;
+    }
+    return nodePathsByHash.value[hash] || null;
+}
+function formatPathLabel(path) {
+    if (!path) {
+        return t("tools.propagation_nodes.no_path");
+    }
+    const hops = Number(path.hops);
+    let hopsText = t("tools.propagation_nodes.unknown_hops");
+    if (Number.isFinite(hops)) {
+        hopsText =
+            hops === 1 ? t("tools.propagation_nodes.hop_one") : t("tools.propagation_nodes.hop_many", { count: hops });
+    }
+    const iface = path.next_hop_interface || t("tools.propagation_nodes.unknown_interface");
+    return t("tools.propagation_nodes.path_via", { hops: hopsText, iface });
+}
+function formatDestinationHash(hash) {
+    return Utils.formatDestinationHash(hash);
+}
+async function onLxmfIncomingDeliveryPresetChange() {
+    if (lxmfIncomingDeliveryPreset.value === "custom") {
+        const incoming = syncIncomingDeliveryFieldsFromBytes(config.value.lxmf_delivery_transfer_limit_in_bytes);
+        lxmfIncomingDeliveryCustomAmount.value = incoming.customAmount;
+        lxmfIncomingDeliveryCustomUnit.value = incoming.customUnit;
+        return;
+    }
+    const bytes = incomingDeliveryBytesFromPresetKey(lxmfIncomingDeliveryPreset.value);
+    if (bytes == null) {
+        return;
+    }
+    await updateConfig({
+        lxmf_delivery_transfer_limit_in_bytes: bytes,
+    });
+}
+function onLxmfIncomingDeliveryCustomChange() {
+    if (lxmfIncomingDeliveryPreset.value !== "custom") {
+        return;
+    }
+    if (saveTimeouts.deliveryLimit) clearTimeout(saveTimeouts.deliveryLimit);
+    saveTimeouts.deliveryLimit = setTimeout(async () => {
+        const patchFn = exposedSetupState?.updateConfig ?? updateConfig;
+        await patchFn({
+            lxmf_delivery_transfer_limit_in_bytes: incomingDeliveryBytesFromCustom(
+                lxmfIncomingDeliveryCustomAmount.value,
+                lxmfIncomingDeliveryCustomUnit.value
+            ),
+        });
+    }, 450);
+}
+function onPropagationTransferLimitChange() {
+    if (saveTimeouts.propagationLimit) clearTimeout(saveTimeouts.propagationLimit);
+    saveTimeouts.propagationLimit = setTimeout(async () => {
+        const patchFn = exposedSetupState?.updateConfig ?? updateConfig;
+        await patchFn({
+            lxmf_propagation_transfer_limit_in_bytes: mbToBytes(propagationLimitInputMb.value),
+        });
+    }, 450);
+}
+function onPropagationSyncLimitChange() {
+    if (saveTimeouts.propagationSyncLimit) clearTimeout(saveTimeouts.propagationSyncLimit);
+    saveTimeouts.propagationSyncLimit = setTimeout(async () => {
+        const patchFn = exposedSetupState?.updateConfig ?? updateConfig;
+        await patchFn({
+            lxmf_propagation_sync_limit_in_bytes: mbToBytes(propagationSyncLimitInputMb.value),
+        });
+    }, 450);
+}
+function onPropagationStampCostChange() {
+    if (saveTimeouts.propagationStampCost) clearTimeout(saveTimeouts.propagationStampCost);
+    saveTimeouts.propagationStampCost = setTimeout(async () => {
+        let cost = Number(config.value.lxmf_propagation_node_stamp_cost);
+        if (!Number.isFinite(cost) || cost < 13) {
+            cost = 13;
+        } else if (cost > 254) {
+            cost = 254;
         }
-    },
-    mounted() {
-        onWsEvent(WS_EVENTS.CONFIG, this.onConfigEvent);
-        GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, this.onWebsocketReconnected);
+        config.value.lxmf_propagation_node_stamp_cost = cost;
+        const patchFn = exposedSetupState?.updateConfig ?? updateConfig;
+        await patchFn({
+            lxmf_propagation_node_stamp_cost: cost,
+        });
+    }, 450);
+}
+function formatTimeAgo(datetimeString) {
+    return Utils.formatTimeAgo(datetimeString);
+}
+function formatSeconds(seconds) {
+    if (seconds == null || Number.isNaN(Number(seconds))) return "0s";
+    const total = Math.max(0, Number(seconds));
+    if (total < 60) return `${Math.floor(total)}s`;
+    const minutes = Math.floor(total / 60);
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h`;
+    const days = Math.floor(hours / 24);
+    return `${days}d`;
+}
+function formatByteSize(bytes) {
+    const value = Number(bytes);
+    if (!Number.isFinite(value) || value < 0) return "0 B";
+    if (value < 1000) return `${Math.round(value)} B`;
+    if (value < 1000 * 1000) return `${(value / 1000).toFixed(1)} KB`;
+    if (value < 1000 * 1000 * 1000) return `${(value / (1000 * 1000)).toFixed(2)} MB`;
+    return `${(value / (1000 * 1000 * 1000)).toFixed(2)} GB`;
+}
+function formatStorageUsage(stats) {
+    if (!stats || typeof stats !== "object") {
+        return "0 B";
+    }
+    const used = formatByteSize(stats.messagestore_bytes);
+    const limitValue = Number(stats.messagestore_limit_bytes);
+    if (!Number.isFinite(limitValue) || limitValue <= 0) {
+        return used;
+    }
+    return `${used} / ${formatByteSize(limitValue)}`;
+}
 
-        if (window.matchMedia && window.matchMedia("(max-width: 640px)").matches) {
-            this.isLocalManagerCollapsed = true;
+onBeforeUnmount(() => {
+    offWsEvent(WS_EVENTS.CONFIG, onConfigEvent);
+    GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    for (const timeoutKey of Object.keys(saveTimeouts)) {
+        if (saveTimeouts[timeoutKey]) {
+            clearTimeout(saveTimeouts[timeoutKey]);
         }
-        this.getConfig();
-        this.loadPropagationNodes();
-    },
-    methods: {
-        onWebsocketReconnected() {
-            void Promise.all([this.getConfig(), this.loadPropagationNodes()]);
-        },
-        onConfigEvent(json) {
-            this.config = json.config;
-            this.syncManagerInputsFromConfig();
-            this.syncManualHashDraftFromConfig();
-        },
-        async getConfig() {
-            try {
-                const response = await window.api.get(apiPath("/config"));
-                this.config = response.data.config;
-                this.syncManagerInputsFromConfig();
-                this.syncManualHashDraftFromConfig();
-            } catch (e) {
-                console.log(e);
-                ToastUtils.error(this.$t("common.save_failed"));
-            }
-        },
-        async updateConfig(config) {
-            try {
-                const response = await window.api.patch(apiPath("/config"), config);
-                this.config = response.data.config;
-                this.syncManagerInputsFromConfig();
-                return true;
-            } catch (e) {
-                ToastUtils.error(this.$t("common.save_failed"));
-                console.log(e);
-                return false;
-            }
-        },
-        async loadPropagationNodes() {
-            try {
-                const response = await lxmfApi.listPropagationNodes({
-                    params: {
-                        limit: 500,
-                    },
-                });
-                this.propagationNodes = response.data.lxmf_propagation_nodes;
-                await this.refreshPriorityNodePaths();
-            } catch {
-                ToastUtils.error(this.$t("tools.propagation_nodes.load_failed"));
-            }
-        },
-        async usePropagationNode(destination_hash) {
-            const parsed = Utils.parseDestinationHash(destination_hash);
-            if (!parsed) {
-                ToastUtils.error(this.$t("tools.propagation_nodes.invalid_hash"));
-                return false;
-            }
-            const patch = {
-                lxmf_preferred_propagation_node_destination_hash: parsed,
-            };
-            if (this.config.lxmf_preferred_propagation_node_auto_select) {
-                patch.lxmf_preferred_propagation_node_auto_select = false;
-            }
-            const didUpdate = await this.updateConfig(patch);
-            if (!didUpdate) {
-                return false;
-            }
-            this.manualHashDraft = parsed;
-            ToastUtils.success(this.$t("tools.propagation_nodes.preferred_set"));
-            await this.requestPathForNode(parsed);
-            return true;
-        },
-        isPreferredNode(destinationHash) {
-            return this.config.lxmf_preferred_propagation_node_destination_hash === destinationHash;
-        },
-        async selectPreferredNode(destinationHash) {
-            if (this.isPreferredNode(destinationHash)) {
-                return;
-            }
-            await this.usePropagationNode(destinationHash);
-        },
-        async stopUsingPropagationNode() {
-            const didUpdate = await this.updateConfig({
-                lxmf_preferred_propagation_node_destination_hash: null,
-            });
-            if (!didUpdate) {
-                return;
-            }
-            this.manualHashDraft = "";
-            ToastUtils.success(this.$t("tools.propagation_nodes.preferred_cleared"));
-        },
-        syncManualHashDraftFromConfig() {
-            const preferred = this.config.lxmf_preferred_propagation_node_destination_hash || "";
-            this.manualHashDraft = preferred;
-        },
-        onManualHashPaste(event) {
-            const text = event.clipboardData?.getData("text") || "";
-            const parsed = Utils.parseDestinationHash(text);
-            if (!parsed) {
-                return;
-            }
-            event.preventDefault();
-            this.manualHashDraft = parsed;
-        },
-        async pastePreferredHash() {
-            const result = await readTextFromClipboard();
-            if (!result.ok) {
-                ToastUtils.error(this.$t("messages.failed_read_clipboard"));
-                return;
-            }
-            const parsed = Utils.parseDestinationHash(result.text);
-            if (!parsed) {
-                ToastUtils.error(this.$t("tools.propagation_nodes.invalid_hash"));
-                return;
-            }
-            this.manualHashDraft = parsed;
-            await this.usePropagationNode(parsed);
-        },
-        async copyPreferredHash() {
-            const hash = this.config.lxmf_preferred_propagation_node_destination_hash;
-            if (!hash) {
-                return;
-            }
-            const ok = await copyTextToClipboard(hash);
-            if (ok) {
-                ToastUtils.success(this.$t("common.copied"));
-            } else {
-                ToastUtils.error(this.$t("common.failed_to_copy"));
-            }
-        },
-        async copyLocalNodeHash() {
-            const hash = this.config.lxmf_local_propagation_node_address_hash;
-            if (!hash) {
-                return;
-            }
-            const ok = await copyTextToClipboard(hash);
-            if (ok) {
-                ToastUtils.success(this.$t("common.copied"));
-            } else {
-                ToastUtils.error(this.$t("common.failed_to_copy"));
-            }
-        },
-        async setPreferredFromDraft() {
-            if (this.isSavingPreferred) {
-                return;
-            }
-            this.isSavingPreferred = true;
-            try {
-                await this.usePropagationNode(this.manualHashDraft);
-            } finally {
-                this.isSavingPreferred = false;
-            }
-        },
-        async useLocalPropagationNode() {
-            if (!this.localPropagationNode) return;
-            await this.usePropagationNode(this.localPropagationNode.destination_hash);
-            await this.requestPathForNode(this.localPropagationNode.destination_hash);
-        },
-        async restartLocalPropagationNode() {
-            try {
-                await window.api.post(apiPath("/lxmf/propagation-node/restart"));
-                ToastUtils.success(this.$t("tools.propagation_nodes.local_restarted"));
-                await Promise.all([this.getConfig(), this.loadPropagationNodes()]);
-                await this.refreshPriorityNodePaths();
-            } catch {
-                ToastUtils.error(this.$t("common.save_failed"));
-            }
-        },
-        async stopLocalPropagationNode() {
-            try {
-                await window.api.post(apiPath("/lxmf/propagation-node/stop"));
-                ToastUtils.success(this.$t("tools.propagation_nodes.local_stopped"));
-                await Promise.all([this.getConfig(), this.loadPropagationNodes()]);
-                await this.refreshPriorityNodePaths();
-            } catch {
-                ToastUtils.error(this.$t("common.save_failed"));
-            }
-        },
-        async startLocalPropagationNode() {
-            try {
-                const didUpdate = await this.updateConfig({ lxmf_local_propagation_node_enabled: true });
-                if (!didUpdate) {
-                    return;
-                }
-                ToastUtils.success(this.$t("tools.propagation_nodes.local_started"));
-                await Promise.all([this.getConfig(), this.loadPropagationNodes()]);
-                await this.refreshPriorityNodePaths();
-            } catch {
-                ToastUtils.error(this.$t("common.save_failed"));
-            }
-        },
-        async announceNow(showSuccessToast = true) {
-            try {
-                await window.api.post(apiPath("/announce"));
-                if (showSuccessToast) {
-                    ToastUtils.success(this.$t("tools.propagation_nodes.announce_triggered"));
-                }
-                await this.loadPropagationNodes();
-                await this.refreshPriorityNodePaths();
-            } catch {
-                ToastUtils.error(this.$t("common.save_failed"));
-            }
-        },
-        async saveLocalNodeDisplayName() {
-            const nextName = (this.localNodeDisplayNameDraft || "").trim() || "Anonymous Peer";
-            try {
-                const didUpdate = await this.updateConfig({ display_name: nextName });
-                if (!didUpdate) {
-                    return;
-                }
-                this.localNodeDisplayNameDraft = nextName;
-                await this.announceNow(false);
-                ToastUtils.success(this.$t("tools.propagation_nodes.name_saved"));
-                await this.loadPropagationNodes();
-                await this.refreshPriorityNodePaths();
-            } catch {
-                ToastUtils.error(this.$t("common.save_failed"));
-            }
-        },
-        async resetLocalNodeDisplayName() {
-            this.localNodeDisplayNameDraft = "Anonymous Peer";
-            await this.saveLocalNodeDisplayName();
-        },
-        syncManagerInputsFromConfig() {
-            const displayName = (this.config.display_name || "").trim();
-            this.localNodeDisplayNameDraft = displayName || "Anonymous Peer";
-            const incoming = syncIncomingDeliveryFieldsFromBytes(this.config.lxmf_delivery_transfer_limit_in_bytes);
-            this.lxmfIncomingDeliveryPreset = incoming.preset;
-            this.lxmfIncomingDeliveryCustomAmount = incoming.customAmount;
-            this.lxmfIncomingDeliveryCustomUnit = incoming.customUnit;
-            this.propagationLimitInputMb = this.bytesToMb(this.config.lxmf_propagation_transfer_limit_in_bytes);
-            this.propagationSyncLimitInputMb = this.bytesToMb(this.config.lxmf_propagation_sync_limit_in_bytes);
-        },
-        bytesToMb(value) {
-            const n = Number(value);
-            if (!Number.isFinite(n) || n <= 0) {
-                return 0;
-            }
-            return Math.max(0.001, Math.round((n / 1000000) * 1000) / 1000);
-        },
-        mbToBytes(value) {
-            const n = Number(value);
-            if (!Number.isFinite(n) || n <= 0) {
-                return 1000;
-            }
-            return Math.max(1000, Math.round(n * 1000000));
-        },
-        async refreshPriorityNodePaths() {
-            const hashes = new Set();
-            const localHash = this.config.lxmf_local_propagation_node_address_hash;
-            if (localHash) {
-                hashes.add(localHash);
-            }
-            const preferredHash = this.config.lxmf_preferred_propagation_node_destination_hash;
-            if (preferredHash) {
-                hashes.add(preferredHash);
-            }
-            for (const hash of hashes) {
-                await this.requestPathForNode(hash);
-            }
-        },
-        async requestPathForNode(destinationHash) {
-            const hash = (destinationHash || "").trim();
-            if (!hash) {
-                return;
-            }
-            try {
-                const response = await postDestinationPath(window.api, hash, {
-                    timeout: 4,
-                });
-                this.nodePathsByHash = {
-                    ...this.nodePathsByHash,
-                    [hash]: response.data.path || null,
-                };
-            } catch {
-                this.nodePathsByHash = {
-                    ...this.nodePathsByHash,
-                    [hash]: null,
-                };
-            }
-        },
-        nodePathFor(destinationHash) {
-            const hash = (destinationHash || "").trim();
-            if (!hash) {
-                return null;
-            }
-            return this.nodePathsByHash[hash] || null;
-        },
-        formatPathLabel(path) {
-            if (!path) {
-                return this.$t("tools.propagation_nodes.no_path");
-            }
-            const hops = Number(path.hops);
-            let hopsText = this.$t("tools.propagation_nodes.unknown_hops");
-            if (Number.isFinite(hops)) {
-                hopsText =
-                    hops === 1
-                        ? this.$t("tools.propagation_nodes.hop_one")
-                        : this.$t("tools.propagation_nodes.hop_many", { count: hops });
-            }
-            const iface = path.next_hop_interface || this.$t("tools.propagation_nodes.unknown_interface");
-            return this.$t("tools.propagation_nodes.path_via", { hops: hopsText, iface });
-        },
-        formatDestinationHash(hash) {
-            return Utils.formatDestinationHash(hash);
-        },
-        async onLxmfIncomingDeliveryPresetChange() {
-            if (this.lxmfIncomingDeliveryPreset === "custom") {
-                const incoming = syncIncomingDeliveryFieldsFromBytes(this.config.lxmf_delivery_transfer_limit_in_bytes);
-                this.lxmfIncomingDeliveryCustomAmount = incoming.customAmount;
-                this.lxmfIncomingDeliveryCustomUnit = incoming.customUnit;
-                return;
-            }
-            const bytes = incomingDeliveryBytesFromPresetKey(this.lxmfIncomingDeliveryPreset);
-            if (bytes == null) {
-                return;
-            }
-            await this.updateConfig({
-                lxmf_delivery_transfer_limit_in_bytes: bytes,
-            });
-        },
-        onLxmfIncomingDeliveryCustomChange() {
-            if (this.lxmfIncomingDeliveryPreset !== "custom") {
-                return;
-            }
-            if (this.saveTimeouts.deliveryLimit) clearTimeout(this.saveTimeouts.deliveryLimit);
-            this.saveTimeouts.deliveryLimit = setTimeout(async () => {
-                await this.updateConfig({
-                    lxmf_delivery_transfer_limit_in_bytes: incomingDeliveryBytesFromCustom(
-                        this.lxmfIncomingDeliveryCustomAmount,
-                        this.lxmfIncomingDeliveryCustomUnit
-                    ),
-                });
-            }, 450);
-        },
-        onPropagationTransferLimitChange() {
-            if (this.saveTimeouts.propagationLimit) clearTimeout(this.saveTimeouts.propagationLimit);
-            this.saveTimeouts.propagationLimit = setTimeout(async () => {
-                await this.updateConfig({
-                    lxmf_propagation_transfer_limit_in_bytes: this.mbToBytes(this.propagationLimitInputMb),
-                });
-            }, 450);
-        },
-        onPropagationSyncLimitChange() {
-            if (this.saveTimeouts.propagationSyncLimit) clearTimeout(this.saveTimeouts.propagationSyncLimit);
-            this.saveTimeouts.propagationSyncLimit = setTimeout(async () => {
-                await this.updateConfig({
-                    lxmf_propagation_sync_limit_in_bytes: this.mbToBytes(this.propagationSyncLimitInputMb),
-                });
-            }, 450);
-        },
-        onPropagationStampCostChange() {
-            if (this.saveTimeouts.propagationStampCost) clearTimeout(this.saveTimeouts.propagationStampCost);
-            this.saveTimeouts.propagationStampCost = setTimeout(async () => {
-                let cost = Number(this.config.lxmf_propagation_node_stamp_cost);
-                if (!Number.isFinite(cost) || cost < 13) {
-                    cost = 13;
-                } else if (cost > 254) {
-                    cost = 254;
-                }
-                this.config.lxmf_propagation_node_stamp_cost = cost;
-                await this.updateConfig({
-                    lxmf_propagation_node_stamp_cost: cost,
-                });
-            }, 450);
-        },
-        formatTimeAgo: function (datetimeString) {
-            return Utils.formatTimeAgo(datetimeString);
-        },
-        formatSeconds(seconds) {
-            if (seconds == null || Number.isNaN(Number(seconds))) return "0s";
-            const total = Math.max(0, Number(seconds));
-            if (total < 60) return `${Math.floor(total)}s`;
-            const minutes = Math.floor(total / 60);
-            if (minutes < 60) return `${minutes}m`;
-            const hours = Math.floor(minutes / 60);
-            if (hours < 24) return `${hours}h`;
-            const days = Math.floor(hours / 24);
-            return `${days}d`;
-        },
-        formatByteSize(bytes) {
-            const value = Number(bytes);
-            if (!Number.isFinite(value) || value < 0) return "0 B";
-            if (value < 1000) return `${Math.round(value)} B`;
-            if (value < 1000 * 1000) return `${(value / 1000).toFixed(1)} KB`;
-            if (value < 1000 * 1000 * 1000) return `${(value / (1000 * 1000)).toFixed(2)} MB`;
-            return `${(value / (1000 * 1000 * 1000)).toFixed(2)} GB`;
-        },
-        formatStorageUsage(stats) {
-            if (!stats || typeof stats !== "object") {
-                return "0 B";
-            }
-            const used = this.formatByteSize(stats.messagestore_bytes);
-            const limitValue = Number(stats.messagestore_limit_bytes);
-            if (!Number.isFinite(limitValue) || limitValue <= 0) {
-                return used;
-            }
-            return `${used} / ${this.formatByteSize(limitValue)}`;
-        },
-    },
-};
+    }
+});
+
+onMounted(() => {
+    exposedSetupState = getCurrentInstance()?.setupState ?? null;
+    onWsEvent(WS_EVENTS.CONFIG, onConfigEvent);
+    GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+
+    if (window.matchMedia && window.matchMedia("(max-width: 640px)").matches) {
+        isLocalManagerCollapsed.value = true;
+    }
+    getConfig();
+    loadPropagationNodes();
+});
+
+defineExpose({
+    searchTerm,
+    sortBy,
+    propagationNodes,
+    config,
+    manualHashDraft,
+    isSavingPreferred,
+    currentPage,
+    itemsPerPage,
+    saveTimeouts,
+    isLocalManagerCollapsed,
+    localNodeDisplayNameDraft,
+    lxmfIncomingDeliveryPreset,
+    propagationLimitInputMb,
+    propagationSyncLimitInputMb,
+    nodePathsByHash,
+    incomingSizeOptions,
+    sortOptions,
+    localPropagationNode,
+    localNodeIsRunning,
+    localNodeStatsVisible,
+    sortedAndSearchedPropagationNodes,
+    paginatedNodes,
+    onWebsocketReconnected,
+    onConfigEvent,
+    getConfig,
+    updateConfig,
+    loadPropagationNodes,
+    usePropagationNode,
+    isPreferredNode,
+    selectPreferredNode,
+    stopUsingPropagationNode,
+    syncManualHashDraftFromConfig,
+    onManualHashPaste,
+    pastePreferredHash,
+    copyPreferredHash,
+    copyLocalNodeHash,
+    setPreferredFromDraft,
+    useLocalPropagationNode,
+    restartLocalPropagationNode,
+    stopLocalPropagationNode,
+    startLocalPropagationNode,
+    announceNow,
+    saveLocalNodeDisplayName,
+    resetLocalNodeDisplayName,
+    syncManagerInputsFromConfig,
+    bytesToMb,
+    mbToBytes,
+    refreshPriorityNodePaths,
+    requestPathForNode,
+    nodePathFor,
+    formatPathLabel,
+    formatDestinationHash,
+    onLxmfIncomingDeliveryPresetChange,
+    onLxmfIncomingDeliveryCustomChange,
+    onPropagationTransferLimitChange,
+    onPropagationSyncLimitChange,
+    onPropagationStampCostChange,
+    formatTimeAgo,
+    formatSeconds,
+    formatByteSize,
+    formatStorageUsage,
+});
 </script>

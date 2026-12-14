@@ -337,7 +337,10 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { useRoute, useRouter } from "vue-router";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import LxmfUserIcon from "../LxmfUserIcon.vue";
 import AudioWaveformPlayer from "../messages/AudioWaveformPlayer.vue";
@@ -346,271 +349,297 @@ import { apiPath } from "../../js/constants";
 import ToastUtils from "../../js/ToastUtils";
 import { promptMicrophoneAccessFromWindow } from "../../js/webAudioMicPermission";
 
-export default {
-    name: "CallOverlay",
-    components: { MaterialDesignIcon, LxmfUserIcon, AudioWaveformPlayer },
-    props: {
-        activeCall: {
-            type: Object,
-            default: null,
-        },
-        isEnded: {
-            type: Boolean,
-            default: false,
-        },
-        wasDeclined: {
-            type: Boolean,
-            default: false,
-        },
-        voicemailStatus: {
-            type: Object,
-            default: null,
-        },
-        initiationStatus: {
-            type: String,
-            default: null,
-        },
-        initiationTargetHash: {
-            type: String,
-            default: null,
-        },
-        initiationTargetName: {
-            type: String,
-            default: null,
-        },
+defineOptions({ name: "CallOverlay" });
+
+const props = defineProps({
+    activeCall: {
+        type: Object,
+        default: null,
     },
-    emits: ["hangup", "toggle-mic", "toggle-speaker"],
-    data() {
-        return {
-            isMinimized: false,
-            isMicMuting: false,
-            isSpeakerMuting: false,
-            elapsedTimeInterval: null,
-            isPlayingVoicemail: false,
-            audioPlayer: null,
-            localMicMuted: false,
-            localSpeakerMuted: false,
-            localPttActive: false,
-            localHalfDuplex: false,
-        };
+    isEnded: {
+        type: Boolean,
+        default: false,
     },
-    computed: {
-        isMicMuted() {
-            return this.localMicMuted;
-        },
-        isSpeakerMuted() {
-            return this.localSpeakerMuted;
-        },
-        elapsedTime() {
-            if (!this.activeCall?.call_start_time) {
-                return null;
+    wasDeclined: {
+        type: Boolean,
+        default: false,
+    },
+    voicemailStatus: {
+        type: Object,
+        default: null,
+    },
+    initiationStatus: {
+        type: String,
+        default: null,
+    },
+    initiationTargetHash: {
+        type: String,
+        default: null,
+    },
+    initiationTargetName: {
+        type: String,
+        default: null,
+    },
+});
+
+const emit = defineEmits(["hangup", "toggle-mic", "toggle-speaker"]);
+
+function resolveGlobalT() {
+    try {
+        return useI18n({ useScope: "global" }).t;
+    } catch {
+        return getCurrentInstance()?.proxy?.$t ?? ((key) => key);
+    }
+}
+const t = resolveGlobalT();
+const router = useRouter();
+const route = useRoute();
+
+const isMinimized = ref(false);
+const isMicMuting = ref(false);
+const isSpeakerMuting = ref(false);
+let elapsedTimeInterval = null;
+const isPlayingVoicemail = ref(false);
+const audioPlayer = ref(null);
+const localMicMuted = ref(false);
+const localSpeakerMuted = ref(false);
+const localPttActive = ref(false);
+const localHalfDuplex = ref(false);
+const elapsedTimeClock = ref(0);
+let micMuteResetTimeout = null;
+let speakerMuteResetTimeout = null;
+
+const isMicMuted = computed(() => localMicMuted.value);
+const isSpeakerMuted = computed(() => localSpeakerMuted.value);
+
+const elapsedTime = computed(() => {
+    void elapsedTimeClock.value;
+    if (!props.activeCall?.call_start_time) {
+        return null;
+    }
+    const elapsed = Math.floor(Date.now() / 1000 - props.activeCall.call_start_time);
+    return Utils.formatMinutesSeconds(elapsed);
+});
+
+const callDuration = computed(() => {
+    void elapsedTimeClock.value;
+    if (!props.isEnded || !props.activeCall?.call_start_time) {
+        return null;
+    }
+    const duration = Math.floor(Date.now() / 1000 - props.activeCall.call_start_time);
+    return Utils.formatMinutesSeconds(duration);
+});
+
+watch(
+    () => props.activeCall,
+    (newCall, oldCall) => {
+        if (newCall) {
+            if (!oldCall || newCall.hash !== oldCall.hash) {
+                localMicMuted.value = Boolean(newCall.is_mic_muted);
+                localSpeakerMuted.value = Boolean(newCall.is_speaker_muted);
+                localPttActive.value = Boolean(newCall.is_ptt_active);
+                localHalfDuplex.value = Boolean(newCall.is_half_duplex);
+            } else {
+                localPttActive.value = Boolean(newCall.is_ptt_active);
+                localHalfDuplex.value = Boolean(newCall.is_half_duplex);
             }
-            const elapsed = Math.floor(Date.now() / 1000 - this.activeCall.call_start_time);
-            return Utils.formatMinutesSeconds(elapsed);
-        },
-        callDuration() {
-            if (!this.isEnded || !this.activeCall?.call_start_time) {
-                return null;
-            }
-            const duration = Math.floor(Date.now() / 1000 - this.activeCall.call_start_time);
-            return Utils.formatMinutesSeconds(duration);
-        },
-    },
-    watch: {
-        activeCall: {
-            immediate: true,
-            handler(newCall, oldCall) {
-                if (newCall) {
-                    if (!oldCall || newCall.hash !== oldCall.hash) {
-                        this.localMicMuted = Boolean(newCall.is_mic_muted);
-                        this.localSpeakerMuted = Boolean(newCall.is_speaker_muted);
-                        this.localPttActive = Boolean(newCall.is_ptt_active);
-                        this.localHalfDuplex = Boolean(newCall.is_half_duplex);
-                    } else {
-                        this.localPttActive = Boolean(newCall.is_ptt_active);
-                        this.localHalfDuplex = Boolean(newCall.is_half_duplex);
-                    }
-                } else {
-                    this.localPttActive = false;
-                    this.localHalfDuplex = false;
-                }
-            },
-        },
-    },
-    mounted() {
-        this.elapsedTimeInterval = setInterval(() => {
-            this.$forceUpdate();
-        }, 1000);
-    },
-    beforeUnmount() {
-        if (this.elapsedTimeInterval) {
-            clearInterval(this.elapsedTimeInterval);
-        }
-        if (this._micMuteResetTimeout) {
-            clearTimeout(this._micMuteResetTimeout);
-            this._micMuteResetTimeout = null;
-        }
-        if (this._speakerMuteResetTimeout) {
-            clearTimeout(this._speakerMuteResetTimeout);
-            this._speakerMuteResetTimeout = null;
-        }
-        if (this.audioPlayer) {
-            try {
-                this.audioPlayer.pause();
-            } catch {
-                // ignore
-            }
-            this.audioPlayer = null;
+        } else {
+            localPttActive.value = false;
+            localHalfDuplex.value = false;
         }
     },
-    methods: {
-        goToPhonePage() {
-            this.$router.push({ name: "call", query: { tab: "phone" } });
-        },
-        formatDestinationHash(hash) {
-            return Utils.formatDestinationHash(hash);
-        },
-        formatBytes(bytes) {
-            return Utils.formatBytes(bytes || 0);
-        },
-        async answerCall() {
-            try {
-                try {
-                    await promptMicrophoneAccessFromWindow();
-                } catch {
-                    // CallPage surfaces mic errors after navigation. Keep answer
-                    // on the click gesture so Brave can still show a prompt.
-                }
-                await window.api.post(apiPath("/telephone/answer"));
-                // Native Android audio (and desktop web-audio) only attach from
-                // CallPage. Overlay accept must open the phone tab or the call
-                // stays silent after answer.
-                if (this.$route?.name !== "call" || this.$route?.query?.tab !== "phone") {
-                    await this.$router.push({ name: "call", query: { tab: "phone" } });
-                }
-            } catch {
-                ToastUtils.error(this.$t("call.failed_to_answer_call"));
-            }
-        },
-        async hangupCall() {
-            try {
-                this.$emit("hangup");
-                await window.api.post(apiPath("/telephone/hangup"));
-            } catch {
-                ToastUtils.error(this.$t("call.failed_to_hangup_call"));
-            }
-        },
-        async sendToVoicemail() {
-            try {
-                await window.api.post(apiPath("/telephone/send-to-voicemail"));
-                ToastUtils.success(this.$t("call.call_sent_to_voicemail"));
-            } catch {
-                ToastUtils.error(this.$t("call.failed_to_send_to_voicemail"));
-            }
-        },
-        async toggleMicrophone() {
-            try {
-                const isCurrentlyMuted = this.localMicMuted;
-                this.isMicMuting = true;
+    { immediate: true }
+);
 
-                // Optimistic update
-                this.localMicMuted = !isCurrentlyMuted;
-                this.$emit("toggle-mic", !isCurrentlyMuted);
+onMounted(() => {
+    elapsedTimeInterval = setInterval(() => {
+        elapsedTimeClock.value++;
+    }, 1000);
+});
 
-                const endpoint = isCurrentlyMuted
-                    ? apiPath("/telephone/unmute-transmit")
-                    : apiPath("/telephone/mute-transmit");
-                await window.api.post(endpoint);
+onBeforeUnmount(() => {
+    if (elapsedTimeInterval) {
+        clearInterval(elapsedTimeInterval);
+    }
+    if (micMuteResetTimeout) {
+        clearTimeout(micMuteResetTimeout);
+        micMuteResetTimeout = null;
+    }
+    if (speakerMuteResetTimeout) {
+        clearTimeout(speakerMuteResetTimeout);
+        speakerMuteResetTimeout = null;
+    }
+    if (audioPlayer.value) {
+        try {
+            audioPlayer.value.pause();
+        } catch {
+            // ignore
+        }
+        audioPlayer.value = null;
+    }
+});
 
-                this._micMuteResetTimeout = setTimeout(() => {
-                    this._micMuteResetTimeout = null;
-                    this.isMicMuting = false;
-                }, 500);
-            } catch {
-                this.isMicMuting = false;
-                // Revert on error
-                this.localMicMuted = !this.localMicMuted;
-                ToastUtils.error(this.$t("call.failed_to_toggle_microphone"));
-            }
-        },
-        async toggleSpeaker() {
-            try {
-                const isCurrentlyMuted = this.localSpeakerMuted;
-                this.isSpeakerMuting = true;
+function goToPhonePage() {
+    router.push({ name: "call", query: { tab: "phone" } });
+}
 
-                // Optimistic update
-                this.localSpeakerMuted = !isCurrentlyMuted;
-                this.$emit("toggle-speaker", !isCurrentlyMuted);
+function formatDestinationHash(hash) {
+    return Utils.formatDestinationHash(hash);
+}
 
-                const endpoint = isCurrentlyMuted
-                    ? apiPath("/telephone/unmute-receive")
-                    : apiPath("/telephone/mute-receive");
-                await window.api.post(endpoint);
+function formatBytes(bytes) {
+    return Utils.formatBytes(bytes || 0);
+}
 
-                this._speakerMuteResetTimeout = setTimeout(() => {
-                    this._speakerMuteResetTimeout = null;
-                    this.isSpeakerMuting = false;
-                }, 500);
-            } catch {
-                this.isSpeakerMuting = false;
-                // Revert on error
-                this.localSpeakerMuted = !this.localSpeakerMuted;
-                ToastUtils.error(this.$t("call.failed_to_toggle_speaker"));
-            }
-        },
-        async toggleDuplexMode() {
-            if (!this.activeCall || this.activeCall.status !== 6) return;
-            const nextMode = this.localHalfDuplex ? 1 : 2;
-            try {
-                const response = await window.api.post(apiPath(`/telephone/switch-call-mode/${nextMode}`));
-                this.localPttActive = Boolean(response.data?.is_ptt_active);
-                this.localHalfDuplex = Boolean(response.data?.is_half_duplex);
-            } catch {
-                ToastUtils.error(this.$t("call.failed_to_switch_call_mode"));
-            }
-        },
-        async setPttActive(active) {
-            if (!this.activeCall || this.activeCall.status !== 6 || !this.localHalfDuplex) {
-                if (active) return;
-            }
-            const wantActive = Boolean(active);
-            if (this.localPttActive === wantActive) return;
-            this.localPttActive = wantActive;
-            try {
-                await window.api.post(apiPath("/telephone/ptt"), { active: wantActive });
-            } catch {
-                this.localPttActive = !wantActive;
-                if (wantActive) {
-                    ToastUtils.error(this.$t("call.failed_to_set_ptt"));
-                }
-            }
-        },
-        async playLatestVoicemail() {
-            if (this.isPlayingVoicemail) {
-                if (this.audioPlayer) {
-                    this.audioPlayer.pause();
-                }
-                this.isPlayingVoicemail = false;
-                return;
-            }
+async function answerCall() {
+    try {
+        try {
+            await promptMicrophoneAccessFromWindow();
+        } catch {
+            // CallPage surfaces mic errors after navigation. Keep answer
+            // on the click gesture so Brave can still show a prompt.
+        }
+        await window.api.post(apiPath("/telephone/answer"));
+        // Native Android audio (and desktop web-audio) only attach from
+        // CallPage. Overlay accept must open the phone tab or the call
+        // stays silent after answer.
+        if (route?.name !== "call" || route?.query?.tab !== "phone") {
+            await router.push({ name: "call", query: { tab: "phone" } });
+        }
+    } catch {
+        ToastUtils.error(t("call.failed_to_answer_call"));
+    }
+}
 
-            const voicemailId = this.voicemailStatus?.latest_id;
-            if (!voicemailId) return;
+async function hangupCall() {
+    try {
+        emit("hangup");
+        await window.api.post(apiPath("/telephone/hangup"));
+    } catch {
+        ToastUtils.error(t("call.failed_to_hangup_call"));
+    }
+}
 
-            this.isPlayingVoicemail = true;
-            this.audioPlayer = new Audio(apiPath(`/telephone/voicemails/${voicemailId}/audio`));
-            this.audioPlayer.onended = () => {
-                this.isPlayingVoicemail = false;
-                this.audioPlayer = null;
-            };
+async function sendToVoicemail() {
+    try {
+        await window.api.post(apiPath("/telephone/send-to-voicemail"));
+        ToastUtils.success(t("call.call_sent_to_voicemail"));
+    } catch {
+        ToastUtils.error(t("call.failed_to_send_to_voicemail"));
+    }
+}
 
-            try {
-                await this.audioPlayer.play();
-            } catch (e) {
-                console.error("Failed to play voicemail:", e);
-                this.isPlayingVoicemail = false;
-            }
-        },
-    },
-};
+async function toggleMicrophone() {
+    try {
+        const isCurrentlyMuted = localMicMuted.value;
+        isMicMuting.value = true;
+
+        localMicMuted.value = !isCurrentlyMuted;
+        emit("toggle-mic", !isCurrentlyMuted);
+
+        const endpoint = isCurrentlyMuted ? apiPath("/telephone/unmute-transmit") : apiPath("/telephone/mute-transmit");
+        await window.api.post(endpoint);
+
+        micMuteResetTimeout = setTimeout(() => {
+            micMuteResetTimeout = null;
+            isMicMuting.value = false;
+        }, 500);
+    } catch {
+        isMicMuting.value = false;
+        localMicMuted.value = !localMicMuted.value;
+        ToastUtils.error(t("call.failed_to_toggle_microphone"));
+    }
+}
+
+async function toggleSpeaker() {
+    try {
+        const isCurrentlyMuted = localSpeakerMuted.value;
+        isSpeakerMuting.value = true;
+
+        localSpeakerMuted.value = !isCurrentlyMuted;
+        emit("toggle-speaker", !isCurrentlyMuted);
+
+        const endpoint = isCurrentlyMuted ? apiPath("/telephone/unmute-receive") : apiPath("/telephone/mute-receive");
+        await window.api.post(endpoint);
+
+        speakerMuteResetTimeout = setTimeout(() => {
+            speakerMuteResetTimeout = null;
+            isSpeakerMuting.value = false;
+        }, 500);
+    } catch {
+        isSpeakerMuting.value = false;
+        localSpeakerMuted.value = !localSpeakerMuted.value;
+        ToastUtils.error(t("call.failed_to_toggle_speaker"));
+    }
+}
+
+async function toggleDuplexMode() {
+    if (!props.activeCall || props.activeCall.status !== 6) return;
+    const nextMode = localHalfDuplex.value ? 1 : 2;
+    try {
+        const response = await window.api.post(apiPath(`/telephone/switch-call-mode/${nextMode}`));
+        localPttActive.value = Boolean(response.data?.is_ptt_active);
+        localHalfDuplex.value = Boolean(response.data?.is_half_duplex);
+    } catch {
+        ToastUtils.error(t("call.failed_to_switch_call_mode"));
+    }
+}
+
+async function setPttActive(active) {
+    if (!props.activeCall || props.activeCall.status !== 6 || !localHalfDuplex.value) {
+        if (active) return;
+    }
+    const wantActive = Boolean(active);
+    if (localPttActive.value === wantActive) return;
+    localPttActive.value = wantActive;
+    try {
+        await window.api.post(apiPath("/telephone/ptt"), { active: wantActive });
+    } catch {
+        localPttActive.value = !wantActive;
+        if (wantActive) {
+            ToastUtils.error(t("call.failed_to_set_ptt"));
+        }
+    }
+}
+
+async function playLatestVoicemail() {
+    if (isPlayingVoicemail.value) {
+        if (audioPlayer.value) {
+            audioPlayer.value.pause();
+        }
+        isPlayingVoicemail.value = false;
+        return;
+    }
+
+    const voicemailId = props.voicemailStatus?.latest_id;
+    if (!voicemailId) return;
+
+    isPlayingVoicemail.value = true;
+    audioPlayer.value = new Audio(apiPath(`/telephone/voicemails/${voicemailId}/audio`));
+    audioPlayer.value.onended = () => {
+        isPlayingVoicemail.value = false;
+        audioPlayer.value = null;
+    };
+
+    try {
+        await audioPlayer.value.play();
+    } catch (e) {
+        console.error("Failed to play voicemail:", e);
+        isPlayingVoicemail.value = false;
+    }
+}
+
+defineExpose({
+    goToPhonePage,
+    formatDestinationHash,
+    formatBytes,
+    answerCall,
+    hangupCall,
+    sendToVoicemail,
+    toggleMicrophone,
+    toggleSpeaker,
+    toggleDuplexMode,
+    setPttActive,
+    playLatestVoicemail,
+});
 </script>

@@ -153,9 +153,22 @@
     </div>
 </template>
 
-<script>
+<script setup>
+import {
+    computed,
+    getCurrentInstance,
+    nextTick,
+    onActivated,
+    onBeforeUnmount,
+    onDeactivated,
+    onMounted,
+    provide,
+    ref,
+    watch,
+} from "vue";
+import { useI18n } from "vue-i18n";
+import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useConfigStore } from "../../js/stores/configStore";
-
 import NomadNetworkPage from "./NomadNetworkPage.vue";
 import NomadBrowserContextMenu from "./NomadBrowserContextMenu.vue";
 import NomadDownloadsMenu from "./NomadDownloadsMenu.vue";
@@ -173,820 +186,889 @@ import {
     shouldConsumeNomadBack,
 } from "../../js/nomadnet/nomadHistoryBack.js";
 
-export default {
-    name: "NomadNetworkBrowser",
-    components: {
-        NomadNetworkPage,
-        NomadBrowserContextMenu,
-        NomadDownloadsMenu,
-        MaterialDesignIcon,
+defineOptions({ name: "NomadNetworkBrowser" });
+
+const props = defineProps({
+    destinationHash: {
+        type: String,
+        required: false,
+        default: "",
     },
-    provide() {
-        return {
-            nomadBrowserTabActions: {
-                openContextMenu: this.openPageContextMenu,
-                closeContextMenu: this.closeContextMenu,
-                getContextTabId: () => this.contextMenu.tabId ?? this.activeTabId,
-            },
-        };
-    },
-    beforeRouteLeave(_to, _from, next) {
-        const page = this.activeNomadPage();
-        const hasTarget = Boolean(page && typeof page.hasNomadBackTarget === "function" && page.hasNomadBackTarget());
-        if (!shouldConsumeNomadBack(this.historyPosition, hasTarget)) {
-            next();
-            return;
-        }
-        afterHistoryRewind(() => {
-            if (page && typeof page.consumeNomadBack === "function") {
-                page.consumeNomadBack();
-            }
-        });
-        next(false);
-    },
-    props: {
-        destinationHash: {
-            type: String,
-            required: false,
-            default: "",
-        },
-    },
-    data() {
-        return {
-            tabs: [],
-            activeTabId: null,
-            nextTabId: 1,
-            isWideViewport: false,
-            mediaQuery: null,
-            mediaQueryListener: null,
-            dragTabIndex: null,
-            pageRefs: {},
-            mountedTabIds: {},
-            contextMenu: {
-                show: false,
-                justOpened: false,
-                x: 0,
-                y: 0,
-                tabId: null,
-            },
-            isRouteActive: true,
-            showHistoryMenu: false,
-            historyPosition: null,
-        };
-    },
-    computed: {
-        tabsEnabled() {
-            return useConfigStore().config?.nomad_tabs_enabled !== false;
-        },
-        privateTabsEnabled() {
-            return useConfigStore().config?.nomad_private_tabs_enabled !== false;
-        },
-        historyEnabled() {
-            return useConfigStore().config?.nomad_history_enabled !== false;
-        },
-        showTabStrip() {
-            return this.isWideViewport && this.tabsEnabled && this.tabs.length > 0;
-        },
-        activeTab() {
-            return this.tabs.find((tab) => tab.id === this.activeTabId) || null;
-        },
-        tabLayoutSignature() {
-            const tabs = this.tabs
-                .filter((tab) => !tab.private)
-                .map((tab) => `${tab.destinationHash || ""}|${tab.path || ""}|${tab.title || ""}`)
-                .join("\u241f");
-            const persistable = this.tabs.filter((tab) => !tab.private);
-            const activeIndex = persistable.findIndex((tab) => tab.id === this.activeTabId);
-            return `${activeIndex}\u241e${tabs}`;
-        },
-        contextTabIndex() {
-            const tabId = this.contextMenu.tabId ?? this.activeTabId;
-            return this.tabs.findIndex((tab) => tab.id === tabId);
-        },
-        contextMenuTab() {
-            const tabId = this.contextMenu.tabId ?? this.activeTabId;
-            return this.tabs.find((tab) => tab.id === tabId) || null;
-        },
-        contextPageRef() {
-            const tabId = this.contextMenu.tabId ?? this.activeTabId;
-            return tabId != null ? this.pageRefs[tabId] || null : null;
-        },
-        contextMenuHasActivePage() {
-            const page = this.contextPageRef;
-            return Boolean(page?.selectedNode && page?.nodePagePath);
-        },
-        contextMenuCanFavourite() {
-            if (this.contextMenuTab?.private) {
-                return false;
-            }
-            return Boolean(this.contextPageRef?.selectedNode?.destination_hash);
-        },
-        contextMenuIsFavourite() {
-            const page = this.contextPageRef;
-            const hash = page?.selectedNode?.destination_hash;
-            return hash ? page.isFavourite(hash) : false;
-        },
-        contextMenuCanDownloadPage() {
-            const page = this.contextPageRef;
-            return Boolean(
-                page?.nodePageContent && page?.nodePagePath && !page?.isFailedPageContent?.(page.nodePageContent)
-            );
-        },
-        contextMenuCanCloseTabsRight() {
-            return this.contextTabIndex >= 0 && this.contextTabIndex < this.tabs.length - 1;
-        },
-        contextMenuCanCloseOtherTabs() {
-            return this.tabs.length > 1 && this.contextTabIndex >= 0;
-        },
-        historyEntries() {
-            return getNomadHistory();
-        },
-        historyMenuTop() {
-            const btn = this.$refs.historyBtn;
-            if (!btn) return 32;
-            return btn.getBoundingClientRect().bottom + 4;
-        },
-        historyMenuRight() {
-            const btn = this.$refs.historyBtn;
-            if (!btn) return 8;
-            const rect = btn.getBoundingClientRect();
-            return Math.max(8, window.innerWidth - rect.right);
-        },
-    },
-    watch: {
-        tabLayoutSignature() {
-            this.persistTabs();
-        },
-        $route(to) {
-            this.applyIncomingNomadRoute(to);
-            if (to?.name === "nomadnetwork") {
-                this.rememberHistoryPosition();
-            }
-        },
-    },
-    mounted() {
-        this.setupViewportWatcher();
-        window.addEventListener("keydown", this.handleKeydown, true);
+});
 
-        const initialHash = (this.destinationHash || this.$route?.params?.destinationHash || "").trim();
-        const initialPath = this.$route?.query?.path || null;
-        const forceNewTab = this.$route?.query?.newTab === "1";
+const instance = getCurrentInstance();
 
-        if (!this.restoreTabs(initialHash, initialPath, forceNewTab)) {
-            this.addTab(initialHash, initialPath);
-        }
-        if (forceNewTab) {
-            this.clearNewTabQuery();
-        }
-
-        GlobalEmitter.on(EMITTER_EVENTS.NOMAD_OPEN_NODE, this.handleNomadOpenNode);
-        GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        this.mountTab(this.activeTabId);
-        this.rememberHistoryPosition();
-    },
-    activated() {
-        this.isRouteActive = true;
-        this.rememberHistoryPosition();
-        this.applyIncomingNomadRoute(this.$route);
-    },
-    deactivated() {
-        this.isRouteActive = false;
-    },
-    beforeUnmount() {
-        GlobalEmitter.off(EMITTER_EVENTS.NOMAD_OPEN_NODE, this.handleNomadOpenNode);
-        GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, this.onIdentitySwitched);
-        this.teardownViewportWatcher();
-        window.removeEventListener("keydown", this.handleKeydown, true);
-    },
-    methods: {
-        applyIncomingNomadRoute(route) {
-            if (route?.name !== "nomadnetwork") {
-                return;
-            }
-            if (route.query?.newTab === "1") {
-                this.consumeNewTabRouteQuery(route);
-                return;
-            }
-            const destinationHash = (route.params?.destinationHash || this.destinationHash || "").trim();
-            if (!destinationHash) {
-                return;
-            }
-            const activeHash = (this.activeTab?.destinationHash || "").trim();
-            const routePath = route.query?.path || null;
-            if (destinationHash === activeHash) {
-                // Same node, different page: drive the existing tab to the
-                // requested path instead of showing its stale page.
-                if (routePath && this.activeTab && routePath !== this.activeTab.path) {
-                    this.loadPathInTab(this.activeTab, destinationHash, routePath);
-                }
-                return;
-            }
-            this.onOpenNode({
-                destinationHash,
-                pagePath: routePath,
-                activate: true,
-            });
-        },
-        onIdentitySwitched() {
-            this.tabs = [];
-            this.activeTabId = null;
-            this.pageRefs = {};
-            this.mountedTabIds = {};
-            this.addTab();
-            saveNomadTabs({ tabs: [], activeIndex: 0 });
-        },
-        setupViewportWatcher() {
-            if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-                this.isWideViewport = false;
-                return;
-            }
-            this.mediaQuery = window.matchMedia("(min-width: 768px)");
-            this.isWideViewport = this.mediaQuery.matches;
-            this.mediaQueryListener = (event) => {
-                this.isWideViewport = event.matches;
-            };
-            if (typeof this.mediaQuery.addEventListener === "function") {
-                this.mediaQuery.addEventListener("change", this.mediaQueryListener);
-            } else if (typeof this.mediaQuery.addListener === "function") {
-                this.mediaQuery.addListener(this.mediaQueryListener);
-            }
-        },
-        teardownViewportWatcher() {
-            if (!this.mediaQuery || !this.mediaQueryListener) {
-                return;
-            }
-            if (typeof this.mediaQuery.removeEventListener === "function") {
-                this.mediaQuery.removeEventListener("change", this.mediaQueryListener);
-            } else if (typeof this.mediaQuery.removeListener === "function") {
-                this.mediaQuery.removeListener(this.mediaQueryListener);
-            }
-            this.mediaQuery = null;
-            this.mediaQueryListener = null;
-        },
-        mountTab(tabId) {
-            if (tabId == null || this.mountedTabIds[tabId]) {
-                return;
-            }
-            this.mountedTabIds = { ...this.mountedTabIds, [tabId]: true };
-        },
-        isTabMounted(tabId) {
-            return Boolean(this.mountedTabIds[tabId]);
-        },
-        unmountTab(tabId) {
-            if (tabId == null || !this.mountedTabIds[tabId]) {
-                return;
-            }
-            delete this.pageRefs[tabId];
-            const nextMounted = { ...this.mountedTabIds };
-            delete nextMounted[tabId];
-            this.mountedTabIds = nextMounted;
-        },
-        addTab(destinationHash = "", initialPath = null, title = null, activate = true, isPrivate = false) {
-            const id = this.nextTabId++;
-            this.tabs.push({
-                id,
-                destinationHash: destinationHash || "",
-                initialPath: initialPath || null,
-                path: initialPath || null,
-                title: title || null,
-                private: Boolean(isPrivate),
-            });
-            if (activate) {
-                this.activeTabId = id;
-                this.mountTab(id);
-                this.syncRoute();
-            }
-            return id;
-        },
-        onOpenNode(payload) {
-            const destinationHash = payload?.destinationHash || "";
-            const forceNewTab = payload?.forceNewTab === true;
-            const openPrivate = payload?.private === true || Boolean(this.activeTab?.private);
-
-            if (destinationHash && !forceNewTab) {
-                const existing = this.tabs.find(
-                    (tab) => tab.destinationHash === destinationHash && Boolean(tab.private) === openPrivate
-                );
-                if (existing) {
-                    if (payload?.title) {
-                        existing.title = payload.title;
-                    }
-                    const pagePath =
-                        typeof payload?.pagePath === "string" && payload.pagePath ? payload.pagePath : null;
-                    if (pagePath && pagePath !== existing.path) {
-                        this.loadPathInTab(existing, destinationHash, pagePath);
-                    }
-                    if (payload?.activate !== false) {
-                        this.selectTab(existing.id);
-                    }
-                    return;
-                }
-            }
-
-            this.addTab(
-                destinationHash,
-                payload?.pagePath || null,
-                payload?.title || null,
-                payload?.activate !== false,
-                openPrivate
-            );
-        },
-        // Drives an existing tab to a different page on the same node. The
-        // tab record is updated so unmounted tabs pick the path up when they
-        // mount, and the live page component loads it when mounted.
-        loadPathInTab(tab, destinationHash, pagePath) {
-            if (!tab || !pagePath) {
-                return;
-            }
-            tab.initialPath = pagePath;
-            tab.path = pagePath;
-            const page = this.pageRefs[tab.id];
-            if (page && typeof page.onNodePageUrlClick === "function") {
-                page.onNodePageUrlClick(`${destinationHash}:${pagePath}`);
-            }
-        },
-        selectRelativeTab(offset) {
-            if (this.tabs.length < 2) {
-                return;
-            }
-            const index = this.tabs.findIndex((tab) => tab.id === this.activeTabId);
-            if (index === -1) {
-                return;
-            }
-            const nextIndex = (index + offset + this.tabs.length) % this.tabs.length;
-            this.selectTab(this.tabs[nextIndex].id);
-        },
-        selectTabByIndex(index) {
-            if (index >= 0 && index < this.tabs.length) {
-                this.selectTab(this.tabs[index].id);
-            }
-        },
-        handleKeydown(event) {
-            if (!this.tabsEnabled || this.$route?.name !== "nomadnetwork") {
-                return;
-            }
-
-            const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
-            const mod = isMac ? event.metaKey : event.ctrlKey;
-            const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
-            const isInput =
-                ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName) ||
-                document.activeElement?.isContentEditable;
-            if (isInput && !hasModifier) {
-                return;
-            }
-
-            const key = event.key.toLowerCase();
-
-            if (mod && key === "t") {
-                event.preventDefault();
-                event.stopPropagation();
-                this.addTab();
-                return;
-            }
-            if (mod && event.shiftKey && key === "p") {
-                event.preventDefault();
-                event.stopPropagation();
-                this.addTab("", null, null, true, true);
-                return;
-            }
-            if (mod && key === "w") {
-                event.preventDefault();
-                event.stopPropagation();
-                if (this.activeTabId != null) {
-                    this.closeTab(this.activeTabId);
-                }
-                return;
-            }
-            if (event.ctrlKey && key === "tab") {
-                event.preventDefault();
-                event.stopPropagation();
-                this.selectRelativeTab(event.shiftKey ? -1 : 1);
-                return;
-            }
-            if (event.ctrlKey && key === "pageup") {
-                event.preventDefault();
-                event.stopPropagation();
-                this.selectRelativeTab(-1);
-                return;
-            }
-            if (event.ctrlKey && key === "pagedown") {
-                event.preventDefault();
-                event.stopPropagation();
-                this.selectRelativeTab(1);
-                return;
-            }
-            if (mod && key >= "1" && key <= "9") {
-                event.preventDefault();
-                event.stopPropagation();
-                this.selectTabByIndex(parseInt(key, 10) - 1);
-            }
-        },
-        restoreTabs(routeHash, routePath, forceNewTab = false) {
-            const saved = loadNomadTabs();
-            if (!saved || saved.tabs.length === 0) {
-                return false;
-            }
-
-            this.tabs = saved.tabs
-                .map((tab) => ({
-                    id: this.nextTabId++,
-                    destinationHash:
-                        typeof tab.destinationHash === "string" && /^[0-9a-fA-F]{32}$/.test(tab.destinationHash)
-                            ? tab.destinationHash
-                            : "",
-                    initialPath: this.sanitizeNomadTabPath(tab.path),
-                    path: this.sanitizeNomadTabPath(tab.path),
-                    title: typeof tab.title === "string" ? tab.title : null,
-                    private: false,
-                }))
-                .filter((tab) => !this.isExternalNomadTabPath(tab.path));
-
-            if (this.tabs.length === 0) {
-                return false;
-            }
-
-            const activeIndex =
-                Number.isInteger(saved.activeIndex) && saved.activeIndex >= 0 && saved.activeIndex < this.tabs.length
-                    ? saved.activeIndex
-                    : 0;
-            this.activeTabId = this.tabs[activeIndex].id;
-
-            if (routeHash) {
-                if (forceNewTab) {
-                    this.addTab(routeHash, routePath);
-                } else {
-                    const existing = this.tabs.find((tab) => tab.destinationHash === routeHash);
-                    if (existing) {
-                        this.activeTabId = existing.id;
-                    } else {
-                        this.addTab(routeHash, routePath);
-                    }
-                }
-            }
-
-            this.syncRoute();
-            return true;
-        },
-        sanitizeNomadTabPath(path) {
-            if (typeof path !== "string" || path.length === 0) {
-                return null;
-            }
-            if (LinkUtils.httpUrlHrefOrNull(path.trim())) {
-                return null;
-            }
-            return path;
-        },
-        isExternalNomadTabPath(path) {
-            return typeof path === "string" && LinkUtils.httpUrlHrefOrNull(path.trim()) != null;
-        },
-        persistTabs() {
-            const persistable = this.tabs.filter((tab) => !tab.private);
-            if (persistable.length === 0) {
-                saveNomadTabs({ tabs: [], activeIndex: 0 });
-                return;
-            }
-            let activeIndex = persistable.findIndex((tab) => tab.id === this.activeTabId);
-            if (activeIndex < 0) {
-                activeIndex = 0;
-            }
-            saveNomadTabs({
-                tabs: persistable.map((tab) => ({
-                    destinationHash: tab.destinationHash || "",
-                    path: this.sanitizeNomadTabPath(tab.path),
-                    title: tab.title || null,
-                })),
-                activeIndex,
-            });
-        },
-        selectTab(tabId) {
-            if (this.activeTabId === tabId) {
-                return;
-            }
-            const tab = this.tabs.find((entry) => entry.id === tabId);
-            if (!tab) {
-                ToastUtils.warning(this.$t("nomadnet.tab_switch_failed"));
-                return;
-            }
-            this.activeTabId = tabId;
-            this.mountTab(tabId);
-            this.syncRoute();
-            this.$nextTick(() => {
-                this.verifyActiveTabPage(tab);
-            });
-        },
-        verifyActiveTabPage(tab) {
-            const page = this.pageRefs[tab.id];
-            if (!page || typeof page.getEmbeddedTabStateHash !== "function") {
-                return;
-            }
-            const expectedHash = (tab.destinationHash || "").trim();
-            const loadedHash = page.getEmbeddedTabStateHash();
-            if (!expectedHash || !loadedHash || expectedHash === loadedHash) {
-                return;
-            }
-            if (typeof page.restoreEmbeddedTabState === "function") {
-                page.restoreEmbeddedTabState(expectedHash, tab.path);
-            }
-            ToastUtils.warning(this.$t("nomadnet.tab_content_mismatch"));
-        },
-        onTabDragStart(index, event) {
-            this.dragTabIndex = index;
-            if (event.dataTransfer) {
-                event.dataTransfer.effectAllowed = "move";
-                event.dataTransfer.setData("text/plain", String(index));
-            }
-        },
-        onTabDragOver(index) {
-            if (this.dragTabIndex === null || this.dragTabIndex === index) {
-                return;
-            }
-            const [moved] = this.tabs.splice(this.dragTabIndex, 1);
-            this.tabs.splice(index, 0, moved);
-            this.dragTabIndex = index;
-        },
-        onTabDrop() {
-            this.dragTabIndex = null;
-            this.persistTabs();
-        },
-        onTabDragEnd() {
-            this.dragTabIndex = null;
-        },
-        closeTab(tabId) {
-            const index = this.tabs.findIndex((tab) => tab.id === tabId);
-            if (index === -1) {
-                return;
-            }
-
-            const wasActive = this.tabs[index].id === this.activeTabId;
-            this.tabs.splice(index, 1);
-            this.unmountTab(tabId);
-
-            if (this.tabs.length === 0) {
-                this.addTab();
-                return;
-            }
-
-            if (wasActive) {
-                const neighbour = this.tabs[index] || this.tabs[index - 1] || this.tabs[0];
-                this.activeTabId = neighbour.id;
-                this.mountTab(neighbour.id);
-            }
-            this.syncRoute();
-        },
-        onTabNavigate(tabId, payload) {
-            const tab = this.tabs.find((entry) => entry.id === tabId);
-            if (!tab) {
-                return;
-            }
-            if (payload?.destinationHash != null) {
-                tab.destinationHash = payload.destinationHash;
-            }
-            if (payload?.pagePath != null) {
-                tab.path = payload.pagePath;
-            }
-            if (payload?.title != null) {
-                tab.title = payload.title;
-            }
-            if (tab.id === this.activeTabId) {
-                this.syncRoute();
-            }
-        },
-        tabTitle(tab) {
-            if (tab.title) {
-                return tab.title;
-            }
-            if (tab.destinationHash) {
-                return tab.destinationHash.slice(0, 12);
-            }
-            return tab.private ? this.$t("nomadnet.private_tab") : this.$t("nomadnet.new_tab");
-        },
-        onContextNewPrivateTab() {
-            this.closeContextMenu();
-            this.addTab("", null, null, true, true);
-        },
-        onHistoryEntryClick(entry) {
-            this.showHistoryMenu = false;
-            this.$router.push({
-                name: "nomadnetwork",
-                params: { destinationHash: entry.destinationHash },
-                query: { path: entry.path },
-            });
-        },
-        syncRoute() {
-            const tab = this.activeTab;
-            // Private tabs keep destination state in memory only (SearXNG-style).
-            // Do not put the hash or page path in the URL bar, history, or window title.
-            const targetHash = tab?.private ? "" : tab?.destinationHash || "";
-            const currentHash = this.$route?.params?.destinationHash || "";
-            const currentPath = this.$route?.query?.path || "";
-            const needsClearPrivateQuery = Boolean(tab?.private) && Boolean(currentPath);
-            if (targetHash === currentHash && !needsClearPrivateQuery) {
-                return;
-            }
-            const routeOptions = {
-                name: "nomadnetwork",
-                params: { destinationHash: targetHash },
-            };
-            if (this.$route?.query) {
-                routeOptions.query = { ...this.$route.query };
-                delete routeOptions.query.path;
-                delete routeOptions.query.archive_id;
-                delete routeOptions.query.newTab;
-            }
-            this.$router.replace(routeOptions).catch(() => {});
-        },
-        handleNomadOpenNode(payload) {
-            const destinationHash = (payload?.destinationHash || "").trim();
-            if (!destinationHash) {
-                return;
-            }
-            try {
-                if (this.$route?.name !== "nomadnetwork") {
-                    this.$router
-                        .push({
-                            name: "nomadnetwork",
-                            params: { destinationHash },
-                            query: { newTab: "1" },
-                        })
-                        .then(() => {
-                            this.consumeNewTabRouteQuery(this.$route);
-                        })
-                        .catch(() => {
-                            ToastUtils.error(this.$t("nomadnet.open_node_failed"));
-                        });
-                    return;
-                }
-                this.onOpenNode({
-                    ...payload,
-                    destinationHash,
-                    forceNewTab: payload?.forceNewTab !== false,
-                });
-            } catch (e) {
-                console.error(e);
-                ToastUtils.error(this.$t("nomadnet.open_node_failed"));
-            }
-        },
-        consumeNewTabRouteQuery(route) {
-            if (route?.name !== "nomadnetwork" || route.query?.newTab !== "1") {
-                return;
-            }
-            const destinationHash = (route.params?.destinationHash || "").trim();
-            if (!destinationHash) {
-                return;
-            }
-            this.clearNewTabQuery();
-            this.onOpenNode({
-                destinationHash,
-                pagePath: route.query?.path || null,
-                forceNewTab: true,
-            });
-        },
-        clearNewTabQuery() {
-            if (this.$route?.query?.newTab !== "1") {
-                return;
-            }
-            const query = { ...this.$route.query };
-            delete query.newTab;
-            this.$router.replace({ ...this.$route, query }).catch(() => {});
-        },
-        setPageRef(tabId, el) {
-            if (el) {
-                this.pageRefs[tabId] = el;
-                return;
-            }
-            delete this.pageRefs[tabId];
-        },
-        activeNomadPage() {
-            const tabId = this.activeTabId;
-            return tabId != null ? this.pageRefs[tabId] || null : null;
-        },
-        rememberHistoryPosition() {
-            this.historyPosition = captureHistoryPosition(this.historyPosition);
-        },
-        openTabContextMenu(event, tab) {
-            if (!shouldOpenCustomContextMenu(event)) {
-                return;
-            }
-            if (event && typeof event.preventDefault === "function") {
-                event.preventDefault();
-            }
-            this.selectTab(tab.id);
-            this.contextMenu = {
-                show: true,
-                justOpened: true,
-                x: event.clientX,
-                y: event.clientY,
-                tabId: tab.id,
-            };
-            setTimeout(() => {
-                this.contextMenu.justOpened = false;
-            }, 50);
-        },
-        openPageContextMenu(event) {
-            this.contextMenu = {
-                show: true,
-                justOpened: true,
-                x: event.clientX,
-                y: event.clientY,
-                tabId: this.activeTabId,
-            };
-            setTimeout(() => {
-                this.contextMenu.justOpened = false;
-            }, 50);
-        },
-        closeContextMenu() {
-            this.contextMenu.show = false;
-        },
-        async runContextPageAction(actionFn) {
-            const page = this.contextPageRef;
-            if (!page) {
-                ToastUtils.warning(this.$t("nomadnet.context_menu_page_unavailable"));
-                this.closeContextMenu();
-                return;
-            }
-            try {
-                await actionFn(page);
-            } catch (error) {
-                console.error("nomad browser context menu action failed", error);
-                ToastUtils.error(this.$t("nomadnet.context_menu_action_failed"));
-            } finally {
-                this.closeContextMenu();
-            }
-        },
-        onContextViewSource() {
-            this.runContextPageAction((page) => page.showPageSource());
-        },
-        onContextReload() {
-            this.runContextPageAction((page) => page.reloadNodePage());
-        },
-        onContextFavorite() {
-            this.runContextPageAction((page) => page.toggleFavouriteFromContext());
-        },
-        onContextDownloadPage() {
-            this.runContextPageAction((page) => page.downloadPageToDisk());
-        },
-        onContextCloseTabsRight() {
-            const tabId = this.contextMenu.tabId ?? this.activeTabId;
-            this.closeTabsToRight(tabId);
-            this.closeContextMenu();
-        },
-        onContextCloseOtherTabs() {
-            const tabId = this.contextMenu.tabId ?? this.activeTabId;
-            this.closeOtherTabs(tabId);
-            this.closeContextMenu();
-        },
-        onContextCloseAllTabs() {
-            this.closeAllTabs();
-            this.closeContextMenu();
-        },
-        closeTabsToRight(tabId) {
-            const index = this.tabs.findIndex((tab) => tab.id === tabId);
-            if (index === -1) {
-                return;
-            }
-            const removeIds = this.tabs.slice(index + 1).map((tab) => tab.id);
-            removeIds.forEach((id) => this.closeTab(id));
-        },
-        closeOtherTabs(tabId) {
-            const keepId = tabId;
-            const removeIds = this.tabs.filter((tab) => tab.id !== keepId).map((tab) => tab.id);
-            removeIds.forEach((id) => this.closeTab(id));
-            this.selectTab(keepId);
-        },
-        closeAllTabs() {
-            this.tabs = [];
-            this.pageRefs = {};
-            this.addTab();
-        },
-    },
-};
-</script>
-
-<style scoped>
-.nomad-tab-strip {
-    scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
+let globalT = null;
+try {
+    globalT = useI18n({ useScope: "global" }).t;
+} catch {
+    globalT = null;
 }
 
-@media (max-height: 700px) {
-    .nomad-tab-strip {
-        height: 1.875rem;
-        padding-top: 2px;
+function t(key, params) {
+    const translate = instance?.proxy?.$t;
+    if (typeof translate === "function") {
+        return translate(key, params);
+    }
+    if (globalT) {
+        return globalT(key, params);
+    }
+    return key;
+}
+const injectedRoute = useRoute();
+const injectedRouter = useRouter();
+
+const emptyRoute = { name: "", params: {}, query: {}, fullPath: "" };
+
+function currentRoute() {
+    if (instance?.proxy?.$route != null) {
+        return instance.proxy.$route;
+    }
+    return injectedRoute ?? emptyRoute;
+}
+
+function currentRouter() {
+    const router = instance?.proxy?.$router ?? injectedRouter;
+    if (router) {
+        return router;
+    }
+    return {
+        replace: () => Promise.resolve(),
+        push: () => Promise.resolve(),
+    };
+}
+
+const historyBtn = ref(null);
+const tabs = ref([]);
+const activeTabId = ref(null);
+const nextTabId = ref(1);
+const isWideViewport = ref(false);
+const mediaQuery = ref(null);
+const mediaQueryListener = ref(null);
+const dragTabIndex = ref(null);
+const pageRefs = ref({});
+const mountedTabIds = ref({});
+const contextMenu = ref({
+    show: false,
+    justOpened: false,
+    x: 0,
+    y: 0,
+    tabId: null,
+});
+const isRouteActive = ref(true);
+const showHistoryMenu = ref(false);
+const historyPosition = ref(null);
+
+const tabsEnabled = computed(() => useConfigStore().config?.nomad_tabs_enabled !== false);
+
+const privateTabsEnabled = computed(() => useConfigStore().config?.nomad_private_tabs_enabled !== false);
+
+const historyEnabled = computed(() => useConfigStore().config?.nomad_history_enabled !== false);
+
+const showTabStrip = computed(() => isWideViewport.value && tabsEnabled.value && tabs.value.length > 0);
+
+const activeTab = computed(() => tabs.value.find((tab) => tab.id === activeTabId.value) || null);
+
+const tabLayoutSignature = computed(() => {
+    const persistable = tabs.value.filter((tab) => !tab.private);
+    const serialized = persistable
+        .map((tab) => `${tab.destinationHash || ""}|${tab.path || ""}|${tab.title || ""}`)
+        .join("\u241f");
+    const activeIndex = persistable.findIndex((tab) => tab.id === activeTabId.value);
+    return `${activeIndex}\u241e${serialized}`;
+});
+
+const contextTabIndex = computed(() => {
+    const tabId = contextMenu.value.tabId ?? activeTabId.value;
+    return tabs.value.findIndex((tab) => tab.id === tabId);
+});
+
+const contextMenuTab = computed(() => {
+    const tabId = contextMenu.value.tabId ?? activeTabId.value;
+    return tabs.value.find((tab) => tab.id === tabId) || null;
+});
+
+const contextPageRef = computed(() => {
+    const tabId = contextMenu.value.tabId ?? activeTabId.value;
+    return tabId != null ? pageRefs.value[tabId] || null : null;
+});
+
+const contextMenuHasActivePage = computed(() => {
+    const page = contextPageRef.value;
+    return Boolean(page?.selectedNode && page?.nodePagePath);
+});
+
+const contextMenuCanFavourite = computed(() => {
+    if (contextMenuTab.value?.private) {
+        return false;
+    }
+    return Boolean(contextPageRef.value?.selectedNode?.destination_hash);
+});
+
+const contextMenuIsFavourite = computed(() => {
+    const page = contextPageRef.value;
+    const hash = page?.selectedNode?.destination_hash;
+    return hash ? page.isFavourite(hash) : false;
+});
+
+const contextMenuCanDownloadPage = computed(() => {
+    const page = contextPageRef.value;
+    return Boolean(page?.nodePageContent && page?.nodePagePath && !page?.isFailedPageContent?.(page.nodePageContent));
+});
+
+const contextMenuCanCloseTabsRight = computed(
+    () => contextTabIndex.value >= 0 && contextTabIndex.value < tabs.value.length - 1
+);
+
+const contextMenuCanCloseOtherTabs = computed(() => tabs.value.length > 1 && contextTabIndex.value >= 0);
+
+const historyEntries = computed(() => getNomadHistory());
+
+const historyMenuTop = computed(() => {
+    const btn = historyBtn.value;
+    if (!btn) return 32;
+    return btn.getBoundingClientRect().bottom + 4;
+});
+
+const historyMenuRight = computed(() => {
+    const btn = historyBtn.value;
+    if (!btn) return 8;
+    const rect = btn.getBoundingClientRect();
+    return Math.max(8, window.innerWidth - rect.right);
+});
+
+function beforeRouteLeaveHandler(_to, _from, next) {
+    const page = activeNomadPage();
+    const hasTarget = Boolean(page && typeof page.hasNomadBackTarget === "function" && page.hasNomadBackTarget());
+    if (!shouldConsumeNomadBack(historyPosition.value, hasTarget)) {
+        next();
+        return;
+    }
+    afterHistoryRewind(() => {
+        if (page && typeof page.consumeNomadBack === "function") {
+            page.consumeNomadBack();
+        }
+    });
+    next(false);
+}
+
+try {
+    onBeforeRouteLeave(beforeRouteLeaveHandler);
+} catch {
+    /* no router view */
+}
+
+function onActivatedHandler(host) {
+    isRouteActive.value = true;
+    rememberHistoryPosition();
+    const route = host?.$route ?? currentRoute();
+    applyIncomingNomadRoute(route);
+}
+
+function onDeactivatedHandler() {
+    isRouteActive.value = false;
+}
+
+onActivated(() => onActivatedHandler(instance?.proxy));
+onDeactivated(onDeactivatedHandler);
+
+provide("nomadBrowserTabActions", {
+    openContextMenu: openPageContextMenu,
+    closeContextMenu: closeContextMenu,
+    getContextTabId: () => contextMenu.value.tabId ?? activeTabId.value,
+});
+
+function applyIncomingNomadRoute(route) {
+    if (route?.name !== "nomadnetwork") {
+        return;
+    }
+    if (route.query?.newTab === "1") {
+        consumeNewTabRouteQuery(route);
+        return;
+    }
+    const destinationHash = (route.params?.destinationHash || props.destinationHash || "").trim();
+    if (!destinationHash) {
+        return;
+    }
+    const activeHash = (activeTab.value?.destinationHash || "").trim();
+    const routePath = route.query?.path || null;
+    if (destinationHash === activeHash) {
+        // Same node, different page: drive the existing tab to the
+        // requested path instead of showing its stale page.
+        if (routePath && activeTab.value && routePath !== activeTab.value.path) {
+            loadPathInTab(activeTab.value, destinationHash, routePath);
+        }
+        return;
+    }
+    onOpenNode({
+        destinationHash,
+        pagePath: routePath,
+        activate: true,
+    });
+}
+
+function onIdentitySwitched() {
+    tabs.value = [];
+    activeTabId.value = null;
+    pageRefs.value = {};
+    mountedTabIds.value = {};
+    addTab();
+    saveNomadTabs({ tabs: [], activeIndex: 0 });
+}
+
+function setupViewportWatcher() {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+        isWideViewport.value = false;
+        return;
+    }
+    mediaQuery.value = window.matchMedia("(min-width: 768px)");
+    isWideViewport.value = mediaQuery.value.matches;
+    mediaQueryListener.value = (event) => {
+        isWideViewport.value = event.matches;
+    };
+    if (typeof mediaQuery.value.addEventListener === "function") {
+        mediaQuery.value.addEventListener("change", mediaQueryListener.value);
+    } else if (typeof mediaQuery.value.addListener === "function") {
+        mediaQuery.value.addListener(mediaQueryListener.value);
     }
 }
 
-.nomad-tab-strip::-webkit-scrollbar {
-    height: 6px;
+function teardownViewportWatcher() {
+    if (!mediaQuery.value || !mediaQueryListener.value) {
+        return;
+    }
+    if (typeof mediaQuery.value.removeEventListener === "function") {
+        mediaQuery.value.removeEventListener("change", mediaQueryListener.value);
+    } else if (typeof mediaQuery.value.removeListener === "function") {
+        mediaQuery.value.removeListener(mediaQueryListener.value);
+    }
+    mediaQuery.value = null;
+    mediaQueryListener.value = null;
 }
 
-.nomad-tab-strip::-webkit-scrollbar:vertical {
-    display: none;
-    width: 0;
+function mountTab(tabId) {
+    if (tabId == null || mountedTabIds.value[tabId]) {
+        return;
+    }
+    mountedTabIds.value = { ...mountedTabIds.value, [tabId]: true };
 }
 
-.nomad-tab-strip::-webkit-scrollbar-thumb {
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--mc-border, #27272a) 70%, transparent);
+function isTabMounted(tabId) {
+    return Boolean(mountedTabIds.value[tabId]);
 }
-</style>
+
+function unmountTab(tabId) {
+    if (tabId == null || !mountedTabIds.value[tabId]) {
+        return;
+    }
+    delete pageRefs.value[tabId];
+    const nextMounted = { ...mountedTabIds.value };
+    delete nextMounted[tabId];
+    mountedTabIds.value = nextMounted;
+}
+
+function addTab(destinationHash = "", initialPath = null, title = null, activate = true, isPrivate = false) {
+    const id = nextTabId.value++;
+    tabs.value.push({
+        id,
+        destinationHash: destinationHash || "",
+        initialPath: initialPath || null,
+        path: initialPath || null,
+        title: title || null,
+        private: Boolean(isPrivate),
+    });
+    if (activate) {
+        activeTabId.value = id;
+        mountTab(id);
+        syncRoute();
+    }
+    return id;
+}
+
+function onOpenNode(payload) {
+    const destinationHash = payload?.destinationHash || "";
+    const forceNewTab = payload?.forceNewTab === true;
+    const openPrivate = payload?.private === true || Boolean(activeTab.value?.private);
+
+    if (destinationHash && !forceNewTab) {
+        const existing = tabs.value.find(
+            (tab) => tab.destinationHash === destinationHash && Boolean(tab.private) === openPrivate
+        );
+        if (existing) {
+            if (payload?.title) {
+                existing.title = payload.title;
+            }
+            const pagePath = typeof payload?.pagePath === "string" && payload.pagePath ? payload.pagePath : null;
+            if (pagePath && pagePath !== existing.path) {
+                loadPathInTab(existing, destinationHash, pagePath);
+            }
+            if (payload?.activate !== false) {
+                selectTab(existing.id);
+            }
+            return;
+        }
+    }
+
+    addTab(
+        destinationHash,
+        payload?.pagePath || null,
+        payload?.title || null,
+        payload?.activate !== false,
+        openPrivate
+    );
+}
+
+// Drives an existing tab to a different page on the same node. The
+// tab record is updated so unmounted tabs pick the path up when they
+// mount, and the live page component loads it when mounted.
+function loadPathInTab(tab, destinationHash, pagePath) {
+    if (!tab || !pagePath) {
+        return;
+    }
+    tab.initialPath = pagePath;
+    tab.path = pagePath;
+    const page = pageRefs.value[tab.id];
+    if (page && typeof page.onNodePageUrlClick === "function") {
+        page.onNodePageUrlClick(`${destinationHash}:${pagePath}`);
+    }
+}
+
+function selectRelativeTab(offset) {
+    if (tabs.value.length < 2) {
+        return;
+    }
+    const index = tabs.value.findIndex((tab) => tab.id === activeTabId.value);
+    if (index === -1) {
+        return;
+    }
+    const nextIndex = (index + offset + tabs.value.length) % tabs.value.length;
+    selectTab(tabs.value[nextIndex].id);
+}
+
+function selectTabByIndex(index) {
+    if (index >= 0 && index < tabs.value.length) {
+        selectTab(tabs.value[index].id);
+    }
+}
+
+function handleKeydown(event) {
+    if (!tabsEnabled.value || currentRoute()?.name !== "nomadnetwork") {
+        return;
+    }
+
+    const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
+    const mod = isMac ? event.metaKey : event.ctrlKey;
+    const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
+    const isInput =
+        ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+    if (isInput && !hasModifier) {
+        return;
+    }
+
+    const key = event.key.toLowerCase();
+
+    if (mod && key === "t") {
+        event.preventDefault();
+        event.stopPropagation();
+        addTab();
+        return;
+    }
+    if (mod && event.shiftKey && key === "p") {
+        event.preventDefault();
+        event.stopPropagation();
+        addTab("", null, null, true, true);
+        return;
+    }
+    if (mod && key === "w") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (activeTabId.value != null) {
+            closeTab(activeTabId.value);
+        }
+        return;
+    }
+    if (event.ctrlKey && key === "tab") {
+        event.preventDefault();
+        event.stopPropagation();
+        selectRelativeTab(event.shiftKey ? -1 : 1);
+        return;
+    }
+    if (event.ctrlKey && key === "pageup") {
+        event.preventDefault();
+        event.stopPropagation();
+        selectRelativeTab(-1);
+        return;
+    }
+    if (event.ctrlKey && key === "pagedown") {
+        event.preventDefault();
+        event.stopPropagation();
+        selectRelativeTab(1);
+        return;
+    }
+    if (mod && key >= "1" && key <= "9") {
+        event.preventDefault();
+        event.stopPropagation();
+        selectTabByIndex(parseInt(key, 10) - 1);
+    }
+}
+
+function restoreTabs(routeHash, routePath, forceNewTab = false) {
+    const saved = loadNomadTabs();
+    if (!saved || saved.tabs.length === 0) {
+        return false;
+    }
+
+    tabs.value = saved.tabs
+        .map((tab) => ({
+            id: nextTabId.value++,
+            destinationHash:
+                typeof tab.destinationHash === "string" && /^[0-9a-fA-F]{32}$/.test(tab.destinationHash)
+                    ? tab.destinationHash
+                    : "",
+            initialPath: sanitizeNomadTabPath(tab.path),
+            path: sanitizeNomadTabPath(tab.path),
+            title: typeof tab.title === "string" ? tab.title : null,
+            private: false,
+        }))
+        .filter((tab) => !isExternalNomadTabPath(tab.path));
+
+    if (tabs.value.length === 0) {
+        return false;
+    }
+
+    const activeIndex =
+        Number.isInteger(saved.activeIndex) && saved.activeIndex >= 0 && saved.activeIndex < tabs.value.length
+            ? saved.activeIndex
+            : 0;
+    activeTabId.value = tabs.value[activeIndex].id;
+
+    if (routeHash) {
+        if (forceNewTab) {
+            addTab(routeHash, routePath);
+        } else {
+            const existing = tabs.value.find((tab) => tab.destinationHash === routeHash);
+            if (existing) {
+                activeTabId.value = existing.id;
+            } else {
+                addTab(routeHash, routePath);
+            }
+        }
+    }
+
+    syncRoute();
+    return true;
+}
+
+function sanitizeNomadTabPath(path) {
+    if (typeof path !== "string" || path.length === 0) {
+        return null;
+    }
+    if (LinkUtils.httpUrlHrefOrNull(path.trim())) {
+        return null;
+    }
+    return path;
+}
+
+function isExternalNomadTabPath(path) {
+    return typeof path === "string" && LinkUtils.httpUrlHrefOrNull(path.trim()) != null;
+}
+
+function persistTabs() {
+    const persistable = tabs.value.filter((tab) => !tab.private);
+    if (persistable.length === 0) {
+        saveNomadTabs({ tabs: [], activeIndex: 0 });
+        return;
+    }
+    let activeIndex = persistable.findIndex((tab) => tab.id === activeTabId.value);
+    if (activeIndex < 0) {
+        activeIndex = 0;
+    }
+    saveNomadTabs({
+        tabs: persistable.map((tab) => ({
+            destinationHash: tab.destinationHash || "",
+            path: sanitizeNomadTabPath(tab.path),
+            title: tab.title || null,
+        })),
+        activeIndex,
+    });
+}
+
+function selectTab(tabId) {
+    if (activeTabId.value === tabId) {
+        return;
+    }
+    const tab = tabs.value.find((entry) => entry.id === tabId);
+    if (!tab) {
+        ToastUtils.warning(t("nomadnet.tab_switch_failed"));
+        return;
+    }
+    activeTabId.value = tabId;
+    mountTab(tabId);
+    syncRoute();
+    nextTick(() => {
+        verifyActiveTabPage(tab);
+    });
+}
+
+function verifyActiveTabPage(tab) {
+    const page = pageRefs.value[tab.id];
+    if (!page || typeof page.getEmbeddedTabStateHash !== "function") {
+        return;
+    }
+    const expectedHash = (tab.destinationHash || "").trim();
+    const loadedHash = page.getEmbeddedTabStateHash();
+    if (!expectedHash || !loadedHash || expectedHash === loadedHash) {
+        return;
+    }
+    if (typeof page.restoreEmbeddedTabState === "function") {
+        page.restoreEmbeddedTabState(expectedHash, tab.path);
+    }
+    ToastUtils.warning(t("nomadnet.tab_content_mismatch"));
+}
+
+function onTabDragStart(index, event) {
+    dragTabIndex.value = index;
+    if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", String(index));
+    }
+}
+
+function onTabDragOver(index) {
+    if (dragTabIndex.value === null || dragTabIndex.value === index) {
+        return;
+    }
+    const [moved] = tabs.value.splice(dragTabIndex.value, 1);
+    tabs.value.splice(index, 0, moved);
+    dragTabIndex.value = index;
+}
+
+function onTabDrop() {
+    dragTabIndex.value = null;
+    persistTabs();
+}
+
+function onTabDragEnd() {
+    dragTabIndex.value = null;
+}
+
+function closeTab(tabId) {
+    const index = tabs.value.findIndex((tab) => tab.id === tabId);
+    if (index === -1) {
+        return;
+    }
+
+    const wasActive = tabs.value[index].id === activeTabId.value;
+    tabs.value.splice(index, 1);
+    unmountTab(tabId);
+
+    if (tabs.value.length === 0) {
+        addTab();
+        return;
+    }
+
+    if (wasActive) {
+        const neighbour = tabs.value[index] || tabs.value[index - 1] || tabs.value[0];
+        activeTabId.value = neighbour.id;
+        mountTab(neighbour.id);
+    }
+    syncRoute();
+}
+
+function onTabNavigate(tabId, payload) {
+    const tab = tabs.value.find((entry) => entry.id === tabId);
+    if (!tab) {
+        return;
+    }
+    if (payload?.destinationHash != null) {
+        tab.destinationHash = payload.destinationHash;
+    }
+    if (payload?.pagePath != null) {
+        tab.path = payload.pagePath;
+    }
+    if (payload?.title != null) {
+        tab.title = payload.title;
+    }
+    if (tab.id === activeTabId.value) {
+        syncRoute();
+    }
+}
+
+function tabTitle(tab) {
+    if (tab.title) {
+        return tab.title;
+    }
+    if (tab.destinationHash) {
+        return tab.destinationHash.slice(0, 12);
+    }
+    return tab.private ? t("nomadnet.private_tab") : t("nomadnet.new_tab");
+}
+
+function onContextNewPrivateTab() {
+    closeContextMenu();
+    addTab("", null, null, true, true);
+}
+
+function onHistoryEntryClick(entry) {
+    showHistoryMenu.value = false;
+    currentRouter().push({
+        name: "nomadnetwork",
+        params: { destinationHash: entry.destinationHash },
+        query: { path: entry.path },
+    });
+}
+
+function syncRoute() {
+    const tab = activeTab.value;
+    // Private tabs keep destination state in memory only (SearXNG-style).
+    // Do not put the hash or page path in the URL bar, history, or window title.
+    const targetHash = tab?.private ? "" : tab?.destinationHash || "";
+    const currentHash = currentRoute()?.params?.destinationHash || "";
+    const currentPath = currentRoute()?.query?.path || "";
+    const needsClearPrivateQuery = Boolean(tab?.private) && Boolean(currentPath);
+    if (targetHash === currentHash && !needsClearPrivateQuery) {
+        return;
+    }
+    const routeOptions = {
+        name: "nomadnetwork",
+        params: { destinationHash: targetHash },
+    };
+    if (currentRoute()?.query) {
+        routeOptions.query = { ...currentRoute().query };
+        delete routeOptions.query.path;
+        delete routeOptions.query.archive_id;
+        delete routeOptions.query.newTab;
+    }
+    currentRouter()
+        .replace(routeOptions)
+        .catch(() => {});
+}
+
+function handleNomadOpenNode(payload) {
+    const destinationHash = (payload?.destinationHash || "").trim();
+    if (!destinationHash) {
+        return;
+    }
+    try {
+        if (currentRoute()?.name !== "nomadnetwork") {
+            currentRouter()
+                .push({
+                    name: "nomadnetwork",
+                    params: { destinationHash },
+                    query: { newTab: "1" },
+                })
+                .then(() => {
+                    consumeNewTabRouteQuery(currentRoute());
+                })
+                .catch(() => {
+                    ToastUtils.error(t("nomadnet.open_node_failed"));
+                });
+            return;
+        }
+        onOpenNode({
+            ...payload,
+            destinationHash,
+            forceNewTab: payload?.forceNewTab !== false,
+        });
+    } catch (e) {
+        console.error(e);
+        ToastUtils.error(t("nomadnet.open_node_failed"));
+    }
+}
+
+function consumeNewTabRouteQuery(route) {
+    if (route?.name !== "nomadnetwork" || route.query?.newTab !== "1") {
+        return;
+    }
+    const destinationHash = (route.params?.destinationHash || "").trim();
+    if (!destinationHash) {
+        return;
+    }
+    clearNewTabQuery();
+    onOpenNode({
+        destinationHash,
+        pagePath: route.query?.path || null,
+        forceNewTab: true,
+    });
+}
+
+function clearNewTabQuery() {
+    if (currentRoute()?.query?.newTab !== "1") {
+        return;
+    }
+    const query = { ...currentRoute().query };
+    delete query.newTab;
+    currentRouter()
+        .replace({ ...currentRoute(), query })
+        .catch(() => {});
+}
+
+function setPageRef(tabId, el) {
+    if (el) {
+        pageRefs.value[tabId] = el;
+        return;
+    }
+    delete pageRefs.value[tabId];
+}
+
+function activeNomadPage() {
+    const tabId = activeTabId.value;
+    return tabId != null ? pageRefs.value[tabId] || null : null;
+}
+
+function rememberHistoryPosition() {
+    historyPosition.value = captureHistoryPosition(historyPosition.value);
+}
+
+function openTabContextMenu(event, tab) {
+    if (!shouldOpenCustomContextMenu(event)) {
+        return;
+    }
+    if (event && typeof event.preventDefault === "function") {
+        event.preventDefault();
+    }
+    selectTab(tab.id);
+    contextMenu.value = {
+        show: true,
+        justOpened: true,
+        x: event.clientX,
+        y: event.clientY,
+        tabId: tab.id,
+    };
+    setTimeout(() => {
+        contextMenu.value.justOpened = false;
+    }, 50);
+}
+
+function openPageContextMenu(event) {
+    contextMenu.value = {
+        show: true,
+        justOpened: true,
+        x: event.clientX,
+        y: event.clientY,
+        tabId: activeTabId.value,
+    };
+    setTimeout(() => {
+        contextMenu.value.justOpened = false;
+    }, 50);
+}
+
+function closeContextMenu() {
+    contextMenu.value.show = false;
+}
+
+async function runContextPageAction(actionFn) {
+    const page = contextPageRef.value;
+    if (!page) {
+        ToastUtils.warning(t("nomadnet.context_menu_page_unavailable"));
+        closeContextMenu();
+        return;
+    }
+    try {
+        await actionFn(page);
+    } catch (error) {
+        console.error("nomad browser context menu action failed", error);
+        ToastUtils.error(t("nomadnet.context_menu_action_failed"));
+    } finally {
+        closeContextMenu();
+    }
+}
+
+function onContextViewSource() {
+    runContextPageAction((page) => page.showPageSource());
+}
+
+function onContextReload() {
+    runContextPageAction((page) => page.reloadNodePage());
+}
+
+function onContextFavorite() {
+    runContextPageAction((page) => page.toggleFavouriteFromContext());
+}
+
+function onContextDownloadPage() {
+    runContextPageAction((page) => page.downloadPageToDisk());
+}
+
+function onContextCloseTabsRight() {
+    const tabId = contextMenu.value.tabId ?? activeTabId.value;
+    closeTabsToRight(tabId);
+    closeContextMenu();
+}
+
+function onContextCloseOtherTabs() {
+    const tabId = contextMenu.value.tabId ?? activeTabId.value;
+    closeOtherTabs(tabId);
+    closeContextMenu();
+}
+
+function onContextCloseAllTabs() {
+    closeAllTabs();
+    closeContextMenu();
+}
+
+function closeTabsToRight(tabId) {
+    const index = tabs.value.findIndex((tab) => tab.id === tabId);
+    if (index === -1) {
+        return;
+    }
+    const removeIds = tabs.value.slice(index + 1).map((tab) => tab.id);
+    removeIds.forEach((id) => closeTab(id));
+}
+
+function closeOtherTabs(tabId) {
+    const keepId = tabId;
+    const removeIds = tabs.value.filter((tab) => tab.id !== keepId).map((tab) => tab.id);
+    removeIds.forEach((id) => closeTab(id));
+    selectTab(keepId);
+}
+
+function closeAllTabs() {
+    tabs.value = [];
+    pageRefs.value = {};
+    addTab();
+}
+
+watch(tabLayoutSignature, () => {
+    persistTabs();
+});
+
+watch(
+    () => currentRoute().fullPath + JSON.stringify(currentRoute().query) + JSON.stringify(currentRoute().params),
+    () => {
+        const to = currentRoute();
+        applyIncomingNomadRoute(to);
+        if (to?.name === "nomadnetwork") {
+            rememberHistoryPosition();
+        }
+    }
+);
+
+onMounted(() => {
+    setupViewportWatcher();
+    window.addEventListener("keydown", handleKeydown, true);
+
+    const initialHash = (props.destinationHash || currentRoute()?.params?.destinationHash || "").trim();
+    const initialPath = currentRoute()?.query?.path || null;
+    const forceNewTab = currentRoute()?.query?.newTab === "1";
+
+    if (!restoreTabs(initialHash, initialPath, forceNewTab)) {
+        addTab(initialHash, initialPath);
+    }
+    if (forceNewTab) {
+        clearNewTabQuery();
+    }
+
+    GlobalEmitter.on(EMITTER_EVENTS.NOMAD_OPEN_NODE, handleNomadOpenNode);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    mountTab(activeTabId.value);
+    rememberHistoryPosition();
+});
+
+onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.NOMAD_OPEN_NODE, handleNomadOpenNode);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    teardownViewportWatcher();
+    window.removeEventListener("keydown", handleKeydown, true);
+});
+</script>

@@ -264,14 +264,15 @@ describe("App telephone_ringing policy regressions", () => {
             telephone_allow_calls_from_contacts_only: false,
             block_all_from_strangers: true,
         };
-        const playRingtone = vi.spyOn(wrapper.vm, "playRingtone").mockImplementation(() => {});
+        const play = vi.fn().mockResolvedValue(undefined);
+        wrapper.vm.ringtonePlayer = { paused: true, play };
         const handlers = wrapper.vm.getShellWsHandlers();
         handlers.telephone_ringing({
             remote_identity_hash: "aa".repeat(16),
             remote_identity_name: "Stranger",
             is_contact: false,
         });
-        expect(playRingtone).not.toHaveBeenCalled();
+        expect(play).not.toHaveBeenCalled();
     });
 
     it("regression: contacts-only still rings for contacts", async () => {
@@ -281,8 +282,8 @@ describe("App telephone_ringing policy regressions", () => {
             telephone_allow_calls_from_contacts_only: true,
             block_all_from_strangers: false,
         };
-        const playRingtone = vi.spyOn(wrapper.vm, "playRingtone").mockImplementation(() => {});
-        vi.spyOn(wrapper.vm, "updateTelephoneStatus").mockResolvedValue(undefined);
+        const play = vi.fn().mockResolvedValue(undefined);
+        wrapper.vm.ringtonePlayer = { paused: true, play };
         globalThis.Notification = class {
             static requestPermission() {
                 return Promise.resolve("denied");
@@ -294,6 +295,6 @@ describe("App telephone_ringing policy regressions", () => {
             remote_identity_name: "Friend",
             is_contact: true,
         });
-        expect(playRingtone).toHaveBeenCalledTimes(1);
+        expect(play).toHaveBeenCalledTimes(1);
     });
 });

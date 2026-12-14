@@ -174,11 +174,11 @@
     </div>
 </template>
 
-<script>
-import { mapStores } from "pinia";
+<script setup>
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useTranslateUi } from "../../js/localeLoader.js";
 import { useConfigStore } from "../../js/stores/configStore";
 import { useIdentityStore } from "../../js/stores/identityStore";
-
 import DropDownMenu from "../DropDownMenu.vue";
 import DropDownMenuItem from "../DropDownMenuItem.vue";
 import IconButton from "../IconButton.vue";
@@ -192,274 +192,272 @@ import AndroidBridge from "../../js/rnode/AndroidBridge.js";
 import { isRetryableHttpError } from "../../js/httpRetry.js";
 import { isIdentityHttpReady, runWhenIdentityHttpReady } from "../../js/identityHttpReady.js";
 
-export default {
-    name: "ConversationDropDownMenu",
-    components: {
-        IconButton,
-        DropDownMenuItem,
-        DropDownMenu,
-        MaterialDesignIcon,
+defineOptions({ name: "ConversationDropDownMenu" });
+
+const props = defineProps({
+    peer: {
+        type: Object,
+        required: true,
     },
-    props: {
-        peer: {
-            type: Object,
-            required: true,
-        },
-        hasFailedMessages: {
-            type: Boolean,
-            default: false,
-        },
-        compact: {
-            type: Boolean,
-            default: true,
-        },
-        pathfinderInProgress: {
-            type: Boolean,
-            default: false,
-        },
+    hasFailedMessages: {
+        type: Boolean,
+        default: false,
     },
-    emits: [
-        "conversation-deleted",
-        "set-custom-display-name",
-        "block-status-changed",
-        "popout",
-        "view-telemetry-history",
-        "retry-failed",
-        "open-telemetry-history",
-        "start-call",
-        "share-contact",
-        "path-finder-quick",
-        "path-finder-force",
-        "path-finder-drop",
-    ],
-    data() {
-        return {
-            contact: null,
-            pingInFlight: false,
-        };
+    compact: {
+        type: Boolean,
+        default: true,
     },
-    computed: {
-        ...mapStores(useConfigStore),
-        isBlocked() {
-            if (!this.peer) {
-                return false;
-            }
-            return useIdentityStore().blockedDestinations.some(
-                (b) => b.destination_hash === this.peer.destination_hash
-            );
-        },
-        isMeshChatXAndroid() {
-            return (
-                typeof window !== "undefined" &&
-                window.MeshChatXAndroid &&
-                typeof window.MeshChatXAndroid.getPlatform === "function" &&
-                window.MeshChatXAndroid.getPlatform() === "android" &&
-                typeof window.MeshChatXAndroid.shareApk === "function"
-            );
-        },
+    pathfinderInProgress: {
+        type: Boolean,
+        default: false,
     },
-    watch: {
-        peer: {
-            immediate: true,
-            handler() {
-                this.fetchContact();
-            },
-        },
+});
+
+const emit = defineEmits([
+    "conversation-deleted",
+    "set-custom-display-name",
+    "block-status-changed",
+    "popout",
+    "view-telemetry-history",
+    "retry-failed",
+    "open-telemetry-history",
+    "start-call",
+    "share-contact",
+    "path-finder-quick",
+    "path-finder-force",
+    "path-finder-drop",
+]);
+
+const t = useTranslateUi();
+
+const configStore = useConfigStore();
+
+const contact = ref(null);
+const pingInFlight = ref(false);
+let stopContactReadyWatch = null;
+
+const isBlocked = computed(() => {
+    if (!props.peer) {
+        return false;
+    }
+    return useIdentityStore().blockedDestinations.some((b) => b.destination_hash === props.peer.destination_hash);
+});
+
+const isMeshChatXAndroid = computed(
+    () =>
+        typeof window !== "undefined" &&
+        window.MeshChatXAndroid &&
+        typeof window.MeshChatXAndroid.getPlatform === "function" &&
+        window.MeshChatXAndroid.getPlatform() === "android" &&
+        typeof window.MeshChatXAndroid.shareApk === "function"
+);
+
+watch(
+    () => props.peer,
+    () => {
+        fetchContact();
     },
-    mounted() {
-        GlobalEmitter.on(EMITTER_EVENTS.CONTACT_UPDATED, this.onContactUpdated);
-    },
-    unmounted() {
-        GlobalEmitter.off(EMITTER_EVENTS.CONTACT_UPDATED, this.onContactUpdated);
-        if (typeof this._stopContactReadyWatch === "function") {
-            this._stopContactReadyWatch();
-            this._stopContactReadyWatch = null;
+    { immediate: true }
+);
+
+function onShareApk() {
+    const bridge = new AndroidBridge();
+    if (!bridge.shareApk()) {
+        ToastUtils.error(t("messages.share_apk_failed"));
+    }
+}
+
+function onContactUpdated(data) {
+    if (props.peer?.destination_hash === data.remote_identity_hash) {
+        fetchContact();
+    }
+}
+
+async function fetchContact() {
+    if (!props.peer || !props.peer.destination_hash) return;
+    if (!isIdentityHttpReady()) {
+        if (!stopContactReadyWatch) {
+            stopContactReadyWatch = runWhenIdentityHttpReady(() => {
+                stopContactReadyWatch = null;
+                fetchContact();
+            });
         }
-    },
-    methods: {
-        onShareApk() {
-            const bridge = new AndroidBridge();
-            if (!bridge.shareApk()) {
-                ToastUtils.error(this.$t("messages.share_apk_failed"));
-            }
-        },
-        onContactUpdated(data) {
-            if (this.peer?.destination_hash === data.remote_identity_hash) {
-                this.fetchContact();
-            }
-        },
-        async fetchContact() {
-            if (!this.peer || !this.peer.destination_hash) return;
-            if (!isIdentityHttpReady()) {
-                if (!this._stopContactReadyWatch) {
-                    this._stopContactReadyWatch = runWhenIdentityHttpReady(() => {
-                        this._stopContactReadyWatch = null;
-                        this.fetchContact();
-                    });
-                }
-                return;
-            }
-            const peerHash = this.peer.destination_hash;
-            try {
-                const response = await window.api.get(apiPath(`/telephone/contacts/check/${peerHash}`));
-                // The peer prop can change while the request is in flight.
-                if (this.peer?.destination_hash !== peerHash) {
-                    return;
-                }
-                if (response.data.is_contact) {
-                    this.contact = response.data.contact;
-                } else {
-                    this.contact = null;
-                }
-            } catch (e) {
-                if (!isRetryableHttpError(e)) {
-                    console.error("Failed to fetch contact", e);
-                }
-            }
-        },
-        async onToggleTelemetryTrust() {
-            const newStatus = !this.contact?.is_telemetry_trusted;
-            try {
-                if (!this.contact) {
-                    // create contact first
-                    await window.api.post(apiPath("/telephone/contacts"), {
-                        name: this.peer.display_name,
-                        remote_identity_hash: this.peer.identity_hash || undefined,
-                        lxmf_address: this.peer.destination_hash,
-                        is_telemetry_trusted: true,
-                    });
-                    await this.fetchContact();
-                } else {
-                    await window.api.patch(apiPath(`/telephone/contacts/${this.contact.id}`), {
-                        is_telemetry_trusted: newStatus,
-                    });
-                    this.contact.is_telemetry_trusted = newStatus;
-                }
-                GlobalEmitter.emit(EMITTER_EVENTS.CONTACT_UPDATED, {
-                    remote_identity_hash: this.peer.identity_hash || this.peer.destination_hash,
-                    is_telemetry_trusted: newStatus,
-                });
-                DialogUtils.alert(
-                    newStatus
-                        ? this.$t("app.telemetry_trust_granted_alert")
-                        : this.$t("app.telemetry_trust_revoked_alert")
-                );
-            } catch (e) {
-                DialogUtils.alert(this.$t("app.telemetry_trust_failed"));
-                console.error(e);
-            }
-        },
-        async onBlockDestination() {
-            if (!(await DialogUtils.confirm(this.$t("messages.banish_confirm")))) {
-                return;
-            }
+        return;
+    }
+    const peerHash = props.peer.destination_hash;
+    try {
+        const response = await window.api.get(apiPath(`/telephone/contacts/check/${peerHash}`));
+        if (props.peer?.destination_hash !== peerHash) {
+            return;
+        }
+        if (response.data.is_contact) {
+            contact.value = response.data.contact;
+        } else {
+            contact.value = null;
+        }
+    } catch (e) {
+        if (!isRetryableHttpError(e)) {
+            console.error("Failed to fetch contact", e);
+        }
+    }
+}
 
-            try {
-                await window.api.post(apiPath("/blocked-destinations"), {
-                    destination_hash: this.peer.destination_hash,
-                });
-                GlobalEmitter.emit(EMITTER_EVENTS.BLOCK_STATUS_CHANGED);
-                DialogUtils.alert(this.$t("messages.user_banished"));
-                this.$emit("block-status-changed");
-            } catch (e) {
-                DialogUtils.alert(this.$t("messages.failed_banish_user"));
-                console.log(e);
+async function onToggleTelemetryTrust() {
+    const newStatus = !contact.value?.is_telemetry_trusted;
+    try {
+        if (!contact.value) {
+            await window.api.post(apiPath("/telephone/contacts"), {
+                name: props.peer.display_name,
+                remote_identity_hash: props.peer.identity_hash || undefined,
+                lxmf_address: props.peer.destination_hash,
+                is_telemetry_trusted: true,
+            });
+            await fetchContact();
+        } else {
+            await window.api.patch(apiPath(`/telephone/contacts/${contact.value.id}`), {
+                is_telemetry_trusted: newStatus,
+            });
+            contact.value.is_telemetry_trusted = newStatus;
+        }
+        GlobalEmitter.emit(EMITTER_EVENTS.CONTACT_UPDATED, {
+            remote_identity_hash: props.peer.identity_hash || props.peer.destination_hash,
+            is_telemetry_trusted: newStatus,
+        });
+        DialogUtils.alert(newStatus ? t("app.telemetry_trust_granted_alert") : t("app.telemetry_trust_revoked_alert"));
+    } catch (e) {
+        DialogUtils.alert(t("app.telemetry_trust_failed"));
+        console.error(e);
+    }
+}
+
+async function onBlockDestination() {
+    if (!(await DialogUtils.confirm(t("messages.banish_confirm")))) {
+        return;
+    }
+
+    try {
+        await window.api.post(apiPath("/blocked-destinations"), {
+            destination_hash: props.peer.destination_hash,
+        });
+        GlobalEmitter.emit(EMITTER_EVENTS.BLOCK_STATUS_CHANGED);
+        DialogUtils.alert(t("messages.user_banished"));
+        emit("block-status-changed");
+    } catch (e) {
+        DialogUtils.alert(t("messages.failed_banish_user"));
+        console.log(e);
+    }
+}
+
+async function onUnblockDestination() {
+    try {
+        await window.api.delete(apiPath(`/blocked-destinations/${props.peer.destination_hash}`));
+        GlobalEmitter.emit(EMITTER_EVENTS.BLOCK_STATUS_CHANGED);
+        DialogUtils.alert(t("banishment.banishment_lifted"));
+        emit("block-status-changed");
+    } catch (e) {
+        DialogUtils.alert(t("banishment.failed_lift_banishment"));
+        console.log(e);
+    }
+}
+
+async function onDeleteMessageHistory() {
+    if (!(await DialogUtils.confirm(t("messages.delete_history_confirm")))) {
+        return;
+    }
+
+    try {
+        await window.api.delete(apiPath(`/lxmf-messages/conversation/${props.peer.destination_hash}`));
+        emit("conversation-deleted");
+    } catch (e) {
+        DialogUtils.alert(t("messages.failed_delete_history"));
+        console.log(e);
+    }
+}
+
+async function onSetCustomDisplayName() {
+    emit("set-custom-display-name");
+}
+
+async function onPingDestination() {
+    if (!props.peer || !props.peer.destination_hash) {
+        DialogUtils.alert(t("messages.invalid_destination_hash"));
+        return;
+    }
+
+    const destinationHash = props.peer.destination_hash;
+    if (destinationHash.length !== 32 || !/^[0-9a-fA-F]+$/.test(destinationHash)) {
+        DialogUtils.alert(t("messages.invalid_destination_hash_format"));
+        return;
+    }
+
+    if (pingInFlight.value) {
+        return;
+    }
+    pingInFlight.value = true;
+    const pingToastKey = "conversation-ping";
+    ToastUtils.loading(t("messages.ping_in_progress"), 0, pingToastKey);
+    try {
+        const response = await pingApi.postLxmfDelivery(
+            destinationHash,
+            {},
+            {
+                params: {
+                    timeout: 30,
+                },
             }
-        },
-        async onUnblockDestination() {
-            try {
-                await window.api.delete(apiPath(`/blocked-destinations/${this.peer.destination_hash}`));
-                GlobalEmitter.emit(EMITTER_EVENTS.BLOCK_STATUS_CHANGED);
-                DialogUtils.alert(this.$t("banishment.banishment_lifted"));
-                this.$emit("block-status-changed");
-            } catch (e) {
-                DialogUtils.alert(this.$t("banishment.failed_lift_banishment"));
-                console.log(e);
-            }
-        },
-        async onDeleteMessageHistory() {
-            // ask user to confirm deleting conversation history
-            if (!(await DialogUtils.confirm(this.$t("messages.delete_history_confirm")))) {
-                return;
-            }
+        );
 
-            try {
-                await window.api.delete(apiPath(`/lxmf-messages/conversation/${this.peer.destination_hash}`));
-                this.$emit("conversation-deleted");
-            } catch (e) {
-                DialogUtils.alert(this.$t("messages.failed_delete_history"));
-                console.log(e);
-            }
-        },
-        async onSetCustomDisplayName() {
-            this.$emit("set-custom-display-name");
-        },
-        async onPingDestination() {
-            if (!this.peer || !this.peer.destination_hash) {
-                DialogUtils.alert(this.$t("messages.invalid_destination_hash"));
-                return;
-            }
+        const pingResult = response.data.ping_result;
+        const rttMilliseconds = (pingResult.rtt * 1000).toFixed(3);
+        const rttDurationString = `${rttMilliseconds} ms`;
 
-            const destinationHash = this.peer.destination_hash;
-            if (destinationHash.length !== 32 || !/^[0-9a-fA-F]+$/.test(destinationHash)) {
-                DialogUtils.alert(this.$t("messages.invalid_destination_hash_format"));
-                return;
-            }
+        const info = [
+            t("messages.ping_reply_from", { hash: destinationHash }),
+            t("messages.duration", { duration: rttDurationString }),
+            t("messages.hops_there", { count: pingResult.hops_there }),
+            t("messages.hops_back", { count: pingResult.hops_back }),
+        ];
 
-            if (this.pingInFlight) {
-                return;
-            }
-            this.pingInFlight = true;
-            const pingToastKey = "conversation-ping";
-            ToastUtils.loading(this.$t("messages.ping_in_progress"), 0, pingToastKey);
-            try {
-                const response = await pingApi.postLxmfDelivery(
-                    destinationHash,
-                    {},
-                    {
-                        params: {
-                            timeout: 30,
-                        },
-                    }
-                );
+        if (pingResult.quality != null) {
+            info.push(t("messages.signal_quality", { quality: pingResult.quality }));
+        }
 
-                const pingResult = response.data.ping_result;
-                const rttMilliseconds = (pingResult.rtt * 1000).toFixed(3);
-                const rttDurationString = `${rttMilliseconds} ms`;
+        if (pingResult.rssi != null) {
+            info.push(t("messages.rssi_val", { rssi: pingResult.rssi }));
+        }
 
-                const info = [
-                    this.$t("messages.ping_reply_from", { hash: destinationHash }),
-                    this.$t("messages.duration", { duration: rttDurationString }),
-                    this.$t("messages.hops_there", { count: pingResult.hops_there }),
-                    this.$t("messages.hops_back", { count: pingResult.hops_back }),
-                ];
+        if (pingResult.snr != null) {
+            info.push(t("messages.snr_val", { snr: pingResult.snr }));
+        }
 
-                // add signal quality if available
-                if (pingResult.quality != null) {
-                    info.push(this.$t("messages.signal_quality", { quality: pingResult.quality }));
-                }
+        DialogUtils.alert(info.join("\n"));
+    } catch (e) {
+        const message = e.response?.data?.message ?? t("messages.ping_failed");
+        console.warn("Ping failed:", message);
+        DialogUtils.alert(message);
+    } finally {
+        ToastUtils.dismiss(pingToastKey);
+        pingInFlight.value = false;
+    }
+}
 
-                // add rssi if available
-                if (pingResult.rssi != null) {
-                    info.push(this.$t("messages.rssi_val", { rssi: pingResult.rssi }));
-                }
+onMounted(() => {
+    GlobalEmitter.on(EMITTER_EVENTS.CONTACT_UPDATED, onContactUpdated);
+});
 
-                // add snr if available
-                if (pingResult.snr != null) {
-                    info.push(this.$t("messages.snr_val", { snr: pingResult.snr }));
-                }
+onUnmounted(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.CONTACT_UPDATED, onContactUpdated);
+    if (typeof stopContactReadyWatch === "function") {
+        stopContactReadyWatch();
+        stopContactReadyWatch = null;
+    }
+});
 
-                // show result
-                DialogUtils.alert(info.join("\n"));
-            } catch (e) {
-                const message = e.response?.data?.message ?? this.$t("messages.ping_failed");
-                console.warn("Ping failed:", message);
-                DialogUtils.alert(message);
-            } finally {
-                ToastUtils.dismiss(pingToastKey);
-                this.pingInFlight = false;
-            }
-        },
-    },
-};
+defineExpose({
+    onShareApk,
+    fetchContact,
+    contact,
+    isBlocked,
+    pingInFlight,
+});
 </script>
