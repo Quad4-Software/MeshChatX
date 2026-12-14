@@ -748,7 +748,7 @@
         try {
             heartbeatTimer = setInterval(function () {
                 invokeTrusted("renderer-heartbeat", []).catch(function () {});
-            }, 5000);
+            }, 15000);
         } catch {
             heartbeatTimer = null;
         }

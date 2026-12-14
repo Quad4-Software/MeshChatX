@@ -328,6 +328,7 @@ export function graphToSceneRequest(graphNodes, graphEdges, view) {
  *   onNodeActivate?: (id: string, meta: object|null) => void,
  *   onHover?: (id: string|null, meta: object|null, cssX: number, cssY: number) => void,
  *   onSceneFailure?: (err: Error) => void,
+ *   onFrame?: () => void,
  * }} hooks
  */
 export function createVisualiserWebGLEngine(canvas, hooks = {}) {
@@ -353,6 +354,7 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
     let drawNodeScratch = new Float32Array(0);
     let rafId = null;
     let running = true;
+    let pageActive = true;
     let dirty = true;
     // Set when a WASM scene call dies for good (for example a Go panic).
     // Stops the RAF loop instead of clearing the canvas every frame forever.
@@ -411,6 +413,8 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
         if (sceneFailed) return;
         sceneFailed = true;
         dirty = false;
+        if (rafId != null) cancelAnimationFrame(rafId);
+        rafId = null;
         if (typeof hooks.onSceneFailure === "function") {
             try {
                 hooks.onSceneFailure(err instanceof Error ? err : new Error(String(err)));
@@ -418,6 +422,29 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
                 console.warn("Visualiser scene failure hook failed:", e);
             }
         }
+    }
+
+    function requestFrame() {
+        if (!running || sceneFailed || !pageActive || rafId != null) return;
+        rafId = requestAnimationFrame(frame);
+    }
+
+    function markDirty() {
+        if (!running || sceneFailed) return;
+        dirty = true;
+        requestFrame();
+    }
+
+    function setPageActive(active) {
+        if (!running || sceneFailed) return;
+        if (!active) {
+            if (rafId != null) cancelAnimationFrame(rafId);
+            rafId = null;
+            pageActive = false;
+            return;
+        }
+        pageActive = true;
+        markDirty();
     }
 
     function rebuildTexMeta() {
@@ -439,7 +466,7 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
         );
         if (!running || generation !== iconLoadGen) return;
         rebuildTexMeta();
-        dirty = true;
+        markDirty();
     }
 
     function setGraph(graphNodes, graphEdges, viewOpts = {}) {
@@ -503,7 +530,7 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
             callScene("meshchatxVisualiserSceneSetCamera", prevCam.x, prevCam.y, prevCam.zoom);
         }
         rebuildTexMeta();
-        dirty = true;
+        markDirty();
         iconLoadGen += 1;
         void loadIconsForCurrentGraph(iconLoadGen);
     }
@@ -537,17 +564,17 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
     }
 
     function setLiveLayout() {
-        dirty = true;
+        markDirty();
     }
 
     function setViewMode(mode) {
         const next = normalizeVisualiserViewMode(mode);
         if (next === viewMode) {
-            dirty = true;
+            markDirty();
             return;
         }
         viewMode = next;
-        dirty = true;
+        markDirty();
     }
 
     function isPlanet() {
@@ -571,20 +598,41 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
         orbitYaw = c.yaw;
         orbitPitch = c.pitch;
         orbitDist = c.dist;
-        dirty = true;
+        markDirty();
     }
 
     function frame() {
-        if (!running || sceneFailed) return;
-        rafId = requestAnimationFrame(frame);
+        if (!running || sceneFailed || !pageActive) {
+            rafId = null;
+            return;
+        }
+        rafId = null;
+        if (typeof hooks.onFrame === "function") {
+            try {
+                hooks.onFrame();
+            } catch (e) {
+                console.warn("Visualiser frame hook failed:", e);
+            }
+        }
+        let keepRunning = false;
         const live = typeof hooks.getLiveLayout === "function" ? hooks.getLiveLayout() : false;
         if (live && pointerMode !== "drag" && !isPlanet()) {
             const moved = callScene("meshchatxVisualiserSceneTick", 1);
             // false means the WASM solver is asleep. null/undefined is an older
             // wasm or stub, keep drawing.
-            if (moved !== false) dirty = true;
+            if (moved !== false) {
+                dirty = true;
+                keepRunning = true;
+            }
         }
-        if (!dirty) return;
+        if (!dirty && !keepRunning) {
+            return;
+        }
+        if (!dirty) {
+            requestFrame();
+            return;
+        }
+        dirty = false;
         const dark = typeof hooks.isDark === "function" ? hooks.isDark() : false;
         const buf = callScene("meshchatxVisualiserSceneGetDrawBuffers");
         if (!buf || buf.ok === false) {
@@ -703,11 +751,22 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
                 viewHeight: css.height,
             });
         }
-        const size = renderer.draw(paintNodes, drawEdges, camera, dark, paintLabels);
+        let size;
+        try {
+            size = renderer.draw(paintNodes, drawEdges, camera, dark, paintLabels);
+        } catch (e) {
+            failScene(e instanceof Error ? e : new Error(String(e)));
+            return;
+        }
         callScene("meshchatxVisualiserSceneResize", size.width, size.height);
         nodeCount = buf.nodeCount || nodeCount;
         edgeCount = buf.edgeCount || edgeCount;
-        dirty = false;
+        if (!running || sceneFailed || !pageActive) {
+            return;
+        }
+        if (keepRunning || dirty) {
+            requestFrame();
+        }
     }
 
     function activePointerPair() {
@@ -728,7 +787,7 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
             pointerMode = "pinch";
             const pair = activePointerPair();
             pinchLastDist = pair ? pointerDistance(pair.a, pair.b) : 0;
-            dirty = true;
+            markDirty();
             return;
         }
         lastX = p.x;
@@ -740,7 +799,7 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
         } else {
             pointerMode = "pan";
         }
-        dirty = true;
+        markDirty();
     }
 
     function onPointerMove(ev) {
@@ -760,7 +819,7 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
                 } else {
                     const mid = pointerMidpoint(pair.a, pair.b);
                     callScene("meshchatxVisualiserSceneZoomAt", mid.x, mid.y, factor);
-                    dirty = true;
+                    markDirty();
                 }
                 pinchLastDist = dist;
             }
@@ -779,11 +838,11 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
                         zoom: zoomBuf?.zoom > 0 ? zoomBuf.zoom : 1,
                     });
                     callScene("meshchatxVisualiserSceneDragTo", screen.x, screen.y);
-                    dirty = true;
+                    markDirty();
                 }
             } else {
                 callScene("meshchatxVisualiserSceneDragTo", p.x, p.y);
-                dirty = true;
+                markDirty();
             }
         } else if (pointerMode === "pan") {
             if (isPlanet()) {
@@ -798,13 +857,13 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
                 callScene("meshchatxVisualiserScenePanBy", dx, dy);
                 lastX = p.x;
                 lastY = p.y;
-                dirty = true;
+                markDirty();
             }
         } else {
             const id = pickNodeAt(p.x, p.y, 14);
             if (id !== hoverId) {
                 hoverId = id;
-                dirty = true;
+                markDirty();
             }
             if (typeof hooks.onHover === "function") {
                 hooks.onHover(id, id ? metaById.get(id) || null : null, p.x, p.y);
@@ -831,7 +890,7 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
             } else {
                 pointerMode = null;
             }
-            dirty = true;
+            markDirty();
             return;
         }
         if (pointerMode === "drag") {
@@ -840,7 +899,7 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
         if (pointers.size === 0) {
             pointerMode = null;
         }
-        dirty = true;
+        markDirty();
     }
 
     function onDblClick(ev) {
@@ -861,13 +920,13 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
         }
         const p = cssPoint(ev);
         callScene("meshchatxVisualiserSceneZoomAt", p.x, p.y, factor);
-        dirty = true;
+        markDirty();
     }
 
     function onResize() {
         const size = renderer.resize();
         callScene("meshchatxVisualiserSceneResize", size.width, size.height);
-        dirty = true;
+        markDirty();
     }
 
     canvas.style.touchAction = "none";
@@ -879,7 +938,7 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
     canvas.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("resize", onResize);
 
-    rafId = requestAnimationFrame(frame);
+    markDirty();
 
     function destroy() {
         running = false;
@@ -913,9 +972,10 @@ export function createVisualiserWebGLEngine(canvas, hooks = {}) {
         getCounts,
         setLiveLayout,
         setViewMode,
+        setPageActive,
         destroy,
         requestRedraw: () => {
-            dirty = true;
+            markDirty();
         },
     };
 }

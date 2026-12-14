@@ -595,6 +595,30 @@ describe("createVisualiserWebGLEngine interactions", () => {
         });
     });
 
+    it("does not keep requestAnimationFrame alive on a static graph", async () => {
+        const rafSpy = vi.spyOn(globalThis, "requestAnimationFrame");
+        engine.destroy();
+        engine = null;
+        canvas = makeCanvas(gl);
+        engine = createVisualiserWebGLEngine(canvas, {
+            getLiveLayout: () => false,
+            isDark: () => false,
+        });
+        await new Promise((resolve) => {
+            let n = 0;
+            const step = () => {
+                n += 1;
+                if (n >= 4) resolve();
+                else requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
+        });
+        rafSpy.mockClear();
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        expect(rafSpy).toHaveBeenCalledTimes(1);
+        rafSpy.mockRestore();
+    });
+
     it("latches scene failure and stops the frame loop when WASM dies", async () => {
         engine.destroy();
         engine = null;
@@ -659,5 +683,94 @@ describe("createVisualiserWebGLEngine interactions", () => {
 
     it("sets touch-action none for mobile gestures", () => {
         expect(canvas.style.touchAction).toBe("none");
+    });
+
+    it("parks when the live solver reports it is asleep", async () => {
+        engine.destroy();
+        engine = null;
+        let ticks = 0;
+        globalThis.meshchatxVisualiserSceneTick = () => {
+            ticks += 1;
+            return false;
+        };
+        const raf = vi.spyOn(window, "requestAnimationFrame");
+        engine = createVisualiserWebGLEngine(canvas, {
+            getLiveLayout: () => true,
+            isDark: () => false,
+        });
+        await new Promise((resolve) => {
+            let n = 0;
+            const step = () => {
+                n += 1;
+                if (n >= 4) resolve();
+                else requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
+        });
+        raf.mockClear();
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        expect(ticks).toBeGreaterThan(0);
+        expect(raf).toHaveBeenCalledTimes(1);
+        raf.mockRestore();
+    });
+
+    it("keeps drawing when the frame hook throws", async () => {
+        engine.destroy();
+        engine = null;
+        let draws = 0;
+        const previous = globalThis.meshchatxVisualiserSceneGetDrawBuffers;
+        globalThis.meshchatxVisualiserSceneGetDrawBuffers = () => {
+            draws += 1;
+            return previous();
+        };
+        engine = createVisualiserWebGLEngine(canvas, {
+            getLiveLayout: () => false,
+            isDark: () => false,
+            onFrame() {
+                throw new Error("hook failed");
+            },
+        });
+        await new Promise((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(resolve));
+        });
+        expect(draws).toBeGreaterThan(0);
+    });
+
+    it("collapses a setPageActive storm to one pending frame", () => {
+        engine.destroy();
+        engine = null;
+        const pending = new Set();
+        let nextId = 1;
+        const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => {
+            const id = nextId;
+            nextId += 1;
+            pending.add(id);
+            return id;
+        });
+        const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+            pending.delete(id);
+        });
+        engine = createVisualiserWebGLEngine(canvas, {
+            getLiveLayout: () => false,
+            isDark: () => false,
+        });
+        for (let i = 0; i < 200; i++) {
+            engine.setPageActive(i % 2 === 1);
+        }
+        expect(pending.size).toBeLessThanOrEqual(1);
+        raf.mockRestore();
+        cancel.mockRestore();
+    });
+
+    it("does not revive a destroyed engine", () => {
+        engine.destroy();
+        const raf = vi.spyOn(window, "requestAnimationFrame");
+        raf.mockClear();
+        engine.requestRedraw();
+        engine.setPageActive(true);
+        engine.setPageActive(false);
+        expect(raf).not.toHaveBeenCalled();
+        raf.mockRestore();
+        engine = null;
     });
 });
