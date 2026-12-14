@@ -66,6 +66,7 @@ from meshchatx.src.backend.meshchat_utils import (
     parse_lxmf_display_name,
     parse_lxmf_propagation_node_app_data,
     parse_nomadnetwork_node_display_name,
+    prefer_known_lxmf_display_name,
 )
 from meshchatx.src.backend.sticker_utils import detect_image_format_from_magic
 from meshchatx.src.backend.telemetry_utils import Telemeter
@@ -1433,10 +1434,10 @@ def register_lxmf_routes(routes, app):
                         app_data_base64=row["peer_app_data"],
                         default_value=None,
                     )
-                if not display_name and row.get("contact_name"):
-                    display_name = row["contact_name"]
-                if not display_name:
-                    display_name = "Anonymous Peer"
+                display_name = prefer_known_lxmf_display_name(
+                    display_name,
+                    contact_name=row.get("contact_name"),
+                )
 
                 # user icon
                 user_icon = None

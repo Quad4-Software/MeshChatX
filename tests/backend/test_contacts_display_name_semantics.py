@@ -16,7 +16,10 @@ from meshchatx.src.backend.database.announces import AnnounceDAO
 from meshchatx.src.backend.database.contacts import ContactsDAO
 from meshchatx.src.backend.database.provider import DatabaseProvider
 from meshchatx.src.backend.database.schema import DatabaseSchema
-from meshchatx.src.backend.meshchat_utils import parse_lxmf_display_name
+from meshchatx.src.backend.meshchat_utils import (
+    parse_lxmf_display_name,
+    prefer_known_lxmf_display_name,
+)
 
 try:
     import RNS.vendor.umsgpack as msgpack
@@ -75,6 +78,49 @@ def _base_announce(dest="d" * 32, app_data="some_data"):
 # ---------------------------------------------------------------------------
 # Announce upsert when app_data is NULL (COALESCE)
 # ---------------------------------------------------------------------------
+
+
+class TestAnnounceKeepsKnownName:
+    def test_anonymous_reannounce_keeps_ivan(self, announce_dao):
+        dest = "a" * 32
+        announce_dao.upsert_announce(
+            _base_announce(dest=dest, app_data=_make_app_data_b64("Ivan"))
+        )
+        announce_dao.upsert_announce(
+            _base_announce(dest=dest, app_data=_make_app_data_b64("Anonymous Peer")),
+        )
+        row = announce_dao.get_announce_by_hash(dest)
+        assert parse_lxmf_display_name(row["app_data"]) == "Ivan"
+
+    def test_empty_reannounce_keeps_ivan(self, announce_dao):
+        dest = "b" * 32
+        announce_dao.upsert_announce(
+            _base_announce(dest=dest, app_data=_make_app_data_b64("Ivan"))
+        )
+        announce_dao.upsert_announce(
+            _base_announce(dest=dest, app_data=_make_app_data_b64(""))
+        )
+        row = announce_dao.get_announce_by_hash(dest)
+        assert parse_lxmf_display_name(row["app_data"]) == "Ivan"
+
+    def test_real_rename_still_applies(self, announce_dao):
+        dest = "c" * 32
+        announce_dao.upsert_announce(
+            _base_announce(dest=dest, app_data=_make_app_data_b64("Ivan"))
+        )
+        announce_dao.upsert_announce(
+            _base_announce(dest=dest, app_data=_make_app_data_b64("Ivan K"))
+        )
+        row = announce_dao.get_announce_by_hash(dest)
+        assert parse_lxmf_display_name(row["app_data"]) == "Ivan K"
+
+    def test_contact_name_wins_over_anonymous_announce(self):
+        assert (
+            prefer_known_lxmf_display_name("Anonymous Peer", contact_name="Ivan")
+            == "Ivan"
+        )
+        assert prefer_known_lxmf_display_name("Ivan", contact_name="Other") == "Ivan"
+        assert prefer_known_lxmf_display_name(None, contact_name="Ivan") == "Ivan"
 
 
 class TestAnnounceUpsertNullAppDataCoalesce:
@@ -229,7 +275,7 @@ class TestContactsEdgeCases:
         contacts_dao,
         provider,
     ):
-        """Verifies add_contact always overwrites name on conflict."""
+        """A real new name still replaces the saved name on conflict."""
         contacts_dao.add_contact("Real Name", "ih2")
         contacts_dao.add_contact("Overwritten", "ih2")
         row = provider.fetchone(
@@ -237,6 +283,15 @@ class TestContactsEdgeCases:
             ("ih2",),
         )
         assert row["name"] == "Overwritten"
+
+    def test_anonymous_readd_keeps_saved_name(self, contacts_dao, provider):
+        contacts_dao.add_contact("Ivan", "ih2b", lxmf_address="ab" * 16)
+        contacts_dao.add_contact("Anonymous Peer", "ih2b", lxmf_address="ab" * 16)
+        row = provider.fetchone(
+            "SELECT * FROM contacts WHERE remote_identity_hash = ?",
+            ("ih2b",),
+        )
+        assert row["name"] == "Ivan"
 
     def test_update_contact_partial(self, contacts_dao, provider):
         contacts_dao.add_contact("Alice", "ih3", lxmf_address="lx3")

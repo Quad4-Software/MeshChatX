@@ -17,6 +17,19 @@ class ContactsDAO:
         custom_image=None,
         is_telemetry_trusted=0,
     ):
+        from meshchatx.src.backend.meshchat_utils import (
+            is_placeholder_lxmf_display_name,
+        )
+
+        if is_placeholder_lxmf_display_name(name):
+            existing = self.get_contact_by_identity_hash(
+                remote_identity_hash,
+                related_hashes=[h for h in (lxmf_address, lxst_address) if h],
+            )
+            if existing:
+                kept = existing["name"]
+                if isinstance(kept, str) and not is_placeholder_lxmf_display_name(kept):
+                    name = kept
         self.provider.execute(
             """
             INSERT INTO contacts (name, remote_identity_hash, lxmf_address, lxst_address, preferred_ringtone_id, custom_image, is_telemetry_trusted)

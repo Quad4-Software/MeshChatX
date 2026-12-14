@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 import RNS
+from LXMF.LXMessage import LXMessage
 from LXMF.LXMRouter import LXMRouter
 
 from meshchatx.src.backend.auto_propagation_manager import (
@@ -11,6 +12,7 @@ from meshchatx.src.backend.auto_propagation_manager import (
     MAX_CONSECUTIVE_FAILURES_BEFORE_CLEAR,
     MEMORY_CONFIG_KEY,
     AutoPropagationManager,
+    non_propagation_outbound_active,
 )
 
 _VALID_HASH_A = "01" * 16
@@ -766,3 +768,144 @@ async def test_auto_propagation_does_not_re_request_existing_path():
 
     app.set_active_propagation_node.assert_called_with(_VALID_HASH_A, context=context)
     mock_request_path.assert_not_called()
+
+
+def test_non_propagation_outbound_active_detects_direct_sending():
+    router = MagicMock()
+    router.pending_outbound = []
+    router.pending_deferred_stamps = {}
+    assert non_propagation_outbound_active(router) is False
+
+    lxm = MagicMock()
+    lxm.method = LXMessage.DIRECT
+    lxm.desired_method = LXMessage.DIRECT
+    lxm.state = LXMessage.SENDING
+    lxm.sent_on_slow_path = False
+    router.pending_outbound = [lxm]
+    assert non_propagation_outbound_active(router) is True
+
+
+@pytest.mark.asyncio
+async def test_auto_propagation_defers_while_direct_outbound_active():
+    manager, app, context, config, database, _store = _make_manager()
+
+    lxm = MagicMock()
+    lxm.method = LXMessage.DIRECT
+    lxm.desired_method = LXMessage.DIRECT
+    lxm.state = LXMessage.SENDING
+    lxm.sent_on_slow_path = False
+    context.message_router.pending_outbound = [lxm]
+
+    config.lxmf_preferred_propagation_node_auto_select.get.return_value = True
+    config.lxmf_preferred_propagation_node_destination_hash.get.return_value = None
+    database.announces.get_announces.return_value = [
+        {"destination_hash": _VALID_HASH_A, "app_data": _APP_DATA_ENABLED},
+    ]
+
+    with (
+        patch.object(
+            manager,
+            "_wait_for_non_propagation_outbound_idle",
+            return_value=False,
+        ),
+        patch.object(manager, "_probe_propagation_sync") as mock_probe,
+        patch.object(RNS.Transport, "has_path", return_value=True),
+        patch.object(RNS.Transport, "path_is_unresponsive", return_value=False),
+        patch.object(RNS.Transport, "hops_to", return_value=1),
+        patch(
+            "meshchatx.src.backend.auto_propagation_manager.reticulum_pathfinding.transport_path_table_entry_is_expired",
+            return_value=False,
+        ),
+    ):
+        await manager.check_and_update_propagation_node()
+
+    app.stop_propagation_node_sync.assert_not_called()
+    mock_probe.assert_not_called()
+    app.set_active_propagation_node.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_probe_propagation_sync_skips_while_direct_outbound_active():
+    manager, app, context, _config, _database, _store = _make_manager()
+    router = context.message_router
+    router.propagation_transfer_state = LXMRouter.PR_IDLE
+
+    lxm = MagicMock()
+    lxm.method = LXMessage.DIRECT
+    lxm.desired_method = LXMessage.DIRECT
+    lxm.state = LXMessage.SENDING
+    lxm.sent_on_slow_path = False
+    router.pending_outbound = [lxm]
+
+    with patch.object(
+        manager,
+        "_wait_for_non_propagation_outbound_idle",
+        return_value=False,
+    ):
+        result = await manager._probe_propagation_sync(_VALID_HASH_A)
+
+    assert result is False
+    app.stop_propagation_node_sync.assert_not_called()
+    router.set_outbound_propagation_node.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_probe_abort_for_direct_send_does_not_mark_node_failed():
+    manager, app, context, config, database, _store = _make_manager()
+    router = context.message_router
+    router.propagation_transfer_state = LXMRouter.PR_IDLE
+
+    lxm = MagicMock()
+    lxm.method = LXMessage.DIRECT
+    lxm.desired_method = LXMessage.DIRECT
+    lxm.state = LXMessage.SENDING
+    lxm.sent_on_slow_path = False
+    router.pending_outbound = [lxm]
+
+    config.lxmf_preferred_propagation_node_destination_hash.get.return_value = None
+    database.announces.get_announces.return_value = [
+        {"destination_hash": _VALID_HASH_A, "app_data": _APP_DATA_ENABLED},
+        {"destination_hash": _VALID_HASH_B, "app_data": _APP_DATA_ENABLED},
+    ]
+
+    with (
+        patch.object(
+            manager, "_wait_for_non_propagation_outbound_idle", return_value=True
+        ),
+        patch.object(manager, "_wait_for_usable_path", return_value=True),
+        patch.object(manager, "_probe_propagation_sync", return_value=False),
+        patch.object(manager, "_record_failure") as record_failure,
+        patch.object(RNS.Transport, "has_path", return_value=True),
+        patch.object(RNS.Transport, "path_is_unresponsive", return_value=False),
+        patch.object(RNS.Transport, "hops_to", return_value=1),
+        patch(
+            "meshchatx.src.backend.auto_propagation_manager.reticulum_pathfinding.transport_path_table_entry_is_expired",
+            return_value=False,
+        ),
+    ):
+        await manager.check_and_update_propagation_node()
+
+    record_failure.assert_not_called()
+    app.set_active_propagation_node.assert_not_called()
+    router.set_outbound_propagation_node.assert_not_called()
+
+
+def test_stop_propagation_node_sync_skips_when_direct_outbound_active():
+    from meshchatx.meshchat import ReticulumMeshChat
+
+    app = ReticulumMeshChat.__new__(ReticulumMeshChat)
+    ctx = MagicMock()
+    router = MagicMock()
+    router.PR_IDLE = LXMRouter.PR_IDLE
+    lxm = MagicMock()
+    lxm.method = LXMessage.DIRECT
+    lxm.desired_method = LXMessage.DIRECT
+    lxm.state = LXMessage.SENDING
+    lxm.sent_on_slow_path = False
+    router.pending_outbound = [lxm]
+    router.pending_deferred_stamps = {}
+    ctx.message_router = router
+
+    ReticulumMeshChat.stop_propagation_node_sync(app, context=ctx)
+
+    router.cancel_propagation_node_requests.assert_not_called()

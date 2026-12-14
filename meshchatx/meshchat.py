@@ -183,6 +183,7 @@ from meshchatx.src.backend.meshchat_utils import (
     parse_lxmf_icon_appearance,
     parse_lxmf_image_field_value,
     parse_nomadnetwork_node_display_name,
+    prefer_known_lxmf_display_name,
     propagation_sync_idle_like,
     propagation_sync_is_terminal,
 )
@@ -4799,6 +4800,12 @@ class ReticulumMeshChat:
         if not ctx or not ctx.message_router:
             return
         router = ctx.message_router
+        from meshchatx.src.backend.auto_propagation_manager import (
+            non_propagation_outbound_active,
+        )
+
+        if non_propagation_outbound_active(router):
+            return
         with contextlib.suppress(Exception):
             router.cancel_propagation_node_requests()
         # cancel_propagation_node_requests resets via acknowledge_sync_completion,
@@ -13544,13 +13551,26 @@ class ReticulumMeshChat:
 
         # if app data is available in database, it should be base64 encoded text that was announced
         # we will return the parsed lxmf display name as the conversation name
+        announced = None
         if lxmf_announce is not None and lxmf_announce["app_data"] is not None:
-            return parse_lxmf_display_name(
+            announced = parse_lxmf_display_name(
                 app_data_base64=lxmf_announce["app_data"],
+                default_value=None,
             )
-
-        # announce did not have app data, so provide a fallback name
-        return default_name
+        contact_name = None
+        try:
+            contact = self.database.contacts.get_contact_by_identity_hash(
+                destination_hash,
+            )
+            if contact:
+                contact_name = contact["name"]
+        except Exception:
+            contact_name = None
+        return prefer_known_lxmf_display_name(
+            announced,
+            contact_name=contact_name,
+            default=default_name or "Anonymous Peer",
+        )
 
     # reads the lxmf display name from the provided base64 app data
 

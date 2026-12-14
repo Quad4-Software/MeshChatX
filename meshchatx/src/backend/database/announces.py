@@ -26,6 +26,7 @@ class AnnounceDAO:
         """
         if not isinstance(data, dict):
             data = dict(data)
+        self._keep_known_display_name(data)
 
         fields = [
             "destination_hash",
@@ -65,6 +66,32 @@ class AnnounceDAO:
         params.append(now)
         params.append(int(count_delta))
         self.provider.execute(query, params)
+
+    def _keep_known_display_name(self, data):
+        """Do not replace a stored peer name with Anonymous Peer or an empty name."""
+        from meshchatx.src.backend.meshchat_utils import (
+            is_placeholder_lxmf_display_name,
+            parse_lxmf_display_name,
+        )
+
+        incoming = data.get("app_data")
+        if incoming is None:
+            return
+        incoming_name = parse_lxmf_display_name(incoming, default_value=None)
+        if not is_placeholder_lxmf_display_name(incoming_name):
+            return
+        dest = data.get("destination_hash")
+        if not isinstance(dest, str) or not dest:
+            return
+        existing = self.get_announce_by_hash(dest)
+        if not existing:
+            return
+        previous = existing["app_data"]
+        if not previous:
+            return
+        previous_name = parse_lxmf_display_name(previous, default_value=None)
+        if previous_name and not is_placeholder_lxmf_display_name(previous_name):
+            data["app_data"] = previous
 
     def trim_announces_for_aspect(self, aspect, max_rows):
         """Delete oldest rows for this aspect until at most max_rows remain.

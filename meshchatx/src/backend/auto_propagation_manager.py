@@ -24,6 +24,7 @@ import time
 from typing import Any
 
 import RNS
+from LXMF.LXMessage import LXMessage
 from LXMF.LXMRouter import LXMRouter
 
 from meshchatx.src.backend import reticulum_pathfinding
@@ -70,6 +71,51 @@ MAX_PROBES_PER_CYCLE = 2
 PROBE_MAX_MESSAGES = 1
 UNKNOWN_HOPS = 10**9
 MEMORY_CONFIG_KEY = "lxmf_preferred_propagation_node_memory"
+OUTBOUND_QUIET_WAIT_SECONDS = 120.0
+
+_TERMINAL_LXM_STATES = frozenset(
+    {
+        LXMessage.DELIVERED,
+        LXMessage.FAILED,
+        LXMessage.CANCELLED,
+        LXMessage.REJECTED,
+    },
+)
+
+
+def _lxm_is_non_propagation_in_flight(lxm) -> bool:
+    """True when lxmessage is a direct or opportunistic delivery still active."""
+    method = getattr(lxm, "method", None)
+    desired = getattr(lxm, "desired_method", None)
+    if method == LXMessage.PROPAGATED or desired == LXMessage.PROPAGATED:
+        return False
+    state = getattr(lxm, "state", None)
+    if state in _TERMINAL_LXM_STATES:
+        return False
+    if method == LXMessage.OPPORTUNISTIC and state == LXMessage.SENT:
+        return bool(getattr(lxm, "sent_on_slow_path", False))
+    if state in (
+        LXMessage.GENERATING,
+        LXMessage.OUTBOUND,
+        LXMessage.SENDING,
+        LXMessage.SENT,
+    ):
+        return True
+    return False
+
+
+def non_propagation_outbound_active(message_router) -> bool:
+    """True when the router has an in-flight direct or opportunistic LXMF send."""
+    if not message_router:
+        return False
+    for lxm in getattr(message_router, "pending_outbound", ()) or ():
+        if _lxm_is_non_propagation_in_flight(lxm):
+            return True
+    deferred = getattr(message_router, "pending_deferred_stamps", None) or {}
+    for lxm in deferred.values():
+        if _lxm_is_non_propagation_in_flight(lxm):
+            return True
+    return False
 
 
 def _pretty_dest(node_hex: str) -> str:
@@ -310,6 +356,32 @@ class AutoPropagationManager:
             await asyncio.sleep(POLL_INTERVAL_SECONDS)
         return self._path_quality_ok(dest_hash)
 
+    async def _wait_for_non_propagation_outbound_idle(
+        self,
+        router,
+        timeout: float = OUTBOUND_QUIET_WAIT_SECONDS,
+    ) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if not non_propagation_outbound_active(router):
+                return True
+            await asyncio.sleep(POLL_INTERVAL_SECONDS)
+        return not non_propagation_outbound_active(router)
+
+    def _stop_propagation_sync_if_safe(self, ctx) -> bool:
+        router = ctx.message_router
+        if router and non_propagation_outbound_active(router):
+            return False
+        self.app.stop_propagation_node_sync(context=ctx)
+        return True
+
+    def _set_active_propagation_node_if_safe(self, node_hex: str) -> bool:
+        router = self.context.message_router
+        if router and non_propagation_outbound_active(router):
+            return False
+        self.app.set_active_propagation_node(node_hex, context=self.context)
+        return True
+
     async def _settle_router_idle(self, router, seconds: float = 5.0) -> None:
         settle_deadline = time.monotonic() + seconds
         while time.monotonic() < settle_deadline:
@@ -354,10 +426,17 @@ class AutoPropagationManager:
         except Exception:
             return False
 
+        if not await self._wait_for_non_propagation_outbound_idle(router):
+            return False
+
         # Cancel any previous sync and wait for idle so stale non-idle state
         # cannot look like a successful probe.
-        self.app.stop_propagation_node_sync(context=ctx)
+        if not self._stop_propagation_sync_if_safe(ctx):
+            return False
         await self._settle_router_idle(router)
+
+        if non_propagation_outbound_active(router):
+            return False
 
         try:
             router.set_outbound_propagation_node(dest)
@@ -377,51 +456,55 @@ class AutoPropagationManager:
                 max_messages=PROBE_MAX_MESSAGES,
             )
         except Exception:
-            self.app.stop_propagation_node_sync(context=ctx)
+            self._stop_propagation_sync_if_safe(ctx)
             return False
 
         deadline = time.monotonic() + SYNC_PROBE_TIMEOUT_SECONDS
         left_idle = False
 
         while time.monotonic() < deadline:
+            if non_propagation_outbound_active(router):
+                return False
             # propagation_transfer_state is router-global: only trust
             # transitions observed while the outbound node still points
             # at the destination being probed.
             if router.get_outbound_propagation_node() != dest:
-                self.app.stop_propagation_node_sync(context=ctx)
+                self._stop_propagation_sync_if_safe(ctx)
                 return False
             state = router.propagation_transfer_state
             if state in _PROP_FAILURE_STATES:
-                self.app.stop_propagation_node_sync(context=ctx)
+                self._stop_propagation_sync_if_safe(ctx)
                 return False
             if state not in _PROP_SUCCESS_STATES:
                 if not self._propagation_transfer_targets(router, dest):
                     # Non-idle churn with no transfer aimed at the probed
                     # node: an unrelated sync is driving the router.
-                    self.app.stop_propagation_node_sync(context=ctx)
+                    self._stop_propagation_sync_if_safe(ctx)
                     return False
                 left_idle = True
                 break
             await asyncio.sleep(POLL_INTERVAL_SECONDS)
         else:
-            self.app.stop_propagation_node_sync(context=ctx)
+            self._stop_propagation_sync_if_safe(ctx)
             return False
 
         while time.monotonic() < deadline:
+            if non_propagation_outbound_active(router):
+                return False
             if router.get_outbound_propagation_node() != dest:
-                self.app.stop_propagation_node_sync(context=ctx)
+                self._stop_propagation_sync_if_safe(ctx)
                 return False
             state = router.propagation_transfer_state
             if state in _PROP_FAILURE_STATES:
-                self.app.stop_propagation_node_sync(context=ctx)
+                self._stop_propagation_sync_if_safe(ctx)
                 return False
             # LXMF ends a successful sync at PR_COMPLETE (not always PR_IDLE).
             if left_idle and state in _PROP_SUCCESS_STATES:
-                self.app.stop_propagation_node_sync(context=ctx)
+                self._stop_propagation_sync_if_safe(ctx)
                 return True
             await asyncio.sleep(POLL_INTERVAL_SECONDS)
 
-        self.app.stop_propagation_node_sync(context=ctx)
+        self._stop_propagation_sync_if_safe(ctx)
         return False
 
     def _collect_candidates(self) -> tuple[dict[str, int], set[str]]:
@@ -551,6 +634,12 @@ class AutoPropagationManager:
         if not router:
             return
 
+        if not await self._wait_for_non_propagation_outbound_idle(
+            router,
+            timeout=OUTBOUND_QUIET_WAIT_SECONDS,
+        ):
+            return
+
         previous_hex = (
             self.config.lxmf_preferred_propagation_node_destination_hash.get()
         )
@@ -571,7 +660,8 @@ class AutoPropagationManager:
                     current_path_ok = False
             if current_path_ok:
                 return
-            self.app.stop_propagation_node_sync(context=ctx)
+            if not self._stop_propagation_sync_if_safe(ctx):
+                return
             await self._settle_router_idle(router)
 
         best_by_hex, announced = await asyncio.to_thread(self._collect_candidates)
@@ -593,7 +683,7 @@ class AutoPropagationManager:
                 isinstance(outbound, (bytes, bytearray))
                 and outbound.hex() != previous_hex
             ):
-                self.app.set_active_propagation_node(previous_hex, context=self.context)
+                self._set_active_propagation_node_if_safe(previous_hex)
             else:
                 previous_bytes = None
                 with contextlib.suppress(Exception):
@@ -629,6 +719,8 @@ class AutoPropagationManager:
             probes += 1
             probed_any = True
             if not await self._probe_propagation_sync(node_hex):
+                if non_propagation_outbound_active(router):
+                    return
                 self._record_failure(node_hex)
                 continue
 
@@ -639,7 +731,8 @@ class AutoPropagationManager:
                     "Auto-propagation: switching to verified peer "
                     f"{_pretty_dest(node_hex)}",
                 )
-            self.app.set_active_propagation_node(node_hex, context=self.context)
+            if not self._set_active_propagation_node_if_safe(node_hex):
+                return
             self.config.lxmf_preferred_propagation_node_destination_hash.set(node_hex)
             AsyncUtils.run_async(
                 self.app.send_config_to_websocket_clients(context=ctx),
@@ -665,10 +758,12 @@ class AutoPropagationManager:
                             reticulum_pathfinding.request_path_rate_limited(
                                 previous_bytes
                             )
-                self.app.set_active_propagation_node(previous_hex, context=self.context)
+                self._set_active_propagation_node_if_safe(previous_hex)
                 return
 
         if probed_any or previous_hex:
+            if non_propagation_outbound_active(router):
+                return
             self.app.remove_active_propagation_node(context=self.context)
             if previous_hex:
                 self.config.lxmf_preferred_propagation_node_destination_hash.set(None)

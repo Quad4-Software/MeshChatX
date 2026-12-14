@@ -432,6 +432,42 @@ def parse_lxmf_display_name(
 _LXMF_DISPLAY_NAME_MAX_LEN = 256
 
 
+_PLACEHOLDER_LXMF_DISPLAY_NAMES = frozenset({"", "Anonymous Peer"})
+
+
+def is_placeholder_lxmf_display_name(name) -> bool:
+    """True when name is missing or the default unnamed peer label."""
+    if not isinstance(name, str):
+        return True
+    return name.strip() in _PLACEHOLDER_LXMF_DISPLAY_NAMES
+
+
+def prefer_known_lxmf_display_name(
+    announced,
+    contact_name=None,
+    custom_name=None,
+    default: str = "Anonymous Peer",
+):
+    """Keep a real label when an announce only carries Anonymous Peer.
+
+    A custom label wins. A real announced name wins over the saved contact
+    name. An empty or Anonymous Peer announce falls back to that contact name.
+    """
+    if isinstance(custom_name, str) and custom_name.strip():
+        return custom_name.strip()
+    if isinstance(announced, str) and not is_placeholder_lxmf_display_name(announced):
+        return announced.strip()
+    if isinstance(contact_name, str) and not is_placeholder_lxmf_display_name(
+        contact_name
+    ):
+        return contact_name.strip()
+    if isinstance(announced, str) and announced.strip():
+        return announced.strip()
+    if isinstance(contact_name, str) and contact_name.strip():
+        return contact_name.strip()
+    return default
+
+
 def _clamp_lxmf_display_name(name: str) -> str:
     text = "".join(ch for ch in name if ch.isprintable() or ch in "\t ")
     text = text.strip()
