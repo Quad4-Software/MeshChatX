@@ -2307,7 +2307,7 @@ const composeSuggestions = computed(() => {
 
     // 1. Check contacts
     contacts.value.forEach((c) => {
-        const hash = c?.remote_identity_hash;
+        const hash = lxmfDeliveryDestinationHexFromContact(c);
         if (!hash || seenHashes.has(hash)) {
             return;
         }
@@ -4312,6 +4312,7 @@ function onLxmfMessageReceived(lxmfMessage) {
     // Delivery events and resync merges can repeat a message that is
     // already rendered. Pushing it again would duplicate the bubble.
     if (lxmfMessage.hash && isLxmfMessageInUi(lxmfMessage.hash)) {
+        onLxmfMessageUpdated(lxmfMessage);
         return;
     }
 

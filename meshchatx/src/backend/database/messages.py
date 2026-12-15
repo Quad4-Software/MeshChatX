@@ -1345,9 +1345,12 @@ class MessageDAO:
 
     @staticmethod
     def notification_viewed_covers(last_viewed_at_str, message_timestamp):
-        if not last_viewed_at_str:
+        if not last_viewed_at_str or message_timestamp is None:
             return False
-        last_viewed_at = datetime.fromisoformat(last_viewed_at_str)
+        try:
+            last_viewed_at = datetime.fromisoformat(last_viewed_at_str)
+        except (TypeError, ValueError):
+            return False
         if last_viewed_at.tzinfo is None:
             last_viewed_at = last_viewed_at.replace(tzinfo=UTC)
         return message_timestamp <= last_viewed_at.timestamp()

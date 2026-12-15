@@ -10,6 +10,16 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 
+def test_notification_viewed_covers_rejects_missing_time():
+    from meshchatx.src.backend.database.messages import MessageDAO
+
+    assert (
+        MessageDAO.notification_viewed_covers("2026-01-01T00:00:00+00:00", None)
+        is False
+    )
+    assert MessageDAO.notification_viewed_covers("not-a-date", 1) is False
+
+
 def test_add_get_notifications(db):
     """Test basic notification storage and retrieval."""
     db.misc.add_notification(

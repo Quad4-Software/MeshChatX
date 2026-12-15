@@ -384,12 +384,11 @@ async def handle_lxm_generate_paper_uri(app, client, data):
         )
         return
 
-    try:
+    def _build_paper_uri():
         destination_hash_bytes = bytes.fromhex(destination_hash)
         destination_identity = RNS.Identity.recall(destination_hash_bytes)
 
         if destination_identity is None:
-            # try to find in database
             announce = app.database.announces.get_announce_by_hash(
                 destination_hash,
             )
@@ -422,9 +421,10 @@ async def handle_lxm_generate_paper_uri(app, client, data):
             title=title,
             desired_method=LXMF.LXMessage.PAPER,
         )
+        return lxm.as_uri()
 
-        # generate uri
-        uri = lxm.as_uri()
+    try:
+        uri = await asyncio.to_thread(_build_paper_uri)
 
         AsyncUtils.run_async(
             client.send_str(

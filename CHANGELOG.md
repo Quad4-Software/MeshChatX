@@ -8,6 +8,8 @@
 
 ### Fixed
 
+- Messages: a later delivery for a message already on screen updates that bubble. The conversation list attributes a message by comparing the source to your address. Compose suggestions open the LXMF delivery address for a contact. Unread notifications no longer fail when a message has no arrival time. A paper message URI is built off the request loop.
+- Announces: one failed auto-announce or propagation sync no longer stops those loops until restart. A Nomad crawl stays on the identity that heard the announce. A propagation announce with no identity is dropped before it is stored.
 - Relay chat: opening a room no longer crashes while the message list is drawing.
 - Messages: opening a conversation no longer crashes while the message list is drawing.
 - Raspberry Pi: the installer waits for answers when it is started with curl. The headless service guide uses the account you installed with, and its group, and states the pipx and venv program paths. The release list comes from the GitHub atom feed. The wheel menu is shown before the question, and only the wheel address is passed to pip.

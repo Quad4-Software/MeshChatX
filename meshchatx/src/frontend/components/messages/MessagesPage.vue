@@ -1048,7 +1048,15 @@ async function onToggleConversationPin(destinationHash) {
 }
 
 function peerHashFromMessage(msg) {
-    return msg.is_incoming ? msg.source_hash : msg.destination_hash;
+    const mine = (config.value?.lxmf_address_hash || "").toLowerCase();
+    const source = (msg?.source_hash || "").toLowerCase();
+    if (mine && source === mine) {
+        return msg.destination_hash;
+    }
+    if (msg?.source_hash) {
+        return msg.source_hash;
+    }
+    return msg?.destination_hash;
 }
 
 function peerDisplayNameForConversationSidebar(peerHash) {

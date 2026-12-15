@@ -4307,50 +4307,57 @@ class ReticulumMeshChat:
         iface_tick = 0
 
         while self.running and ctx.running and ctx.session_id == session_id:
-            now = time.time()
-            should_announce = interval_action_due(
-                ctx.config.auto_announce_enabled.get(),
-                ctx.config.last_announced_at.get(),
-                clamp_periodic_mesh_interval(
-                    ctx.config,
-                    ctx.config.auto_announce_interval_seconds.get(),
-                ),
-                now,
-            )
+            try:
+                now = time.time()
+                should_announce = interval_action_due(
+                    ctx.config.auto_announce_enabled.get(),
+                    ctx.config.last_announced_at.get(),
+                    clamp_periodic_mesh_interval(
+                        ctx.config,
+                        ctx.config.auto_announce_interval_seconds.get(),
+                    ),
+                    now,
+                )
 
-            # announce
-            if should_announce:
-                await self.announce(context=ctx)
+                # announce
+                if should_announce:
+                    await self.announce(context=ctx)
 
-                # also announce forwarding aliases if any
-                if ctx.forwarding_manager:
-                    await asyncio.to_thread(ctx.forwarding_manager.announce_aliases)
+                    # also announce forwarding aliases if any
+                    if ctx.forwarding_manager:
+                        await asyncio.to_thread(
+                            ctx.forwarding_manager.announce_aliases,
+                        )
 
-            # Feed the traffic flood guard a wire sample through the bounded
-            # interface stats path. Catches residual floods (announces, path
-            # requests, forwarding) that component attribution cannot see.
-            iface_tick += 1
-            if iface_tick >= 20:
-                iface_tick = 0
-                with contextlib.suppress(Exception):
-                    stats_payload = await self._aget_interface_stats_payload()
-                    traffic_stats.get_meter().sample_interfaces(
-                        stats_payload.get("interfaces") or [],
-                    )
+                # Feed the traffic flood guard a wire sample through the bounded
+                # interface stats path. Catches residual floods (announces, path
+                # requests, forwarding) that component attribution cannot see.
+                iface_tick += 1
+                if iface_tick >= 20:
+                    iface_tick = 0
+                    with contextlib.suppress(Exception):
+                        stats_payload = await self._aget_interface_stats_payload()
+                        traffic_stats.get_meter().sample_interfaces(
+                            stats_payload.get("interfaces") or [],
+                        )
 
-            gc_counter += 1
-            if gc_counter >= 300:
-                gc_counter = 0
-                try:
-                    await asyncio.to_thread(self.memory_pressure.run_periodic_cleanup)
-                except Exception as exc:
-                    print(f"[memory_pressure] periodic cleanup error: {exc}")
-                # Python 3.14+ incremental GC: with threshold[2]==0 full gen2
-                # collections are never scheduled automatically, so force one.
-                if sys.version_info >= (3, 14) and gc.get_threshold()[2] == 0:
-                    gc.collect(2)
-                else:
-                    gc.collect()
+                gc_counter += 1
+                if gc_counter >= 300:
+                    gc_counter = 0
+                    try:
+                        await asyncio.to_thread(
+                            self.memory_pressure.run_periodic_cleanup,
+                        )
+                    except Exception as exc:
+                        print(f"[memory_pressure] periodic cleanup error: {exc}")
+                    # Python 3.14+ incremental GC: with threshold[2]==0 full gen2
+                    # collections are never scheduled automatically, so force one.
+                    if sys.version_info >= (3, 14) and gc.get_threshold()[2] == 0:
+                        gc.collect(2)
+                    else:
+                        gc.collect()
+            except Exception as exc:
+                print(f"Error in announce loop for {ctx.identity_hash}: {exc}")
 
             await asyncio.sleep(1)
 
@@ -4385,56 +4392,63 @@ class ReticulumMeshChat:
         router = ctx.message_router
         sync_start_time = None
         while self.running and ctx.running and ctx.session_id == session_id:
-            auto_sync_interval_seconds = clamp_periodic_mesh_interval(
-                ctx.config,
-                ctx.config.lxmf_preferred_propagation_node_auto_sync_interval_seconds.get(),
-            )
-            last_synced_at = (
-                ctx.config.lxmf_preferred_propagation_node_last_synced_at.get()
-            )
-            outbound_node = router.get_outbound_propagation_node() if router else None
-            should_sync = outbound_node is not None and interval_action_due(
-                auto_sync_interval_seconds is not None
-                and auto_sync_interval_seconds > 0,
-                last_synced_at,
-                auto_sync_interval_seconds,
-                time.time(),
-            )
-
-            if should_sync and sync_start_time is None:
-                started = await self.sync_propagation_nodes(context=ctx)
-                if started:
-                    sync_start_time = time.monotonic()
-
-            if sync_start_time is not None and router:
-                state = router.propagation_transfer_state
-                elapsed = time.monotonic() - sync_start_time
-                path_stuck = (
-                    state == router.PR_PATH_REQUESTED
-                    and outbound_node is not None
-                    and not RNS.Transport.has_path(outbound_node)
-                    and elapsed > 45.0
+            try:
+                auto_sync_interval_seconds = clamp_periodic_mesh_interval(
+                    ctx.config,
+                    ctx.config.lxmf_preferred_propagation_node_auto_sync_interval_seconds.get(),
                 )
-                if propagation_sync_is_terminal(state):
-                    if state != router.PR_IDLE:
+                last_synced_at = (
+                    ctx.config.lxmf_preferred_propagation_node_last_synced_at.get()
+                )
+                outbound_node = (
+                    router.get_outbound_propagation_node() if router else None
+                )
+                should_sync = outbound_node is not None and interval_action_due(
+                    auto_sync_interval_seconds is not None
+                    and auto_sync_interval_seconds > 0,
+                    last_synced_at,
+                    auto_sync_interval_seconds,
+                    time.time(),
+                )
+
+                if should_sync and sync_start_time is None:
+                    started = await self.sync_propagation_nodes(context=ctx)
+                    if started:
+                        sync_start_time = time.monotonic()
+
+                if sync_start_time is not None and router:
+                    state = router.propagation_transfer_state
+                    elapsed = time.monotonic() - sync_start_time
+                    path_stuck = (
+                        state == router.PR_PATH_REQUESTED
+                        and outbound_node is not None
+                        and not RNS.Transport.has_path(outbound_node)
+                        and elapsed > 45.0
+                    )
+                    if propagation_sync_is_terminal(state):
+                        if state != router.PR_IDLE:
+                            self.stop_propagation_node_sync(context=ctx)
+                            with contextlib.suppress(Exception):
+                                router.propagation_transfer_state = router.PR_IDLE
+                                router.propagation_transfer_progress = 0.0
+                        ctx.config.lxmf_preferred_propagation_node_last_synced_at.set(
+                            int(time.time()),
+                        )
+                        await self.send_config_to_websocket_clients(context=ctx)
+                        sync_start_time = None
+                    elif path_stuck or elapsed > 120:
                         self.stop_propagation_node_sync(context=ctx)
                         with contextlib.suppress(Exception):
                             router.propagation_transfer_state = router.PR_IDLE
-                            router.propagation_transfer_progress = 0.0
-                    ctx.config.lxmf_preferred_propagation_node_last_synced_at.set(
-                        int(time.time()),
-                    )
-                    await self.send_config_to_websocket_clients(context=ctx)
-                    sync_start_time = None
-                elif path_stuck or elapsed > 120:
-                    self.stop_propagation_node_sync(context=ctx)
-                    with contextlib.suppress(Exception):
-                        router.propagation_transfer_state = router.PR_IDLE
-                    ctx.config.lxmf_preferred_propagation_node_last_synced_at.set(
-                        int(time.time()),
-                    )
-                    await self.send_config_to_websocket_clients(context=ctx)
-                    sync_start_time = None
+                        ctx.config.lxmf_preferred_propagation_node_last_synced_at.set(
+                            int(time.time()),
+                        )
+                        await self.send_config_to_websocket_clients(context=ctx)
+                        sync_start_time = None
+            except Exception as exc:
+                print(
+                    f"Error in propagation sync loop for {ctx.identity_hash}: {exc}",
+                )
 
             # wait 1 second before next loop
             await asyncio.sleep(1)
@@ -12724,6 +12738,13 @@ class ReticulumMeshChat:
         if not ctx or not ctx.running or not ctx.announce_manager or not ctx.database:
             return
 
+        if not announced_identity or not announced_identity.hash:
+            logger.debug(
+                "Dropping propagation announce with missing identity or hash: %s",
+                RNS.prettyhexrep(destination_hash),
+            )
+            return
+
         verdict = ctx.announce_manager.classify_announce(
             destination_hash,
             getattr(announced_identity, "hash", None),
@@ -13155,7 +13176,8 @@ class ReticulumMeshChat:
             )
             self.queue_crawler_task(
                 destination_hash.hex(),
-                self.config.nomad_default_page_path.get() or "/page/index.mu",
+                ctx.config.nomad_default_page_path.get() or "/page/index.mu",
+                context=ctx,
             )
             return
 
@@ -13186,7 +13208,8 @@ class ReticulumMeshChat:
 
         self.queue_crawler_task(
             destination_hash.hex(),
-            self.config.nomad_default_page_path.get() or "/page/index.mu",
+            ctx.config.nomad_default_page_path.get() or "/page/index.mu",
+            context=ctx,
         )
 
     def on_map_data_announce_received(
