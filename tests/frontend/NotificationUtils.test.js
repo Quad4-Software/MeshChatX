@@ -105,17 +105,14 @@ describe("NotificationUtils", () => {
             expect(androidMock.setDoNotDisturbEnabled).toHaveBeenCalledWith(true);
         });
 
-        it("showIncomingCallNotification delegates to Android bridge", () => {
+        it("showIncomingCallNotification does not post OS notifs (push bridge owns them)", () => {
             NotificationUtils.showIncomingCallNotification("Bob");
-            expect(androidMock.showIncomingCallNotification).toHaveBeenCalledWith("Bob");
+            expect(androidMock.showIncomingCallNotification).not.toHaveBeenCalled();
         });
 
-        it("showMissedCallNotification delegates to Android bridge", () => {
+        it("showMissedCallNotification does not post OS notifs (push bridge owns them)", () => {
             NotificationUtils.showMissedCallNotification("Charlie");
-            expect(androidMock.showMissedCallNotification).toHaveBeenCalledWith(
-                "Missed Call",
-                "You missed a call from Charlie."
-            );
+            expect(androidMock.showMissedCallNotification).not.toHaveBeenCalled();
         });
 
         it("cancelIncomingCallNotification delegates to Android bridge", () => {

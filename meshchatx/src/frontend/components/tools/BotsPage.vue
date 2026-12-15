@@ -713,7 +713,12 @@ function startStatusPollInterval() {
         refreshInterval = null;
     }
     const pollMs = networkStore.liveTransportReady ? 30000 : 5000;
-    refreshInterval = setInterval(getStatus, pollMs);
+    refreshInterval = setInterval(() => {
+        if (typeof document !== "undefined" && document.hidden) {
+            return;
+        }
+        getStatus();
+    }, pollMs);
 }
 
 async function getStatus() {
@@ -1166,6 +1171,9 @@ onMounted(() => {
     startStatusPollInterval();
     GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
     relativeTimerInterval = setInterval(() => {
+        if (typeof document !== "undefined" && document.hidden) {
+            return;
+        }
         relativeTimerTick.value += 1;
     }, 1000);
 });

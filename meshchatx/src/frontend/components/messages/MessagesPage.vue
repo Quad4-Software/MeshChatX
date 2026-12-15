@@ -706,6 +706,9 @@ function dropCachedConversationFirstPage(msg) {
 
 function onLxmfDeliveryEvent(json) {
     dropCachedConversationFirstPage(json?.lxmf_message);
+    if (documentIsHidden()) {
+        return;
+    }
     requestConversationsRefresh();
 }
 

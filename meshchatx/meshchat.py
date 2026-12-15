@@ -13055,7 +13055,7 @@ class ReticulumMeshChat:
         # configured hub reset its reconnect backoff so recovery is quick
         # once a previously unreachable hub comes back.
         rrc = ctx.rrc_manager
-        if rrc is not None:
+        if rrc is not None and ctx is self.current_context:
             with contextlib.suppress(Exception):
                 hub = rrc.find_hub_by_hex(destination_hash.hex())
                 if hub is not None:

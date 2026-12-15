@@ -24,14 +24,20 @@ public class MeshChatForegroundService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         acquireMulticastLock();
         Notification notification = buildForegroundNotification();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                FG_NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            );
-        } else {
-            startForeground(FG_NOTIFICATION_ID, notification);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    FG_NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                );
+            } else {
+                startForeground(FG_NOTIFICATION_ID, notification);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "startForeground failed", e);
+            stopSelf();
+            return START_NOT_STICKY;
         }
         return START_STICKY;
     }

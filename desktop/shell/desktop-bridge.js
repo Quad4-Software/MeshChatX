@@ -200,7 +200,11 @@
 
     // Deep links can arrive before the app registers its listener; keep a few
     // and replay them to the first listener.
-    var replayable = { "open-protocol-link": true };
+    var replayable = {
+        "open-protocol-link": true,
+        "backend-startup-failed": true,
+        "backend-process-exited": true,
+    };
     var replayBuffer = Object.create(null);
     var MAX_REPLAY = 8;
 

@@ -985,8 +985,42 @@ class FileSyncService:
                         self.destination.announce()
                         last = time.time()
 
+    def apply_runtime_settings(
+        self,
+        *,
+        monitor: bool | None = None,
+        announce_interval: int | None = None,
+    ) -> bool:
+        """Apply monitor and announce settings to a service that is already running."""
+        with self._lock:
+            if not self._running:
+                return False
+            if announce_interval is not None:
+                self._announce_interval = max(
+                    ANNOUNCE_INTERVAL_MIN,
+                    int(announce_interval),
+                )
+            if monitor is not None:
+                turning_on = bool(monitor) and not self._monitor
+                self._monitor = bool(monitor)
+                if turning_on and not any(
+                    getattr(thread, "name", "") == "filesync-monitor"
+                    and thread.is_alive()
+                    for thread in self._threads
+                ):
+                    thread = threading.Thread(
+                        target=self._monitor_loop,
+                        name="filesync-monitor",
+                        daemon=True,
+                    )
+                    self._threads.append(thread)
+                    thread.start()
+            return True
+
     def _monitor_loop(self) -> None:
         while not self._stop_event.wait(SCAN_INTERVAL):
+            if not self._monitor:
+                continue
             try:
                 self._monitor_once()
             except Exception as exc:

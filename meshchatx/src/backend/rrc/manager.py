@@ -3333,10 +3333,20 @@ class RRCManager:
     def _on_welcome(self, hub):
         with hub._lock:
             rooms_to_rejoin = list(hub.rooms)
-        for r in rooms_to_rejoin:
+
+        def join(room):
             with contextlib.suppress(Exception):
-                key = self.get_room_key(hub, r)
-                hub.join_room(r, key=key, silent=True)
+                key = self.get_room_key(hub, room)
+                hub.join_room(room, key=key, silent=True)
+
+        for index, room in enumerate(rooms_to_rejoin):
+            delay = index * AUTO_CONNECT_STAGGER_S
+            if delay <= 0:
+                join(room)
+                continue
+            timer = threading.Timer(delay, join, args=(room,))
+            timer.daemon = True
+            timer.start()
 
     def set_active(self, hub, room):
         with contextlib.suppress(ValueError):

@@ -1914,7 +1914,7 @@ function startStatusPollInterval() {
         clearInterval(statusInterval);
         statusInterval = null;
     }
-    const statusMs = useNetworkStore().liveTransportReady ? 15000 : callNeedsFastPolling.value ? 1000 : 5000;
+    const statusMs = callNeedsFastPolling.value ? 1000 : useNetworkStore().liveTransportReady ? 15000 : 5000;
     statusInterval = setInterval(() => {
         if (typeof document !== "undefined" && document.visibilityState === "hidden") {
             return;
@@ -3990,11 +3990,9 @@ onMounted(() => {
     getVoicemailStatus();
     getRingtones();
     getRingtoneStatus();
-    markMissedCallsViewed();
-
     GlobalEmitter.on(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, getHistory);
     GlobalEmitter.on(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, getVoicemails);
-    GlobalEmitter.on(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, markMissedCallsViewed);
+    GlobalEmitter.on(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, getStatus);
     GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
     GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
 
@@ -4041,7 +4039,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     GlobalEmitter.off(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, getHistory);
     GlobalEmitter.off(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, getVoicemails);
-    GlobalEmitter.off(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, markMissedCallsViewed);
+    GlobalEmitter.off(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, getStatus);
     GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
     GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     if (typeof _liveTransportReadyWatch === "function") {

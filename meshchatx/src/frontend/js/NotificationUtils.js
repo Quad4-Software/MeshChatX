@@ -44,6 +44,9 @@ class NotificationUtils {
     }
 
     static showIncomingCallNotification(callerName) {
+        if (!NotificationUtils.ownsOsMessageNotifications()) {
+            return;
+        }
         if (window.desktop) {
             window.desktop.showNotification(
                 "Incoming Call",
@@ -66,6 +69,9 @@ class NotificationUtils {
     }
 
     static showMissedCallNotification(from) {
+        if (!NotificationUtils.ownsOsMessageNotifications()) {
+            return;
+        }
         if (window.desktop) {
             window.desktop.showNotification("Missed Call", `You missed a call from ${from}.`);
             return;

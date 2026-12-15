@@ -1177,7 +1177,12 @@ onMounted(() => {
     exposedSetupState = getCurrentInstance()?.setupState ?? null;
     fetchStatus();
     fetchMeshChatXDocs();
-    statusInterval = setInterval(fetchStatus, 2000);
+    statusInterval = setInterval(() => {
+        if (typeof document !== "undefined" && document.hidden) {
+            return;
+        }
+        fetchStatus();
+    }, 2000);
     applyDocumentationRouteQuery();
 });
 

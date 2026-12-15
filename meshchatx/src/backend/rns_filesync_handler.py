@@ -1357,6 +1357,16 @@ class RnsFilesyncHandler:
                     )
                 self._announce_interval = interval
 
+            if running and self.service is not None:
+                self.service.apply_runtime_settings(
+                    monitor=self._monitor if monitor is not None else None,
+                    announce_interval=(
+                        self._announce_interval
+                        if announce_interval is not None
+                        else None
+                    ),
+                )
+
             self._save_settings()
             return ok_result(
                 sync_directory=self._sync_directory,

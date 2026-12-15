@@ -98,6 +98,9 @@ function ensureClock() {
     if (clockTimer != null) {
         return;
     }
+    if (typeof document !== "undefined" && document.hidden) {
+        return;
+    }
     if (!nomadDownloads.items.some((item) => isActiveStatus(item.status))) {
         return;
     }
@@ -117,6 +120,21 @@ function stopClockIfIdle() {
         clearInterval(clockTimer);
         clockTimer = null;
     }
+}
+
+function onDownloadClockVisibility() {
+    if (typeof document !== "undefined" && document.hidden) {
+        if (clockTimer != null) {
+            clearInterval(clockTimer);
+            clockTimer = null;
+        }
+        return;
+    }
+    ensureClock();
+}
+
+if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onDownloadClockVisibility);
 }
 
 function trimFinished() {

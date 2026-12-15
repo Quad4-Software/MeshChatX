@@ -8,6 +8,13 @@
 
 ### Fixed
 
+- Battery: a hidden Messages tab no longer refetches the conversation list or path data on every delivery, and a pending send stops ticking while the tab is hidden. Docs, Bots, the call timer, and the Nomad download clock pause the same way. An active call still polls status once a second.
+- Calls: Android no longer posts a second incoming or missed-call notification while the page is open. Opening the Call page no longer marks missed calls as viewed. Hangup refreshes call status immediately.
+- Map: choosing a search result still works after the search field loses focus.
+- File sync: a newer local file is not replaced by an older peer copy. Monitor and announce interval changes apply while sync is running.
+- Relay chat: a hub announce only reschedules a reconnect for the identity you are using. Rejoining saved rooms after connect is staggered.
+- Android: leaving the app does not start the background service when notification permission was denied. Cancelling the microphone or camera sheet does not grant capture.
+- Desktop: a backend that exits before the loading page is ready still shows the startup failure.
 - Messages: a later delivery for a message already on screen updates that bubble. The conversation list attributes a message by comparing the source to your address. Compose suggestions open the LXMF delivery address for a contact. Unread notifications no longer fail when a message has no arrival time. A paper message URI is built off the request loop.
 - Announces: one failed auto-announce or propagation sync no longer stops those loops until restart. A Nomad crawl stays on the identity that heard the announce. A propagation announce with no identity is dropped before it is stored.
 - Relay chat: opening a room no longer crashes while the message list is drawing.

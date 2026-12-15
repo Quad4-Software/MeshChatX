@@ -618,12 +618,20 @@ public class MainActivity extends AppCompatActivity {
         stopService(new Intent(this, MeshChatForegroundService.class));
     }
 
+    private boolean canRunBackgroundSync() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return true;
+        }
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            == PackageManager.PERMISSION_GRANTED;
+    }
+
     @Override
     protected void onStop() {
         if (isClearClipboardOnBackgroundEnabled()) {
             clearPrimaryClipboard();
         }
-        if (!isFinishing() && !backendFailed) {
+        if (!isFinishing() && !backendFailed && canRunBackgroundSync()) {
             ContextCompat.startForegroundService(this, new Intent(this, MeshChatForegroundService.class));
         }
         super.onStop();
@@ -840,11 +848,13 @@ public class MainActivity extends AppCompatActivity {
             if (pendingWebPermissionRequest == null) {
                 return;
             }
-            boolean granted = true;
-            for (int result : grantResults) {
-                if (result != PackageManager.PERMISSION_GRANTED) {
-                    granted = false;
-                    break;
+            boolean granted = grantResults != null && grantResults.length > 0;
+            if (granted) {
+                for (int result : grantResults) {
+                    if (result != PackageManager.PERMISSION_GRANTED) {
+                        granted = false;
+                        break;
+                    }
                 }
             }
             if (granted) {

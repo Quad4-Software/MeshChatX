@@ -46,6 +46,20 @@ def test_decide_sync_action():
         decide_sync_action({"hash": "a", "size": 10}, {"hash": "b"}) == "request_delta"
     )
     assert decide_sync_action({"hash": "a"}, None) == "ignore"
+    assert (
+        decide_sync_action(
+            {"hash": "a", "size": 10, "mtime": 20},
+            {"hash": "b", "size": 10, "mtime": 10},
+        )
+        == "skip"
+    )
+    assert (
+        decide_sync_action(
+            {"hash": "a", "size": 10, "mtime": 10},
+            {"hash": "b", "size": 10, "mtime": 20},
+        )
+        == "request_delta"
+    )
 
 
 def test_inventory_scan_and_db(tmp_path):

@@ -1755,6 +1755,7 @@ import ToastUtils from "../../js/ToastUtils";
 import { showDeliveryHelptips } from "../../js/HelptipUtils.js";
 import { shouldShowDeliveryHelptips } from "../../js/helptipPolicy.js";
 import NotificationUtils from "../../js/NotificationUtils";
+import { documentIsHidden } from "../../js/idlePower.js";
 import PaperMessageModal from "./modals/PaperMessageModal.vue";
 import ShareContactModal from "./modals/ShareContactModal.vue";
 import ConversationImageModal from "./modals/ConversationImageModal.vue";
@@ -1839,6 +1840,7 @@ let _freshInboundFlowTimers;
 let _flowMsgListState;
 let _composerOverlayObserver;
 let _onWindowResize;
+let _onSendStatusVisibility;
 let _visualViewport;
 let _markReadTarget;
 let _unmounted;
@@ -2682,6 +2684,19 @@ onMounted(() => {
     propagationStatusInterval.value = null;
 
     _scheduleOutboundSendStatusTick();
+    _onSendStatusVisibility = () => {
+        if (documentIsHidden()) {
+            if (sendStatusTickInterval.value) {
+                clearInterval(sendStatusTickInterval.value);
+                sendStatusTickInterval.value = null;
+            }
+            return;
+        }
+        _scheduleOutboundSendStatusTick();
+    };
+    if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", _onSendStatusVisibility);
+    }
     loadUserStickers();
 
     _onWindowResize = () => {
@@ -2722,6 +2737,10 @@ onBeforeUnmount(() => {
     }
     if (updateTimer.value) {
         clearInterval(updateTimer.value);
+    }
+    if (_onSendStatusVisibility && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", _onSendStatusVisibility);
+        _onSendStatusVisibility = null;
     }
     if (sendStatusTickInterval.value) {
         clearInterval(sendStatusTickInterval.value);
@@ -4183,6 +4202,9 @@ async function softResyncOpenConversation() {
 
 async function onLxmfDeliveryEvent(json) {
     onLxmfMessageReceived(json.lxmf_message);
+    if (documentIsHidden()) {
+        return;
+    }
     await refreshPeerPath({ warm: false });
     await getPeerSignalMetrics();
 }
@@ -5969,7 +5991,7 @@ function _scheduleOutboundSendStatusTick() {
         clearInterval(sendStatusTickInterval.value);
         sendStatusTickInterval.value = null;
     }
-    if (!_shouldTickOutboundSendStatusUi()) {
+    if (!_shouldTickOutboundSendStatusUi() || documentIsHidden()) {
         return;
     }
     sendStatusUiMs.value = Date.now();

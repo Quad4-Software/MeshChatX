@@ -53,6 +53,13 @@ def differing_block_nums(
     return [b["num"] for b in local_blocks if b["hash"] not in peer_set]
 
 
+def _sync_mtime(info: dict[str, Any]) -> float | None:
+    try:
+        return float(info.get("mtime"))
+    except (TypeError, ValueError):
+        return None
+
+
 def decide_sync_action(
     local_info: dict[str, Any] | None,
     peer_info: dict[str, Any] | None,
@@ -66,6 +73,10 @@ def decide_sync_action(
     if local_info is None:
         return "request_full"
     if local_info.get("hash") == peer_info.get("hash"):
+        return "skip"
+    local_mtime = _sync_mtime(local_info)
+    peer_mtime = _sync_mtime(peer_info)
+    if local_mtime is not None and peer_mtime is not None and local_mtime > peer_mtime:
         return "skip"
     if local_info.get("size", 0) > 0:
         return "request_delta"

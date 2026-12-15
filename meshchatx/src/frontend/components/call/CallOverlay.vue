@@ -451,13 +451,34 @@ watch(
     { immediate: true }
 );
 
-onMounted(() => {
+function startElapsedClock() {
+    if (elapsedTimeInterval) {
+        clearInterval(elapsedTimeInterval);
+        elapsedTimeInterval = null;
+    }
+    if (typeof document !== "undefined" && document.hidden) {
+        return;
+    }
     elapsedTimeInterval = setInterval(() => {
         elapsedTimeClock.value++;
     }, 1000);
+}
+
+function onElapsedVisibility() {
+    startElapsedClock();
+}
+
+onMounted(() => {
+    startElapsedClock();
+    if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", onElapsedVisibility);
+    }
 });
 
 onBeforeUnmount(() => {
+    if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onElapsedVisibility);
+    }
     if (elapsedTimeInterval) {
         clearInterval(elapsedTimeInterval);
     }
