@@ -19,7 +19,7 @@
 #   # if object.type is "tag", follow object.url and jq -r .object.sha
 #
 # Pinned refs:
-#   actions/checkout@v7.1.0                 949feb2413d6458794dcd2491c4babbbce0c15c1
+#   actions/checkout@v7.0.1                 3d3c42e5aac5ba805825da76410c181273ba90b1
 #   docker/setup-qemu-action@v4.4.0         99012661954931238ded8c8b007157a8430204e1
 #   docker/setup-buildx-action@v4.4.1      f87e5991a6d7451dcb8d9637bfbc97413f497069
 #   docker/login-action@v4.8.0              8aa5831fb8d48d8f76594c7ddde61ae58019f550
@@ -108,7 +108,7 @@ jobs:
                     fi
                     printf 'OK %s@%s -> %s\n' "$repo" "$tag" "$got"
                   }
-                  check actions/checkout v7.1.0 949feb2413d6458794dcd2491c4babbbce0c15c1
+                  check actions/checkout v7.0.1 3d3c42e5aac5ba805825da76410c181273ba90b1
                   check docker/setup-qemu-action v4.4.0 99012661954931238ded8c8b007157a8430204e1
                   check docker/setup-buildx-action v4.4.1 f87e5991a6d7451dcb8d9637bfbc97413f497069
                   check docker/login-action v4.8.0 8aa5831fb8d48d8f76594c7ddde61ae58019f550
@@ -116,7 +116,7 @@ jobs:
                   check sigstore/cosign-installer v4.1.4 881c63bd87e38389154debd8331404ce7ca8a3ab
 
             - name: Checkout
-              uses: actions/checkout@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
                   # workflow_run events check out the exact commit CI tested,

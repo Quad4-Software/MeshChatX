@@ -103,7 +103,9 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 mr-0 sm:mr-2">
+                        <div
+                            class="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 mr-0 sm:mr-2"
+                        >
                             <button
                                 type="button"
                                 class="relative hidden sm:inline-flex rounded-full p-1.5 text-sem-fg-muted hover:bg-sem-surface-muted transition-colors"

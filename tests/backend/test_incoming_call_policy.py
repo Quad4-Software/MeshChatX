@@ -62,7 +62,8 @@ def test_incoming_rejects_when_blocked_uses_delayed_hangup(policy_app):
 
         _run_incoming(policy_app, caller)
 
-    policy_app.current_context.telephone_manager.telephone.hangup.assert_called_once()
+    policy_app.current_context.telephone_manager.request_hangup.assert_called_once()
+    policy_app.current_context.telephone_manager.telephone.hangup.assert_not_called()
     policy_app.current_context.voicemail_manager.handle_incoming_call.assert_not_called()
 
 
@@ -91,7 +92,8 @@ def test_incoming_dnd_rejects_before_contact_check(policy_app):
             async_utils.run_async = MagicMock()
             _run_incoming(policy_app, caller)
 
-    policy_app.current_context.telephone_manager.telephone.hangup.assert_called_once()
+    policy_app.current_context.telephone_manager.request_hangup.assert_called_once()
+    policy_app.current_context.telephone_manager.telephone.hangup.assert_not_called()
     policy_app.current_context.database.contacts.get_contact_by_identity_hash.assert_not_called()
     policy_app.current_context.voicemail_manager.handle_incoming_call.assert_not_called()
     async_utils.run_async.assert_not_called()
@@ -124,7 +126,8 @@ def test_contacts_only_rejects_non_contact_uses_identity_lookup(policy_app):
     policy_app.current_context.database.contacts.get_contact_by_identity_hash.assert_called()
     call_kwargs = policy_app.current_context.database.contacts.get_contact_by_identity_hash.call_args
     assert call_kwargs[0][0] == CALLER_HASH_HEX
-    policy_app.current_context.telephone_manager.telephone.hangup.assert_called_once()
+    policy_app.current_context.telephone_manager.request_hangup.assert_called_once()
+    policy_app.current_context.telephone_manager.telephone.hangup.assert_not_called()
     policy_app.current_context.voicemail_manager.handle_incoming_call.assert_not_called()
     async_utils.run_async.assert_not_called()
 

@@ -57,7 +57,7 @@ withDefaults(
         visible: false,
         liveTransportMode: "auto",
         sidecarEnabled: false,
-    },
+    }
 );
 
 const emit = defineEmits<{

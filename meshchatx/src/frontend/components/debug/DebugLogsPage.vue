@@ -471,13 +471,7 @@ async function copyAccessLine(row) {
 }
 
 function isLogsTailView() {
-    return (
-        activeTab.value === "logs" &&
-        offset.value === 0 &&
-        !search.value &&
-        !is_anomaly.value &&
-        !level.value
-    );
+    return activeTab.value === "logs" && offset.value === 0 && !search.value && !is_anomaly.value && !level.value;
 }
 
 onMounted(() => {
