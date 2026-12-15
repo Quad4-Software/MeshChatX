@@ -201,7 +201,7 @@ describe("CallPage.vue", () => {
         wrapper.vm.activeCall = { status: 6, remote_identity_hash: "ab".repeat(16) };
         await wrapper.vm.$nextTick();
         const activeBaseline = countGetRequests("/api/v1/telephone/status");
-        await vi.advanceTimersByTimeAsync(14999);
+        await vi.advanceTimersByTimeAsync(999);
         expect(countGetRequests("/api/v1/telephone/status")).toBe(activeBaseline);
         await vi.advanceTimersByTimeAsync(1);
         expect(countGetRequests("/api/v1/telephone/status")).toBe(activeBaseline + 1);

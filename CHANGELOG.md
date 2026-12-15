@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Other languages include the new interface and message strings, and an active call still checks status every second when the live connection is up.
 - Battery: a hidden Messages tab no longer refetches the conversation list or path data on every delivery, and a pending send stops ticking while the tab is hidden. Docs, Bots, the call timer, and the Nomad download clock pause the same way. An active call still polls status once a second.
 - Calls: Android no longer posts a second incoming or missed-call notification while the page is open. Opening the Call page no longer marks missed calls as viewed. Hangup refreshes call status immediately.
 - Map: choosing a search result still works after the search field loses focus.
