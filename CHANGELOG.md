@@ -9,6 +9,7 @@
 ### Fixed
 
 - Relay chat: opening a room no longer crashes while the message list is drawing.
+- Messages: opening a conversation no longer crashes while the message list is drawing.
 - Raspberry Pi: the installer waits for answers when it is started with curl. The headless service guide uses the account you installed with, and its group, and states the pipx and venv program paths. The release list comes from the GitHub atom feed. The wheel menu is shown before the question, and only the wheel address is passed to pip.
 - Messages: a saved contact name stays when a later announce has no name, or only says Anonymous Peer. Adding that person again does not replace the name you already saved. A file larger than the 10 MB direct delivery limit is refused before it is read into memory. Opening a conversation follows the newest message while the list is still settling, and the send progress bar stays above the composer.
 - Desktop: the window opens in the same place and size after you close it to the background, and after a reboot, including when the display list is not ready yet.

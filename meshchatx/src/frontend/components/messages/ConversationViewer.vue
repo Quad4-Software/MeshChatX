@@ -1796,22 +1796,12 @@ import {
     putCachedTranslation,
 } from "../../js/translation/messageTranslationCache.js";
 import { apiPath, EMITTER_EVENTS, STORAGE_KEYS, WS_EVENTS } from "../../js/constants";
+import { createRelayChatPageSelfProxy } from "../../js/relay/relayChatPageSelfProxy.js";
 import * as gifsApi from "../../js/api/gifs.js";
 import * as lxmfMessagesApi from "../../js/api/lxmfMessages.js";
 import * as stickersApi from "../../js/api/stickers.js";
 import { getUiI18n, useTranslateUi } from "../../js/localeLoader.js";
-import {
-    computed,
-    getCurrentInstance,
-    isRef,
-    nextTick,
-    onBeforeUnmount,
-    onMounted,
-    reactive,
-    ref,
-    unref,
-    watch,
-} from "vue";
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 defineOptions({ name: "ConversationViewer" });
 const props = defineProps({
     config: {
@@ -2460,35 +2450,11 @@ const selectedPeerChatDisplayGroupsNewestFirstAugmented = computed(() => {
     }
     return a.slice().reverse();
 });
-const conversationViewerSelf = new Proxy(
-    {},
-    {
-        get(_target, prop) {
-            if (prop === "__v_isRef" || prop === "__v_isShallow") {
-                return false;
-            }
-            if (typeof prop === "string" && prop in props) {
-                return props[prop];
-            }
-            const setup = ownerInstance?.setupState;
-            if (typeof prop === "string" && setup && Object.prototype.hasOwnProperty.call(setup, prop)) {
-                const value = setup[prop];
-                if (typeof value === "function") {
-                    return value.bind(setup);
-                }
-                return isRef(value) ? value.value : value;
-            }
-            const exposed = exposedSetupState ?? ownerInstance?.proxy;
-            if (typeof prop === "string" && exposed && Object.prototype.hasOwnProperty.call(exposed, prop)) {
-                const value = exposed[prop];
-                if (typeof value === "function") {
-                    return value.bind(exposed);
-                }
-                return isRef(value) ? unref(value) : value;
-            }
-            return undefined;
-        },
-    }
+const conversationViewerSelf = createRelayChatPageSelfProxy(
+    () => ownerInstance?.setupState ?? null,
+    () => ownerInstance?.exposed ?? null,
+    () => ownerInstance?.proxy ?? null,
+    () => props
 );
 const useVirtualMessageList = computed(() => {
     const n = selectedPeerChatDisplayGroups.value.length;

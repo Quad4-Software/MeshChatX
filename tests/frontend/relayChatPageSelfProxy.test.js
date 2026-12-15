@@ -36,6 +36,17 @@ describe("createRelayChatPageSelfProxy", () => {
         expect(page.relayMessageDisplayText({ text: "hello" })).toBe("shown:hello");
     });
 
+    it("prefers a prop over setupState and exposed", () => {
+        const page = createRelayChatPageSelfProxy(
+            () => ({ selectedPeer: { destination_hash: "from-setup" } }),
+            () => ({ selectedPeer: { destination_hash: "from-exposed" }, isImageOnlyMessage: () => true }),
+            () => null,
+            () => ({ selectedPeer: { destination_hash: "from-props" } })
+        );
+        expect(page.selectedPeer.destination_hash).toBe("from-props");
+        expect(page.isImageOnlyMessage()).toBe(true);
+    });
+
     it("prefers setupState when a key exists on both layers", () => {
         const setupState = { displayName: () => "from-setup" };
         const exposed = { displayName: () => "from-exposed" };
