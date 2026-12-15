@@ -1905,6 +1905,7 @@ import {
     relayMessageTimelineSignature,
     RELAY_MESSAGES_INITIAL_PAGE_SIZE,
 } from "../../js/relayMessageTimeline.js";
+import { createRelayChatPageSelfProxy } from "../../js/relay/relayChatPageSelfProxy.js";
 import { useRelayMessageTimeline } from "../../js/relay/useRelayMessageTimeline.js";
 import { useMessageDrafts } from "../../js/messages/useMessageDrafts.js";
 import { relayNickCompletionStep } from "../../js/relay/relayNickCompletion.js";
@@ -2239,9 +2240,11 @@ const { lastDraftIdentityKey, loadDraft, saveDraft, identityScope } = useMessage
     onError: () => ToastUtils.warning(t("app.sync_error_generic")),
 });
 
-const relayChatPageSelf = computed(() => {
-    return exposedSetupState ?? getCurrentInstance()?.setupState ?? getCurrentInstance()?.proxy;
-});
+const relayChatPageSelf = createRelayChatPageSelfProxy(
+    () => exposedSetupState ?? instance?.setupState ?? null,
+    () => instance?.exposed ?? null,
+    () => instance?.proxy ?? null
+);
 
 // Underscore-prefixed names are reserved on setup() returns, so the
 // timeline cache helpers stay here. Their state lives in
