@@ -31,11 +31,35 @@ WASM backends run in a metered runtime. Python backends run inside MeshChatX and
 | Runtime        | Where it runs             | Trust level                                       |
 | -------------- | ------------------------- | ------------------------------------------------- |
 | Frontend JS    | Browser Web Worker        | Medium. Sandboxed worker, capability grants       |
+| Frontend WASM  | Browser Web Worker        | Medium. Same grants as frontend JS                  |
 | Backend WASM   | wasmtime on the server    | Medium. Fuel-metered, capability-gated host       |
 | Backend Python | In-process with MeshChatX | Full app-user privileges, explicit grant required |
 | Sideband *.py  | In-process, flat files    | Highest. Opt-in danger switch, full host access   |
 
 A packaged plugin can ship frontend only, backend only, or both.
+
+## Frontend WASM
+
+Set `frontend.type` to `wasm` and point `frontend.entry` at a WebAssembly module. It runs in the same Web Worker and permission list as a JavaScript frontend.
+
+The module must export `memory` (a WebAssembly memory) and `mcx_alloc(size: i32) -> i32`. After load the worker calls `mcx_activate() -> i32`. A nonzero return is treated like a thrown `activate()` failure.
+
+Synchronous host calls use import `env.mcx_call(ptr, len, out_ptr, out_cap) -> i32`. The request at `ptr`/`len` is UTF-8 JSON. The host writes a UTF-8 JSON response into `out_ptr` (at most `out_cap` bytes) and returns the length written, or `-1` on error. Allowed `op` values:
+
+- `setUi` with `descriptor` (same object as `api.setUi`)
+- `hasPermission` with `permission` (manifest declaration plus install-time grant)
+- `t` with `key` (label map)
+- `getTheme` (current theme snapshot)
+
+Asynchronous calls use `env.mcx_begin(ptr, len) -> i32`, which returns a positive call id or `-1` when the JSON is rejected. When the host promise settles, it calls export `mcx_complete(call_id, ok, ptr, len)` if present, with UTF-8 JSON `{"ok":true,"result":...}` or `{"ok":false,"error":string}`. Allowed `op` values:
+
+- `invoke` with `method` and `args`
+- `storage` with `action` `get`, `set`, `delete`, `keys`, or `clear` (requires `storage:isolated`)
+- `clipboardWrite` with `text` (requires `clipboard:write`)
+- `clipboardRead` (requires `clipboard:read`)
+- `navigate` with `route` and optional `params`
+
+The module does not get `fetch`, DOM access, or a nested worker.
 
 ## Install flow
 

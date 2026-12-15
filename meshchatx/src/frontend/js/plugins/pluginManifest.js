@@ -42,11 +42,8 @@ export function validatePluginManifest(manifest) {
         if (typeof frontend.entry !== "string" || !frontend.entry.trim()) {
             throw new Error("Plugin frontend.entry is required when frontend is set");
         }
-        if (frontend.type === "wasm") {
-            throw new Error("Plugin frontend.type wasm is not implemented yet");
-        }
-        if (frontend.type !== "js") {
-            throw new Error("Plugin frontend.type must be js");
+        if (frontend.type !== "js" && frontend.type !== "wasm") {
+            throw new Error("Plugin frontend.type must be js or wasm");
         }
     }
     if (record.backend != null) {

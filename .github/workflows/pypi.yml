@@ -11,16 +11,14 @@
 # pypi GitHub Environment (with required reviewers if you enabled protection).
 #
 # Pinned first-party actions (bump tag and SHA together when upgrading):
-#   actions/checkout@v7.0.1            3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1        5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0     cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2   9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 SLSA generator: SHA-pin this reusable workflow. Nested composite actions
+#   actions/checkout@v7.1.0            949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0        3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1        5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0     cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2   9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 SLSA generator: SHA-pin this reusable workflow. Nested composite actions
 # inside it stay on tag v2.1.0, so repo Actions SHA pinning cannot be required.
 # Keep compile-generator: true. See build-release.yml for OIDC/prebuilt notes.
 # Upstream: slsa-github-generator#4216 #4503.
 #   slsa-framework/slsa-github-generator/...@v2.1.0
 #     f7dd8c54c2067bafc12ca7a55595d5ee9b75204a
 #
-# Third-party pin (resolve before bumping release/v1):
-#   curl -sS "https://api.github.com/repos/pypa/gh-action-pypi-publish/commits/release/v1" | jq -r '.sha'
-#   pypa/gh-action-pypi-publish@release/v1 -> a892a5a61159132606e93a2fa6f4358831b04d26
+#   pypa/gh-action-pypi-publish@v1.14.3  7245906fb61fa33a13554f9d5fb856fe61758086
 
 name: Publish to PyPI
 
@@ -134,7 +132,7 @@ jobs:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
             - name: Checkout
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              uses: actions/checkout@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   persist-credentials: false
 

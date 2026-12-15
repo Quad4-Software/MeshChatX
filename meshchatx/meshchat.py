@@ -6350,6 +6350,25 @@ class ReticulumMeshChat:
                 timeout=3.0,
             )
 
+            async def _stop_webtransport_sidecar():
+                state = getattr(self, "webtransport_state", None)
+                if state is None:
+                    return
+                task = state.task
+                if task is not None and not task.done():
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await task
+                state.server_available = False
+                state.task = None
+
+            await shutdown_progress.run_step_async(
+                progress,
+                "webtransport-sidecar",
+                _stop_webtransport_sidecar,
+                timeout=2.0,
+            )
+
             # Stop Reticulum. Interface detach and the exit handler join
             # network threads, which is where a dead link stalls, so the
             # whole block gets one bounded budget.

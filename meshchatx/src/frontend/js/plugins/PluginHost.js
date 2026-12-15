@@ -175,16 +175,24 @@ export class PluginHost {
         if (!manifest.frontend) {
             return;
         }
-        if (manifest.frontend.type === "wasm") {
-            throw new Error("Plugin frontend.type wasm is not implemented yet");
-        }
         const labels = await loadPluginLabelMap(apiClient, pluginId, locale, manifest);
         const assetUrl = apiPath(
             `/plugins/${encodeURIComponent(pluginId)}/asset/${manifest.frontend.entry}?v=${encodeURIComponent(manifest.version || "1")}`
         );
-        const sourceResponse = await apiClient.get(assetUrl, { responseType: "text" });
-        const source =
-            typeof sourceResponse.data === "string" ? sourceResponse.data : String(sourceResponse.data ?? "");
+        const isWasmFrontend = manifest.frontend.type === "wasm";
+        const assetResponse = await apiClient.get(assetUrl, {
+            responseType: isWasmFrontend ? "arraybuffer" : "text",
+        });
+        /** @type {string | undefined} */
+        let source;
+        /** @type {Uint8Array | undefined} */
+        let wasmBytes;
+        if (isWasmFrontend) {
+            const raw = assetResponse.data;
+            wasmBytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : new Uint8Array(raw ?? new ArrayBuffer(0));
+        } else {
+            source = typeof assetResponse.data === "string" ? assetResponse.data : String(assetResponse.data ?? "");
+        }
         const worker = new Worker(new URL("./pluginWorker.js", import.meta.url), { type: "module" });
         state.worker = worker;
         if (state.cancelled) {
@@ -218,6 +226,7 @@ export class PluginHost {
             pluginId,
             grantedPermissions,
             source,
+            wasmBytes,
             labels,
             theme,
             allowHtmlFrame,

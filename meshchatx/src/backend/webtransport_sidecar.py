@@ -4,11 +4,17 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import inspect
 import json
 import logging
+import time
+from collections import deque
+from email.utils import formatdate
 from typing import Any
 
 from meshchatx.src.env_utils import env_bool
+from meshchatx.src.path_utils import is_loopback_bind_host
 
 logger = logging.getLogger(__name__)
 
@@ -47,10 +53,48 @@ def aioquic_available() -> bool:
         return False
 
 
+def aioquic_webtransport_server_capable() -> bool:
+    """True when this aioquic build can run the experimental WT listener."""
+    if not aioquic_available():
+        return False
+    try:
+        from aioquic.asyncio import serve  # type: ignore[import-not-found]
+        from aioquic.h3.connection import H3Connection  # type: ignore[import-not-found]
+
+        if not callable(serve):
+            return False
+        sig = inspect.signature(H3Connection.__init__)
+        return "enable_webtransport" in sig.parameters
+    except ImportError:
+        return False
+
+
+def webtransport_udp_bind_host(http_host: str | None) -> str:
+    """UDP listen host: loopback HTTP bind host only, else 127.0.0.1."""
+    if is_loopback_bind_host(http_host):
+        h = (http_host or "").strip()
+        if not h or h.lower() == "localhost":
+            return "127.0.0.1"
+        if h.lower() in ("::1", "[::1]"):
+            return "::1"
+        return h
+    return "127.0.0.1"
+
+
+def webtransport_url_host(http_host: str | None) -> str:
+    """Host segment for the advertised https URL."""
+    if not is_loopback_bind_host(http_host):
+        return "127.0.0.1"
+    h = (http_host or "127.0.0.1").strip()
+    if h.lower() == "localhost":
+        return "127.0.0.1"
+    if h in ("0.0.0.0", "::", "[::]"):  # noqa: S104
+        return "127.0.0.1"
+    return h
+
+
 class WtClientAdapter:
     """Minimal send_str/close surface matching aiohttp WS clients for fan-out."""
-
-    __slots__ = ("_closed", "_queue", "transport_kind")
 
     def __init__(self) -> None:
         self._queue: asyncio.Queue[str | None] = asyncio.Queue()
@@ -66,6 +110,10 @@ class WtClientAdapter:
         del code
         self._closed = True
         await self._queue.put(None)
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
 
     async def recv_outbound(self) -> str | None:
         return await self._queue.get()
@@ -136,6 +184,395 @@ def build_webtransport_status(
     return state
 
 
+async def _wt_feed_inbound_chunk(
+    app, adapter: WtClientAdapter, buffer: str, chunk: str
+) -> str:
+    from meshchatx.src.backend.http.routes.websocket_upgrade import _ws_rate_gate
+    from meshchatx.src.backend.websocket_runtime import (
+        message_rate_cost,
+        touch_client_activity,
+    )
+
+    objects, buf, errors = wt_frame_feed(buffer, chunk)
+    counters = getattr(app, "ws_counters", None)
+    for _err in errors:
+        if counters is not None:
+            counters.msgs_in += 1
+        if not await _ws_rate_gate(app, adapter, 1.0) and adapter.closed:
+            break
+    for obj in objects:
+        if adapter.closed:
+            break
+        touch_client_activity(adapter)
+        if counters is not None:
+            counters.msgs_in += 1
+        msg_type = obj.get("type") if isinstance(obj, dict) else None
+        cost = message_rate_cost(
+            msg_type.strip() if isinstance(msg_type, str) else None
+        )
+        request_id = obj.get("request_id") if isinstance(obj, dict) else None
+        if not await _ws_rate_gate(app, adapter, cost, request_id=request_id):
+            if adapter.closed:
+                break
+            continue
+        await app.on_websocket_data_received(adapter, obj)
+    return buf
+
+
+def _wt_outbound_bytes(message: str) -> bytes:
+    try:
+        parsed = json.loads(message)
+    except json.JSONDecodeError:
+        if message.endswith("\n"):
+            return message.encode("utf-8")
+        return (message + "\n").encode("utf-8")
+    if isinstance(parsed, dict):
+        return wt_frame_encode(parsed)
+    if message.endswith("\n"):
+        return message.encode("utf-8")
+    return (message + "\n").encode("utf-8")
+
+
+class _WtLiveSession:
+    def __init__(
+        self,
+        *,
+        app,
+        connection,
+        connect_stream_id: int,
+        transmit: Any,
+    ) -> None:
+        self._app = app
+        self._connection = connection
+        self._connect_stream_id = connect_stream_id
+        self._transmit = transmit
+        self._queue: asyncio.Queue[Any] = asyncio.Queue()
+        self._accepted = False
+        self._closed = False
+        self._pending_events: deque[Any] = deque()
+        self._adapter: WtClientAdapter | None = None
+        self._bidi_stream_id: int | None = None
+        self._read_buffer = ""
+        self._outbound_task: asyncio.Task | None = None
+
+    def _accept_connect(self) -> None:
+        headers = [
+            (b":status", b"200"),
+            (b"date", formatdate(time.time(), usegmt=True).encode()),
+            (b"sec-webtransport-http3-draft", b"draft02"),
+        ]
+        self._connection.send_headers(
+            stream_id=self._connect_stream_id, headers=headers
+        )
+        self._accepted = True
+        self._transmit()
+        while self._pending_events:
+            self._queue.put_nowait(self._pending_events.popleft())
+
+    def feed_http_event(self, event: Any) -> None:
+        if self._closed:
+            return
+        if not self._accepted:
+            self._pending_events.append(event)
+            return
+        self._queue.put_nowait(event)
+
+    def _signal_disconnect(self) -> None:
+        if not self._closed:
+            self._closed = True
+            self._queue.put_nowait(None)
+
+    async def _outbound_loop(self, adapter: WtClientAdapter, stream_id: int) -> None:
+        try:
+            while not self._closed:
+                msg = await adapter.recv_outbound()
+                if msg is None:
+                    break
+                payload = _wt_outbound_bytes(msg)
+                self._connection.quic_connection.send_stream_data(
+                    stream_id=stream_id,
+                    data=payload,
+                )
+                self._transmit()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.debug("webtransport outbound loop ended", exc_info=True)
+
+    async def _register_client(self, adapter: WtClientAdapter) -> bool:
+        from meshchatx.src.backend.http.routes.websocket_upgrade import (
+            _ws_upgrade_lock,
+        )
+        from meshchatx.src.backend.websocket_runtime import init_client_runtime
+
+        max_clients = int(getattr(self._app, "max_websocket_clients", 64) or 64)
+        async with _ws_upgrade_lock:
+            if len(self._app.websocket_clients) >= max_clients:
+                return False
+            init_client_runtime(adapter)
+            self._app.websocket_clients.append(adapter)
+        with contextlib.suppress(Exception):
+            await self._app.send_config_to_websocket_clients()
+        with contextlib.suppress(Exception):
+            await self._app.send_active_sessions_to_websocket_clients()
+        return True
+
+    async def _unregister_client(self, adapter: WtClientAdapter) -> None:
+        with contextlib.suppress(ValueError):
+            self._app.websocket_clients.remove(adapter)
+        with contextlib.suppress(Exception):
+            await adapter.close()
+        detach = getattr(self._app, "_detach_active_session", None)
+        if detach is not None:
+            with contextlib.suppress(Exception):
+                detach(adapter)
+        with contextlib.suppress(Exception):
+            await self._app.send_active_sessions_to_websocket_clients()
+
+    async def _handle_stream_data(self, event: Any) -> None:
+        if self._bidi_stream_id is None:
+            self._bidi_stream_id = event.stream_id
+            adapter = WtClientAdapter()
+            if not await self._register_client(adapter):
+                self._signal_disconnect()
+                return
+            self._adapter = adapter
+            self._outbound_task = asyncio.create_task(
+                self._outbound_loop(adapter, event.stream_id),
+            )
+        if event.stream_id != self._bidi_stream_id or self._adapter is None:
+            return
+        if event.data:
+            try:
+                chunk = event.data.decode("utf-8")
+            except UnicodeDecodeError:
+                return
+            self._read_buffer = await _wt_feed_inbound_chunk(
+                self._app,
+                self._adapter,
+                self._read_buffer,
+                chunk,
+            )
+        if event.stream_ended:
+            self._signal_disconnect()
+
+    async def run(self) -> None:
+        self._accept_connect()
+        try:
+            while not self._closed:
+                item = await self._queue.get()
+                if item is None:
+                    break
+                from aioquic.h3.events import (  # type: ignore[import-not-found]
+                    DataReceived,
+                    ResetReceived,
+                    StopReceived,
+                    WebTransportStreamDataReceived,
+                )
+
+                if isinstance(item, WebTransportStreamDataReceived):
+                    await self._handle_stream_data(item)
+                elif isinstance(item, DataReceived) and item.stream_ended:
+                    self._signal_disconnect()
+                elif isinstance(item, (ResetReceived, StopReceived)):
+                    self._signal_disconnect()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("webtransport session failed")
+        finally:
+            self._closed = True
+            if self._outbound_task is not None:
+                self._outbound_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await self._outbound_task
+            if self._adapter is not None:
+                await self._unregister_client(self._adapter)
+
+
+_MESHCHAT_WT_PROTOCOL: type | None = None
+
+
+def _meshchat_wt_protocol_type():
+    global _MESHCHAT_WT_PROTOCOL
+    if _MESHCHAT_WT_PROTOCOL is not None:
+        return _MESHCHAT_WT_PROTOCOL
+
+    from aioquic.asyncio.protocol import QuicConnectionProtocol  # type: ignore[import-not-found]
+    from aioquic.h3.connection import H3_ALPN, H3Connection  # type: ignore[import-not-found]
+    from aioquic.h3.events import (  # type: ignore[import-not-found]
+        DataReceived,
+        HeadersReceived,
+        ResetReceived,
+        StopReceived,
+        WebTransportStreamDataReceived,
+    )
+    from aioquic.quic.events import (  # type: ignore[import-not-found]
+        ConnectionTerminated,
+        ProtocolNegotiated,
+    )
+
+    class MeshchatWebTransportProtocol(QuicConnectionProtocol):
+        """Per-connection HTTP/3 handler for the live WebTransport path."""
+
+        def __init__(self, app, quic, stream_handler=None) -> None:
+            super().__init__(quic, stream_handler=stream_handler)
+            self._app = app
+            self._http: H3Connection | None = None
+            self._sessions: dict[int, _WtLiveSession] = {}
+            self._session_tasks: set[asyncio.Task] = set()
+
+        def _reject_connect(self, stream_id: int, *, status: bytes = b"404") -> None:
+            http = self._http
+            if http is None:
+                return
+            http.send_headers(
+                stream_id=stream_id,
+                headers=[(b":status", status)],
+            )
+            http.send_data(stream_id=stream_id, data=b"", end_stream=True)
+            self.transmit()
+
+        def _parse_connect(self, event) -> tuple[str, str | None, str]:
+            method = ""
+            path = ""
+            protocol = None
+            for header, value in event.headers:
+                if header == b":method":
+                    method = value.decode(errors="replace")
+                elif header == b":path":
+                    raw = value
+                    if b"?" in raw:
+                        path_bytes, _query = raw.split(b"?", maxsplit=1)
+                    else:
+                        path_bytes = raw
+                    path = path_bytes.decode(errors="replace")
+                elif header == b":protocol":
+                    protocol = value.decode(errors="replace")
+            return method, protocol, path
+
+        def _route_http_event(self, event) -> None:
+            if isinstance(event, HeadersReceived) and not event.is_trailers:
+                method, protocol, path = self._parse_connect(event)
+                if method == "CONNECT" and protocol == "webtransport":
+                    if path != WT_PATH:
+                        self._reject_connect(event.stream_id)
+                        return
+                    session = _WtLiveSession(
+                        app=self._app,
+                        connection=self._http,
+                        connect_stream_id=event.stream_id,
+                        transmit=self.transmit,
+                    )
+                    self._sessions[event.stream_id] = session
+                    task = asyncio.create_task(session.run())
+                    self._session_tasks.add(task)
+
+                    def _done(t: asyncio.Task, sid: int = event.stream_id) -> None:
+                        self._session_tasks.discard(t)
+                        self._sessions.pop(sid, None)
+
+                    task.add_done_callback(_done)
+                else:
+                    self._reject_connect(event.stream_id, status=b"405")
+                return
+
+            if isinstance(event, WebTransportStreamDataReceived):
+                session = self._sessions.get(event.session_id)
+                if session is not None:
+                    session.feed_http_event(event)
+                return
+
+            stream_id = getattr(event, "stream_id", None)
+            if stream_id is not None and stream_id in self._sessions:
+                if isinstance(
+                    event,
+                    (DataReceived, HeadersReceived, ResetReceived, StopReceived),
+                ):
+                    self._sessions[stream_id].feed_http_event(event)
+
+        def quic_event_received(self, event) -> None:
+            if isinstance(event, ProtocolNegotiated):
+                if event.alpn_protocol in H3_ALPN:
+                    self._http = H3Connection(
+                        self.quic_connection,
+                        enable_webtransport=True,
+                    )
+            if self._http is not None:
+                for http_event in self._http.handle_event(event):
+                    self._route_http_event(http_event)
+            if isinstance(event, ConnectionTerminated):
+                for session in list(self._sessions.values()):
+                    session._signal_disconnect()
+
+    _MESHCHAT_WT_PROTOCOL = MeshchatWebTransportProtocol
+    return _MESHCHAT_WT_PROTOCOL
+
+
+def _make_meshchat_wt_protocol(app):
+    protocol_cls = _meshchat_wt_protocol_type()
+
+    def factory(quic, stream_handler=None):
+        return protocol_cls(app, quic, stream_handler=stream_handler)
+
+    return factory
+
+
+async def _webtransport_listener(
+    app,
+    state: WebTransportSidecarState,
+    *,
+    cert_path,
+    key_path,
+    udp_host: str,
+    port: int,
+    display_host: str,
+    landlock: bool,
+) -> None:
+    from aioquic.asyncio import serve  # type: ignore[import-not-found]
+    from aioquic.h3.connection import H3_ALPN  # type: ignore[import-not-found]
+    from aioquic.quic.configuration import QuicConfiguration  # type: ignore[import-not-found]
+
+    quic_server = None
+    try:
+        configuration = QuicConfiguration(
+            is_client=False,
+            alpn_protocols=H3_ALPN,
+        )
+        configuration.load_cert_chain(str(cert_path), str(key_path))
+        configuration.max_datagram_frame_size = 65535
+        quic_server = await serve(
+            udp_host,
+            port,
+            configuration=configuration,
+            create_protocol=_make_meshchat_wt_protocol(app),
+        )
+        state.server_available = True
+        state.reason = None
+        state.url = f"https://{display_host}:{port}{WT_PATH}"
+        logger.info("WebTransport listener active at %s", state.url)
+        stop = asyncio.Event()
+        try:
+            await stop.wait()
+        finally:
+            stop.set()
+    except asyncio.CancelledError:
+        state.server_available = False
+        raise
+    except OSError:
+        logger.exception("webtransport UDP bind failed on %s:%s", udp_host, port)
+        state.server_available = False
+        state.reason = WT_REASON_LANDLOCK_UDP if landlock else WT_REASON_BIND_FAILED
+    except Exception:
+        logger.exception("webtransport listener failed")
+        state.server_available = False
+        state.reason = WT_REASON_BIND_FAILED
+    finally:
+        if quic_server is not None:
+            with contextlib.suppress(Exception):
+                quic_server.close()
+
+
 async def try_start_webtransport_sidecar(app) -> WebTransportSidecarState:
     """Start optional QUIC listener. Never raises into aiohttp boot."""
     state = getattr(app, "webtransport_state", None)
@@ -183,6 +620,13 @@ async def try_start_webtransport_sidecar(app) -> WebTransportSidecarState:
         state.server_available = False
         state.reason = WT_REASON_AIOQUIC_MISSING
         return state
+    if not aioquic_webtransport_server_capable():
+        logger.error(
+            "aioquic is installed but lacks serve() or H3 enable_webtransport",
+        )
+        state.server_available = False
+        state.reason = WT_REASON_UNSUPPORTED
+        return state
 
     storage = getattr(app, "storage_path", None) or getattr(app, "storage_dir", None)
     if not storage:
@@ -195,7 +639,7 @@ async def try_start_webtransport_sidecar(app) -> WebTransportSidecarState:
             ensure_webtransport_cert_pair,
         )
 
-        _cert, _key, sha_b64 = ensure_webtransport_cert_pair(storage)
+        cert_path, key_path, sha_b64 = ensure_webtransport_cert_pair(storage)
         state.cert_sha256_b64 = sha_b64
     except Exception:
         logger.exception("webtransport cert generation failed")
@@ -210,29 +654,38 @@ async def try_start_webtransport_sidecar(app) -> WebTransportSidecarState:
         state.reason = WT_REASON_BIND_FAILED
         return state
 
-    # Cert + URL are prepared for experimental clients. Full aioquic H3
-    # WebTransport accept is not started yet, so do not claim server_available
-    # (avoids Auto-mode connect timeouts on every shell boot).
-    try:
-        state.listen_host = host
-        state.listen_port = port
-        display_host = (
-            "127.0.0.1" if host in ("0.0.0.0", "::", "[::]") else host  # noqa: S104
-        )
-        state.url = f"https://{display_host}:{port}{WT_PATH}"
-        state.server_available = False
-        state.reason = WT_REASON_LISTENER_PENDING
-        logger.info(
-            "WebTransport experimental endpoint prepared at %s (listener pending)",
-            state.url,
-        )
-    except Exception:
-        logger.exception("webtransport sidecar advertise failed")
-        state.server_available = False
-        state.reason = WT_REASON_BIND_FAILED
-        if landlock:
-            state.reason = WT_REASON_LANDLOCK_UDP
+    udp_host = webtransport_udp_bind_host(host)
+    display_host = webtransport_url_host(host)
+    state.listen_host = host
+    state.listen_port = port
+    state.url = f"https://{display_host}:{port}{WT_PATH}"
+    state.server_available = False
+    state.reason = WT_REASON_LISTENER_PENDING
 
+    prior = state.task
+    if prior is not None and not prior.done():
+        prior.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await prior
+    state.task = asyncio.create_task(
+        _webtransport_listener(
+            app,
+            state,
+            cert_path=cert_path,
+            key_path=key_path,
+            udp_host=udp_host,
+            port=port,
+            display_host=display_host,
+            landlock=landlock,
+        ),
+        name="webtransport-sidecar",
+    )
+    logger.info(
+        "WebTransport experimental endpoint starting at %s (UDP %s:%s)",
+        state.url,
+        udp_host,
+        port,
+    )
     return state
 
 

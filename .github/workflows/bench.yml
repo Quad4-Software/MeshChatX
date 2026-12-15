@@ -4,7 +4,7 @@
 # ratio alerts on sub-ms SQLite ops are useless on shared runners.
 #
 # Pinned first-party actions (bump tag and SHA together when upgrading):
-#   actions/checkout@v7.0.1            3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1               55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+#   actions/checkout@v7.1.0            949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0        3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1               55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
 #                                      7ee5534da414fc77bddfd3887ff0564480e088d8
 
 name: Benchmarks
@@ -98,7 +98,7 @@ jobs:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
             - name: Checkout
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              uses: actions/checkout@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   persist-credentials: false
 

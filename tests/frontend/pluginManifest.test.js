@@ -96,6 +96,27 @@ describe("pluginManifest", () => {
         expect(permissionLabel("custom:thing", (key) => key)).toBe("custom:thing");
     });
 
+    it("accepts frontend.type wasm with an entry", () => {
+        const manifest = validatePluginManifest({
+            id: "com.example.wasm",
+            version: "1.0.0",
+            apiVersion: 1,
+            frontend: { entry: "frontend/main.wasm", type: "wasm" },
+        });
+        expect(manifest.frontend.type).toBe("wasm");
+    });
+
+    it("rejects unknown frontend types", () => {
+        expect(() =>
+            validatePluginManifest({
+                id: "com.example.bad",
+                version: "1.0.0",
+                apiVersion: 1,
+                frontend: { entry: "main.rb", type: "ruby" },
+            })
+        ).toThrow(/js or wasm/);
+    });
+
     it("accepts backend.type python", () => {
         const manifest = validatePluginManifest({
             id: "com.example.python",

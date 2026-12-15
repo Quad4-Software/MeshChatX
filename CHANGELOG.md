@@ -2,6 +2,7 @@
 
 ### Added
 
+- Plugins: a frontend WASM module runs in the same worker as a JavaScript plugin. It can set its page, check a grant, read a label, and read the theme. Storage, clipboard, navigation, and backend invoke use the same grants as JavaScript.
 - Messages: the empty Conversations screen and the mobile Compose sheet now include a Show my QR button so two phones can swap addresses right from Messages. The empty Announces screen includes Announce now and Open Interfaces buttons, and the sidebar shows a warning banner with a link to Interfaces when no interface is enabled.
 - Messages: the conversation header on phones now shows a compact path status badge (Direct, hop count, or No path) that runs Path Finder when tapped.
 - NomadNet: file downloads keep running after you close the tab. A download icon on the browser bar draws a progress ring and opens a list of every download, with percent, speed, and time left. Failed downloads stay in the list so you can retry them. The bar at the bottom of the page shows the same progress for the tab you started the download from. Speed comes from the bytes the transfer reports, and time left is estimated from how fast the progress is moving. Closing the tab still stops the page load and any images that page was fetching. Switching identity stops active downloads. If the connection drops, the download is requested again.
@@ -48,6 +49,7 @@
 
 ### Changed
 
+- Live connection: when the experimental WebTransport switch is on and the dev server is on this machine, MeshChatX listens for it on 127.0.0.1. The choice stays off until that listen succeeds. A Landlock sandbox that blocks UDP leaves you on WebSocket.
 - Messages: the translation engine loads when you translate a conversation or a relay message.
 - Translator: the tools list, privacy mode, and the guides describe on-device Bergamot packs. Pack downloads stop while privacy mode is on. Text you already have packs for still translates on this device. The sieve filters guide matches the tools list.
 - Tools: File Sync, Nearby, the translator, and the message blocklist are regular tools. The blocklist stays off until you turn it on. The RNS Tunnel row is gone.

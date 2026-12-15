@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: 0BSD
 
+import { activateWasmPlugin } from "./pluginWasmGuest.js";
+
 const PLUGIN_MAP_EVENTS = new Set(["click", "moveend", "featureclick"]);
 
 /**
@@ -252,21 +254,26 @@ function handleWorkerMessage(event, post) {
             },
         };
 
-        const source = `${message.source}\n//# sourceURL=plugin-${message.pluginId}.js`;
-        const blob = new Blob([source], { type: "text/javascript" });
-        const blobUrl = URL.createObjectURL(blob);
-        import(/* @vite-ignore */ blobUrl)
-            .then((module) => {
-                URL.revokeObjectURL(blobUrl);
-                if (typeof module.activate === "function") {
-                    return module.activate(api);
-                }
-                throw new Error("Plugin must export activate(api)");
-            })
-            .catch((error) => {
-                URL.revokeObjectURL(blobUrl);
-                post({ type: "error", message: error.message || String(error) });
-            });
+        const activateFrontend = message.wasmBytes
+            ? activateWasmPlugin(message.wasmBytes, { api, postRequest })
+            : (async () => {
+                  const source = `${message.source}\n//# sourceURL=plugin-${message.pluginId}.js`;
+                  const blob = new Blob([source], { type: "text/javascript" });
+                  const blobUrl = URL.createObjectURL(blob);
+                  try {
+                      const module = await import(/* @vite-ignore */ blobUrl);
+                      if (typeof module.activate === "function") {
+                          return module.activate(api);
+                      }
+                      throw new Error("Plugin must export activate(api)");
+                  } finally {
+                      URL.revokeObjectURL(blobUrl);
+                  }
+              })();
+
+        void activateFrontend.catch((error) => {
+            post({ type: "error", message: error.message || String(error) });
+        });
 
         self.onmessage = (nextEvent) => {
             const next = nextEvent.data;

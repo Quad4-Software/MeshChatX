@@ -56,6 +56,7 @@ def test_plugin_worker_csp_blocks_direct_network_and_nested_workers():
     assert "connect-src 'none'" in csp
     assert "worker-src 'none'" in csp
     assert "script-src 'self' blob:" in csp
+    assert "wasm-unsafe-eval" in csp
 
 
 @pytest.mark.asyncio
@@ -615,6 +616,7 @@ async def test_plugin_worker_response_denies_network_connections():
     csp = response.headers["Content-Security-Policy"]
     assert "connect-src 'none'" in csp
     assert "worker-src 'none'" in csp
+    assert "wasm-unsafe-eval" in csp
     assert "connect-src 'self'" not in csp
 
 

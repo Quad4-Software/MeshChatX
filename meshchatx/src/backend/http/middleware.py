@@ -92,7 +92,7 @@ def build_plugin_worker_csp() -> str:
     """Deny direct network access from plugin code running in the worker."""
     return (
         "default-src 'none'; "
-        "script-src 'self' blob:; "
+        "script-src 'self' blob: 'wasm-unsafe-eval'; "
         "connect-src 'none'; "
         "worker-src 'none'; "
         "object-src 'none'; "
