@@ -345,6 +345,9 @@ async function generatePaperMessage() {
     clearTimeout(generateTimeout.value);
     generateTimeout.value = setTimeout(() => {
         isGenerating.value = false;
+        if (!generatedUri.value) {
+            ToastUtils.error(t("messages.failed_generate_paper_uri"));
+        }
     }, 30000);
 }
 

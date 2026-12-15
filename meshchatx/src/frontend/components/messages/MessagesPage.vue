@@ -790,6 +790,12 @@ async function onLxmIngestUriResultEvent(json) {
         } else {
             await getConversations();
         }
+        return;
+    }
+    if (json.status === "error" || json.status === "warning" || json.status === "info") {
+        const fallback =
+            json.status === "error" ? t("messages.failed_send_ingest") : t("messages.paper_ingest_not_added");
+        ToastUtils.show(json.message || fallback, json.status === "error" ? "error" : json.status);
     }
 }
 

@@ -1255,7 +1255,9 @@
                                 {{
                                     chatItem.lxmf_message.state === "rejected"
                                         ? $t("messages.rejected")
-                                        : $t("messages.failed_waiting_announce")
+                                        : chatItem.lxmf_message.state === "cancelled"
+                                          ? $t("messages.cancelled")
+                                          : $t("messages.failed_waiting_announce")
                                 }}
                             </span>
                             <button

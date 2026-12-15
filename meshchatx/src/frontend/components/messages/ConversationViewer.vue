@@ -7004,7 +7004,7 @@ async function _executeOutboundSendJob(job) {
         refreshPeerPath({ warm: false });
     } catch (e) {
         _failPendingOutboundPlaceholder(job, e);
-        const message = e.response?.data?.message ?? "failed to send message";
+        const message = e.response?.data?.message || t("messages.failed_send_message");
         DialogUtils.alert(message);
         await _maybeShowDeliveryHelptips(job.destinationHash, "send_failed", {
             diagnostics: e.response?.data?.diagnostics,
@@ -7091,7 +7091,7 @@ async function retrySendingMessage(chatItem) {
             _invalidateDisplayGroupsCache();
             scrollMessagesToBottom();
         } catch (e) {
-            const message = e.response?.data?.message ?? "failed to send message";
+            const message = e.response?.data?.message || t("messages.failed_send_message");
             DialogUtils.alert(message);
             console.log(e);
         }

@@ -2192,9 +2192,9 @@
                                 <!-- Shared Advanced Settings -->
                                 <ExpandingSection class="glass-card p-0! overflow-hidden">
                                     <template #title
-                                        ><span class="text-sm font-bold"
-                                            >Advanced Parameters (IFAC, Mode)</span
-                                        ></template
+                                        ><span class="text-sm font-bold">{{
+                                            $t("interfaces.advanced_section_title")
+                                        }}</span></template
                                     >
                                     <template #content>
                                         <div class="p-6 space-y-6">
@@ -2204,7 +2204,9 @@
                                                         !['HTTPInterface', 'AwareInterface'].includes(newInterfaceType)
                                                     "
                                                 >
-                                                    <FormLabel class="glass-label">Interface Mode</FormLabel>
+                                                    <FormLabel class="glass-label">{{
+                                                        $t("interfaces.interface_mode_label")
+                                                    }}</FormLabel>
                                                     <select v-model="sharedInterfaceSettings.mode" class="input-field">
                                                         <option :value="undefined">
                                                             {{ $t("interfaces.mode_default_full") }}
@@ -2226,6 +2228,9 @@
                                                             {{ $t("interfaces.mode_internal") }}
                                                         </option>
                                                     </select>
+                                                    <p class="text-xs text-sem-fg-muted mt-1">
+                                                        {{ $t("interfaces.mode_hint") }}
+                                                    </p>
                                                 </div>
                                                 <div
                                                     v-else-if="newInterfaceType === 'HTTPInterface'"
@@ -2241,10 +2246,12 @@
                                                     </p>
                                                 </div>
                                                 <div>
-                                                    <FormLabel class="glass-label">Forced Bitrate</FormLabel>
+                                                    <FormLabel class="glass-label">{{
+                                                        $t("interfaces.forced_bitrate_label")
+                                                    }}</FormLabel>
                                                     <BitrateInput
                                                         v-model="sharedInterfaceSettings.bitrate"
-                                                        placeholder="leave empty for auto"
+                                                        :placeholder="$t('interfaces.forced_bitrate_placeholder')"
                                                     />
                                                 </div>
                                             </div>

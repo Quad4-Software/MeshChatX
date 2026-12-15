@@ -62,6 +62,7 @@
         "test:ui:guides": "playwright test --config playwright.guides.config.js",
         "test:ui:lighthouse": "playwright test --config playwright.lighthouse.config.js",
         "test:ui:lighthouse:ci": "MESHCHAT_UI_CI=1 playwright test --config playwright.lighthouse.config.js",
+        "pretest:ui:all": "playwright install chromium",
         "test:ui:all": "playwright test --config playwright.ui.config.js",
         "test:ui:selfcheck": "node scripts/ui/selfcheck.mjs",
         "test:ui:metrics": "node scripts/ui/metrics-check.mjs",

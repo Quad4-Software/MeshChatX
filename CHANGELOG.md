@@ -41,6 +41,8 @@
 
 ### Changed
 
+- Interfaces: the connection screen explains what an interface is, when a restart is required, and what the advanced mode, path, and speed settings do, in plain language. An empty list says to add a connection. A search with no matches says to clear the search. A cancelled send is labeled Cancelled. A paper message that is not added tells you so. First startup no longer calls the wait "network stamps".
+- Development: `task docs:sync` copies the docs into the bundled tree. `task screenshots` is the screenshot capture. The full UI test installs Chromium first. The install guide names Task and the Compose file path. Desktop cross-build tasks are documented from the desktop directory.
 - About: the Monero donation address is updated.
 - Power: a hidden window, or a page you are not looking at, stops the status polls and the network visualiser animation that only update the screen. An active call still checks call status on its normal interval. Opening the page again refreshes once. Battery saver is separate and still slows those timers further when it is on. The desktop window heartbeat is 15 seconds.
 - Frontend: page components now use Vue script setup. The screens and controls are the same.

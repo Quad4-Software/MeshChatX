@@ -172,7 +172,13 @@
                             >
                                 <MaterialDesignIcon icon-name="lan-disconnect" class="w-10 h-10 mx-auto mb-3" />
                                 <div class="text-lg font-semibold">{{ $t("interfaces.no_interfaces_found") }}</div>
-                                <div class="text-sm">{{ $t("interfaces.no_interfaces_description") }}</div>
+                                <div class="text-sm">
+                                    {{
+                                        interfacesWithStats.length === 0
+                                            ? $t("interfaces.no_interfaces_yet")
+                                            : $t("interfaces.no_interfaces_description")
+                                    }}
+                                </div>
                             </div>
                         </div>
 

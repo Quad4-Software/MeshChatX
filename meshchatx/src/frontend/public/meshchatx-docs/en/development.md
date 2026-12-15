@@ -13,6 +13,7 @@ Contributor workflow: install, format, lint, test, version bumps, and adding loc
 
 ```bash
 task install
+task docs:sync
 task format
 task lint
 task test

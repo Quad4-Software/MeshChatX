@@ -4,12 +4,13 @@ MeshChatX can be installed in several ways. All release artifacts that ship the 
 
 ## Requirements
 
-| Component | Version                                            |
-| --------- | -------------------------------------------------- |
-| Python    | 3.11 or newer (pyproject.toml)                     |
-| Node.js   | 24 or newer (development and frontend builds only) |
-| pnpm      | 12 (development)                                   |
-| UV        | Used by Taskfile and CI                            |
+| Component | Version                                                                               |
+| --------- | ------------------------------------------------------------------------------------- |
+| Python    | 3.11 or newer (pyproject.toml)                                                        |
+| Node.js   | 24 or newer (development and frontend builds only)                                    |
+| pnpm      | 12 (development)                                                                      |
+| UV        | Used by Taskfile and CI                                                               |
+| Task      | go-task. `bash scripts/ci/bootstrap-toolchain.sh install` installs the pinned release |
 
 **Browsers for the web UI:** Safari 16.4+, Chrome 111+, Firefox 128+.
 
@@ -36,7 +37,7 @@ Release images are published to Docker Hub (quad4io/meshchatx) and GHCR (ghcr.io
 Quick start with Compose:
 
 ```bash
-docker compose up -d
+docker compose -f docker/docker-compose.yml up -d
 ```
 
 Basic run:

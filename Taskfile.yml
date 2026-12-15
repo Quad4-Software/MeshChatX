@@ -293,6 +293,16 @@ tasks:
         cmds:
             - node scripts/ui/selfcheck.mjs --url {{.UI_URL | default "http://127.0.0.1:5173"}} --backend {{.BACKEND_URL | default "https://127.0.0.1:8000"}}
 
+    screenshots:
+        desc: Alias for test:ui:screenshots
+        cmds:
+            - task: test:ui:screenshots
+
+    docs:sync:
+        desc: Copy docs/ into the bundled meshchatx-docs tree
+        cmds:
+            - node scripts/sync-meshchatx-docs.js
+
     test:ui:screenshots:
         desc: Capture desktop + mobile screenshots of UI pages with seeded demo data
         cmds:
