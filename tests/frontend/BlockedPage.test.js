@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import { mount, flushPromises } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import BlockedPage from "../../meshchatx/src/frontend/components/blocked/BlockedPage.vue";
@@ -36,6 +38,17 @@ describe("BlockedPage UI", () => {
         await flushPromises();
         expect(wrapper.text()).toContain("banishment.title");
         expect(wrapper.text()).toContain("banishment.description");
+    });
+
+    it("select-mode toolbar wraps on narrow viewports", () => {
+        const src = readFileSync(
+            join(process.cwd(), "meshchatx/src/frontend/components/blocked/BlockedPage.vue"),
+            "utf8"
+        );
+        const toolbar = src.match(/<div class="flex w-full flex-wrap items-center gap-2 sm:shrink-0">/);
+        expect(toolbar, "toolbar row wraps").toBeTruthy();
+        const search = src.match(/<div class="min-w-0 flex-1 basis-full sm:basis-auto sm:w-64 lg:w-80">/);
+        expect(search, "search field can shrink and span full row").toBeTruthy();
     });
 
     it("renders search input and refresh button", async () => {

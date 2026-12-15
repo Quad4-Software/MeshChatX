@@ -94,6 +94,67 @@ async def test_initiate_cancels_quickly_while_finding_path_identity(telephone_ma
 
 
 @pytest.mark.asyncio
+async def test_initiate_deadline_waits_for_hangup_and_clears_status(telephone_manager):
+    destination_hash = bytes.fromhex("ef" * 16)
+    clock = {"t": 1000.0}
+    call_started = {"value": False}
+    hung_call = asyncio.Event()
+
+    async def fake_to_thread(fn, *args, **kwargs):
+        if fn is telephone_manager.telephone.call:
+            call_started["value"] = True
+            await hung_call.wait()
+            return None
+        return fn(*args, **kwargs)
+
+    telephone_manager.telephone.call_status = 2
+
+    std_sleep = asyncio.sleep
+
+    async def fast_sleep(seconds):
+        if seconds >= 1:
+            return
+        await std_sleep(0)
+
+    def fake_time():
+        if call_started["value"]:
+            clock["t"] += 40.0
+        return clock["t"]
+
+    with (
+        patch(
+            "meshchatx.src.backend.telephone_manager.RNS.Identity.recall",
+            return_value=MagicMock(),
+        ),
+        patch(
+            "meshchatx.src.backend.telephone_manager.RNS.Transport.has_path",
+            return_value=True,
+        ),
+        patch(
+            "meshchatx.src.backend.telephone_manager.time.time",
+            side_effect=fake_time,
+        ),
+        patch(
+            "meshchatx.src.backend.telephone_manager.asyncio.sleep",
+            side_effect=fast_sleep,
+        ),
+        patch(
+            "meshchatx.src.backend.telephone_manager.asyncio.to_thread",
+            side_effect=fake_to_thread,
+        ),
+    ):
+        result = await telephone_manager.initiate(destination_hash, timeout_seconds=1)
+
+    assert result is None
+    assert telephone_manager.telephone.hangup.called
+    assert telephone_manager.initiation_status is None
+    assert any(
+        status and status.startswith("Failed:")
+        for status in telephone_manager._status_events
+    )
+
+
+@pytest.mark.asyncio
 async def test_initiate_cancels_quickly_while_dialling(telephone_manager):
     destination_hash = bytes.fromhex("cc" * 16)
     telephone_manager.telephone.call_status = 2

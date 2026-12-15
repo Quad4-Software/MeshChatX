@@ -96,4 +96,29 @@ describe("RelayBotsPage.vue", () => {
         const calls = api.get.mock.calls.filter((c) => c[0] === "/api/v1/bots/status");
         expect(calls.length).toBeGreaterThanOrEqual(2);
     });
+
+    it("skips bot status poll while the document is hidden", async () => {
+        const api = makeApi([RRC_BOT]);
+        window.api = api;
+        const wrapper = mountPage();
+        await vi.advanceTimersByTimeAsync(5000);
+        api.get.mockClear();
+
+        const previousVisibility = Object.getOwnPropertyDescriptor(document, "visibilityState");
+        Object.defineProperty(document, "visibilityState", {
+            configurable: true,
+            get: () => "hidden",
+        });
+
+        await vi.advanceTimersByTimeAsync(10000);
+        const hiddenCalls = api.get.mock.calls.filter((c) => c[0] === "/api/v1/bots/status");
+        expect(hiddenCalls).toHaveLength(0);
+
+        if (previousVisibility) {
+            Object.defineProperty(document, "visibilityState", previousVisibility);
+        } else {
+            delete document.visibilityState;
+        }
+        wrapper.unmount();
+    });
 });

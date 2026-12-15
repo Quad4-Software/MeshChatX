@@ -952,15 +952,20 @@ class TelephoneManager:
             call_deadline = start_wait + max(timeout_seconds, 5.0) + 30.0
             while not call_task.done():
                 if time.time() > call_deadline:
-                    self._update_initiation_status(None, None)
                     with contextlib.suppress(Exception):
                         hangup_task = asyncio.create_task(
-                            asyncio.to_thread(self.telephone.hangup)
+                            asyncio.to_thread(self.telephone.hangup),
                         )
                         self._background_tasks.add(hangup_task)
                         hangup_task.add_done_callback(
                             self._background_tasks.discard,
                         )
+                        await asyncio.wait_for(hangup_task, timeout=5.0)
+                    self._background_tasks.add(call_task)
+                    call_task.add_done_callback(self._background_tasks.discard)
+                    self._update_initiation_status("Failed: Dial timed out")
+                    await asyncio.sleep(3)
+                    self._update_initiation_status(None, None)
                     return None
                 if self._is_initiation_cancelled():
                     cancel_requested = True

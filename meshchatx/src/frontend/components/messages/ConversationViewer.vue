@@ -1790,7 +1790,6 @@ import StickerView from "../stickers/StickerView.vue";
 import InViewAnimatedImg from "./InViewAnimatedImg.vue";
 import TelemetryHistoryModal from "./telemetry/TelemetryHistoryModal.vue";
 import { uuidv4 } from "../../libs/uuid.js";
-import * as TranslationService from "../../js/TranslationService.js";
 import {
     contentFingerprint,
     getCachedTranslation,
@@ -1803,6 +1802,17 @@ import * as lxmfMessagesApi from "../../js/api/lxmfMessages.js";
 import * as stickersApi from "../../js/api/stickers.js";
 import { getUiI18n, useTranslateUi } from "../../js/localeLoader.js";
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+
+let translationServiceModulePromise = null;
+function loadTranslationService() {
+    if (!translationServiceModulePromise) {
+        translationServiceModulePromise = import("../../js/TranslationService.js").catch((err) => {
+            translationServiceModulePromise = null;
+            throw err;
+        });
+    }
+    return translationServiceModulePromise;
+}
 defineOptions({ name: "ConversationViewer" });
 const props = defineProps({
     config: {
@@ -3051,6 +3061,7 @@ async function fetchContacts() {
 
 async function checkTranslator() {
     try {
+        const TranslationService = await loadTranslationService();
         const packs = await TranslationService.listPacks();
         translatorLanguages.value = packs.map((p) => ({
             code: p.pair,
@@ -3391,6 +3402,7 @@ async function applyComposeTranslation(targetPair) {
     const target = pair.slice(2, 4);
     isTranslatingMessage.value = true;
     try {
+        const TranslationService = await loadTranslationService();
         const result = await TranslationService.translate({
             from: source,
             to: target,
@@ -3453,6 +3465,7 @@ async function applyBubbleMessageTranslation(chatItem, targetPair, options = {})
         source: "",
     };
     try {
+        const TranslationService = await loadTranslationService();
         const result = await TranslationService.translate({
             from: source,
             to: target,

@@ -2,7 +2,7 @@
 
 """TelephoneManager LXST call policy: set_allowed, no auto_answer, link cleanup."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -216,3 +216,53 @@ async def test_telephone_call_refuses_banished_identity(mock_app):
     response = await handler(request)
     assert response.status == 403
     mock_app.telephone_manager.initiate.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_telephone_call_initiate_failure_sets_status(mock_app):
+    mock_app.is_destination_blocked = MagicMock(return_value=False)
+    tm = mock_app.telephone_manager
+    tm.telephone = MagicMock(busy=False, active_call=None)
+    tm.initiation_status = None
+    tm._update_initiation_status = MagicMock()
+
+    async def fail(*_args, **_kwargs):
+        raise RuntimeError("link down")
+
+    tm.initiate = AsyncMock(side_effect=fail)
+
+    request = MagicMock()
+    request.match_info = {"identity_hash": "aa" * 16}
+    request.query = {"timeout": "15"}
+
+    handler = None
+    for route in mock_app.get_routes():
+        if (
+            route.method == "POST"
+            and route.path == "/api/v1/telephone/call/{identity_hash}"
+        ):
+            handler = route.handler
+            break
+    assert handler is not None
+
+    import meshchatx.src.backend.http.routes.telephone as telephone_routes
+
+    captured_tasks = []
+    real_create_task = telephone_routes.asyncio.create_task
+
+    def capture_task(coro):
+        task = real_create_task(coro)
+        captured_tasks.append(task)
+        return task
+
+    with patch.object(
+        telephone_routes.asyncio,
+        "create_task",
+        side_effect=capture_task,
+    ):
+        response = await handler(request)
+
+    assert response.status == 200
+    assert len(captured_tasks) == 1
+    await captured_tasks[0]
+    tm._update_initiation_status.assert_called_with("Failed: link down")

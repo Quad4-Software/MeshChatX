@@ -34,4 +34,26 @@ describe("narrow viewport settings containment", () => {
         expect(src).toMatch(/flex-wrap/);
         expect(src).toMatch(/max-w-full/);
     });
+
+    it("remote management identity hash wraps inside settings card", () => {
+        const settings = readProjectFile("meshchatx/src/frontend/components/settings/SettingsPage.vue");
+        const hash = settings.match(
+            /<span class="font-mono[^"]*">\{\{ settingsMgmtIdentityHash \}\}<\/span>/
+        );
+        expect(hash, "management identity hash span found").toBeTruthy();
+        expect(hash[0]).toContain("break-all");
+        expect(hash[0]).toContain("wrap-break-word");
+        expect(hash[0]).toContain("min-w-0");
+    });
+
+    it("updates disclosure signer hashes break like mirror URLs", () => {
+        const section = readProjectFile(
+            "meshchatx/src/frontend/components/settings/sections/UpdatesSettingsSection.vue"
+        );
+        const signers = section.match(
+            /<span class="font-mono[^"]*">\{\{ disclosure\.signer_hashes\.join\(", "\) \}\}<\/span>/
+        );
+        expect(signers, "disclosure signer span found").toBeTruthy();
+        expect(signers[0]).toContain("break-all");
+    });
 });

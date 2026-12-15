@@ -14,12 +14,14 @@
             role="radio"
             :aria-checked="modelValue === opt.value"
             class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-colors whitespace-nowrap"
-            :class="
+            :class="[
                 modelValue === opt.value
                     ? 'bg-sem-surface text-sem-fg shadow-xs font-semibold'
-                    : 'text-sem-fg-muted hover:text-sem-fg'
-            "
+                    : 'text-sem-fg-muted hover:text-sem-fg',
+                opt.disabled ? 'opacity-50 cursor-not-allowed' : '',
+            ]"
             :title="opt.hint ? $t(opt.hint) : undefined"
+            :disabled="Boolean(opt.disabled)"
             @click="select(opt.value)"
         >
             <MaterialDesignIcon v-if="opt.icon" :icon-name="opt.icon" class="size-4 shrink-0" />
@@ -36,9 +38,10 @@ interface SegmentOption {
     label: string;
     icon?: string;
     hint?: string;
+    disabled?: boolean;
 }
 
-defineProps<{
+const props = defineProps<{
     id?: string;
     modelValue: string;
     options: SegmentOption[];
@@ -51,6 +54,10 @@ const emit = defineEmits<{
 }>();
 
 function select(value: string) {
+    const opt = props.options.find((entry) => entry.value === value);
+    if (opt?.disabled) {
+        return;
+    }
     emit("update:modelValue", value);
     emit("change", value);
 }

@@ -337,3 +337,44 @@ async def test_delivery_attempts_change_persists(db):
 
     assert len(writes) == 2
     assert writes[1]["delivery_attempts"] == 2
+
+
+@pytest.mark.asyncio
+async def test_unchanged_progress_for_stuck_cap_marks_failed(db, monkeypatch):
+    """No material change for the stuck cap fails only that outbound row."""
+    peer = "f1" * 16
+    msg_hash = "f2" * 32
+    _insert_row(db, msg_hash=msg_hash, peer=peer, state="outbound")
+    app, writes = _build_app(db)
+    mock_msg = _build_msg(msg_hash)
+
+    monkeypatch.setattr(
+        ReticulumMeshChat,
+        "LXMF_OUTBOUND_PROGRESS_STUCK_SECONDS",
+        0.05,
+    )
+
+    mono = {"t": 1000.0}
+
+    def bump_monotonic():
+        mono["t"] += 0.03
+        return mono["t"]
+
+    async def stuck_sleep(_duration):
+        if len(writes) >= 2:
+            app.current_context.running = False
+
+    with (
+        _dict_patch(msg_hash),
+        patch("time.monotonic", side_effect=bump_monotonic),
+        patch("asyncio.sleep", side_effect=stuck_sleep),
+    ):
+        await ReticulumMeshChat.handle_lxmf_message_progress(
+            app,
+            mock_msg,
+            context=app.current_context,
+        )
+
+    assert mock_msg.state == LXMF.LXMessage.FAILED
+    assert writes[-1]["state"] == "failed"
+    assert app.websocket_broadcast.await_count >= 2

@@ -69,7 +69,7 @@
                     class="z-100 flex shrink-0 bg-sem-surface border-sem-border border-b min-h-12 sm:min-h-14 shadow-xs transition-colors pt-[env(safe-area-inset-top,0px)]"
                 >
                     <div
-                        class="flex w-full min-h-12 sm:min-h-14 flex-wrap items-center gap-0 overflow-x-auto no-scrollbar pl-2 pr-2 sm:flex-nowrap sm:ps-0 sm:pe-3"
+                        class="flex w-full min-h-12 sm:min-h-14 flex-wrap items-center gap-0 overflow-x-hidden no-scrollbar pl-2 pr-2 sm:flex-nowrap sm:overflow-x-auto sm:ps-0 sm:pe-3"
                     >
                         <button
                             type="button"
@@ -103,7 +103,7 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="flex ml-auto shrink-0 items-center mr-0 sm:mr-2 space-x-1 sm:space-x-2">
+                        <div class="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 mr-0 sm:mr-2">
                             <button
                                 type="button"
                                 class="relative hidden sm:inline-flex rounded-full p-1.5 text-sem-fg-muted hover:bg-sem-surface-muted transition-colors"

@@ -19,7 +19,7 @@
                 :class="
                     useTabToolbar
                         ? 'flex flex-wrap items-center gap-1 min-w-0'
-                        : 'flex flex-nowrap items-center gap-1 px-2 py-1 sm:px-4 border-b border-sem-border bg-sem-surface z-10 relative min-w-0'
+                        : 'flex flex-wrap items-center gap-1 px-2 py-1 sm:px-4 border-b border-sem-border bg-sem-surface z-10 relative min-w-0'
                 "
             >
                 <div class="hidden sm:flex flex-1 min-w-0 max-w-md">

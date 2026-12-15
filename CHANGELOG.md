@@ -10,6 +10,12 @@
 
 - Other languages include the new interface and message strings, and an active call still checks status every second when the live connection is up.
 - Battery: a hidden Messages tab no longer refetches the conversation list or path data on every delivery, and a pending send stops ticking while the tab is hidden. Docs, Bots, the call timer, and the Nomad download clock pause the same way. An active call still polls status once a second.
+- Battery: Relay bots, Debug logs, and Nearby NFC and Aware status stop asking the backend while the tab is hidden, and refresh once when you come back.
+- Phones: the Contacts and Interfaces buttons sit above the home indicator. Settings and update signer hashes wrap. The blocked-peers bar, the standalone map toolbar, and the header icons wrap instead of sliding off a narrow screen.
+- Calls: a dial that never connects shows Dial timed out and hangs up, so the phone is not left busy. A dial that fails tells you so. A rejected incoming call hangs up off the live connection.
+- Messages: a send with no status change for 30 minutes is marked failed, so the progress spinner stops. A send that is still moving is left alone.
+- Live connection: the WebTransport choice stays off until a listener is actually running. Auto and WebSocket stay available.
+- Development: Vite is 8.4.4. The dev server still listens only on 127.0.0.1, and file checks also cover modules that plugins load.
 - Calls: Android no longer posts a second incoming or missed-call notification while the page is open. Opening the Call page no longer marks missed calls as viewed. Hangup refreshes call status immediately.
 - Map: choosing a search result still works after the search field loses focus.
 - File sync: a newer local file is not replaced by an older peer copy. Monitor and announce interval changes apply while sync is running. A file you upload or delete in the shared folder is sent to peers you are already connected to.
@@ -42,6 +48,7 @@
 
 ### Changed
 
+- Messages: the translation engine loads when you translate a conversation or a relay message.
 - Translator: the tools list, privacy mode, and the guides describe on-device Bergamot packs. Pack downloads stop while privacy mode is on. Text you already have packs for still translates on this device. The sieve filters guide matches the tools list.
 - Tools: File Sync, Nearby, the translator, and the message blocklist are regular tools. The blocklist stays off until you turn it on. The RNS Tunnel row is gone.
 - Interfaces: the connection screen explains what an interface is, when a restart is required, and what the advanced mode, path, and speed settings do, in plain language. An empty list says to add a connection. A search with no matches says to clear the search. A cancelled send is labeled Cancelled. A paper message that is not added tells you so. First startup no longer calls the wait "network stamps".
@@ -49,7 +56,7 @@
 - About: the Monero donation address is updated.
 - Power: a hidden window, or a page you are not looking at, stops the status polls and the network visualiser animation that only update the screen. An active call still checks call status on its normal interval. Opening the page again refreshes once. Battery saver is separate and still slows those timers further when it is on. The desktop window heartbeat is 15 seconds.
 - Frontend: page components now use Vue script setup. The screens and controls are the same.
-- Dependencies and toolchains: updated frontend packages (Vite 8.4.1, Vue 3.5.47, Vue Router 5.6.1, Vitest 5.1.2, ESLint 10.16.0, Prettier 3.10.2, MapLibre GL 6.21.0, pnpm 12.27.0), Python desktop and dev packages (cryptography 51.0.1, bcrypt 5.1.0, bleak 3.1.0, wasmtime 51.0.0, pytest 9.2.0, ruff 0.17.6), Go toolchain to 1.27.5, Android Gradle 9.9.3 with AGP 9.5.3, Chaquopy 17.2.0, compileSdk 37, and AndroidX/OkHttp libraries, plus pinned GitHub Actions and CI toolchain versions (Node 26, uv 0.13.15, Task 3.55.0).
+- Dependencies and toolchains: updated frontend packages (Vite 8.4.4, Vue 3.5.47, Vue Router 5.6.1, Vitest 5.1.2, ESLint 10.16.0, Prettier 3.10.2, MapLibre GL 6.21.0, pnpm 12.27.0), Python desktop and dev packages (cryptography 51.0.1, bcrypt 5.1.0, bleak 3.1.0, wasmtime 51.0.0, pytest 9.2.0, ruff 0.17.6), Go toolchain to 1.27.5, Android Gradle 9.9.3 with AGP 9.5.3, Chaquopy 17.2.0, compileSdk 37, and AndroidX/OkHttp libraries, plus pinned GitHub Actions and CI toolchain versions (Node 26, uv 0.13.15, Task 3.55.0).
 - Relay chat: Translate message asks for the language pair, the same way a direct message does. The composer can translate a draft before you send it, and a room can keep translating new messages.
 - Map: place search uses the MeshChatX geocoder at geocoder.quad4.io. Results are biased toward the map you are looking at. A blank address or the old Nominatim default uses that geocoder, and any other saved address stays a custom server. The map credits OpenStreetMap contributors.
 - Translator: language packs download from the MeshChatX archive at s3.quad4.io. Settings, under Translation, has a model server address when you want another archive that uses the same layout. A language pair is listed once, with both directions together, and Update appears when the archive copy does not match the pack you have. Updating replaces those files.

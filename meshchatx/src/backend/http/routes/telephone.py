@@ -662,7 +662,13 @@ def register_telephone_routes(routes, app):
                     timeout_seconds=timeout_seconds,
                 )
             except Exception as e:
-                print(f"Failed to initiate call to {identity_hash_hex}: {e}")
+                err_text = str(e)
+                if identity_hash_hex in err_text:
+                    err_text = err_text.replace(identity_hash_hex, "<peer>")
+                print(f"Failed to initiate call: {err_text}")
+                tm = app.telephone_manager
+                if tm and hasattr(tm, "_update_initiation_status"):
+                    tm._update_initiation_status(f"Failed: {err_text}")
 
         initiate_task = asyncio.create_task(_initiate())
         _BACKGROUND_TASKS.add(initiate_task)

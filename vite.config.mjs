@@ -385,6 +385,10 @@ export default defineConfig(({ command }) => {
             host: "127.0.0.1",
             port: 5173,
             strictPort: true,
+            fs: {
+                // Allow-list checks also cover modules that plugins load.
+                strict: "extended",
+            },
             clearScreen: false,
             forwardConsole: command === "serve",
             // Opaque null Origin from sandbox="allow-scripts" crash-tab modules.

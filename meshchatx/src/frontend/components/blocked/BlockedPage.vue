@@ -15,8 +15,8 @@
                             {{ $t("banishment.description") }}
                         </p>
                     </div>
-                    <div class="flex items-center gap-2 sm:shrink-0">
-                        <div class="min-w-0 flex-1 sm:w-64 lg:w-80">
+                    <div class="flex w-full flex-wrap items-center gap-2 sm:shrink-0">
+                        <div class="min-w-0 flex-1 basis-full sm:basis-auto sm:w-64 lg:w-80">
                             <SearchInput
                                 v-model="searchQuery"
                                 compact

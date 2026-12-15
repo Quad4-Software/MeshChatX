@@ -1947,13 +1947,23 @@ import ContextMenuDivider from "../contextmenu/ContextMenuDivider.vue";
 import DropDownMenu from "../DropDownMenu.vue";
 import DropDownMenuItem from "../DropDownMenuItem.vue";
 import Toggle from "../forms/Toggle.vue";
-import * as TranslationService from "../../js/TranslationService.js";
 import {
     contentFingerprint,
     getCachedTranslation,
     putCachedTranslation,
 } from "../../js/translation/messageTranslationCache.js";
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, onBeforeMount, getCurrentInstance } from "vue";
+
+let translationServiceModulePromise = null;
+function loadTranslationService() {
+    if (!translationServiceModulePromise) {
+        translationServiceModulePromise = import("../../js/TranslationService.js").catch((err) => {
+            translationServiceModulePromise = null;
+            throw err;
+        });
+    }
+    return translationServiceModulePromise;
+}
 
 const BTN_PRIMARY =
     "inline-flex items-center justify-center gap-1.5 rounded-lg bg-sem-action-primary px-3 py-2 text-sm font-semibold text-sem-action-primary-text transition hover:bg-sem-action-primary-hover disabled:opacity-50 disabled:cursor-not-allowed";
@@ -3358,6 +3368,7 @@ function copyAuthorHashFromMenu() {
 }
 async function loadTranslationPacks() {
     try {
+        const TranslationService = await loadTranslationService();
         translationPacks.value = await TranslationService.listPacks();
     } catch (e) {
         console.error("Failed to load translation packs:", e);
@@ -3609,6 +3620,7 @@ async function applyRelayComposeTranslation(targetPair) {
     }
     isTranslatingComposer.value = true;
     try {
+        const TranslationService = await loadTranslationService();
         const result = await TranslationService.translate({
             from: pair.slice(0, 2),
             to: pair.slice(2, 4),
@@ -3674,6 +3686,7 @@ async function applyRelayMessageTranslation(msg, targetPair, options = {}) {
         showOriginal: false,
     };
     try {
+        const TranslationService = await loadTranslationService();
         const result = await TranslationService.translate({
             from: source,
             to: target,

@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import { mount, flushPromises } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
 
@@ -679,6 +681,14 @@ describe("MapPage.vue", () => {
         } finally {
             Object.defineProperty(window, "innerWidth", { value: originalWidth, configurable: true, writable: true });
         }
+    });
+
+    it("standalone map toolbar wraps like the tab strip branch", () => {
+        const src = readFileSync(join(process.cwd(), "meshchatx/src/frontend/components/map/MapPage.vue"), "utf8");
+        expect(src).toMatch(
+            /: 'flex flex-wrap items-center gap-1 px-2 py-1 sm:px-4 border-b border-sem-border bg-sem-surface z-10 relative min-w-0'/
+        );
+        expect(src).not.toMatch(/: 'flex flex-nowrap items-center gap-1 px-2 py-1 sm:px-4/);
     });
 
     it("renders a single connectivity toggle matching initial offline mode", async () => {

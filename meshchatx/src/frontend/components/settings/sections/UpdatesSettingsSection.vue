@@ -23,7 +23,7 @@
                 <div>{{ $t("updates.disclosure_rns") }}: {{ disclosure.rns_destination || "meshchatx.update" }}</div>
                 <div v-if="disclosure.signer_hashes && disclosure.signer_hashes.length">
                     {{ $t("updates.disclosure_signers") }}:
-                    <span class="font-mono">{{ disclosure.signer_hashes.join(", ") }}</span>
+                    <span class="font-mono break-all">{{ disclosure.signer_hashes.join(", ") }}</span>
                 </div>
                 <div>{{ disclosure.note }}</div>
             </div>

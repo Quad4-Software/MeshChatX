@@ -668,6 +668,8 @@ class ReticulumMeshChat:
     # option to 12 unless the config opts out, so matching it here avoids the
     # app accepting values Reticulum silently ignores.
     MAX_AUTOCONNECT_DISCOVERED_INTERFACES = 12
+    # Mesh send with no status change for this long is treated as stuck.
+    LXMF_OUTBOUND_PROGRESS_STUCK_SECONDS = 30 * 60
 
     def __init__(
         self,
@@ -5837,23 +5839,28 @@ class ReticulumMeshChat:
         if not ctx:
             return
 
+        telephone_manager = ctx.telephone_manager
+
         # Reject all calls if telephony is disabled
         if not ctx.config.telephone_enabled.get():
-            telephone = getattr(ctx.telephone_manager, "telephone", None)
-            if telephone:
-                threading.Timer(
-                    0.5,
-                    lambda t=telephone: t.hangup(),
-                ).start()
+            if telephone_manager and hasattr(telephone_manager, "request_hangup"):
+                threading.Timer(0.5, telephone_manager.request_hangup).start()
+            else:
+                telephone = getattr(telephone_manager, "telephone", None)
+                if telephone:
+                    threading.Timer(
+                        0.5,
+                        lambda t=telephone: t.hangup(),
+                    ).start()
             return
 
-        if ctx.telephone_manager and ctx.telephone_manager.initiation_status:
+        if telephone_manager and telephone_manager.initiation_status:
             # Outgoing dial owns the line. Reject the inbound caller so they are
             # not left ringing while we ignore the callback locally.
             print(
                 "on_incoming_telephone_call: Rejecting as we are currently initiating an outgoing call.",
             )
-            telephone = getattr(ctx.telephone_manager, "telephone", None)
+            telephone = getattr(telephone_manager, "telephone", None)
             if telephone:
                 threading.Timer(
                     0.5,
@@ -5866,25 +5873,30 @@ class ReticulumMeshChat:
         # Check if caller is blocked
         if self.is_destination_blocked(caller_hash, context=ctx):
             print(f"Rejecting incoming call from blocked source: {caller_hash}")
-            telephone = getattr(ctx.telephone_manager, "telephone", None)
-            if telephone:
-                # Use a small delay to avoid deadlocking with LXST call_handler_lock
-                threading.Timer(
-                    0.5,
-                    lambda t=telephone: t.hangup(),
-                ).start()
+            if telephone_manager and hasattr(telephone_manager, "request_hangup"):
+                threading.Timer(0.5, telephone_manager.request_hangup).start()
+            else:
+                telephone = getattr(telephone_manager, "telephone", None)
+                if telephone:
+                    # Use a small delay to avoid deadlocking with LXST call_handler_lock
+                    threading.Timer(
+                        0.5,
+                        lambda t=telephone: t.hangup(),
+                    ).start()
             return
 
         # Check for Do Not Disturb
         if ctx.config.do_not_disturb_enabled.get():
             print(f"Rejecting incoming call due to Do Not Disturb: {caller_hash}")
-            telephone = getattr(ctx.telephone_manager, "telephone", None)
-            if telephone:
-                # Use a small delay to ensure LXST state is ready for hangup
-                threading.Timer(
-                    0.5,
-                    lambda t=telephone: t.hangup(),
-                ).start()
+            if telephone_manager and hasattr(telephone_manager, "request_hangup"):
+                threading.Timer(0.5, telephone_manager.request_hangup).start()
+            else:
+                telephone = getattr(telephone_manager, "telephone", None)
+                if telephone:
+                    threading.Timer(
+                        0.5,
+                        lambda t=telephone: t.hangup(),
+                    ).start()
             return
 
         # Check if only allowing calls from contacts, or blocking all from strangers
@@ -5894,12 +5906,15 @@ class ReticulumMeshChat:
         ):
             if not self._is_contact(caller_hash, context=ctx):
                 print(f"Rejecting incoming call from non-contact: {caller_hash}")
-                telephone = getattr(ctx.telephone_manager, "telephone", None)
-                if telephone:
-                    threading.Timer(
-                        0.5,
-                        lambda t=telephone: t.hangup(),
-                    ).start()
+                if telephone_manager and hasattr(telephone_manager, "request_hangup"):
+                    threading.Timer(0.5, telephone_manager.request_hangup).start()
+                else:
+                    telephone = getattr(telephone_manager, "telephone", None)
+                    if telephone:
+                        threading.Timer(
+                            0.5,
+                            lambda t=telephone: t.hangup(),
+                        ).start()
                 return
 
         # Trigger voicemail handling
@@ -12441,6 +12456,8 @@ class ReticulumMeshChat:
         # material changed. Loop-local on purpose: concurrent messages
         # each track their own last-persisted state, no shared state.
         last_persisted = None
+        last_persist_key = None
+        persist_key_since = None
         should_update_message = True
         while should_update_message:
             # The loop can outlive its identity: teardown closes the
@@ -12474,6 +12491,18 @@ class ReticulumMeshChat:
                     next_delivery_attempt_at,
                     method,
                 )
+                if last_persist_key is None or persist_key != last_persist_key:
+                    last_persist_key = persist_key
+                    persist_key_since = time.monotonic()
+                elif (
+                    not terminal
+                    and persist_key_since is not None
+                    and time.monotonic() - persist_key_since
+                    >= self.LXMF_OUTBOUND_PROGRESS_STUCK_SECONDS
+                ):
+                    lxmf_message.state = LXMF.LXMessage.FAILED
+                    terminal = True
+                    state = "failed"
                 if last_persisted is None or terminal or persist_key != last_persisted:
                     ctx.database.messages.update_lxmf_message_state(
                         message_hash=lxmf_message.hash.hex(),

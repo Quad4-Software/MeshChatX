@@ -46,6 +46,17 @@ describe("layout UX reference-light", () => {
         expect(modal).not.toContain("90vh");
     });
 
+    it("Contacts and Interfaces mobile FABs clear safe-area like Messages compose", () => {
+        const contacts = src("components/contacts/ContactsPage.vue");
+        const interfaces = src("components/interfaces/InterfacesPage.vue");
+        const fabPos =
+            "right-[max(1rem,env(safe-area-inset-right,0px))] bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))]";
+        expect(contacts).toContain(fabPos);
+        expect(contacts).not.toMatch(/sm:hidden fixed bottom-5 right-4/);
+        expect(interfaces).toContain(fabPos);
+        expect(interfaces).not.toMatch(/sm:hidden fixed bottom-5 right-4/);
+    });
+
     it("MicronEditor shows tab close on touch and splits at tablet width", () => {
         const page = src("components/micron-editor/MicronEditorPage.vue");
         expect(page).toContain("opacity-100 lg:opacity-0 lg:group-hover:opacity-100");

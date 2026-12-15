@@ -181,6 +181,7 @@ import DialogUtils from "../../js/DialogUtils";
 import ToastUtils from "../../js/ToastUtils";
 import { apiPath } from "../../js/constants";
 import { useTranslateUi } from "../../js/localeLoader.js";
+import { documentIsHidden, noteVisibilityEdge, takeVisibleResume } from "../../js/idlePower.js";
 
 defineOptions({ name: "RelayBotsPage" });
 
@@ -219,17 +220,43 @@ const creating = ref(false);
 const showCreate = ref(false);
 const form = reactive(defaultForm());
 let pollTimer: ReturnType<typeof setInterval> | null = null;
+let _botsVis = { hidden: false };
+let _botsResume = { last: null };
+let _botsVisibilityHandler: (() => void) | null = null;
 
 const rrcBots = computed(() => bots.value.filter((b) => (b.template_id || b.template) === "rrc"));
 const effectiveHubHash = computed(() => form.hubPick || form.hubCustom);
 
 onMounted(() => {
     fetchBots();
-    pollTimer = setInterval(() => fetchBots({ quiet: true }), 5000);
+    pollTimer = setInterval(() => {
+        if (documentIsHidden()) {
+            return;
+        }
+        fetchBots({ quiet: true });
+    }, 5000);
+    _botsVis = { hidden: documentIsHidden() };
+    _botsResume = { last: null };
+    _botsVisibilityHandler = () => {
+        const edge = noteVisibilityEdge(_botsVis, documentIsHidden());
+        if (!edge.changed || !edge.becameVisible) {
+            return;
+        }
+        if (!takeVisibleResume(_botsResume)) {
+            return;
+        }
+        fetchBots({ quiet: true });
+    };
+    if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", _botsVisibilityHandler);
+    }
 });
 
 onBeforeUnmount(() => {
     if (pollTimer) clearInterval(pollTimer);
+    if (_botsVisibilityHandler && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", _botsVisibilityHandler);
+    }
 });
 
 function formatHash(h) {

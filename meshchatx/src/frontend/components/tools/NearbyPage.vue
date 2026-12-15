@@ -553,6 +553,7 @@ import {
     startCameraStream,
 } from "../../js/qrScannerUtils";
 import { buildWifiQrPayload, parseWifiQrPayload } from "../../js/locallinkUri";
+import { documentIsHidden, noteVisibilityEdge, takeVisibleResume } from "../../js/idlePower.js";
 
 defineOptions({ name: "NearbyPage" });
 
@@ -1026,9 +1027,18 @@ async function stopAware() {
     }
 }
 
+let _nearbyVis = { hidden: false };
+let _nearbyResume = { last: null };
+let _nearbyVisibilityHandler = null;
+
 function startAwarePolling() {
     stopAwarePolling();
-    awarePoll = setInterval(() => loadAwareStatus(), 3000);
+    awarePoll = setInterval(() => {
+        if (documentIsHidden()) {
+            return;
+        }
+        loadAwareStatus();
+    }, 3000);
 }
 
 function stopAwarePolling() {
@@ -1106,7 +1116,12 @@ async function stopNfcRead() {
 
 function startNfcPolling() {
     stopNfcPolling();
-    nfcPoll = setInterval(() => loadNfcStatus(), 1500);
+    nfcPoll = setInterval(() => {
+        if (documentIsHidden()) {
+            return;
+        }
+        loadNfcStatus();
+    }, 1500);
 }
 
 function stopNfcPolling() {
@@ -1131,6 +1146,26 @@ onMounted(async () => {
         }
     };
     window.addEventListener("meshchatx-android-permission", permListener);
+    _nearbyVis = { hidden: documentIsHidden() };
+    _nearbyResume = { last: null };
+    _nearbyVisibilityHandler = () => {
+        const edge = noteVisibilityEdge(_nearbyVis, documentIsHidden());
+        if (!edge.changed || !edge.becameVisible) {
+            return;
+        }
+        if (!takeVisibleResume(_nearbyResume)) {
+            return;
+        }
+        if (awarePoll) {
+            loadAwareStatus();
+        }
+        if (nfcPoll) {
+            loadNfcStatus();
+        }
+    };
+    if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", _nearbyVisibilityHandler);
+    }
     await refreshAll();
     await Promise.all([loadP2pStatus(), loadAwareStatus(), loadNfcStatus()]);
 });
@@ -1150,6 +1185,9 @@ onBeforeUnmount(() => {
     }
     if (permListener) {
         window.removeEventListener("meshchatx-android-permission", permListener);
+    }
+    if (_nearbyVisibilityHandler && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", _nearbyVisibilityHandler);
     }
 });
 

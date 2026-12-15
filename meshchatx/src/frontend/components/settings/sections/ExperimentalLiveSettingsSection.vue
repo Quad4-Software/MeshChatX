@@ -42,6 +42,8 @@
 </template>
 
 <script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import { apiPath } from "../../../js/constants";
 import Toggle from "../../forms/Toggle.vue";
 import SegmentedControl from "../../forms/SegmentedControl.vue";
 
@@ -55,7 +57,7 @@ withDefaults(
         visible: false,
         liveTransportMode: "auto",
         sidecarEnabled: false,
-    }
+    },
 );
 
 const emit = defineEmits<{
@@ -63,13 +65,26 @@ const emit = defineEmits<{
     "sidecar-change": [enabled: boolean];
 }>();
 
-const liveTransportOptions = [
+const webtransportServerAvailable = ref(false);
+
+onMounted(async () => {
+    try {
+        const status = await window.api.get(apiPath("/status"));
+        const wt = status?.data?.webtransport || {};
+        webtransportServerAvailable.value = wt.server_available === true;
+    } catch {
+        webtransportServerAvailable.value = false;
+    }
+});
+
+const liveTransportOptions = computed(() => [
     { value: "auto", icon: "auto-fix", label: "settings.experimental.mode_auto" },
     { value: "websocket", icon: "web", label: "settings.experimental.mode_websocket" },
     {
         value: "webtransport",
         icon: "rocket-launch-outline",
         label: "settings.experimental.mode_webtransport",
+        disabled: !webtransportServerAvailable.value,
     },
-];
+]);
 </script>

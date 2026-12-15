@@ -263,6 +263,7 @@ import SearchInput from "../SearchInput.vue";
 import ToastUtils from "../../js/ToastUtils";
 import * as debugApi from "../../js/api/debug.js";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
+import { documentIsHidden, noteVisibilityEdge, takeVisibleResume } from "../../js/idlePower.js";
 
 defineOptions({ name: "DebugLogsPage" });
 
@@ -286,6 +287,9 @@ const accessSearch = ref("");
 const accessOutcome = ref("");
 const accessLoading = ref(false);
 let accessSearchTimeout = null;
+let _debugLogsVis = { hidden: false };
+let _debugLogsResume = { last: null };
+let _debugLogsVisibilityHandler = null;
 
 const listOffset = computed(() => (activeTab.value === "logs" ? offset.value : accessOffset.value));
 
@@ -466,19 +470,53 @@ async function copyAccessLine(row) {
     }
 }
 
+function isLogsTailView() {
+    return (
+        activeTab.value === "logs" &&
+        offset.value === 0 &&
+        !search.value &&
+        !is_anomaly.value &&
+        !level.value
+    );
+}
+
 onMounted(() => {
     refreshLogs();
     updateInterval = setInterval(() => {
-        if (activeTab.value !== "logs") return;
-        if (offset.value === 0 && !search.value && !is_anomaly.value && !level.value) {
-            refreshLogs(true);
+        if (!isLogsTailView()) {
+            return;
         }
+        if (documentIsHidden()) {
+            return;
+        }
+        refreshLogs(true);
     }, 5000);
+    _debugLogsVis = { hidden: documentIsHidden() };
+    _debugLogsResume = { last: null };
+    _debugLogsVisibilityHandler = () => {
+        const edge = noteVisibilityEdge(_debugLogsVis, documentIsHidden());
+        if (!edge.changed || !edge.becameVisible) {
+            return;
+        }
+        if (!isLogsTailView()) {
+            return;
+        }
+        if (!takeVisibleResume(_debugLogsResume)) {
+            return;
+        }
+        refreshLogs(true);
+    };
+    if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", _debugLogsVisibilityHandler);
+    }
 });
 
 onBeforeUnmount(() => {
     if (updateInterval) {
         clearInterval(updateInterval);
+    }
+    if (_debugLogsVisibilityHandler && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", _debugLogsVisibilityHandler);
     }
     if (searchTimeout) {
         clearTimeout(searchTimeout);

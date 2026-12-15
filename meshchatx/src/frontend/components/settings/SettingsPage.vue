@@ -1731,7 +1731,7 @@
                                     </div>
                                     <p v-if="settingsMgmtIdentityHash" class="text-xs text-sem-fg-muted">
                                         {{ $t("remote_mgmt.management_identity") }}:
-                                        <span class="font-mono">{{ settingsMgmtIdentityHash }}</span>
+                                        <span class="font-mono break-all wrap-break-word min-w-0">{{ settingsMgmtIdentityHash }}</span>
                                     </p>
                                 </div>
 
