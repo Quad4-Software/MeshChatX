@@ -94,7 +94,7 @@ def test_wt_frame_rejects_nul():
 
 
 def test_webtransport_udp_bind_all_interfaces_uses_loopback():
-    assert webtransport_udp_bind_host("0.0.0.0") == "127.0.0.1"  # noqa: S104
+    assert webtransport_udp_bind_host("0.0.0.0") == "127.0.0.1"
     assert webtransport_udp_bind_host("192.168.1.5") == "127.0.0.1"
 
 
@@ -185,7 +185,7 @@ async def test_try_start_udp_host_when_http_binds_all(tmp_path, monkeypatch):
         use_https=True,
         landlock_active=False,
         storage_path=str(tmp_path),
-        listen_host="0.0.0.0",  # noqa: S104
+        listen_host="0.0.0.0",
         listen_port=9444,
         config=cfg,
         current_context=None,

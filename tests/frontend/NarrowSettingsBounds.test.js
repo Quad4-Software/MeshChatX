@@ -38,7 +38,7 @@ describe("narrow viewport settings containment", () => {
     it("remote management identity hash wraps inside settings card", () => {
         const settings = readProjectFile("meshchatx/src/frontend/components/settings/SettingsPage.vue");
         const hash = settings.match(
-            /<span class="font-mono[^"]*">\{\{ settingsMgmtIdentityHash \}\}<\/span>/
+            /<span class="font-mono[^"]*">[\s\S]*?settingsMgmtIdentityHash[\s\S]*?<\/span>/
         );
         expect(hash, "management identity hash span found").toBeTruthy();
         expect(hash[0]).toContain("break-all");

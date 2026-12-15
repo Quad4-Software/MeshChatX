@@ -80,7 +80,7 @@ describe("narrow viewport clip bounds", () => {
         expect(bar[0]).toContain("sm:overflow-x-auto");
         expect(bar[0]).not.toMatch(/overflow-x-auto no-scrollbar pl-2 pr-2 sm:flex-nowrap/);
 
-        const icons = src.match(/<div class="ml-auto flex min-w-0 max-w-full[^"]*">/);
+        const icons = src.match(/class="ml-auto flex min-w-0 max-w-full[^"]*"/);
         expect(icons, "header icon cluster found").toBeTruthy();
         expect(icons[0]).toContain("flex-wrap");
         expect(icons[0]).toContain("justify-end");
