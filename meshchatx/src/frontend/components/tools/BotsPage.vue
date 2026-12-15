@@ -640,12 +640,10 @@ import ToolsPageHeader from "./ToolsPageHeader.vue";
 import LxmfUserIcon from "../LxmfUserIcon.vue";
 import LxmfIconEditor from "../LxmfIconEditor.vue";
 import LxmfConfigFields from "./internal/BotLxmfConfigFields.vue";
-import BotCustomCommandsEditor, {
-    buildCustomPayload,
-    defaultCustomDraft,
-    draftFromBotCustom,
-} from "./internal/BotCustomCommandsEditor.vue";
-import BotRrcFields, { buildRrcPayload, defaultRrcDraft, draftFromBotRrc } from "./internal/BotRrcFields.vue";
+import BotCustomCommandsEditor from "./internal/BotCustomCommandsEditor.vue";
+import { buildCustomPayload, defaultCustomDraft, draftFromBotCustom } from "./internal/botCustomDraft";
+import BotRrcFields from "./internal/BotRrcFields.vue";
+import { buildRrcPayload, defaultRrcDraft, draftFromBotRrc } from "./internal/botRrcDraft";
 import { buildLxmfConfigPatch, defaultLxmfConfigDraft, draftFromBotLxmfConfig } from "./internal/botLxmfConfigForm.js";
 
 defineOptions({ name: "BotsPage" });

@@ -53,9 +53,8 @@
                             <RouterLink
                                 v-for="tool in section.tools"
                                 :key="tool.name"
-                                :to="tool.comingSoon ? '' : tool.route"
+                                :to="tool.route"
                                 :class="toolRowClass(tool)"
-                                @click="tool.comingSoon ? $event.preventDefault() : null"
                             >
                                 <ToolListRow :tool="tool" />
                             </RouterLink>
@@ -73,9 +72,8 @@
                         <RouterLink
                             v-for="tool in filteredTools"
                             :key="tool.name"
-                            :to="tool.comingSoon ? '' : tool.route"
+                            :to="tool.route"
                             :class="toolRowClass(tool)"
-                            @click="tool.comingSoon ? $event.preventDefault() : null"
                         >
                             <ToolListRow :tool="tool" />
                         </RouterLink>
@@ -183,9 +181,7 @@ function toggleGroup(groupId: string) {
 }
 
 function toolRowClass(tool: any) {
-    return ["tool-row", tool.customClass, tool.comingSoon ? "opacity-60 grayscale-[0.5] cursor-default" : ""].filter(
-        Boolean
-    );
+    return ["tool-row", tool.customClass].filter(Boolean);
 }
 </script>
 

@@ -79,10 +79,6 @@
     </div>
 </template>
 
-<script lang="ts">
-export { defaultBotIconDraft } from "./lxmfIconDraft";
-</script>
-
 <script setup lang="ts">
 import * as mdi from "@mdi/js";
 import { computed, onMounted, ref } from "vue";

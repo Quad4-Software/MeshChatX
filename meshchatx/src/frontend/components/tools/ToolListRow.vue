@@ -6,30 +6,10 @@
         <img v-else-if="tool.image" :src="tool.image" :class="tool.imageClass" :alt="tool.imageAlt" />
     </div>
     <div class="flex-1 min-w-0">
-        <div class="flex items-center gap-2 flex-wrap">
-            <div class="tool-card__title">{{ tool.title }}</div>
-            <span
-                v-if="tool.alpha"
-                class="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-sem-info/15 dark:bg-sem-info/15 text-sem-info dark:text-sem-info rounded-sm border border-sem-info dark:border-sem-info"
-            >
-                {{ $t("tools.alpha_badge") }}
-            </span>
-            <span
-                v-if="tool.beta"
-                class="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-sem-warning/15 text-sem-warning rounded-sm border border-sem-warning dark:border-sem-warning"
-            >
-                {{ $t("tools.beta_badge") }}
-            </span>
-            <span
-                v-if="tool.comingSoon"
-                class="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-sem-surface-muted text-sem-fg-muted rounded-sm border border-sem-border"
-            >
-                {{ $t("tools.coming_soon_badge") }}
-            </span>
-        </div>
+        <div class="tool-card__title">{{ tool.title }}</div>
         <div class="tool-card__description">{{ tool.description }}</div>
     </div>
-    <div v-if="!tool.comingSoon" class="shrink-0 flex items-center gap-1">
+    <div class="shrink-0 flex items-center gap-1">
         <div v-if="tool.extraAction" class="flex items-center gap-2">
             <a
                 :href="tool.extraAction.href"
@@ -56,9 +36,6 @@ interface ToolEntry {
     imageAlt?: string;
     title: string;
     description?: string;
-    alpha?: boolean;
-    beta?: boolean;
-    comingSoon?: boolean;
     extraAction?: {
         href: string;
         target?: string;

@@ -10,9 +10,6 @@
  * @property {string} descriptionKey
  * @property {string} [title]
  * @property {string} [description]
- * @property {boolean} [alpha]
- * @property {boolean} [beta]
- * @property {boolean} [comingSoon]
  * @property {string} [customClass]
  * @property {string} [image]
  * @property {string} [imageClass]
@@ -94,7 +91,6 @@ export const CORE_TOOLS_ENTRIES = [
         iconBg: "tool-card__icon bg-emerald-50 text-emerald-500 dark:bg-emerald-900/30 dark:text-emerald-200",
         titleKey: "tools.rns_filesync.title",
         descriptionKey: "tools.rns_filesync.description",
-        alpha: true,
         group: "transfer",
     },
     {
@@ -104,7 +100,6 @@ export const CORE_TOOLS_ENTRIES = [
         iconBg: "tool-card__icon bg-teal-50 text-teal-600 dark:bg-teal-900/30 dark:text-teal-200",
         titleKey: "tools.nearby.title",
         descriptionKey: "tools.nearby.description",
-        alpha: true,
         group: "network",
     },
     {
@@ -159,7 +154,6 @@ export const CORE_TOOLS_ENTRIES = [
         iconBg: "tool-card__icon bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-200",
         titleKey: "tools.message_blocklist.title",
         descriptionKey: "tools.message_blocklist.description",
-        beta: true,
         group: "messaging",
     },
     {
@@ -187,7 +181,6 @@ export const CORE_TOOLS_ENTRIES = [
         iconBg: "tool-card__icon bg-indigo-50 text-indigo-500 dark:bg-indigo-900/30 dark:text-indigo-200",
         titleKey: "tools.translator.title",
         descriptionKey: "tools.translator.description",
-        alpha: true,
         group: "messaging",
     },
     {
@@ -250,15 +243,6 @@ export const CORE_TOOLS_ENTRIES = [
         iconBg: "tool-card__icon bg-amber-50 text-amber-500 dark:bg-amber-900/30 dark:text-amber-200",
         titleKey: "tools.mesh_server.title",
         descriptionKey: "tools.mesh_server.description",
-        group: "network",
-    },
-    {
-        name: "rns-tunnel",
-        comingSoon: true,
-        icon: "tunnel",
-        iconBg: "tool-card__icon bg-indigo-50 text-indigo-500 dark:bg-indigo-900/30 dark:text-indigo-200",
-        titleKey: "tools.rns_tunnel.title",
-        descriptionKey: "tools.rns_tunnel.description",
         group: "network",
     },
     {

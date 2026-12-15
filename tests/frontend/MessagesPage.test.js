@@ -1,6 +1,7 @@
 import { mount, flushPromises } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import MessagesPage, { messagesPageStaticMethods } from "@/components/messages/MessagesPage.vue";
+import MessagesPage from "@/components/messages/MessagesPage.vue";
+import { messagesPageStaticMethods } from "@/js/messages/messagesPageBridge.js";
 import GlobalEmitter from "@/js/GlobalEmitter";
 import NotificationUtils from "@/js/NotificationUtils";
 import { stashConversationFirstPage, takeConversationPrefetch } from "@/js/conversationPrefetch.js";

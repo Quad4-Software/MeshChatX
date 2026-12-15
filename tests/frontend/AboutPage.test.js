@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import AboutPage, { aboutPageStaticMethods } from "@/components/about/AboutPage.vue";
+import AboutPage from "@/components/about/AboutPage.vue";
+import { aboutPageStaticMethods } from "@/js/about/aboutPageBridge.js";
 import DesktopUtils from "@/js/DesktopUtils";
 import DialogUtils from "@/js/DialogUtils";
 import ToastUtils from "@/js/ToastUtils";

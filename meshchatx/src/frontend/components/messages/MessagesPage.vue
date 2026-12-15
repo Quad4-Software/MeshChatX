@@ -336,34 +336,6 @@
     </div>
 </template>
 
-<script>
-export const messagesPageMethodImpl = {
-    dismissUnreadForVisiblePanes() {},
-    dismissUnreadForOpenDestination() {},
-    syncUnreadCount() {},
-    onComposeNewMessage() {},
-    getConversations() {},
-};
-export const messagesPageStaticMethods = {
-    dismissUnreadForVisiblePanes(...args) {
-        return messagesPageMethodImpl.dismissUnreadForVisiblePanes(...args);
-    },
-    dismissUnreadForOpenDestination(...args) {
-        return messagesPageMethodImpl.dismissUnreadForOpenDestination(...args);
-    },
-    syncUnreadCount(...args) {
-        return messagesPageMethodImpl.syncUnreadCount(...args);
-    },
-    onComposeNewMessage(...args) {
-        return messagesPageMethodImpl.onComposeNewMessage(...args);
-    },
-    getConversations(...args) {
-        return messagesPageMethodImpl.getConversations(...args);
-    },
-};
-export default { methods: messagesPageStaticMethods };
-</script>
-
 <script setup>
 import { computed, getCurrentInstance, ref, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { useRouter, useRoute } from "vue-router";
@@ -371,7 +343,7 @@ import { useTranslateUi } from "../../js/localeLoader.js";
 import {
     messagesPageStaticMethods as messagesStaticMethodsBridge,
     messagesPageMethodImpl as messagesMethodImplBridge,
-} from "./MessagesPage.vue";
+} from "../../js/messages/messagesPageBridge.js";
 import { useNetworkStore } from "../../js/stores/networkStore";
 import { useConfigStore } from "../../js/stores/configStore";
 import { useUnreadStore } from "../../js/stores/unreadStore";

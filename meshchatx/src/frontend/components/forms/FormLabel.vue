@@ -5,3 +5,7 @@
         <slot />
     </label>
 </template>
+
+<script setup lang="ts">
+defineOptions({ name: "FormLabel" });
+</script>

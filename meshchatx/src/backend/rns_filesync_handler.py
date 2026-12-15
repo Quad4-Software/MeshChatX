@@ -611,7 +611,11 @@ class RnsFilesyncHandler:
         return dest, None
 
     def _finalize_upload(self, dest: str, size: int) -> dict[str, Any]:
-        """Re-verify a written upload stayed jailed, then nudge inventory."""
+        """Re-verify a written upload stayed jailed, refresh inventory, and tell peers.
+
+        Inventory is updated before the directory monitor runs, so the monitor
+        never sees a new file. Connected peers have to be told from here.
+        """
         real = os.path.realpath(dest)
         if not self._is_under_sync_root(real) or not os.path.isfile(real):
             with contextlib.suppress(OSError):
@@ -623,7 +627,19 @@ class RnsFilesyncHandler:
                 os.unlink(dest)
             return err_result("path not allowed")
         self._nudge_inventory(rel)
+        self._tell_peers_file_changed(rel, deleted=False)
         return ok_result(path=rel, size=size)
+
+    def _tell_peers_file_changed(self, rel: str, *, deleted: bool) -> None:
+        if self.service is None:
+            return
+        notify = (
+            self.service._broadcast_deletion
+            if deleted
+            else self.service._broadcast_update
+        )
+        with contextlib.suppress(Exception):
+            notify(rel)
 
     def manager_upload(
         self,
@@ -732,13 +748,14 @@ class RnsFilesyncHandler:
             if rel is None:
                 return err_result("path not allowed")
 
+            removed_file = os.path.isfile(target)
             try:
                 if os.path.isdir(target):
                     try:
                         os.rmdir(target)
                     except OSError:
                         return err_result("directory is not empty")
-                elif os.path.isfile(target):
+                elif removed_file:
                     os.unlink(target)
                 else:
                     return err_result("path not found")
@@ -746,6 +763,8 @@ class RnsFilesyncHandler:
                 return err_result_from(exc)
 
             self._nudge_inventory(rel)
+            if removed_file:
+                self._tell_peers_file_changed(rel, deleted=True)
             return ok_result(path=rel)
 
     def manager_content(self, path: str) -> dict[str, Any]:

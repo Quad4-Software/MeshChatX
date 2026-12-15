@@ -146,14 +146,14 @@ import ToastUtils from "../../js/ToastUtils";
 import { apiPath } from "../../js/constants";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import LxmfUserIcon from "../LxmfUserIcon.vue";
-import LxmfIconEditor, { defaultBotIconDraft } from "../LxmfIconEditor.vue";
+import LxmfIconEditor from "../LxmfIconEditor.vue";
+import { defaultBotIconDraft } from "../lxmfIconDraft";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
 import LxmfConfigFields from "./internal/BotLxmfConfigFields.vue";
-import BotCustomCommandsEditor, {
-    buildCustomPayload,
-    defaultCustomDraft,
-} from "./internal/BotCustomCommandsEditor.vue";
-import BotRrcFields, { buildRrcPayload, defaultRrcDraft } from "./internal/BotRrcFields.vue";
+import BotCustomCommandsEditor from "./internal/BotCustomCommandsEditor.vue";
+import { buildCustomPayload, defaultCustomDraft } from "./internal/botCustomDraft";
+import BotRrcFields from "./internal/BotRrcFields.vue";
+import { buildRrcPayload, defaultRrcDraft } from "./internal/botRrcDraft";
 import { buildLxmfConfigPatch, defaultLxmfConfigDraft } from "./internal/botLxmfConfigForm.js";
 import { useTranslateUi } from "../../js/localeLoader.js";
 

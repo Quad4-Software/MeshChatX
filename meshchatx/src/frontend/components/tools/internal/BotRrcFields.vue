@@ -72,10 +72,6 @@
     </div>
 </template>
 
-<script lang="ts">
-export { buildRrcPayload, defaultRrcDraft, draftFromBotRrc } from "./botRrcDraft";
-</script>
-
 <script setup lang="ts">
 import { computed } from "vue";
 import { defaultRrcDraft, type RrcDraft } from "./botRrcDraft";

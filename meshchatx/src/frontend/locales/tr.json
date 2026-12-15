@@ -359,7 +359,7 @@
         "privacy_subsection_device": "Bu cihaz",
         "privacy_subsection_telemetry": "Ağ telemetrisi",
         "privacy_mode_enabled": "Gizlilik modu (harici HTTP/HTTPS'i engelle)",
-        "privacy_mode_description": "Uygulamadan giden harita karolarını, coğrafi kodlamayı, LibreTranslate'i, aygıt yazılımı indirmelerini ve diğer HTTP/HTTPS isteklerini engeller. Tarayıcının İçerik Güvenlik Politikası yalnızca aynı kökenle sınırlandırılır.",
+        "privacy_mode_description": "Uygulamadan giden harita karolarını, coğrafi kodlamayı, dil paketi indirmelerini, aygıt yazılımı indirmelerini ve diğer HTTP/HTTPS isteklerini engeller. Tarayıcının İçerik Güvenlik Politikası yalnızca aynı kökenle sınırlandırılır.",
         "multi_session_warning_enabled": "Birden çok oturum bağlandığında uyar",
         "multi_session_warning_description": "İki veya daha fazla tarayıcı ya da cihaz localhost veya LAN'ınızın dışından bağlandığında uyarı bildirimi göster.",
         "multi_session_warning": "Birden çok etkin oturum ({count}). Başka bir tarayıcı veya cihaz bu MeshChatX örneğine bağlı.",
@@ -3367,9 +3367,6 @@
         "diagnostics_description": "Erişilebilirlik, yollar, dosya aktarımı, çeviri, belgeler ve donanım yardımcıları.",
         "search_placeholder": "{count} aracı ara",
         "back_to_tools": "Araçlara dön",
-        "beta_badge": "Beta",
-        "alpha_badge": "Alpha",
-        "coming_soon_badge": "Yakında",
         "group": {
             "diagnostics": "Tanılama",
             "transfer": "Aktarım",
@@ -3466,7 +3463,7 @@
         },
         "translator": {
             "title": "Çevirmen",
-            "description": "Metni ağ üzerinden LibreTranslate veya bu cihazda Argos Translate ile çevir."
+            "description": "Yerel olarak içe aktarılmış Bergamot dil paketleriyle metni çevrimdışı çevirin."
         },
         "forwarder": {
             "title": "İletici",
@@ -3601,8 +3598,6 @@
         "message_blocklist": {
             "title": "İleti engelleme listesi",
             "description": "İletileri veya adları paylaşılan engelleme listenizden bir sözcük ya da regex ile eşleştiğinde gönderenleri otomatik uzaklaştır.",
-            "beta_notice_title": "Beta (çalışma devam ediyor)",
-            "beta_notice_body": "Bu araç açana kadar kapalıdır. Sözcükler harf duyarlılığından bağımsız eşleşir. Regex normal desenleri kullanır. Bir şey eşleşirse gönderen hemen uzaklaştırılır. Grubunla paylaşmak için bir liste dışa aktar ya da kendininkini birleştirmek veya değiştirmek için içe aktar.",
             "enable_label": "İleti engelleme listesini etkinleştir",
             "enable_hint": "Devre dışıyken girdiler kaydedilir ancak otomatik uzaklaştırma çalışmaz.",
             "entries_heading": "Engellenen ifadeler",
@@ -4076,10 +4071,6 @@
             "delete_confirm": "Bu mesh sunucusu ve tüm içeriği silinsin mi?",
             "delete_page_confirm": "\"{name}\" sayfası silinsin mi?",
             "delete_file_confirm": "\"{name}\" dosyası silinsin mi?"
-        },
-        "rns_tunnel": {
-            "title": "RNS Tüneli",
-            "description": "IP trafiğini Reticulum bağlantıları üzerinden taşı (geliştirme aşamasında)."
         },
         "rns_filesync": {
             "title": "Dosya Eşitleme",
@@ -5013,7 +5004,7 @@
     },
     "translator": {
         "title": "Çevirmen",
-        "description": "Bir LibreTranslate sunucusu veya yerel Argos Translate aracılığıyla metin çevir.",
+        "description": "Yerel olarak içe aktarılmış Bergamot dil paketleriyle metni çevrimdışı çevirin.",
         "pack_library": "Pack Library",
         "pack_library_description": "Elinizdeki bir paketi ice aktarin veya dil ciftlerini model sunucusundan indirin. Her satir bir cifttir ve her iki yon varsa birlikte gosterilir.",
         "import_pack": "Import pack",

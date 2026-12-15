@@ -829,14 +829,6 @@
     </div>
 </template>
 
-<script>
-let lastSidebarTab = "favourites";
-
-export function _resetNomadSidebarTabForTests() {
-    lastSidebarTab = "favourites";
-}
-</script>
-
 <script setup>
 import { computed, getCurrentInstance, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -858,6 +850,7 @@ import { shouldOpenCustomContextMenu } from "../../js/contextMenuUtils.js";
 import DownloadUtils from "../../js/DownloadUtils";
 import { isUnknownNodeDisplayName } from "../../js/nomadUnknownNodeName.js";
 import { useNomadFavouritesLayout } from "../../js/nomadnet/useNomadFavouritesLayout.js";
+import { getNomadSidebarTab, setNomadSidebarTab } from "../../js/nomadnet/nomadSidebarTabState.js";
 import { loadNomadAnnouncesSort, saveNomadAnnouncesSort } from "../../js/browserLayoutStore.js";
 import { MIN_VIRTUAL_SIDEBAR_ITEMS } from "../../js/sidebarListVirtual.js";
 import SidebarVirtualList from "../SidebarVirtualList.vue";
@@ -945,7 +938,7 @@ const {
     getFavourites: () => props.favourites,
 });
 
-const tab = ref(lastSidebarTab);
+const tab = ref(getNomadSidebarTab());
 const announcesSort = ref(loadNomadAnnouncesSort());
 const mobileUrlInput = ref("");
 const favouritesSelectionMode = ref(false);
@@ -1724,7 +1717,7 @@ watch(
 );
 
 watch(tab, (newTab) => {
-    lastSidebarTab = newTab;
+    setNomadSidebarTab(newTab);
     exitFavouritesSelectionMode();
     exitAnnouncesSelectionMode();
     favouriteBulkMoveMenuOpen.value = false;

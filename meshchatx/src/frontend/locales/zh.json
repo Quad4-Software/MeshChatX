@@ -359,7 +359,7 @@
         "privacy_subsection_device": "本机",
         "privacy_subsection_telemetry": "Mesh 遥测",
         "privacy_mode_enabled": "隐私模式（阻止外部 HTTP/HTTPS）",
-        "privacy_mode_description": "阻止地图瓦片、地理编码、LibreTranslate、固件下载以及应用的其他出站 HTTP/HTTPS 连接。浏览器内容安全策略收紧为仅同源。",
+        "privacy_mode_description": "阻止地图瓦片、地理编码、语言包下载、固件下载以及应用的其他出站 HTTP/HTTPS 连接。浏览器内容安全策略收紧为仅同源。",
         "multi_session_warning_enabled": "多个会话连接时发出警告",
         "multi_session_warning_description": "当两个或更多浏览器或设备同时连接到此 MeshChatX 实例时显示警告提示。",
         "multi_session_warning": "多个活动会话（{count}）。另一个浏览器或设备已连接到此 MeshChatX 实例。",
@@ -3367,9 +3367,6 @@
         "diagnostics_description": "可达性、路径、文件传输、翻译、文档与硬件辅助。",
         "search_placeholder": "搜索 {count} 个工具",
         "back_to_tools": "返回工具",
-        "beta_badge": "Beta",
-        "alpha_badge": "Alpha",
-        "coming_soon_badge": "即将推出",
         "group": {
             "diagnostics": "诊断",
             "transfer": "传输",
@@ -3466,7 +3463,7 @@
         },
         "translator": {
             "title": "笔译员",
-            "description": "通过 LibreTranslate 服务器或本地的 Argos Translate 翻译文本 。"
+            "description": "使用本地导入的 Bergamot 语言包离线翻译文本。"
         },
         "forwarder": {
             "title": "转发器",
@@ -3601,8 +3598,6 @@
         "message_blocklist": {
             "title": "消息黑名单",
             "description": "当发送者的消息或名称与您的共享屏蔽列表中的单词或正则表达式匹配时，自动放逐发送者。",
-            "beta_notice_title": "Beta（开发中）",
-            "beta_notice_body": "此工具默认关闭，直到您启用它。匹配时不区分大小写。正则表达式使用标准模式。如果匹配，发送者将立即被放逐。导出列表与您的群组共享，或导入列表以合并或替换您的列表。",
             "enable_label": "启用消息黑名单",
             "enable_hint": "禁用时，条目会保存但不会自动执行放逐。",
             "entries_heading": "屏蔽短语",
@@ -4076,10 +4071,6 @@
             "delete_confirm": "删除此网格服务器及其全部内容？",
             "delete_page_confirm": "删除页面 \"{name}\"？",
             "delete_file_confirm": "删除文件 \"{name}\"？"
-        },
-        "rns_tunnel": {
-            "title": "RNS 隧道",
-            "description": "IP地道通向Reticulum链接(正在开发)."
         },
         "rns_filesync": {
             "title": "文件同步",
@@ -5013,7 +5004,7 @@
     },
     "translator": {
         "title": "翻译器",
-        "description": "通过 LibreTranslate 服务器或本地 Argos Translate 翻译文本。",
+        "description": "使用本地导入的 Bergamot 语言包离线翻译文本。",
         "pack_library": "Pack Library",
         "pack_library_description": "导入已有的语言包，或从模型服务器下载语言对。每一行是一个语言对，两个方向都存在时会放在一起。",
         "import_pack": "Import pack",

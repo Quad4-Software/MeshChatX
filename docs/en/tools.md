@@ -34,8 +34,8 @@ FileSync uses the bundled rns_filesync package and keeps sync state under the ac
 | ----------------- | ----------------------------------------------- |
 | Propagation nodes | Manage LXMF propagation nodes and sync          |
 | Forwarder         | Configure LXMF forwarding rules between aliases |
-| Sieve filters     | Pattern-based inbound message filtering (beta)  |
-| Message blocklist | Block known unwanted content (beta)             |
+| Sieve filters     | Pattern-based inbound message filtering         |
+| Message blocklist | Block known unwanted content                    |
 | Paper message     | Create or ingest LXMF URIs and QR workflows     |
 | Bots              | Run subprocess LXMF bots from templates         |
 
@@ -61,19 +61,15 @@ Bot templates include echo, note, and reminder starters. They use the bundled lx
 | Tool          | Purpose                                              |
 | ------------- | ---------------------------------------------------- |
 | RNode flasher | Flash or update RNode firmware                       |
-| Translator    | Translate text via Argos Translate or LibreTranslate |
+| Translator    | Translate text on this device with Bergamot language packs |
 
-Translator calls respect **privacy mode**. When privacy mode blocks outbound HTTP, external translation endpoints are not contacted.
+Pack downloads stop while privacy mode is on. Translating text you already have packs for stays on this device.
 
 ## Debugging
 
 | Tool       | Purpose                       |
 | ---------- | ----------------------------- |
 | Debug logs | View backend debug log stream |
-
-## Coming soon
-
-The registry marks **RNS Tunnel** as coming soon. It does not have a route in the current release.
 
 ## Relay chat server
 

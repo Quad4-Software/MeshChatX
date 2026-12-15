@@ -12,7 +12,7 @@
 - Battery: a hidden Messages tab no longer refetches the conversation list or path data on every delivery, and a pending send stops ticking while the tab is hidden. Docs, Bots, the call timer, and the Nomad download clock pause the same way. An active call still polls status once a second.
 - Calls: Android no longer posts a second incoming or missed-call notification while the page is open. Opening the Call page no longer marks missed calls as viewed. Hangup refreshes call status immediately.
 - Map: choosing a search result still works after the search field loses focus.
-- File sync: a newer local file is not replaced by an older peer copy. Monitor and announce interval changes apply while sync is running.
+- File sync: a newer local file is not replaced by an older peer copy. Monitor and announce interval changes apply while sync is running. A file you upload or delete in the shared folder is sent to peers you are already connected to.
 - Relay chat: a hub announce only reschedules a reconnect for the identity you are using. Rejoining saved rooms after connect is staggered.
 - Android: leaving the app does not start the background service when notification permission was denied. Cancelling the microphone or camera sheet does not grant capture.
 - Desktop: a backend that exits before the loading page is ready still shows the startup failure.
@@ -42,6 +42,8 @@
 
 ### Changed
 
+- Translator: the tools list, privacy mode, and the guides describe on-device Bergamot packs. Pack downloads stop while privacy mode is on. Text you already have packs for still translates on this device. The sieve filters guide matches the tools list.
+- Tools: File Sync, Nearby, the translator, and the message blocklist are regular tools. The blocklist stays off until you turn it on. The RNS Tunnel row is gone.
 - Interfaces: the connection screen explains what an interface is, when a restart is required, and what the advanced mode, path, and speed settings do, in plain language. An empty list says to add a connection. A search with no matches says to clear the search. A cancelled send is labeled Cancelled. A paper message that is not added tells you so. First startup no longer calls the wait "network stamps".
 - Development: `task docs:sync` copies the docs into the bundled tree. `task screenshots` is the screenshot capture. The full UI test installs Chromium first. The install guide names Task and the Compose file path. Desktop cross-build tasks are documented from the desktop directory.
 - About: the Monero donation address is updated.

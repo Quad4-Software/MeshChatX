@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: 0BSD
 
 import { onBeforeUnmount, ref, watch, type Ref } from "vue";
-import { NAV_EDIT_HOLD_MS, NAV_EDIT_HOLD_MOVE_PX } from "./appSidebarNavLayout.js";
-import { NAV_EDIT_CLICK_GUARD_MS } from "./appSidebarNavEditHold.js";
+import { NAV_EDIT_CLICK_GUARD_MS, NAV_EDIT_HOLD_MS, NAV_EDIT_HOLD_MOVE_PX } from "./appSidebarNavLayout.js";
 
 export interface UseNavEditHoldOptions {
     isEditing: Ref<boolean>;
@@ -11,8 +10,7 @@ export interface UseNavEditHoldOptions {
 }
 
 /**
- * Composition API port of navEditHoldMixin. Hold-to-edit press detection plus
- * drag-reorder bookkeeping for sidebar nav components.
+ * Hold-to-edit press detection and drag-reorder bookkeeping for sidebar nav.
  */
 export function useNavEditHold(options: UseNavEditHoldOptions) {
     const navHoldArmed = ref(false);

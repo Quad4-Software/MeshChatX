@@ -359,7 +359,7 @@
         "privacy_subsection_device": "이 기기",
         "privacy_subsection_telemetry": "메시 텔레메트리",
         "privacy_mode_enabled": "개인정보 모드(외부 HTTP/HTTPS 차단)",
-        "privacy_mode_description": "앱에서 지도 타일, 지오코딩, LibreTranslate, 펌웨어 다운로드 등 외부로 나가는 HTTP/HTTPS 요청을 차단합니다. 브라우저 콘텐츠 보안 정책(CSP)은 동일 출처만 허용하도록 강화됩니다.",
+        "privacy_mode_description": "앱에서 지도 타일, 지오코딩, 언어 팩 다운로드, 펌웨어 다운로드 등 외부로 나가는 HTTP/HTTPS 요청을 차단합니다. 브라우저 콘텐츠 보안 정책(CSP)은 동일 출처만 허용하도록 강화됩니다.",
         "multi_session_warning_enabled": "여러 세션이 연결되면 경고",
         "multi_session_warning_description": "localhost나 LAN 외부에서 브라우저 또는 기기가 2개 이상 연결되면 경고 토스트를 표시합니다.",
         "multi_session_warning": "활성 세션이 {count}개입니다. 다른 브라우저나 기기가 이 MeshChatX 인스턴스에 연결되어 있습니다.",
@@ -3367,9 +3367,6 @@
         "diagnostics_description": "도달 가능성, 경로, 파일 전송, 번역, 문서, 하드웨어 도우미입니다.",
         "search_placeholder": "도구 {count}개 검색",
         "back_to_tools": "도구로 돌아가기",
-        "beta_badge": "Beta",
-        "alpha_badge": "Alpha",
-        "coming_soon_badge": "곧 공개",
         "group": {
             "diagnostics": "진단",
             "transfer": "전송",
@@ -3466,7 +3463,7 @@
         },
         "translator": {
             "title": "번역기",
-            "description": "네트워크의 LibreTranslate 또는 이 기기의 Argos Translate로 텍스트를 번역합니다."
+            "description": "로컬로 가져온 Bergamot 언어 팩으로 오프라인에서 텍스트를 번역합니다."
         },
         "forwarder": {
             "title": "포워더",
@@ -3601,8 +3598,6 @@
         "message_blocklist": {
             "title": "메시지 차단 목록",
             "description": "메시지나 이름이 공유 차단 목록의 단어 또는 regex와 일치하면 발신자를 자동으로 영구 차단합니다.",
-            "beta_notice_title": "Beta (개발 진행 중)",
-            "beta_notice_body": "이 도구는 직접 켜기 전까지는 꺼져 있습니다. 단어는 대소문자 관계없이 일치합니다. Regex는 일반 패턴을 사용합니다. 일치하는 항목이 있으면 발신자가 즉시 영구 차단됩니다. 목록을 내보내 그룹과 공유하거나, 목록을 가져와 기존 목록과 병합하거나 교체하세요.",
             "enable_label": "메시지 차단 목록 활성화",
             "enable_hint": "비활성화하면 항목은 저장되지만 자동 영구 차단은 실행되지 않습니다.",
             "entries_heading": "차단 문구",
@@ -4076,10 +4071,6 @@
             "delete_confirm": "이 메시 서버와 모든 콘텐츠를 삭제하시겠습니까?",
             "delete_page_confirm": "페이지 \"{name}\"을(를) 삭제하시겠습니까?",
             "delete_file_confirm": "파일 \"{name}\"을(를) 삭제하시겠습니까?"
-        },
-        "rns_tunnel": {
-            "title": "RNS 터널",
-            "description": "Reticulum 링크를 통해 IP 트래픽을 전달합니다 (개발 중)."
         },
         "rns_filesync": {
             "title": "파일 동기화",
@@ -5013,7 +5004,7 @@
     },
     "translator": {
         "title": "번역기",
-        "description": "LibreTranslate 서버 또는 로컬 Argos Translate로 텍스트를 번역합니다.",
+        "description": "로컬로 가져온 Bergamot 언어 팩으로 오프라인에서 텍스트를 번역합니다.",
         "pack_library": "Pack Library",
         "pack_library_description": "가진 팩을 가져오거나 모델 서버에서 언어 쌍을 받습니다. 한 줄이 한 쌍이며, 양쪽 방향이 있으면 함께 표시합니다.",
         "import_pack": "Import pack",

@@ -10,23 +10,6 @@
         />
         <div class="flex-1 overflow-y-auto w-full pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div class="p-3 sm:p-4 md:p-6 max-w-4xl mx-auto w-full space-y-4 min-w-0">
-                <div
-                    class="rounded-xl border border-sem-warning dark:border-sem-warning bg-sem-warning/15 dark:bg-sem-warning/15 px-4 py-3 flex items-start gap-3"
-                >
-                    <MaterialDesignIcon
-                        icon-name="alert-circle-outline"
-                        class="size-5 text-sem-warning shrink-0 mt-0.5"
-                    />
-                    <div class="min-w-0">
-                        <div class="text-sm font-semibold text-sem-warning dark:text-sem-warning">
-                            {{ $t("tools.message_blocklist.beta_notice_title") }}
-                        </div>
-                        <p class="text-xs text-amber-800/90 dark:text-amber-300/90 mt-1 leading-relaxed">
-                            {{ $t("tools.message_blocklist.beta_notice_body") }}
-                        </p>
-                    </div>
-                </div>
-
                 <div class="rounded-xl border border-sem-border bg-sem-surface p-4 space-y-4">
                     <label class="inline-flex items-center gap-3 cursor-pointer">
                         <input

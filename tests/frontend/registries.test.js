@@ -175,7 +175,8 @@ describe("registerCoreContributions", () => {
             }
         }
         for (const entry of CORE_TOOLS_ENTRIES) {
-            if (entry.comingSoon || !entry.route?.name) {
+            if (!entry.route?.name) {
+                missing.push(`tool:${entry.name}->missing route`);
                 continue;
             }
             if (!routeNames.has(entry.route.name)) {

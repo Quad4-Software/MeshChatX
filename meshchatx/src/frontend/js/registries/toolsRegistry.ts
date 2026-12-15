@@ -11,9 +11,6 @@ export interface ToolEntry {
     descriptionKey?: string;
     title?: string;
     description?: string;
-    alpha?: boolean;
-    beta?: boolean;
-    comingSoon?: boolean;
     customClass?: string;
     image?: string;
     imageClass?: string;

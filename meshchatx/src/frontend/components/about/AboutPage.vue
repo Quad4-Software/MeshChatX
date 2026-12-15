@@ -1347,22 +1347,6 @@
     </div>
 </template>
 
-<script>
-export const aboutPageMethodImpl = {
-    scheduleRestoreRelaunch() {},
-    restoreFromSnapshot() {},
-};
-export const aboutPageStaticMethods = {
-    scheduleRestoreRelaunch(...args) {
-        return aboutPageMethodImpl.scheduleRestoreRelaunch(...args);
-    },
-    restoreFromSnapshot(...args) {
-        return aboutPageMethodImpl.restoreFromSnapshot(...args);
-    },
-};
-export default { methods: aboutPageStaticMethods };
-</script>
-
 <script setup>
 import { computed, getCurrentInstance, ref, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { useRoute } from "vue-router";
@@ -1416,7 +1400,7 @@ import {
 import {
     aboutPageStaticMethods as aboutStaticMethodsBridge,
     aboutPageMethodImpl as aboutMethodImplBridge,
-} from "./AboutPage.vue";
+} from "../../js/about/aboutPageBridge.js";
 
 defineOptions({ name: "AboutPage" });
 

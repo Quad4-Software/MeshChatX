@@ -89,7 +89,7 @@ app_security_settings can restrict which client IPs may use the web UI. Combine 
 
 ## Privacy mode
 
-**Privacy mode** blocks outbound HTTP from MeshChatX features that would otherwise call the public internet. Translation and similar tools respect this flag.
+**Privacy mode** blocks outbound HTTP from MeshChatX features that would otherwise call the public internet. Language pack downloads and similar fetches respect this flag. Translating text you already have packs for stays on the device.
 
 Privacy mode does not disable Reticulum mesh traffic. It limits clearnet fetches from the app itself.
 
@@ -103,15 +103,15 @@ MeshChatX traffic stays on your devices except for the following, all of which y
 - **Place search:** the default geocoder is https://geocoder.quad4.io. Change the URL in map settings to another server that uses the same /api and /reverse layout, or run your own. Results are OpenStreetMap data. The map shows © OpenStreetMap contributors.
 - **Raster tiles:** https://tile.openstreetmap.org is available as an alternative basemap through the same setting.
 - **Update checks:** off by default. When enabled they contact github.com release feeds.
-- **Configured services:** OIDC discovery and token requests go to your identity provider, translation calls go to the translation backend you pick, and plugin fetches go to the plugin index you configure.
+- **Configured services:** OIDC discovery and token requests go to your identity provider, language pack downloads go to the model server you set, and plugin fetches go to the plugin index you configure.
 
-Map tiles and geocoding are fetched by the UI itself, so privacy mode does not cover them. For a fully offline map, load an MBTiles or PMTiles archive and point the tile and geocoder URLs at local or self-hosted servers. Privacy mode still blocks the backend-initiated fetches on this page.
+Privacy mode drops the shipped map tile and geocoder hosts from the page policy. A tile or geocoder address you set yourself stays allowed. For a fully offline map, load an MBTiles or PMTiles archive and point those settings at a local server.
 
 ## Linux sandboxing
 
 On Linux, MeshChatX can enable two complementary in-process sandboxes when supported:
 
-- **Landlock** restricts filesystem paths the backend may use. User-local pipx tools (for example Argos Translate under ~/.local) need explicit read and sometimes write roots. See **Linux sandboxing** in Platform guides.
+- **Landlock** restricts filesystem paths the backend may use. User-local programs under ~/.local need explicit read and sometimes write roots. See **Linux sandboxing** in Platform guides.
 - **Seccomp-BPF** installs a syscall denylist (via libseccomp) that blocks kernel-admin and related calls a mesh client does not need.
 
 Both auto-enable when available and fall back to a no-op when the platform, kernel, or libraries cannot support them. Override with:

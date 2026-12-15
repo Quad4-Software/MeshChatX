@@ -75,22 +75,20 @@ describe("ToolsPage.vue", () => {
         expect(wrapper.text()).toContain("common.no_results");
     });
 
-    it("shows no alpha badge on the rnsh and rnx tools", () => {
+    it("shows no maturity badges on graduated or stable core tools", () => {
         const wrapper = mountToolsPage();
-        for (const name of ["rnsh", "rnx"]) {
+        const graduated = ["rns-filesync", "nearby", "translator", "message-blocklist"];
+        for (const name of [...graduated, "rnsh", "rnx"]) {
             const tool = wrapper.vm.tools.find((t) => t.name === name);
             expect(tool?.alpha).toBeFalsy();
+            expect(tool?.beta).toBeFalsy();
+            expect(tool?.comingSoon).toBeFalsy();
         }
-        const rnshRow = wrapper.findAll(".tool-row").find((row) => row.text().includes("tools.rnsh.title"));
-        expect(rnshRow?.text()).not.toContain("tools.alpha_badge");
-    });
-
-    it("shows an alpha badge on the rns-filesync tool", () => {
-        const wrapper = mountToolsPage();
-        const filesync = wrapper.vm.tools.find((tool) => tool.name === "rns-filesync");
-        expect(filesync?.alpha).toBe(true);
-        const filesyncRow = wrapper.findAll(".tool-row").find((row) => row.text().includes("tools.rns_filesync.title"));
-        expect(filesyncRow?.text()).toContain("tools.alpha_badge");
+        const pageText = wrapper.text();
+        expect(pageText).not.toContain("tools.alpha_badge");
+        expect(pageText).not.toContain("tools.beta_badge");
+        expect(pageText).not.toContain("tools.coming_soon_badge");
+        expect(pageText).not.toContain("tools.rns_tunnel.title");
     });
 
     it("collapses and expands a tool group, persisting state", async () => {

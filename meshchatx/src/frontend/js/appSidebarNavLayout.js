@@ -4,6 +4,7 @@ export const APP_SIDEBAR_NAV_LAYOUT_KEY = "meshchatx.sidebar.nav_layout";
 export const DEFAULT_NAV_GROUP_ORDER = ["communicate", "explore", "app", "network"];
 export const NAV_EDIT_HOLD_MS = 500;
 export const NAV_EDIT_HOLD_MOVE_PX = 12;
+export const NAV_EDIT_CLICK_GUARD_MS = 400;
 
 const FORBIDDEN_IDS = new Set(["__proto__", "constructor", "prototype"]);
 

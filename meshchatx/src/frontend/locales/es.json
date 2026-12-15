@@ -359,7 +359,7 @@
         "privacy_subsection_device": "Este dispositivo",
         "privacy_subsection_telemetry": "Telemetría mesh",
         "privacy_mode_enabled": "Modo de privacidad (bloquear HTTP/HTTPS externo)",
-        "privacy_mode_description": "Bloquea teselas de mapa, geocodificación, LibreTranslate, descargas de firmware y otras conexiones HTTP/HTTPS salientes de la app. La política de seguridad de contenido del navegador se restringe solo al mismo origen.",
+        "privacy_mode_description": "Bloquea teselas de mapa, geocodificación, descargas de paquetes de idioma, descargas de firmware y otras conexiones HTTP/HTTPS salientes de la app. La política de seguridad de contenido del navegador se restringe solo al mismo origen.",
         "multi_session_warning_enabled": "Avisar cuando hay varias sesiones conectadas",
         "multi_session_warning_description": "Muestra un aviso cuando dos o más navegadores o dispositivos están conectados a esta instancia de MeshChatX al mismo tiempo.",
         "multi_session_warning": "Varias sesiones activas ({count}). Otro navegador o dispositivo está conectado a esta instancia de MeshChatX.",
@@ -3367,9 +3367,6 @@
         "diagnostics_description": "Alcance, rutas, transferencia de archivos, traducción, docs y hardware.",
         "search_placeholder": "Buscar {count} herramientas",
         "back_to_tools": "Volver a herramientas",
-        "beta_badge": "Beta",
-        "alpha_badge": "Alfa",
-        "coming_soon_badge": "Pronto",
         "group": {
             "diagnostics": "Diagnósticos",
             "transfer": "Transferencia",
@@ -3466,7 +3463,7 @@
         },
         "translator": {
             "title": "Traductor",
-            "description": "Traducir texto a través de un servidor LibreTranslate o Argos Traducir local."
+            "description": "Traduce texto sin conexión con paquetes de idioma Bergamot importados localmente."
         },
         "forwarder": {
             "title": "Reenviador",
@@ -3601,8 +3598,6 @@
         "message_blocklist": {
             "title": "Lista de bloqueo de mensajes",
             "description": "Destierra automáticamente a los remitentes cuando su mensaje o nombre coincide con una palabra o expresión regular de tu lista de bloqueo compartida.",
-            "beta_notice_title": "Beta (trabajo en progreso)",
-            "beta_notice_body": "Esta herramienta está desactivada hasta que la enciendas. Las palabras coinciden sin importar mayúsculas/minúsculas. Las expresiones regulares usan patrones normales. Si algo coincide, el remitente es desterrado de inmediato. Exporta una lista para compartir con tu grupo, o importa una para fusionar o reemplazar la tuya.",
             "enable_label": "Activar lista de bloqueo de mensajes",
             "enable_hint": "Cuando está desactivada, las entradas se guardan pero no se ejecuta ningún destierro automático.",
             "entries_heading": "Frases bloqueadas",
@@ -4076,10 +4071,6 @@
             "delete_confirm": "¿Eliminar este servidor mesh y todo su contenido?",
             "delete_page_confirm": "¿Eliminar la página \"{name}\"?",
             "delete_file_confirm": "¿Eliminar el archivo \"{name}\"?"
-        },
-        "rns_tunnel": {
-            "title": "Tunel RNS",
-            "description": "Tunelización IP sobre los enlaces de Reticulum (en desarrollo)."
         },
         "rns_filesync": {
             "title": "Sincronización de archivos",
@@ -5013,7 +5004,7 @@
     },
     "translator": {
         "title": "Traductor",
-        "description": "Traducir texto a través de un servidor LibreTranslate o Argos Traducir local.",
+        "description": "Traduce texto sin conexión con paquetes de idioma Bergamot importados localmente.",
         "pack_library": "Pack Library",
         "pack_library_description": "Importa un paquete que ya tengas o descarga pares de idiomas desde el servidor de modelos. Cada fila es un par e incluye ambos sentidos cuando existen.",
         "import_pack": "Import pack",

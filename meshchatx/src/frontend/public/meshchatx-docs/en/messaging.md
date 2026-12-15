@@ -59,8 +59,8 @@ Raise inbound costs when you operate a public-facing node. Lower them on trusted
 ## Filtering and blocking
 
 - **Blocked** destinations stop traffic from specific hashes.
-- **Sieve filters** (beta) drop inbound messages by pattern.
-- **Message blocklist** (beta) complements sieve rules for known bad content.
+- **Sieve filters** drop inbound messages by pattern.
+- **Message blocklist** banishes a sender when their message or name matches a phrase you saved. It stays off until you turn it on.
 - **Spam reporting** helps you mark unwanted conversations.
 
 ## Paper messages

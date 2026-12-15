@@ -359,7 +359,7 @@
         "privacy_subsection_device": "このデバイス",
         "privacy_subsection_telemetry": "メッシュテレメトリ",
         "privacy_mode_enabled": "プライバシーモード（外部 HTTP/HTTPS をブロック）",
-        "privacy_mode_description": "地図タイル、ジオコーディング、LibreTranslate、ファームウェアのダウンロードなど、アプリからの外部 HTTP/HTTPS 通信をブロックします。ブラウザのコンテンツセキュリティポリシーは同一オリジンのみに制限されます。",
+        "privacy_mode_description": "地図タイル、ジオコーディング、言語パックのダウンロード、ファームウェアのダウンロードなど、アプリからの外部 HTTP/HTTPS 通信をブロックします。ブラウザのコンテンツセキュリティポリシーは同一オリジンのみに制限されます。",
         "multi_session_warning_enabled": "複数セッション接続時に警告",
         "multi_session_warning_description": "localhost や LAN の外部から 2 台以上のブラウザまたはデバイスが接続したときに、警告トーストを表示します。",
         "multi_session_warning": "アクティブなセッションが複数あります（{count}）。別のブラウザまたはデバイスがこの MeshChatX インスタンスに接続しています。",
@@ -3367,9 +3367,6 @@
         "diagnostics_description": "到達可能性、パス、ファイル転送、翻訳、ドキュメント、ハードウェアヘルパー。",
         "search_placeholder": "{count} 個のツールを検索",
         "back_to_tools": "ツールに戻る",
-        "beta_badge": "Beta",
-        "alpha_badge": "Alpha",
-        "coming_soon_badge": "近日公開",
         "group": {
             "diagnostics": "診断",
             "transfer": "転送",
@@ -3466,7 +3463,7 @@
         },
         "translator": {
             "title": "翻訳ツール",
-            "description": "ネットワーク経由の LibreTranslate またはこのデバイス上の Argos Translate でテキストを翻訳します。"
+            "description": "ローカルにインポートした Bergamot 言語パックで、オフラインでテキストを翻訳します。"
         },
         "forwarder": {
             "title": "フォワーダー",
@@ -3601,8 +3598,6 @@
         "message_blocklist": {
             "title": "メッセージブロックリスト",
             "description": "送信者のメッセージや名前が、共有ブロックリストの単語や regex に一致すると自動で追放します。",
-            "beta_notice_title": "Beta（開発中）",
-            "beta_notice_body": "このツールは有効にするまで動作しません。単語の一致は大文字小文字を区別しません。regex は通常のパターンを使います。一致すると、送信者は即座に追放されます。リストをエクスポートしてグループと共有したり、インポートして自分のリストに結合または置換したりできます。",
             "enable_label": "メッセージブロックリストを有効化",
             "enable_hint": "無効な場合、エントリは保存されますが自動追放は実行されません。",
             "entries_heading": "ブロック中のフレーズ",
@@ -4076,10 +4071,6 @@
             "delete_confirm": "このメッシュサーバーとそのすべての内容を削除しますか？",
             "delete_page_confirm": "ページ「{name}」を削除しますか？",
             "delete_file_confirm": "ファイル「{name}」を削除しますか？"
-        },
-        "rns_tunnel": {
-            "title": "RNS トンネル",
-            "description": "IP トラフィックを Reticulum リンク上で運びます（開発中）。"
         },
         "rns_filesync": {
             "title": "ファイル同期",
@@ -5013,7 +5004,7 @@
     },
     "translator": {
         "title": "翻訳ツール",
-        "description": "LibreTranslateサーバーまたはローカルのArgos Translateでテキストを翻訳します。",
+        "description": "ローカルにインポートした Bergamot 言語パックで、オフラインでテキストを翻訳します。",
         "pack_library": "Pack Library",
         "pack_library_description": "手元のパックを読み込むか、モデルサーバから言語ペアを入手します。1行が1つの言語ペアで、両方向がある場合はまとめて表示します。",
         "import_pack": "Import pack",

@@ -60,10 +60,6 @@
     </div>
 </template>
 
-<script lang="ts">
-export { buildCustomPayload, defaultCustomDraft, draftFromBotCustom } from "./botCustomDraft";
-</script>
-
 <script setup lang="ts">
 import { computed } from "vue";
 import MaterialDesignIcon from "../../MaterialDesignIcon.vue";

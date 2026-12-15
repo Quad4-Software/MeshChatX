@@ -4,7 +4,7 @@ import { createI18n } from "vue-i18n";
 import AppSidebarNav from "../../meshchatx/src/frontend/components/layout/AppSidebarNav.vue";
 import AppSidebarClassicNav from "../../meshchatx/src/frontend/components/layout/AppSidebarClassicNav.vue";
 import { NAV_EDIT_HOLD_MS } from "../../meshchatx/src/frontend/js/appSidebarNavLayout.js";
-import { NAV_EDIT_CLICK_GUARD_MS } from "../../meshchatx/src/frontend/js/appSidebarNavEditHold.js";
+import { NAV_EDIT_CLICK_GUARD_MS } from "../../meshchatx/src/frontend/js/appSidebarNavLayout.js";
 import en from "../../meshchatx/src/frontend/locales/en.json";
 
 const i18n = createI18n({

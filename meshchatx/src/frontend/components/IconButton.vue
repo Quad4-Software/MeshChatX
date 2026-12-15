@@ -8,3 +8,7 @@
         <slot />
     </button>
 </template>
+
+<script setup lang="ts">
+defineOptions({ name: "IconButton" });
+</script>

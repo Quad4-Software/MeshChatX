@@ -30,6 +30,7 @@ describe("filesync packaging contracts", () => {
         expect(tools).toContain('route: { name: "rns-filesync" }');
         const block = tools.slice(tools.indexOf('name: "rns-filesync"'), tools.indexOf('name: "rnsh"'));
         expect(block).not.toContain("comingSoon");
-        expect(block).toContain("alpha: true");
+        expect(block).not.toContain("alpha: true");
+        expect(block).not.toContain("beta: true");
     });
 });

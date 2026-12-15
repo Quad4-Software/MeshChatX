@@ -363,7 +363,7 @@
         "privacy_subsection_device": "This device",
         "privacy_subsection_telemetry": "LXMF telemetry",
         "privacy_mode_enabled": "Privacy mode (block external HTTP/HTTPS)",
-        "privacy_mode_description": "Blocks map tiles, geocoding, LibreTranslate, firmware downloads, and other outbound HTTP/HTTPS from the app. The browser Content Security Policy is tightened to same-origin only.",
+        "privacy_mode_description": "Blocks map tiles, geocoding, language pack downloads, firmware downloads, and other outbound HTTP/HTTPS from the app. The browser Content Security Policy is tightened to same-origin only.",
         "multi_session_warning_enabled": "Warn when multiple sessions are connected",
         "multi_session_warning_description": "Show a warning toast when two or more browsers or devices are connected from outside localhost or your LAN.",
         "multi_session_warning": "Multiple active sessions ({count}). Another browser or device is connected to this MeshChatX instance.",
@@ -3367,9 +3367,6 @@
         "diagnostics_description": "Reachability, paths, file transfer, translation, docs, and hardware helpers.",
         "search_placeholder": "Search {count} tools",
         "back_to_tools": "Back to tools",
-        "beta_badge": "Beta",
-        "alpha_badge": "Alpha",
-        "coming_soon_badge": "Soon",
         "group": {
             "diagnostics": "Diagnostics",
             "transfer": "Transfer",
@@ -3466,7 +3463,7 @@
         },
         "translator": {
             "title": "Translator",
-            "description": "Translate text with LibreTranslate over the network or Argos Translate on this device."
+            "description": "Translate text offline with locally imported Bergamot language packs."
         },
         "forwarder": {
             "title": "Forwarder",
@@ -3601,8 +3598,6 @@
         "message_blocklist": {
             "title": "Message blocklist",
             "description": "Auto-banish senders when their message or name matches a word or regex from your shared blocklist.",
-            "beta_notice_title": "Beta (work in progress)",
-            "beta_notice_body": "This tool is off until you turn it on. Words match regardless of case. Regex uses normal patterns. If something matches, the sender gets banished right away. Export a list to share with your group, or import one to merge or replace yours.",
             "enable_label": "Enable message blocklist",
             "enable_hint": "When disabled, entries are saved but no automatic banish runs.",
             "entries_heading": "Blocked phrases",
@@ -4076,10 +4071,6 @@
             "delete_confirm": "Delete this mesh server and all its content?",
             "delete_page_confirm": "Delete page \"{name}\"?",
             "delete_file_confirm": "Delete file \"{name}\"?"
-        },
-        "rns_tunnel": {
-            "title": "RNS Tunnel",
-            "description": "Carry IP traffic over Reticulum links (in development)."
         },
         "rns_filesync": {
             "title": "File Sync",
