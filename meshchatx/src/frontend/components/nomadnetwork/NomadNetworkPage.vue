@@ -5439,6 +5439,7 @@ defineExpose({
     toggleFavouriteFromContext,
     toggleIdentifyOnConnect,
     hasNomadBackTarget,
+    isFavourite,
     loadPreviousNodePage,
     updateNodeFromAnnounce,
     beforeRouteLeave,

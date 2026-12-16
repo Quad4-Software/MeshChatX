@@ -308,7 +308,7 @@ const contextMenuCanFavourite = computed(() => {
 const contextMenuIsFavourite = computed(() => {
     const page = contextPageRef.value;
     const hash = page?.selectedNode?.destination_hash;
-    return hash ? page.isFavourite(hash) : false;
+    return hash && typeof page.isFavourite === "function" ? page.isFavourite(hash) : false;
 });
 
 const contextMenuCanDownloadPage = computed(() => {

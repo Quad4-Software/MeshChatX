@@ -84,6 +84,43 @@ function templateRefs(source) {
     return [...source.matchAll(pattern)].map((match) => ({ tag: match[1], refName: match[2] }));
 }
 
+const RECEIVER_DENY = new Set(
+    `Utils window document console Math JSON Object Array Promise Date String Number Boolean
+    router route props emit api axios i18n store localStorage sessionStorage history location
+    navigator URL URLSearchParams Intl Reflect crypto performance queueMicrotask
+    setTimeout clearTimeout setInterval clearInterval requestAnimationFrame cancelAnimationFrame
+    GlobalEmitter ToastUtils DialogUtils DownloadUtils NotificationUtils DesktopUtils
+    WebSocketConnection configStore networkStore unreadStore`
+        .split(/\s+/)
+        .filter(Boolean)
+);
+
+function setupFunctionNames(source) {
+    const names = new Set();
+    const patterns = [
+        /(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/g,
+        /const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/g,
+    ];
+    for (const pattern of patterns) {
+        for (const match of source.matchAll(pattern)) {
+            names.add(match[1]);
+        }
+    }
+    return names;
+}
+
+function childMethodCalls(source, method) {
+    const escaped = method.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(`(?:^|[^\\w$.])([A-Za-z_$][\\w$]*)\\s*(?:\\?\\.\\s*)?\\.${escaped}\\s*\\(`, "g");
+    const receivers = [];
+    for (const match of source.matchAll(pattern)) {
+        if (!RECEIVER_DENY.has(match[1])) {
+            receivers.push(match[1]);
+        }
+    }
+    return receivers;
+}
+
 function directRefMethodCalls(source, refName) {
     const escaped = refName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const patterns = [
@@ -126,6 +163,35 @@ describe("script setup template ref expose contracts", () => {
                             `${path.relative(process.cwd(), parentFile)} calls ${method} through ref ${refName}, but ${path.relative(process.cwd(), childFile)} does not expose it`
                         );
                     }
+                }
+            }
+        }
+        expect(mismatches).toEqual([]);
+    });
+
+    it("exposes setup functions a parent calls on a child instance", () => {
+        const mismatches = [];
+        const sources = new Map(vueFiles(frontendRoot).map((file) => [file, readFileSync(file, "utf8")]));
+        for (const [parentFile, source] of sources) {
+            const imports = vueImports(source);
+            for (const specifier of imports.values()) {
+                const childFile = resolveVueImport(parentFile, specifier);
+                const childSource = sources.get(childFile);
+                if (!childSource || !scriptSetup(childSource)) {
+                    continue;
+                }
+                const exposed = exposedMembers(childSource);
+                for (const method of setupFunctionNames(childSource)) {
+                    if (exposed.has(method) || method.length < 8) {
+                        continue;
+                    }
+                    const receivers = childMethodCalls(source, method);
+                    if (receivers.length === 0) {
+                        continue;
+                    }
+                    mismatches.push(
+                        `${path.relative(process.cwd(), parentFile)} calls ${method} on ${receivers.join(", ")}, but ${path.relative(process.cwd(), childFile)} does not expose it`
+                    );
                 }
             }
         }

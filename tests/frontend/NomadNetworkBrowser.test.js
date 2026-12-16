@@ -633,6 +633,23 @@ describe("NomadNetworkBrowser.vue", () => {
             expect(wrapper.vm.contextMenu.show).toBe(false);
         });
 
+        it("reads favourite state from the page without throwing during render", () => {
+            const wrapper = mountBrowser();
+            const tabId = wrapper.vm.tabs[0].id;
+            const hash = "e".repeat(32);
+            wrapper.vm.pageRefs[tabId] = {
+                selectedNode: { destination_hash: hash },
+                isFavourite: (value) => value === hash,
+            };
+            expect(wrapper.vm.contextMenuIsFavourite).toBe(true);
+
+            wrapper.vm.pageRefs[tabId] = {
+                selectedNode: { destination_hash: hash },
+                isFavourite: true,
+            };
+            expect(wrapper.vm.contextMenuIsFavourite).toBe(false);
+        });
+
         it("onContextFavorite delegates to page toggleFavouriteFromContext", async () => {
             const wrapper = mountBrowser();
             const tabId = wrapper.vm.tabs[0].id;

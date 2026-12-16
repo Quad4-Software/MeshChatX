@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- Nomad Network: opening the browser no longer crashes while a tab checks whether the node is a favourite.
 - Other languages include the new interface and message strings, and an active call still checks status every second when the live connection is up.
 - Battery: a hidden Messages tab no longer refetches the conversation list or path data on every delivery, and a pending send stops ticking while the tab is hidden. Docs, Bots, the call timer, and the Nomad download clock pause the same way. An active call still polls status once a second.
 - Battery: Relay bots, Debug logs, and Nearby NFC and Aware status stop asking the backend while the tab is hidden, and refresh once when you come back.
