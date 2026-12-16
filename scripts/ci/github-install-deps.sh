@@ -269,9 +269,18 @@ WRAPPER
             # install then fails with "Unable to locate package". Fall back to
             # the user-space syslibs below instead of aborting the job.
             # A mirror the egress policy drops never answers, and apt will
-            # wait on each index until the job is cancelled. Cap that wait
-            # so the syslibs fallback still runs. Later apt steps in the
-            # same job pick up the same limits.
+            # wait on each index until the job is cancelled. GitHub images
+            # sometimes use a regional EC2 mirror. Point those entries at
+            # the Azure mirror the allow list already permits, and cap the
+            # wait so a dead mirror still falls back to syslibs. Later apt
+            # steps in the same job pick up the same limits.
+            for apt_file in /etc/apt/sources.list /etc/apt/apt-mirrors.txt \
+                /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do
+                [[ -f "${apt_file}" ]] || continue
+                run_priv sed -i \
+                    -e 's#https\?://[^[:space:]]*archive\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#g' \
+                    "${apt_file}"
+            done
             run_priv tee /etc/apt/apt.conf.d/99-meshchatx-ci-timeout >/dev/null <<'EOF'
 Acquire::http::Timeout "20";
 Acquire::https::Timeout "20";
