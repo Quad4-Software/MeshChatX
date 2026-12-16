@@ -268,6 +268,15 @@ WRAPPER
             # sync) makes apt update succeed with empty package lists and the
             # install then fails with "Unable to locate package". Fall back to
             # the user-space syslibs below instead of aborting the job.
+            # A mirror the egress policy drops never answers, and apt will
+            # wait on each index until the job is cancelled. Cap that wait
+            # so the syslibs fallback still runs. Later apt steps in the
+            # same job pick up the same limits.
+            run_priv tee /etc/apt/apt.conf.d/99-meshchatx-ci-timeout >/dev/null <<'EOF'
+Acquire::http::Timeout "20";
+Acquire::https::Timeout "20";
+Acquire::Retries "2";
+EOF
             if run_priv apt-get update -y \
                 && run_priv apt-get install -y libopus0 libogg0 libcodec2-dev; then
                 MESHCHATX_LINUX_CODEC2="system"
