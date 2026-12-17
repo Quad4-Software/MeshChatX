@@ -127,3 +127,9 @@ export function getMdiIconPath(iconName) {
     const key = resolveMdiIconKey(iconName);
     return mdi[key] || mdi.mdiHelpCircleOutline || mdi.mdiProgressQuestion || "";
 }
+
+export function getMdiPath(iconName) {
+    if (!iconName) return null;
+    const path = getMdiIconPath(iconName);
+    return path || null;
+}
