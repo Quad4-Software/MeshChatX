@@ -109,1006 +109,103 @@
                 </div>
             </div>
 
-            <!-- conversations -->
-            <div
-                v-if="tab === 'conversations'"
-                :class="[
-                    'relative flex-1 flex flex-col bg-sem-canvas border-sem-border overflow-hidden min-h-0',
-                    edgeBorderClass,
-                ]"
-                @dragenter.prevent="onMessagesImportDragEnter"
-                @dragover.prevent="onMessagesImportDragOver"
-                @dragleave="onMessagesImportDragLeave"
-                @drop.prevent="onMessagesImportDrop"
-            >
-                <!-- Folders Section -->
-                <div class="border-b border-sem-border bg-sem-canvas">
-                    <div
-                        class="flex cursor-pointer items-center justify-between px-3 py-2 transition-colors hover:bg-sem-surface-muted"
-                        @click="foldersExpanded = !foldersExpanded"
-                    >
-                        <div class="flex items-center gap-2">
-                            <MaterialDesignIcon
-                                :icon-name="foldersExpanded ? 'chevron-down' : 'chevron-right'"
-                                class="size-4 text-sem-fg-muted"
-                            />
-                            <span class="text-xs font-medium text-sem-fg-muted">
-                                {{ $t("messages.folders") }}
-                            </span>
-                        </div>
-                        <div class="flex gap-1" @click.stop>
-                            <button
-                                type="button"
-                                class="p-1 text-sem-fg-muted hover:text-sem-info hover:bg-sem-surface-muted/50 rounded-lg transition-colors"
-                                :title="$t('messages.create_folder')"
-                                @click="createFolder"
-                            >
-                                <MaterialDesignIcon icon-name="folder-plus-outline" class="size-4" />
-                            </button>
-                            <div class="relative">
-                                <button
-                                    type="button"
-                                    class="p-1 text-sem-fg-muted hover:text-sem-fg hover:bg-sem-surface-muted/50 rounded-lg transition-colors"
-                                    @click="folderMenu.show = !folderMenu.show"
-                                >
-                                    <MaterialDesignIcon icon-name="dots-vertical" class="size-4" />
-                                </button>
-                                <div
-                                    v-if="folderMenu.show"
-                                    v-click-outside="{ handler: () => (folderMenu.show = false), capture: true }"
-                                    class="absolute right-0 top-full mt-1 z-60 animate-in fade-in zoom-in duration-100"
-                                >
-                                    <div
-                                        class="dropdown-caret pointer-events-none absolute -top-[4px] right-3 border-t border-l border-sem-border"
-                                        aria-hidden="true"
-                                    ></div>
-                                    <div
-                                        class="min-w-[160px] bg-sem-surface rounded-xl shadow-xl border border-sem-border py-1 overflow-hidden"
-                                    >
-                                        <button
-                                            type="button"
-                                            class="w-full flex items-center gap-2 px-3 py-2 text-sm text-sem-fg-muted hover:bg-sem-surface-muted transition-colors"
-                                            @click="
-                                                $emit('export-folders');
-                                                folderMenu.show = false;
-                                            "
-                                        >
-                                            <MaterialDesignIcon icon-name="export" class="size-4" />
-                                            <span>{{ $t("messages.export_folders") }}</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="w-full flex items-center gap-2 px-3 py-2 text-sm text-sem-fg-muted hover:bg-sem-surface-muted transition-colors"
-                                            @click="
-                                                $emit('import-folders');
-                                                folderMenu.show = false;
-                                            "
-                                        >
-                                            <MaterialDesignIcon icon-name="import" class="size-4" />
-                                            <span>{{ $t("messages.import_folders") }}</span>
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div
-                        v-if="foldersExpanded"
-                        class="flex flex-col max-h-48 overflow-y-auto overscroll-y-contain pb-1"
-                    >
-                        <div
-                            class="px-3 py-1.5 flex items-center gap-2 cursor-pointer transition-colors text-sm"
-                            :class="[
-                                selectedFolderId === null
-                                    ? 'bg-sem-surface-muted text-sem-accent font-semibold'
-                                    : 'text-sem-fg-muted hover:bg-sem-surface-muted',
-                                dragOverFolderId === 'all'
-                                    ? 'ring-2 ring-sem-accent ring-inset bg-sem-surface-muted'
-                                    : '',
-                            ]"
-                            @click="$emit('folder-click', null)"
-                            @dragover="onDragOver($event, 'all')"
-                            @dragleave="onDragLeave"
-                            @drop="onDropOnFolder($event, null)"
-                        >
-                            <MaterialDesignIcon icon-name="inbox-outline" class="size-4" />
-                            <span class="truncate flex-1">{{ $t("messages.all_messages") }}</span>
-                        </div>
-                        <div
-                            class="px-3 py-1.5 flex items-center gap-2 cursor-pointer transition-colors text-sm"
-                            :class="[
-                                selectedFolderId === 0
-                                    ? 'bg-sem-surface-muted text-sem-accent font-semibold'
-                                    : 'text-sem-fg-muted hover:bg-sem-surface-muted',
-                                dragOverFolderId === 0 ? 'ring-2 ring-sem-accent ring-inset bg-sem-surface-muted' : '',
-                            ]"
-                            @click="$emit('folder-click', 0)"
-                            @dragover="onDragOver($event, 0)"
-                            @dragleave="onDragLeave"
-                            @drop="onDropOnFolder($event, 0)"
-                        >
-                            <MaterialDesignIcon icon-name="folder-outline" class="size-4" />
-                            <span class="truncate flex-1">{{ $t("messages.uncategorized") }}</span>
-                        </div>
-                        <div
-                            v-for="folder in folders"
-                            :key="folder.id"
-                            class="group px-3 py-1.5 flex items-center gap-2 cursor-pointer transition-colors text-sm"
-                            :class="[
-                                selectedFolderId === folder.id
-                                    ? 'bg-sem-surface-muted text-sem-accent font-semibold'
-                                    : 'text-sem-fg-muted hover:bg-sem-surface-muted',
-                                dragOverFolderId === folder.id
-                                    ? 'ring-2 ring-sem-accent ring-inset bg-sem-surface-muted'
-                                    : '',
-                            ]"
-                            @click="$emit('folder-click', folder.id)"
-                            @dragover="onDragOver($event, folder.id)"
-                            @dragleave="onDragLeave"
-                            @drop="onDropOnFolder($event, folder.id)"
-                        >
-                            <MaterialDesignIcon icon-name="folder" class="size-4" />
-                            <span class="truncate flex-1">{{ folder.name }}</span>
-                            <div class="hidden group-hover:flex items-center gap-0.5">
-                                <button
-                                    type="button"
-                                    class="p-1 hover:text-sem-accent hover:bg-sem-surface-muted rounded-lg transition-colors"
-                                    @click.stop="renameFolder(folder)"
-                                >
-                                    <MaterialDesignIcon icon-name="pencil-outline" class="size-3.5" />
-                                </button>
-                                <button
-                                    type="button"
-                                    class="p-1 hover:text-sem-danger hover:bg-sem-surface-muted rounded-lg transition-colors"
-                                    @click.stop="deleteFolder(folder)"
-                                >
-                                    <MaterialDesignIcon icon-name="trash-can-outline" class="size-3.5" />
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+            <MessagesSidebarConversationList
+                v-model:tab="tab"
+                v-model:folders-expanded="foldersExpanded"
+                :edge-border-class="edgeBorderClass"
+                :on-messages-import-drag-enter="onMessagesImportDragEnter"
+                :on-messages-import-drag-over="onMessagesImportDragOver"
+                :on-messages-import-drag-leave="onMessagesImportDragLeave"
+                :on-messages-import-drop="onMessagesImportDrop"
+                :folder-menu="folderMenu"
+                :folders="folders"
+                :selected-folder-id="selectedFolderId"
+                :drag-over-folder-id="dragOverFolderId"
+                :create-folder="createFolder"
+                :rename-folder="renameFolder"
+                :delete-folder="deleteFolder"
+                :on-drag-over="onDragOver"
+                :on-drag-leave="onDragLeave"
+                :on-drop-on-folder="onDropOnFolder"
+                @export-folders="emit('export-folders')"
+                @import-folders="emit('import-folders')"
+                @folder-click="emit('folder-click', $event)"
+                :network-ready="networkReady"
+                :enabled-interfaces-count="enabledInterfacesCount"
+                :conversations="conversations"
+                :is-filter-active="isFilterActive"
+                :conversation-search-term="conversationSearchTerm"
+                :on-conversation-search-input="onConversationSearchInput"
+                :active-conversation-filter-ids="activeConversationFilterIds"
+                :on-sidebar-filter-toggle="onSidebarFilterToggle"
+                :on-sidebar-defs-changed="onSidebarDefsChanged"
+                :selection-mode="selectionMode"
+                :toggle-selection-mode="toggleSelectionMode"
+                :all-selected="allSelected"
+                :toggle-select-all="toggleSelectAll"
+                :selected-hashes="selectedHashes"
+                :bulk-mark-as-read="bulkMarkAsRead"
+                :bulk-delete="bulkDelete"
+                :move-menu="moveMenu"
+                :move-selected-to-folder="moveSelectedToFolder"
+                :is-loading="isLoading"
+                :displayed-conversations="displayedConversations"
+                :on-conversations-scroll="onConversationsScroll"
+                :selected-destination-hash="selectedDestinationHash"
+                :is-blocked="isBlocked"
+                :pinned-set="pinnedSet"
+                :time-ago-tick="timeAgoTick"
+                :is-right-sidebar="isRightSidebar"
+                :selection-edge-border-class="selectionEdgeBorderClass"
+                :on-conversation-row-activate="onConversationRowActivate"
+                :on-conversation-hover="onConversationHover"
+                :on-conversation-touch-start="onConversationTouchStart"
+                :on-conversation-touch-move="onConversationTouchMove"
+                :on-conversation-touch-end="onConversationTouchEnd"
+                :on-right-click="onRightClick"
+                :on-drag-start="onDragStart"
+                :on-drag-end="onDragEnd"
+                :toggle-select-conversation="toggleSelectConversation"
+                :message-icon-style="messageIconStyle"
+                :format-time-ago="formatTimeAgo"
+                :strip-markdown="stripMarkdown"
+                :context-menu="contextMenu"
+                :mark-all-as-read="markAllAsRead"
+                :is-context-target-pinned="isContextTargetPinned"
+                :toggle-pin-from-context-menu="togglePinFromContextMenu"
+                :open-in-split-from-context-menu="openInSplitFromContextMenu"
+                :copy-lxmf-from-context-menu="copyLxmfFromContextMenu"
+                :context-menu-ingest-paper-message="contextMenuIngestPaperMessage"
+                :lift-banishment-from-conversation-menu="liftBanishmentFromConversationMenu"
+                :toggle-telemetry-trust="toggleTelemetryTrust"
+                :is-loading-more="isLoadingMore"
+                :show-my-qr="showMyQr"
+                :message-import-drag-over="messageImportDragOver"
+            />
 
-                <div
-                    v-if="networkReady && enabledInterfacesCount === 0"
-                    class="mx-2 my-1 flex items-center gap-2 rounded-lg border border-sem-warning/40 bg-sem-warning/10 px-3 py-2 text-xs text-sem-fg"
-                    data-testid="no-interfaces-banner"
-                >
-                    <MaterialDesignIcon icon-name="alert-outline" class="size-4 shrink-0 text-sem-warning" />
-                    <span class="min-w-0 flex-1">{{ $t("messages.no_interfaces_warning") }}</span>
-                    <RouterLink :to="{ name: 'interfaces' }" class="primary-chip shrink-0 text-xs">
-                        {{ $t("app.open_interfaces") }}
-                    </RouterLink>
-                </div>
-
-                <!-- search + filters -->
-                <div
-                    v-if="conversations.length > 0 || isFilterActive"
-                    class="p-1 border-b border-sem-border space-y-1.5"
-                >
-                    <SearchInput
-                        :model-value="conversationSearchTerm"
-                        :placeholder="$t('messages.search_placeholder', { count: conversations.length })"
-                        compact
-                        @update:model-value="onConversationSearchInput"
-                    />
-                    <SidebarFilterBar
-                        context="conversations"
-                        :active="activeConversationFilterIds"
-                        @toggle="onSidebarFilterToggle"
-                        @defs-changed="onSidebarDefsChanged"
-                    >
-                        <template #leading>
-                            <button
-                                type="button"
-                                class="p-1 mr-1 text-sem-fg-muted hover:text-sem-accent transition-colors"
-                                :title="$t('nomadnet.sidebar_selection_mode')"
-                                :class="{ 'text-sem-accent ': selectionMode }"
-                                @click="toggleSelectionMode"
-                            >
-                                <MaterialDesignIcon icon-name="checkbox-multiple-marked-outline" class="size-5" />
-                            </button>
-                        </template>
-                    </SidebarFilterBar>
-                    <div
-                        v-if="selectionMode"
-                        class="flex items-center justify-between px-2 py-1 bg-sem-surface-muted rounded-lg"
-                    >
-                        <div class="flex items-center gap-2">
-                            <input
-                                type="checkbox"
-                                :checked="allSelected"
-                                class="rounded-sm border-sem-border text-sem-accent focus:ring-sem-focus"
-                                @change="toggleSelectAll"
-                            />
-                            <span class="text-xs font-semibold text-sem-fg">
-                                {{ $t("messages.bulk_selected_count", { count: selectedHashes.size }) }}
-                            </span>
-                        </div>
-                        <div class="flex gap-2">
-                            <button
-                                type="button"
-                                class="text-xs font-bold text-sem-accent hover:underline"
-                                @click="bulkMarkAsRead"
-                            >
-                                {{ $t("messages.mark_as_read") }}
-                            </button>
-                            <button
-                                type="button"
-                                class="text-xs font-medium text-sem-danger hover:underline"
-                                @click="bulkDelete"
-                            >
-                                {{ $t("common.delete") }}
-                            </button>
-                            <div class="relative">
-                                <button
-                                    type="button"
-                                    class="text-xs font-bold text-sem-accent hover:underline"
-                                    @click="moveMenu.show = !moveMenu.show"
-                                >
-                                    {{ $t("messages.move_to") }}
-                                </button>
-                                <div
-                                    v-if="moveMenu.show"
-                                    v-click-outside="{ handler: () => (moveMenu.show = false), capture: true }"
-                                    class="absolute right-0 top-full mt-1 z-60 animate-in fade-in zoom-in duration-100"
-                                >
-                                    <div
-                                        class="dropdown-caret pointer-events-none absolute -top-[4px] right-3 border-t border-l border-sem-border"
-                                        aria-hidden="true"
-                                    ></div>
-                                    <div
-                                        class="min-w-[160px] bg-sem-surface rounded-xl shadow-xl border border-sem-border py-1 overflow-hidden"
-                                    >
-                                        <button
-                                            type="button"
-                                            class="w-full text-left px-3 py-2 text-sm text-sem-fg-muted hover:bg-sem-surface-muted transition-colors"
-                                            @click="moveSelectedToFolder(null)"
-                                        >
-                                            {{ $t("messages.uncategorized") }}
-                                        </button>
-                                        <button
-                                            v-for="folder in folders"
-                                            :key="folder.id"
-                                            type="button"
-                                            class="w-full text-left px-3 py-2 text-sm text-sem-fg-muted hover:bg-sem-surface-muted transition-colors"
-                                            @click="moveSelectedToFolder(folder.id)"
-                                        >
-                                            {{ folder.name }}
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- conversations -->
-                <div class="flex h-full min-h-0">
-                    <div v-if="isLoading" class="w-full p-3 space-y-3">
-                        <div v-for="n in 6" :key="'conv-skel-' + n" class="flex items-center gap-3">
-                            <Skeleton variant="avatar" />
-                            <div class="flex-1 space-y-2 min-w-0">
-                                <Skeleton variant="line" root-class="w-2/3" />
-                                <Skeleton variant="line" root-class="w-1/2 h-2" />
-                            </div>
-                        </div>
-                        <LoadingState :message="$t('messages.loading_conversations')" root-class="py-4" />
-                    </div>
-                    <div v-else-if="displayedConversations.length > 0" class="w-full h-full min-h-0">
-                        <SidebarVirtualList
-                            v-if="displayedConversations.length >= MIN_VIRTUAL_SIDEBAR_ITEMS"
-                            class="h-full"
-                            :items="displayedConversations"
-                            :item-key="(item) => item.destination_hash"
-                            @scroll="onConversationsScroll"
-                        >
-                            <template #item="{ item: conversation }">
-                                <div
-                                    v-memo="[
-                                        conversation.destination_hash,
-                                        conversation.updated_at,
-                                        conversation.is_unread,
-                                        conversation.failed_messages_count,
-                                        selectedDestinationHash === conversation.destination_hash,
-                                        configStore.config.banished_effect_enabled &&
-                                            isBlocked(conversation.destination_hash),
-                                        selectionMode,
-                                        selectedHashes.has(conversation.destination_hash),
-                                        pinnedSet.has(conversation.destination_hash),
-                                        timeAgoTick,
-                                        isRightSidebar,
-                                    ]"
-                                    :class="[
-                                        'flex cursor-pointer px-2 py-2 relative group conversation-item',
-                                        selectionEdgeBorderClass,
-                                        conversation.destination_hash === selectedDestinationHash
-                                            ? 'bg-sem-accent/10 border-sem-accent'
-                                            : 'bg-sem-surface border-transparent hover:bg-sem-surface-muted/80',
-                                        selectedHashes.has(conversation.destination_hash)
-                                            ? 'bg-sem-surface-muted/80'
-                                            : '',
-                                    ]"
-                                    draggable="true"
-                                    @click="onConversationRowActivate(conversation)"
-                                    @mouseenter="onConversationHover(conversation)"
-                                    @focusin="onConversationHover(conversation)"
-                                    @touchstart.passive="onConversationTouchStart($event, conversation)"
-                                    @touchmove="onConversationTouchMove"
-                                    @touchend="onConversationTouchEnd"
-                                    @touchcancel="onConversationTouchEnd"
-                                    @contextmenu="onRightClick($event, conversation.destination_hash)"
-                                    @dragstart="onDragStart($event, conversation.destination_hash)"
-                                    @dragend="onDragEnd"
-                                >
-                                    <!-- Selection Checkbox -->
-                                    <div v-if="selectionMode" class="my-auto mr-3 px-1">
-                                        <input
-                                            type="checkbox"
-                                            :checked="selectedHashes.has(conversation.destination_hash)"
-                                            class="rounded-sm border-sem-border text-sem-accent focus:ring-sem-focus"
-                                            @click.stop
-                                            @change="toggleSelectConversation(conversation.destination_hash)"
-                                        />
-                                    </div>
-
-                                    <!-- banished overlay -->
-                                    <div
-                                        v-if="
-                                            configStore.config.banished_effect_enabled &&
-                                            isBlocked(conversation.destination_hash)
-                                        "
-                                        class="banished-overlay"
-                                        :style="{ background: configStore.config.banished_color + '33' }"
-                                    >
-                                        <span
-                                            class="banished-text text-[10px]! opacity-100! tracking-widest! border! px-1! py-0.5! text-white! shadow-lg!"
-                                            :style="{ 'background-color': configStore.config.banished_color }"
-                                            >{{ configStore.config.banished_text }}</span
-                                        >
-                                    </div>
-
-                                    <div class="my-auto mr-2">
-                                        <LxmfUserIcon
-                                            :custom-image="conversation.contact_image"
-                                            :icon-name="
-                                                conversation.lxmf_user_icon ? conversation.lxmf_user_icon.icon_name : ''
-                                            "
-                                            :icon-foreground-colour="
-                                                conversation.lxmf_user_icon
-                                                    ? conversation.lxmf_user_icon.foreground_colour
-                                                    : ''
-                                            "
-                                            :icon-background-colour="
-                                                conversation.lxmf_user_icon
-                                                    ? conversation.lxmf_user_icon.background_colour
-                                                    : ''
-                                            "
-                                            icon-class="shrink-0"
-                                            :icon-style="messageIconStyle"
-                                        />
-                                    </div>
-                                    <div class="mr-auto w-full pr-2 min-w-0">
-                                        <div class="flex justify-between gap-2 min-w-0">
-                                            <div
-                                                class="text-sem-fg truncate min-w-0"
-                                                :title="conversation.custom_display_name ?? conversation.display_name"
-                                                :class="{
-                                                    'font-semibold':
-                                                        (conversation.is_unread &&
-                                                            conversation.destination_hash !==
-                                                                selectedDestinationHash) ||
-                                                        conversation.failed_messages_count > 0,
-                                                }"
-                                            >
-                                                {{ conversation.custom_display_name ?? conversation.display_name }}
-                                            </div>
-                                            <div class="text-sem-fg-muted text-xs whitespace-nowrap shrink-0">
-                                                {{ formatTimeAgo(conversation.updated_at) }}
-                                            </div>
-                                        </div>
-                                        <div class="text-sem-fg-muted text-xs mt-0.5 truncate">
-                                            {{
-                                                stripMarkdown(
-                                                    conversation.latest_message_preview ??
-                                                        conversation.latest_message_title
-                                                ) ?? $t("messages.no_messages_yet")
-                                            }}
-                                        </div>
-                                    </div>
-                                    <div class="flex flex-col items-center justify-between ml-1 py-1 shrink-0">
-                                        <div class="flex items-center space-x-1">
-                                            <div
-                                                v-if="pinnedSet.has(conversation.destination_hash)"
-                                                class="text-sem-accent"
-                                                :title="$t('messages.pinned')"
-                                            >
-                                                <MaterialDesignIcon icon-name="pin" class="w-4 h-4" />
-                                            </div>
-                                            <div v-if="conversation.has_attachments" class="text-sem-fg-muted">
-                                                <MaterialDesignIcon icon-name="paperclip" class="w-4 h-4" />
-                                            </div>
-                                            <div
-                                                v-if="
-                                                    conversation.is_unread &&
-                                                    conversation.destination_hash !== selectedDestinationHash
-                                                "
-                                                class="my-auto ml-1"
-                                            >
-                                                <div class="bg-sem-accent rounded-full p-1"></div>
-                                            </div>
-                                            <div v-else-if="conversation.failed_messages_count" class="my-auto ml-1">
-                                                <div class="bg-sem-danger dark:bg-sem-danger rounded-full p-1"></div>
-                                            </div>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            class="p-1 opacity-0 group-hover:opacity-100 hover:bg-sem-surface-muted rounded-lg transition-all"
-                                            @click.stop="onRightClick($event, conversation.destination_hash)"
-                                        >
-                                            <MaterialDesignIcon
-                                                icon-name="dots-vertical"
-                                                class="size-4 text-sem-fg-muted"
-                                            />
-                                        </button>
-                                    </div>
-                                </div>
-                            </template>
-                        </SidebarVirtualList>
-                        <div v-else class="h-full overflow-y-auto" @scroll="onConversationsScroll">
-                            <div
-                                v-for="conversation of displayedConversations"
-                                :key="conversation.destination_hash"
-                                v-memo="[
-                                    conversation.destination_hash,
-                                    conversation.updated_at,
-                                    conversation.is_unread,
-                                    conversation.failed_messages_count,
-                                    selectedDestinationHash === conversation.destination_hash,
-                                    configStore.config.banished_effect_enabled &&
-                                        isBlocked(conversation.destination_hash),
-                                    selectionMode,
-                                    selectedHashes.has(conversation.destination_hash),
-                                    pinnedSet.has(conversation.destination_hash),
-                                    timeAgoTick,
-                                    isRightSidebar,
-                                ]"
-                                :class="[
-                                    'flex cursor-pointer px-2 py-2 relative group conversation-item',
-                                    selectionEdgeBorderClass,
-                                    conversation.destination_hash === selectedDestinationHash
-                                        ? 'bg-sem-accent/10 border-sem-accent'
-                                        : 'bg-sem-surface border-transparent hover:bg-sem-surface-muted/80',
-                                    selectedHashes.has(conversation.destination_hash) ? 'bg-sem-surface-muted/80' : '',
-                                ]"
-                                draggable="true"
-                                @click="onConversationRowActivate(conversation)"
-                                @mouseenter="onConversationHover(conversation)"
-                                @focusin="onConversationHover(conversation)"
-                                @touchstart.passive="onConversationTouchStart($event, conversation)"
-                                @touchmove="onConversationTouchMove"
-                                @touchend="onConversationTouchEnd"
-                                @touchcancel="onConversationTouchEnd"
-                                @contextmenu="onRightClick($event, conversation.destination_hash)"
-                                @dragstart="onDragStart($event, conversation.destination_hash)"
-                                @dragend="onDragEnd"
-                            >
-                                <div v-if="selectionMode" class="my-auto mr-3 px-1">
-                                    <input
-                                        type="checkbox"
-                                        :checked="selectedHashes.has(conversation.destination_hash)"
-                                        class="rounded-sm border-sem-border text-sem-accent focus:ring-sem-focus"
-                                        @click.stop
-                                        @change="toggleSelectConversation(conversation.destination_hash)"
-                                    />
-                                </div>
-                                <div
-                                    v-if="
-                                        configStore.config.banished_effect_enabled &&
-                                        isBlocked(conversation.destination_hash)
-                                    "
-                                    class="banished-overlay"
-                                    :style="{ background: configStore.config.banished_color + '33' }"
-                                >
-                                    <span
-                                        class="banished-text text-[10px]! opacity-100! tracking-widest! border! px-1! py-0.5! text-white! shadow-lg!"
-                                        :style="{ 'background-color': configStore.config.banished_color }"
-                                        >{{ configStore.config.banished_text }}</span
-                                    >
-                                </div>
-                                <div class="my-auto mr-2">
-                                    <LxmfUserIcon
-                                        :custom-image="conversation.contact_image"
-                                        :icon-name="
-                                            conversation.lxmf_user_icon ? conversation.lxmf_user_icon.icon_name : ''
-                                        "
-                                        :icon-foreground-colour="
-                                            conversation.lxmf_user_icon
-                                                ? conversation.lxmf_user_icon.foreground_colour
-                                                : ''
-                                        "
-                                        :icon-background-colour="
-                                            conversation.lxmf_user_icon
-                                                ? conversation.lxmf_user_icon.background_colour
-                                                : ''
-                                        "
-                                        icon-class="shrink-0"
-                                        :icon-style="messageIconStyle"
-                                    />
-                                </div>
-                                <div class="mr-auto w-full pr-2 min-w-0">
-                                    <div class="flex justify-between gap-2 min-w-0">
-                                        <div
-                                            class="text-sem-fg truncate min-w-0"
-                                            :title="conversation.custom_display_name ?? conversation.display_name"
-                                            :class="{
-                                                'font-semibold':
-                                                    (conversation.is_unread &&
-                                                        conversation.destination_hash !== selectedDestinationHash) ||
-                                                    conversation.failed_messages_count > 0,
-                                            }"
-                                        >
-                                            {{ conversation.custom_display_name ?? conversation.display_name }}
-                                        </div>
-                                        <div class="text-sem-fg-muted text-xs whitespace-nowrap shrink-0">
-                                            {{ formatTimeAgo(conversation.updated_at) }}
-                                        </div>
-                                    </div>
-                                    <div class="text-sem-fg-muted text-xs mt-0.5 truncate">
-                                        {{
-                                            stripMarkdown(
-                                                conversation.latest_message_preview ?? conversation.latest_message_title
-                                            ) ?? $t("messages.no_messages_yet")
-                                        }}
-                                    </div>
-                                </div>
-                                <div class="flex flex-col items-center justify-between ml-1 py-1 shrink-0">
-                                    <div class="flex items-center space-x-1">
-                                        <div
-                                            v-if="pinnedSet.has(conversation.destination_hash)"
-                                            class="text-sem-accent"
-                                            :title="$t('messages.pinned')"
-                                        >
-                                            <MaterialDesignIcon icon-name="pin" class="w-4 h-4" />
-                                        </div>
-                                        <div v-if="conversation.has_attachments" class="text-sem-fg-muted">
-                                            <MaterialDesignIcon icon-name="paperclip" class="w-4 h-4" />
-                                        </div>
-                                        <div
-                                            v-if="
-                                                conversation.is_unread &&
-                                                conversation.destination_hash !== selectedDestinationHash
-                                            "
-                                            class="my-auto ml-1"
-                                        >
-                                            <div class="bg-sem-accent rounded-full p-1"></div>
-                                        </div>
-                                        <div v-else-if="conversation.failed_messages_count" class="my-auto ml-1">
-                                            <div class="bg-sem-danger dark:bg-sem-danger rounded-full p-1"></div>
-                                        </div>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        class="p-1 opacity-0 group-hover:opacity-100 hover:bg-sem-surface-muted rounded-lg transition-all"
-                                        @click.stop="onRightClick($event, conversation.destination_hash)"
-                                    >
-                                        <MaterialDesignIcon
-                                            icon-name="dots-vertical"
-                                            class="size-4 text-sem-fg-muted"
-                                        />
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Context Menu -->
-                        <ContextMenuPanel
-                            v-click-outside="{ handler: () => (contextMenu.show = false), capture: true }"
-                            :show="contextMenu.show"
-                            :x="contextMenu.x"
-                            :y="contextMenu.y"
-                            panel-class="z-100"
-                        >
-                            <ContextMenuItem @click="bulkMarkAsRead">
-                                <MaterialDesignIcon icon-name="email-open-outline" class="size-4 text-sem-fg-muted" />
-                                {{ $t("messages.mark_as_read") }}
-                            </ContextMenuItem>
-                            <ContextMenuItem @click="markAllAsRead">
-                                <MaterialDesignIcon icon-name="email-check-outline" class="size-4 text-sem-fg-muted" />
-                                {{ $t("messages.mark_all_as_read") }}
-                            </ContextMenuItem>
-                            <ContextMenuItem v-if="contextMenu.targetHash" @click="togglePinFromContextMenu">
-                                <MaterialDesignIcon
-                                    :icon-name="isContextTargetPinned ? 'pin-off' : 'pin'"
-                                    class="size-4 text-sem-fg-muted"
-                                />
-                                {{
-                                    isContextTargetPinned
-                                        ? $t("messages.unpin_conversation")
-                                        : $t("messages.pin_conversation")
-                                }}
-                            </ContextMenuItem>
-                            <ContextMenuItem v-if="contextMenu.targetHash" @click="openInSplitFromContextMenu">
-                                <MaterialDesignIcon icon-name="dock-right" class="size-4 text-sem-fg-muted" />
-                                {{ $t("messages.open_in_split") }}
-                            </ContextMenuItem>
-                            <ContextMenuItem v-if="contextMenu.targetHash" @click="copyLxmfFromContextMenu">
-                                <MaterialDesignIcon icon-name="content-copy" class="size-4 text-sem-fg-muted" />
-                                {{ $t("messages.copy_lxmf") }}
-                            </ContextMenuItem>
-                            <ContextMenuItem @click="contextMenuIngestPaperMessage">
-                                <MaterialDesignIcon icon-name="qrcode-scan" class="size-4 text-sem-fg-muted" />
-                                {{ $t("messages.ingest_paper_message") }}
-                            </ContextMenuItem>
-                            <ContextMenuItem
-                                v-if="contextMenu.targetHash && isBlocked(contextMenu.targetHash)"
-                                item-class="text-sem-success"
-                                @click="liftBanishmentFromConversationMenu"
-                            >
-                                <MaterialDesignIcon icon-name="check-circle" class="size-4" />
-                                {{ $t("banishment.lift_banishment") }}
-                            </ContextMenuItem>
-                            <ContextMenuDivider />
-                            <ContextMenuItem
-                                v-if="configStore.config.telemetry_enabled"
-                                @click="toggleTelemetryTrust(contextMenu.targetHash)"
-                            >
-                                <MaterialDesignIcon
-                                    :icon-name="
-                                        contextMenu.targetContact?.is_telemetry_trusted
-                                            ? 'shield-check'
-                                            : 'shield-outline'
-                                    "
-                                    :class="
-                                        contextMenu.targetContact?.is_telemetry_trusted
-                                            ? 'size-4 text-sem-accent'
-                                            : 'size-4 text-sem-fg-muted'
-                                    "
-                                />
-                                {{
-                                    contextMenu.targetContact?.is_telemetry_trusted
-                                        ? $t("app.telemetry_trust_revoke")
-                                        : $t("app.telemetry_trust_grant")
-                                }}
-                            </ContextMenuItem>
-                            <ContextMenuDivider v-if="configStore.config.telemetry_enabled" />
-                            <ContextMenuSectionLabel>{{ $t("messages.move_to_folder") }}</ContextMenuSectionLabel>
-                            <ContextMenuItem @click="moveSelectedToFolder(null)">
-                                <MaterialDesignIcon icon-name="inbox-arrow-down" class="size-4 opacity-70" />
-                                {{ $t("messages.uncategorized") }}
-                            </ContextMenuItem>
-                            <div class="max-h-[200px] overflow-y-auto custom-scrollbar">
-                                <ContextMenuItem
-                                    v-for="folder in folders"
-                                    :key="folder.id"
-                                    @click="moveSelectedToFolder(folder.id)"
-                                >
-                                    <MaterialDesignIcon icon-name="folder" class="size-4 opacity-70" />
-                                    <span class="truncate">{{ folder.name }}</span>
-                                </ContextMenuItem>
-                            </div>
-                            <ContextMenuDivider />
-                            <ContextMenuItem item-class="text-sem-danger" @click="bulkDelete">
-                                <MaterialDesignIcon icon-name="trash-can-outline" class="size-4" />
-                                {{ $t("common.delete") }}
-                            </ContextMenuItem>
-                        </ContextMenuPanel>
-
-                        <!-- loading more spinner -->
-                        <div v-if="isLoadingMore" class="p-4 text-center">
-                            <MaterialDesignIcon icon-name="loading" class="size-6 animate-spin text-sem-fg-muted" />
-                        </div>
-                    </div>
-                    <div v-else class="mx-auto mt-3 w-full text-center leading-5 px-3">
-                        <LoadingState v-if="isLoading" :message="$t('messages.loading_conversations')" />
-
-                        <EmptyState
-                            v-else-if="conversations.length === 0 && !isFilterActive"
-                            plain
-                            icon="tray-remove"
-                            :title="$t('messages.no_conversations')"
-                            :description="$t('messages.no_conversations_hint')"
-                        >
-                            <template #action>
-                                <div class="flex flex-wrap justify-center gap-2">
-                                    <button
-                                        type="button"
-                                        class="primary-chip text-sm"
-                                        data-testid="messages-see-announces"
-                                        @click="tab = 'announces'"
-                                    >
-                                        {{ $t("messages.see_announces_cta") }}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="secondary-chip text-sm"
-                                        data-testid="messages-show-qr"
-                                        @click="showMyQr"
-                                    >
-                                        {{ $t("messages.show_my_qr") }}
-                                    </button>
-                                    <RouterLink
-                                        :to="{ name: 'contacts' }"
-                                        class="secondary-chip text-sm"
-                                        data-testid="messages-add-contact"
-                                    >
-                                        {{ $t("messages.add_contact_cta") }}
-                                    </RouterLink>
-                                </div>
-                            </template>
-                        </EmptyState>
-
-                        <EmptyState
-                            v-else-if="isFilterActive"
-                            icon="magnify-close"
-                            :title="$t('messages.no_search_results')"
-                            :description="$t('messages.no_search_results_conversations')"
-                        />
-                    </div>
-                </div>
-
-                <div
-                    v-if="messageImportDragOver"
-                    class="pointer-events-none absolute inset-0 z-50 flex items-center justify-center border-2 border-dashed border-sem-accent bg-sem-accent/10"
-                >
-                    <div class="px-4 text-center">
-                        <MaterialDesignIcon icon-name="import" class="mx-auto size-8 text-sem-accent" />
-                        <p class="mt-2 text-sm font-semibold text-sem-accent">
-                            {{ $t("maintenance.import_messages") }}
-                        </p>
-                        <p class="text-xs text-sem-accent/80">
-                            {{ $t("maintenance.import_messages_desc") }}
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- discover -->
-            <div
-                v-if="tab === 'announces'"
-                :class="[
-                    'flex-1 flex flex-col bg-sem-canvas border-sem-border overflow-hidden min-h-0',
-                    edgeBorderClass,
-                ]"
-            >
-                <!-- search + filters -->
-                <div class="p-1 border-b border-sem-border space-y-1.5">
-                    <SearchInput
-                        :model-value="peersSearchTerm"
-                        :placeholder="$t('messages.search_placeholder_announces', { count: totalPeersCount })"
-                        :loading="isSearchingAnnounces"
-                        compact
-                        @update:model-value="onPeersSearchInput"
-                    />
-                    <SidebarFilterBar
-                        context="announces"
-                        :active="activeAnnounceFilterIds"
-                        @toggle="onAnnounceFilterToggle"
-                        @defs-changed="onSidebarDefsChanged"
-                    />
-                </div>
-
-                <!-- peers -->
-                <div class="flex h-full flex-col">
-                    <SidebarVirtualList
-                        v-if="searchedPeers.length >= MIN_VIRTUAL_SIDEBAR_ITEMS"
-                        class="h-full w-full"
-                        :items="searchedPeers"
-                        :item-key="(item) => item.destination_hash"
-                        @scroll="onPeersScroll"
-                    >
-                        <template #item="{ item: peer }">
-                            <div
-                                v-memo="[
-                                    peer.destination_hash,
-                                    peer.updated_at,
-                                    peer.hops,
-                                    peer.snr,
-                                    selectedDestinationHash === peer.destination_hash,
-                                    configStore.config.banished_effect_enabled && isBlocked(peer.destination_hash),
-                                    timeAgoTick,
-                                    isRightSidebar,
-                                ]"
-                                :class="[
-                                    'flex cursor-pointer p-2 relative',
-                                    selectionEdgeBorderClass,
-                                    peer.destination_hash === selectedDestinationHash
-                                        ? 'bg-sem-accent/10 border-sem-accent'
-                                        : 'bg-sem-surface border-transparent hover:bg-sem-surface-muted/80',
-                                ]"
-                                @click="onPeerClick(peer)"
-                            >
-                                <!-- banished overlay -->
-                                <div
-                                    v-if="
-                                        configStore.config.banished_effect_enabled && isBlocked(peer.destination_hash)
-                                    "
-                                    class="banished-overlay"
-                                    :style="{ background: configStore.config.banished_color + '33' }"
-                                >
-                                    <span
-                                        class="banished-text text-[10px]! opacity-100! tracking-widest! border! px-1! py-0.5! text-white! shadow-lg!"
-                                        :style="{ 'background-color': configStore.config.banished_color }"
-                                        >{{ configStore.config.banished_text }}</span
-                                    >
-                                </div>
-
-                                <div class="my-auto mr-2">
-                                    <LxmfUserIcon
-                                        :custom-image="peer.contact_image"
-                                        :icon-name="peer.lxmf_user_icon?.icon_name"
-                                        :icon-foreground-colour="peer.lxmf_user_icon?.foreground_colour"
-                                        :icon-background-colour="peer.lxmf_user_icon?.background_colour"
-                                        icon-class="shrink-0"
-                                        :icon-style="messageIconStyle"
-                                    />
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                    <div
-                                        class="text-sem-fg truncate"
-                                        :title="peer.custom_display_name ?? peer.display_name"
-                                    >
-                                        {{ peer.custom_display_name ?? peer.display_name }}
-                                    </div>
-                                    <div class="flex space-x-1 text-sem-fg-muted text-sm">
-                                        <!-- time ago -->
-                                        <span class="flex my-auto space-x-1">
-                                            {{ formatTimeAgo(peer.updated_at) }}
-                                        </span>
-
-                                        <!-- hops away -->
-                                        <span
-                                            v-if="peer.hops != null && peer.hops !== 128"
-                                            class="flex my-auto text-sm text-sem-fg-muted space-x-1"
-                                        >
-                                            <span>•</span>
-                                            <span v-if="peer.hops === 0 || peer.hops === 1">{{
-                                                $t("messages.direct")
-                                            }}</span>
-                                            <span v-else>{{ $t("messages.hops", { count: peer.hops }) }}</span>
-                                        </span>
-
-                                        <!-- snr -->
-                                        <span v-if="peer.snr != null" class="flex my-auto space-x-1">
-                                            <span>•</span>
-                                            <span>{{ $t("messages.snr", { snr: peer.snr }) }}</span>
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        </template>
-                    </SidebarVirtualList>
-                    <div v-else class="h-full overflow-y-auto" @scroll="onPeersScroll">
-                        <div v-if="searchedPeers.length > 0" class="w-full">
-                            <div
-                                v-for="peer of searchedPeers"
-                                :key="peer.destination_hash"
-                                v-memo="[
-                                    peer.destination_hash,
-                                    peer.updated_at,
-                                    peer.hops,
-                                    peer.snr,
-                                    selectedDestinationHash === peer.destination_hash,
-                                    configStore.config.banished_effect_enabled && isBlocked(peer.destination_hash),
-                                    timeAgoTick,
-                                    isRightSidebar,
-                                ]"
-                                :class="[
-                                    'flex cursor-pointer p-2 relative',
-                                    selectionEdgeBorderClass,
-                                    peer.destination_hash === selectedDestinationHash
-                                        ? 'bg-sem-accent/10 border-sem-accent'
-                                        : 'bg-sem-surface border-transparent hover:bg-sem-surface-muted/80',
-                                ]"
-                                @click="onPeerClick(peer)"
-                            >
-                                <!-- banished overlay -->
-                                <div
-                                    v-if="
-                                        configStore.config.banished_effect_enabled && isBlocked(peer.destination_hash)
-                                    "
-                                    class="banished-overlay"
-                                    :style="{ background: configStore.config.banished_color + '33' }"
-                                >
-                                    <span
-                                        class="banished-text text-[10px]! opacity-100! tracking-widest! border! px-1! py-0.5! text-white! shadow-lg!"
-                                        :style="{ 'background-color': configStore.config.banished_color }"
-                                        >{{ configStore.config.banished_text }}</span
-                                    >
-                                </div>
-
-                                <div class="my-auto mr-2">
-                                    <LxmfUserIcon
-                                        :custom-image="peer.contact_image"
-                                        :icon-name="peer.lxmf_user_icon?.icon_name"
-                                        :icon-foreground-colour="peer.lxmf_user_icon?.foreground_colour"
-                                        :icon-background-colour="peer.lxmf_user_icon?.background_colour"
-                                        icon-class="shrink-0"
-                                        :icon-style="messageIconStyle"
-                                    />
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                    <div
-                                        class="text-sem-fg truncate"
-                                        :title="peer.custom_display_name ?? peer.display_name"
-                                    >
-                                        {{ peer.custom_display_name ?? peer.display_name }}
-                                    </div>
-                                    <div class="flex space-x-1 text-sem-fg-muted text-sm">
-                                        <!-- time ago -->
-                                        <span class="flex my-auto space-x-1">
-                                            {{ formatTimeAgo(peer.updated_at) }}
-                                        </span>
-
-                                        <!-- hops away -->
-                                        <span
-                                            v-if="peer.hops != null && peer.hops !== 128"
-                                            class="flex my-auto text-sm text-sem-fg-muted space-x-1"
-                                        >
-                                            <span>•</span>
-                                            <span v-if="peer.hops === 0 || peer.hops === 1">{{
-                                                $t("messages.direct")
-                                            }}</span>
-                                            <span v-else>{{ $t("messages.hops", { count: peer.hops }) }}</span>
-                                        </span>
-
-                                        <!-- snr -->
-                                        <span v-if="peer.snr != null" class="flex my-auto space-x-1">
-                                            <span>•</span>
-                                            <span>{{ $t("messages.snr", { snr: peer.snr }) }}</span>
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div
-                            v-else-if="isSearchingAnnounces && peersSearchTerm.trim() !== ''"
-                            class="mx-auto my-auto text-center leading-5"
-                        >
-                            <div class="flex flex-col text-sem-fg">
-                                <div class="mx-auto mb-1 text-sem-fg-muted">
-                                    <MaterialDesignIcon icon-name="loading" class="size-6 animate-spin" />
-                                </div>
-                                <div class="font-semibold">{{ $t("messages.searching_announces") }}</div>
-                            </div>
-                        </div>
-                        <div v-else-if="peersSearchTerm.trim() !== ''" class="mx-auto my-auto text-center leading-5">
-                            <div class="flex flex-col text-sem-fg">
-                                <div class="mx-auto mb-1 text-sem-fg-muted">
-                                    <MaterialDesignIcon icon-name="account-off-outline" class="size-6" />
-                                </div>
-                                <div class="font-semibold">{{ $t("messages.no_search_results") }}</div>
-                                <div>{{ $t("messages.no_search_results_peers") }}</div>
-                            </div>
-                        </div>
-                        <div v-else class="mx-auto my-auto text-center leading-5">
-                            <div class="flex flex-col text-sem-fg">
-                                <div class="mx-auto mb-1 text-sem-fg-muted">
-                                    <MaterialDesignIcon icon-name="account-search-outline" class="size-6" />
-                                </div>
-                                <div class="font-semibold">{{ $t("messages.no_peers_discovered") }}</div>
-                                <div>{{ $t("messages.waiting_for_announce") }}</div>
-                                <div class="mt-3 flex flex-wrap justify-center gap-2">
-                                    <button
-                                        type="button"
-                                        class="primary-chip text-sm"
-                                        data-testid="announces-announce-now"
-                                        @click="announceNow"
-                                    >
-                                        {{ $t("messages.announce_now") }}
-                                    </button>
-                                    <RouterLink :to="{ name: 'interfaces' }" class="secondary-chip text-sm">
-                                        {{ $t("app.open_interfaces") }}
-                                    </RouterLink>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div v-if="isLoadingMoreAnnounces" class="shrink-0 p-4 text-center">
-                        <MaterialDesignIcon icon-name="loading" class="size-6 animate-spin text-sem-fg-muted" />
-                    </div>
-                </div>
-            </div>
+            <MessagesSidebarAnnounceList
+                :tab="tab"
+                :edge-border-class="edgeBorderClass"
+                :peers-search-term="peersSearchTerm"
+                :total-peers-count="totalPeersCount"
+                :is-searching-announces="isSearchingAnnounces"
+                :on-peers-search-input="onPeersSearchInput"
+                :active-announce-filter-ids="activeAnnounceFilterIds"
+                :on-announce-filter-toggle="onAnnounceFilterToggle"
+                :on-sidebar-defs-changed="onSidebarDefsChanged"
+                :searched-peers="searchedPeers"
+                :on-peers-scroll="onPeersScroll"
+                :selected-destination-hash="selectedDestinationHash"
+                :is-blocked="isBlocked"
+                :time-ago-tick="timeAgoTick"
+                :is-right-sidebar="isRightSidebar"
+                :selection-edge-border-class="selectionEdgeBorderClass"
+                :message-icon-style="messageIconStyle"
+                :format-time-ago="formatTimeAgo"
+                :on-peer-click="onPeerClick"
+                :is-loading-more-announces="isLoadingMoreAnnounces"
+                :announce-now="announceNow"
+            />
         </template>
     </div>
 </template>
@@ -1121,25 +218,16 @@ import { useIdentityStore } from "../../js/stores/identityStore";
 import { useNetworkStore } from "../../js/stores/networkStore";
 import Utils from "../../js/Utils";
 import DialogUtils from "../../js/DialogUtils";
-import EmptyState from "../EmptyState.vue";
-import LoadingState from "../LoadingState.vue";
-import Skeleton from "../Skeleton.vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
-import SearchInput from "../SearchInput.vue";
 import LxmfUserIcon from "../LxmfUserIcon.vue";
-import ContextMenuDivider from "../contextmenu/ContextMenuDivider.vue";
-import ContextMenuItem from "../contextmenu/ContextMenuItem.vue";
-import ContextMenuPanel from "../contextmenu/ContextMenuPanel.vue";
-import ContextMenuSectionLabel from "../contextmenu/ContextMenuSectionLabel.vue";
 import GlobalEmitter from "../../js/GlobalEmitter";
 import { apiPath, EMITTER_EVENTS, STORAGE_KEYS } from "../../js/constants";
 import MarkdownRenderer from "../../js/MarkdownRenderer";
 import ToastUtils from "../../js/ToastUtils";
 import { useSidebarDrag } from "../../js/messages/useSidebarDrag.js";
 import { sortConversationsPinnedFirst } from "../../js/lxmfConversationListSync";
-import { MIN_VIRTUAL_SIDEBAR_ITEMS } from "../../js/sidebarListVirtual.js";
-import SidebarVirtualList from "../SidebarVirtualList.vue";
-import SidebarFilterBar from "./SidebarFilterBar.vue";
+import MessagesSidebarConversationList from "./MessagesSidebarConversationList.vue";
+import MessagesSidebarAnnounceList from "./MessagesSidebarAnnounceList.vue";
 import { isCustomFilterId, loadSidebarFilterLayout, matchesCustomQuery } from "../../js/messages/sidebarFilters.js";
 import { shouldOpenCustomContextMenu } from "../../js/contextMenuUtils.js";
 

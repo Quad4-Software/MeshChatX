@@ -1,0 +1,133 @@
+/* SPDX-License-Identifier: 0BSD */
+
+@reference "../../style.css";
+.attachment-card {
+    @apply relative flex gap-3 border border-sem-border rounded-2xl p-3 shadow-sm;
+    background-color: white;
+}
+.dark .attachment-card {
+    background-color: rgb(24 24 27);
+}
+.attachment-card__preview {
+    @apply w-24 h-24 overflow-hidden rounded-xl bg-sem-surface-muted cursor-pointer;
+}
+.attachment-card__body {
+    @apply flex-1;
+}
+.attachment-card__title {
+    @apply text-sm font-semibold text-sem-fg;
+}
+.attachment-card__meta {
+    @apply text-xs text-sem-fg-muted;
+}
+.attachment-card__remove {
+    @apply absolute top-2 right-2 inline-flex items-center justify-center w-6 h-6 rounded-full bg-sem-surface-muted dark:bg-sem-surface-muted text-sem-fg-muted  hover:bg-sem-danger/10 hover:text-sem-danger;
+}
+.attachment-chip {
+    @apply flex items-center justify-between gap-2 border border-sem-border rounded-full px-3 py-1 text-xs shadow-sm;
+    background-color: white;
+}
+.dark .attachment-chip {
+    background-color: rgb(24 24 27);
+}
+.attachment-chip__remove {
+    @apply inline-flex items-center justify-center text-sem-fg-muted hover:text-sem-danger;
+}
+
+.compose-emoji-picker {
+    width: 100%;
+    height: min(320px, 50vh);
+    min-height: 220px;
+    --border-radius: 0.75rem;
+}
+
+.audio-controls-light {
+    filter: invert(1) hue-rotate(180deg);
+}
+
+.dark .audio-controls-light {
+    filter: none;
+}
+
+.audio-controls-dark {
+    filter: none;
+}
+
+.dark .audio-controls-dark {
+    filter: invert(1) hue-rotate(180deg);
+}
+.markdown-content :deep(p) {
+    margin: 0.5rem 0;
+}
+
+.markdown-content--single-emoji {
+    line-height: 1;
+}
+
+.markdown-content--single-emoji :deep(p) {
+    margin: 0;
+    line-height: 1;
+}
+
+.markdown-content :deep(strong) {
+    font-weight: 700;
+}
+
+.markdown-content :deep(em) {
+    font-style: italic;
+}
+
+.markdown-content :deep(pre) {
+    margin: 0.75rem 0;
+}
+
+.markdown-content :deep(code) {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+.markdown-content :deep(h1),
+.markdown-content :deep(h2),
+.markdown-content :deep(h3) {
+    line-height: 1.2;
+}
+
+.markdown-content :deep(a) {
+    color: #0369a1;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.dark .markdown-content :deep(a) {
+    color: #7dd3fc;
+}
+
+.markdown-content--outbound-theme :deep(a) {
+    color: #075985;
+}
+
+.dark .markdown-content--outbound-theme :deep(a) {
+    color: #bae6fd;
+}
+
+.markdown-content--outbound-solid :deep(a) {
+    color: #dbeafe;
+}
+
+.scroll-fab-enter-active,
+.scroll-fab-leave-active {
+    transition:
+        opacity 0.15s ease,
+        transform 0.15s ease;
+}
+.scroll-fab-enter-from,
+.scroll-fab-leave-to {
+    opacity: 0;
+}
+
+.reaction-emoji-picker {
+    width: 100%;
+    height: min(280px, 45vh);
+    min-height: 200px;
+    --border-radius: 0;
+    --border-size: 0;
+}

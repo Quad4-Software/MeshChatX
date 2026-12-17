@@ -178,3 +178,19 @@ export function incrementalPrependMatchesFullRebuild(
     const fullHashes = displayGroupHashesOldestFirst(full);
     return incHashes.join("\u241e") === fullHashes.join("\u241e");
 }
+
+export function _displayGroupsCacheSignature(items) {
+    if (!items?.length) {
+        return "";
+    }
+    return items
+        .map((item) => {
+            const m = item?.lxmf_message;
+            const hash = m?.hash || "";
+            const state = m?.state || "";
+            const outbound = item?.is_outbound ? "1" : "0";
+            const image = m?.fields?.image ? "1" : "0";
+            return `${hash}\u241f${state}\u241f${outbound}\u241f${image}`;
+        })
+        .join("\u241e");
+}
