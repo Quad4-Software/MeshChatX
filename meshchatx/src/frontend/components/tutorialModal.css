@@ -1,0 +1,306 @@
+/* SPDX-License-Identifier: 0BSD */
+
+@reference "../style.css";
+
+/* ---------- chrome ---------- */
+
+.tutorial-topbar {
+    @apply flex shrink-0 items-center justify-between gap-2 px-4 py-2 sm:px-6;
+}
+
+.tutorial-step-count {
+    @apply text-xs font-semibold;
+}
+
+.tutorial-icon-btn {
+    @apply inline-flex size-11 items-center justify-center rounded-full text-sem-fg-muted transition-colors hover:bg-sem-surface-muted hover:text-sem-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sem-focus sm:size-10;
+}
+
+/* LanguageSelector renders its own button; match the theme toggle's size/ring. */
+.tutorial-topbar :deep(button) {
+    @apply inline-flex size-11 items-center justify-center rounded-full text-sem-fg-muted transition-colors hover:bg-sem-surface-muted hover:text-sem-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sem-focus sm:size-10;
+}
+
+/* ---------- steps ---------- */
+
+.tutorial-step {
+    @apply mx-auto flex w-full flex-col gap-5 sm:gap-6;
+}
+
+.tutorial-step-header {
+    @apply flex items-center gap-3 sm:gap-4;
+}
+
+.tutorial-step-icon {
+    @apply flex size-11 shrink-0 items-center justify-center rounded-2xl bg-sem-accent/10 text-sem-accent;
+}
+
+.tutorial-step-icon--info {
+    @apply bg-sem-info/10 text-sem-info;
+}
+
+.tutorial-step-title {
+    @apply text-xl font-bold tracking-tight text-sem-fg sm:text-2xl;
+}
+
+.tutorial-step-desc {
+    @apply mt-1 text-sm text-sem-fg-muted;
+}
+
+/* ---------- cards ---------- */
+
+.tutorial-card {
+    @apply rounded-2xl border border-sem-border bg-sem-surface-muted p-4 sm:p-5;
+}
+
+.tutorial-notice {
+    @apply w-full rounded-2xl border p-4 sm:p-5;
+}
+
+.tutorial-notice--warning {
+    @apply border-sem-warning/40 bg-sem-warning/10;
+}
+
+.tutorial-notice--info {
+    @apply border-sem-info/40 bg-sem-info/10;
+}
+
+.tutorial-icon-tile {
+    @apply flex size-11 shrink-0 items-center justify-center rounded-xl;
+}
+
+/* Selectable option cards (identity mode, connection mode). */
+.tutorial-choice {
+    @apply relative flex w-full cursor-pointer items-start gap-4 rounded-2xl border-2 border-sem-border bg-sem-surface p-4 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sem-focus disabled:cursor-not-allowed disabled:opacity-60 sm:p-5;
+}
+
+.tutorial-choice:not(.tutorial-choice--selected):hover:not(:disabled) {
+    @apply border-sem-accent/60;
+}
+
+.tutorial-choice--selected {
+    @apply border-sem-accent bg-sem-accent/5;
+}
+
+.tutorial-choice--selected:hover:not(:disabled) {
+    @apply bg-sem-accent/10;
+}
+
+.tutorial-choice__check {
+    @apply flex size-6 shrink-0 items-center justify-center self-start rounded-full bg-sem-accent text-sem-action-primary-text;
+}
+
+/* Whole-card navigation targets (learn & create). */
+.tutorial-link-card {
+    @apply flex w-full cursor-pointer items-start gap-4 rounded-2xl border border-sem-border bg-sem-surface-muted p-4 text-left transition-colors hover:border-sem-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sem-focus sm:p-5;
+}
+
+.tutorial-mini-card {
+    @apply flex cursor-pointer items-start gap-2.5 rounded-xl border border-sem-border bg-sem-surface-muted p-3 text-left transition-colors hover:border-sem-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sem-focus;
+}
+
+/* ---------- welcome feature grid ---------- */
+
+.tutorial-feature-grid {
+    @apply grid w-full grid-cols-2 gap-2.5 sm:gap-3;
+}
+
+.tutorial-feature-card {
+    @apply flex items-start gap-2.5 rounded-xl border border-sem-border bg-sem-surface p-2.5 text-left transition-colors hover:border-sem-accent/60 hover:bg-sem-surface-muted sm:gap-3 sm:p-3;
+}
+
+.tutorial-feature-icon {
+    @apply mt-0.5 size-4 shrink-0 text-sem-fg-muted sm:size-5;
+}
+
+.tutorial-feature-title {
+    @apply text-[11px] font-bold leading-tight text-sem-fg sm:text-xs;
+}
+
+.tutorial-feature-desc {
+    @apply mt-0.5 text-[10px] leading-snug text-sem-fg-muted sm:text-[11px];
+}
+
+/* ---------- bootstrap sections ---------- */
+
+.tutorial-section {
+    @apply h-fit min-w-0 overflow-hidden rounded-2xl border bg-sem-surface;
+}
+
+.tutorial-section--discovered {
+    @apply border-sem-success/40 bg-sem-success/5;
+}
+
+.tutorial-section--community {
+    @apply border-sem-border;
+}
+
+.tutorial-section__head {
+    @apply flex w-full items-center gap-2.5 px-4 py-3.5 text-left transition-colors hover:bg-sem-surface-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sem-focus;
+}
+
+.tutorial-count-chip {
+    @apply shrink-0 rounded-full bg-sem-surface-muted px-2 py-0.5 text-[11px] font-bold tabular-nums text-sem-fg-muted;
+}
+
+.tutorial-bootstrap-row {
+    @apply flex w-full cursor-pointer items-center gap-3 rounded-xl border border-sem-border bg-sem-surface p-3 transition-colors focus-within:ring-2 focus-within:ring-inset focus-within:ring-sem-focus;
+}
+
+.tutorial-bootstrap-row:not(.tutorial-bootstrap-row--selected):hover {
+    @apply border-sem-accent/60;
+}
+
+.tutorial-bootstrap-row--selected {
+    @apply border-sem-accent bg-sem-accent/5;
+}
+
+.tutorial-bootstrap-row--selected:hover {
+    @apply bg-sem-accent/10;
+}
+
+.tutorial-online-badge {
+    @apply shrink-0 rounded-full bg-sem-success/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sem-success;
+}
+
+/* ---------- small buttons ---------- */
+
+.tutorial-mini-btn {
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sem-focus;
+}
+
+.tutorial-mini-btn--primary {
+    @apply bg-sem-action-primary text-sem-action-primary-text;
+}
+
+.tutorial-mini-btn--primary:hover:not(:disabled) {
+    @apply bg-sem-action-primary-hover;
+}
+
+.tutorial-mini-btn--secondary {
+    @apply border border-sem-border bg-sem-surface text-sem-fg-muted;
+}
+
+.tutorial-mini-btn--secondary:hover:not(:disabled) {
+    @apply border-sem-accent bg-sem-surface-muted text-sem-fg;
+}
+
+/* ---------- footer actions ---------- */
+
+.tutorial-action-btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sem-focus focus-visible:ring-offset-2 focus-visible:ring-offset-sem-surface;
+}
+
+.tutorial-action-btn:disabled {
+    @apply cursor-not-allowed opacity-60;
+}
+
+.tutorial-action-btn-primary {
+    @apply bg-sem-action-primary text-sem-action-primary-text;
+}
+
+.tutorial-action-btn-primary:hover:not(:disabled) {
+    @apply bg-sem-action-primary-hover;
+}
+
+.tutorial-action-btn-secondary {
+    @apply border border-sem-border bg-sem-surface text-sem-fg;
+}
+
+.tutorial-action-btn-secondary:hover:not(:disabled) {
+    @apply bg-sem-surface-muted;
+}
+
+.tutorial-action-btn-success {
+    @apply bg-sem-action-success text-sem-action-success-text;
+}
+
+.tutorial-action-btn-success:hover:not(:disabled) {
+    @apply bg-sem-action-success-hover;
+}
+
+.tutorial-action-btn-ghost {
+    @apply text-sem-fg-muted;
+}
+
+.tutorial-action-btn-ghost:hover:not(:disabled) {
+    @apply bg-sem-surface-muted text-sem-fg;
+}
+
+/* ---------- short viewports (landscape phones, on-screen keyboard) ---------- */
+
+@media (max-height: 500px) {
+    .tutorial-topbar {
+        @apply py-1;
+    }
+
+    .tutorial-step {
+        @apply gap-3;
+    }
+
+    .tutorial-step-header {
+        @apply gap-2;
+    }
+
+    .tutorial-step-icon {
+        @apply size-9 rounded-xl;
+    }
+
+    .tutorial-step-title {
+        @apply text-lg;
+    }
+
+    .tutorial-step-desc {
+        @apply text-xs;
+    }
+
+    .tutorial-card,
+    .tutorial-notice,
+    .tutorial-choice,
+    .tutorial-link-card {
+        @apply p-3;
+    }
+
+    .tutorial-icon-tile {
+        @apply size-9;
+    }
+
+    .tutorial-feature-grid {
+        @apply gap-2;
+    }
+
+    .tutorial-feature-card {
+        @apply p-2;
+    }
+
+    .tutorial-action-btn {
+        @apply px-3 py-2 text-xs;
+    }
+
+    .tutorial-step h1 {
+        @apply text-2xl;
+    }
+
+    .tutorial-step .size-24 {
+        @apply size-16;
+    }
+}
+
+/* ---------- step transition ---------- */
+
+.fade-slide-enter-active,
+.fade-slide-leave-active {
+    transition:
+        opacity 0.22s ease-out,
+        transform 0.22s ease-out;
+}
+
+.fade-slide-enter-from {
+    opacity: 0;
+    transform: translateX(24px);
+}
+
+.fade-slide-leave-to {
+    opacity: 0;
+    transform: translateX(-24px);
+}
