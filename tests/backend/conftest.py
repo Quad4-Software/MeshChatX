@@ -76,11 +76,6 @@ def _stop_leaked_background_workers():
             manager.stop()
         except Exception:
             pass
-    from meshchatx.src.backend.database.provider import DatabaseProvider
-
-    if DatabaseProvider._instances:
-        DatabaseProvider.close_all_instances()
-        stopped = True
     if stopped:
         gc.collect()
 
