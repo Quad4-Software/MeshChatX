@@ -16,6 +16,12 @@ import time
 import RNS
 
 import meshchatx.src.backend.rrc.hub as _rrc_hub
+from meshchatx.src.backend.path_utils import (
+    path_response_window as path_response_window,
+)
+from meshchatx.src.backend.path_utils import (
+    slowest_online_bitrate as slowest_online_bitrate,
+)
 from meshchatx.src.backend.rrc import protocol as proto
 from meshchatx.src.backend.rrc.hub import (
     AUTO_CONNECT_STAGGER_S,
@@ -29,6 +35,12 @@ from meshchatx.src.backend.rrc.hub import (
     MAX_ROOM_KEYS,
     MAX_WIRE_ROOM_BYTES,
     RRCHub,
+)
+from meshchatx.src.backend.rrc.hub import (
+    CONNECT_LINK_WATCHDOG_S as CONNECT_LINK_WATCHDOG_S,
+)
+from meshchatx.src.backend.rrc.hub import (
+    CONNECT_PATH_RETRY_S as CONNECT_PATH_RETRY_S,
 )
 from meshchatx.src.backend.rrc.hub import (
     DELIVERY_TIMEOUT_S as DELIVERY_TIMEOUT_S,
