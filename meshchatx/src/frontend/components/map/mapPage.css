@@ -1,0 +1,228 @@
+/* SPDX-License-Identifier: 0BSD */
+
+/* Ensure map takes full space */
+:deep(.ol-viewport) {
+    border-radius: inherit;
+}
+
+.cursor-crosshair {
+    cursor: crosshair !important;
+}
+
+:deep(.ol-tooltip) {
+    position: relative;
+    background: rgba(0, 0, 0, 0.7);
+    border-radius: 4px;
+    color: white;
+    padding: 4px 8px;
+    opacity: 0.7;
+    font-size: 12px;
+    cursor: default;
+    user-select: none;
+    text-align: center;
+    line-height: 1.2;
+}
+:deep(.ol-tooltip-measure) {
+    opacity: 1;
+    font-weight: bold;
+}
+:deep(.ol-tooltip-static) {
+    background-color: #3b82f6;
+    color: white;
+    border: 1px solid white;
+}
+:deep(.ol-tooltip-measure:before),
+:deep(.ol-tooltip-static:before) {
+    border-top: 6px solid rgba(0, 0, 0, 0.7);
+    border-right: 6px solid transparent;
+    border-left: 6px solid transparent;
+    content: "";
+    position: absolute;
+    bottom: -6px;
+    margin-left: -7px;
+    left: 50%;
+}
+:deep(.ol-tooltip-static:before) {
+    border-top-color: #3b82f6;
+}
+
+@keyframes slide-up {
+    from {
+        transform: translateY(100%);
+    }
+    to {
+        transform: translateY(0);
+    }
+}
+
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.animate-slide-up {
+    animation: slide-up 0.3s ease-out;
+}
+
+.animate-fade-in {
+    animation: fade-in 0.3s ease-out;
+}
+
+.fade-enter-active,
+.fade-leave-active {
+    transition: opacity 0.3s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+    opacity: 0;
+}
+
+/* Themed OpenLayers chrome: zoom pill, attribution chip, scale bar. */
+:deep(.ol-zoom) {
+    background: transparent;
+    padding: 0;
+    border-radius: 0.75rem;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.18);
+    border: 1px solid var(--mc-border);
+}
+:deep(.ol-zoom button) {
+    width: 2.375rem;
+    height: 2.375rem;
+    margin: 0;
+    border: none;
+    border-bottom: 1px solid var(--mc-border);
+    border-radius: 0;
+    background: var(--mc-surface);
+    color: var(--mc-text);
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+:deep(.ol-zoom button:last-child) {
+    border-bottom: none;
+}
+:deep(.ol-zoom button:hover),
+:deep(.ol-zoom button:focus-visible) {
+    background: var(--mc-surface-muted);
+    color: var(--mc-text);
+    outline: none;
+}
+:deep(.ol-zoom button:focus-visible) {
+    box-shadow: inset 0 0 0 2px var(--mc-focus);
+}
+
+:deep(.ol-attribution) {
+    background: var(--mc-surface);
+    border: 1px solid var(--mc-border);
+    border-radius: 0.5rem;
+    padding: 0;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+    overflow: hidden;
+}
+:deep(.ol-attribution ul) {
+    color: var(--mc-text-muted);
+    font-size: 0.625rem;
+    padding: 0.25rem 0.5rem;
+    text-shadow: none;
+}
+:deep(.ol-attribution ul a) {
+    color: var(--mc-focus);
+}
+:deep(.ol-attribution.ol-uncollapsible) {
+    height: auto;
+    padding: 0.25rem 0.5rem;
+}
+:deep(.ol-attribution.ol-uncollapsible ul) {
+    padding: 0;
+}
+:deep(.ol-attribution button) {
+    background: transparent;
+    color: var(--mc-text-muted);
+    width: 1.5rem;
+    height: 1.5rem;
+    margin: 0;
+    border-radius: 0.5rem;
+}
+:deep(.ol-attribution button:hover),
+:deep(.ol-attribution button:focus-visible) {
+    background: var(--mc-surface-muted);
+    color: var(--mc-text);
+}
+:deep(.ol-attribution button span) {
+    line-height: 1.4;
+}
+
+/* When the attribution control is mounted into the corner row it must flow
+   inline next to the scale chip instead of using OpenLayers absolute corners. */
+.ol-attribution-mount :deep(.ol-attribution) {
+    position: static;
+    right: auto;
+    bottom: auto;
+    max-width: 100%;
+}
+
+.ol-scale-line-host :deep(.ol-scale-line) {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    top: auto;
+    background: color-mix(in srgb, var(--mc-surface) 88%, transparent);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--mc-border);
+    border-radius: 0.5rem;
+    padding: 3px 8px;
+    max-width: 100%;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+    --ol-foreground-color: var(--mc-text);
+    --ol-subtle-foreground-color: var(--mc-text);
+}
+.ol-scale-line-host :deep(.ol-scale-line-inner) {
+    border-color: var(--mc-text);
+    color: var(--mc-text);
+    font-size: 0.625rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.ol-scale-line-host--dark-basemap :deep(.ol-scale-line) {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    --ol-foreground-color: rgba(255, 255, 255, 0.85);
+    --ol-subtle-foreground-color: rgba(255, 255, 255, 0.85);
+}
+.ol-scale-line-host--dark-basemap :deep(.ol-scale-line-inner) {
+    color: rgba(255, 255, 255, 0.9);
+    border-color: rgba(255, 255, 255, 0.85);
+    text-shadow:
+        0 0 2px rgba(0, 0, 0, 0.9),
+        0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+@media (max-width: 639px) {
+    :deep(.ol-zoom) {
+        left: auto;
+        right: 0.75rem;
+        top: auto;
+        bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+        z-index: 12;
+    }
+    :deep(.ol-attribution) {
+        bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+        right: 0.75rem;
+    }
+}
