@@ -28,7 +28,6 @@ from meshchatx.src.backend.legacy_migrator import (
 )
 from meshchatx.src.backend.recovery import (
     CrashRecovery,
-    evaluate_startup_memory,
     format_memory_log_line,
 )
 from meshchatx.src.backend.rns_filesync_handler import (
@@ -503,7 +502,9 @@ def main():
     # init app (allow optional one-shot backup/restore before running)
     rns_log_cli = (args.rns_log_level or "").strip() or None
 
-    mem_check = evaluate_startup_memory(args.emergency)
+    mem_check = sys.modules["meshchatx.meshchat"].evaluate_startup_memory(
+        args.emergency,
+    )
     print(format_memory_log_line(mem_check), flush=True)
     if mem_check.get("message"):
         print(mem_check["message"], flush=True)
