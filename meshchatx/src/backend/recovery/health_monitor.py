@@ -124,6 +124,8 @@ class HealthMonitor:
                 self._check()
             except Exception as exc:
                 _log.debug("HealthMonitor check error: %s", exc)
+            if self._stop_event.wait(self.CHECK_INTERVAL):
+                break
             try:
                 if sys.version_info >= (3, 14) and gc.get_threshold()[2] == 0:
                     gc.collect(2)
@@ -131,8 +133,6 @@ class HealthMonitor:
                     gc.collect()
             except Exception:
                 pass
-            if self._stop_event.wait(self.CHECK_INTERVAL):
-                break
 
     def _loop_probe_loop(self):
         """Ping the main asyncio loop; dump all stacks if it stops answering.
