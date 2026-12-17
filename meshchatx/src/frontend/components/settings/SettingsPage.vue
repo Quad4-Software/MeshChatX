@@ -464,18 +464,12 @@ import { matchesSettingSearch, matchesSettingSearchFuzzy, normalizeSearchString 
 import {
     ALL_SETTINGS_SECTIONS,
     DEFAULT_SETTINGS_TAB,
-    getSettingsTab,
     isAdvancedSettingsSection,
     normalizeSettingsTabId,
-    SETTINGS_TABS,
     settingsSectionBelongsToTab,
     settingsSectionSearchExtras,
-    settingsTabHasVisibleSections,
 } from "../../js/settings/settingsTabs.js";
-import { getAllSettingsSectionKeywords } from "../../js/registries/settingsSectionRegistry";
-import { isMicronWasmBundled } from "../../js/MicronWasmLoader.js";
-import { isAndroidLocationSupported } from "../../js/androidLocation.js";
-import { apiPath, EMITTER_EVENTS, STORAGE_KEYS, WS_EVENTS } from "../../js/constants";
+import { EMITTER_EVENTS, STORAGE_KEYS, WS_EVENTS } from "../../js/constants";
 import { getMicronWasmRuntimeOverride } from "../../js/MicronWasmRuntimeOverride.js";
 import { getEffectiveMicronWasmReleaseLabel, MICRON_WASM_OVERRIDE_CHANGED_EVENT } from "../../js/micronWasmVersion.js";
 import MicronWasmUpdateModal from "./MicronWasmUpdateModal.vue";
@@ -489,6 +483,7 @@ import {
 } from "../../js/settings/settingsPageFormat.js";
 import { useTranslateUi } from "../../js/localeLoader.js";
 import { buildSettingsPageExpose } from "./settingsPageExpose.js";
+import { useSettingsPageComputeds } from "./useSettingsPageComputeds.js";
 
 defineOptions({ name: "SettingsPage" });
 
@@ -767,89 +762,6 @@ const {
     displayedRpcConfigSnippet,
 } = __useReticulumInstance;
 
-const sectionKeywords = computed(() => {
-    return getAllSettingsSectionKeywords();
-});
-const micronWasmBundledInBuild = computed(() => {
-    return isMicronWasmBundled();
-});
-const oidcRedirectUri = computed(() => {
-    return window.location.origin + apiPath("/auth/oidc/callback");
-});
-const maintenanceActions = computed(() => {
-    return [
-        {
-            key: "messages",
-            icon: "forum-remove-outline",
-            title: "maintenance.clear_messages",
-            desc: "maintenance.clear_messages_desc",
-            handler: clearMessages,
-        },
-        {
-            key: "duplicates",
-            icon: "content-duplicate",
-            title: "maintenance.clear_duplicates",
-            desc: "maintenance.clear_duplicates_desc",
-            handler: clearDuplicateMessages,
-        },
-        {
-            key: "announces",
-            icon: "broadcast-off",
-            title: "maintenance.clear_announces",
-            desc: "maintenance.clear_announces_desc",
-            handler: clearAnnounces,
-        },
-        {
-            key: "nomadnet_favs",
-            icon: "bookmark-remove",
-            title: "maintenance.clear_nomadnet_favs",
-            desc: "maintenance.clear_nomadnet_favs_desc",
-            handler: clearNomadnetFavorites,
-        },
-        {
-            key: "lxmf_icons",
-            icon: "account-off",
-            title: "maintenance.clear_lxmf_icons",
-            desc: "maintenance.clear_lxmf_icons_desc",
-            handler: clearLxmfIcons,
-        },
-        {
-            key: "stickers",
-            icon: "emoticon-outline",
-            title: "maintenance.clear_stickers",
-            desc: "maintenance.clear_stickers_desc",
-            handler: clearStickers,
-        },
-        {
-            key: "gifs",
-            icon: "file-gif-box",
-            title: "maintenance.clear_gifs",
-            desc: "maintenance.clear_gifs_desc",
-            handler: clearGifs,
-        },
-        {
-            key: "archives",
-            icon: "delete-sweep",
-            title: "maintenance.clear_archives",
-            desc: "maintenance.clear_archives_desc",
-            handler: clearArchives,
-        },
-        {
-            key: "reticulum_docs",
-            icon: "book-remove",
-            title: "maintenance.clear_reticulum_docs",
-            desc: "maintenance.clear_reticulum_docs_desc",
-            handler: clearReticulumDocs,
-        },
-        {
-            key: "path_table",
-            icon: "map-marker-remove",
-            title: "maintenance.clear_path_table",
-            desc: "maintenance.clear_path_table_desc",
-            handler: clearPathTable,
-        },
-    ];
-});
 const settingsSearchActive = computed(() => {
     return normalizeSearchString(searchQuery.value).length > 0;
 });
@@ -875,152 +787,31 @@ const settingsSearchMatchedKeys = computed(() => {
         )
     );
 });
-const effectiveSettingsTab = computed(() => {
-    if (settingsMode.value === "simple") {
-        const tab = getSettingsTab(activeSettingsTab.value);
-        if (!settingsTabHasVisibleSections(tab, "simple")) {
-            const first = SETTINGS_TABS.find((t) => settingsTabHasVisibleSections(t, "simple"));
-            if (first) {
-                return first.id;
-            }
-        }
-    }
-    return activeSettingsTab.value;
-});
-const settingsNavActiveTab = computed(() => {
-    if (settingsSearchActive.value) {
-        const filter = searchTabFilter.value;
-        if (filter && settingsSearchMatchCounts.value[filter] > 0) {
-            return filter;
-        }
-        return "";
-    }
-    return effectiveSettingsTab.value;
-});
-const settingsSearchMatchCounts = computed(() => {
-    /** @type {Record<string, number>} */
-    const counts = {};
-    const matched = settingsSearchMatchedKeys.value;
-    for (const tab of SETTINGS_TABS) {
-        counts[tab.id] = matched ? tab.sections.filter((sectionKey) => matched.has(sectionKey)).length : 0;
-    }
-    return counts;
-});
-const settingsSearchMatchTotal = computed(() => {
-    return settingsSearchMatchedKeys.value ? settingsSearchMatchedKeys.value.size : 0;
-});
-const hasSearchResults = computed(() => {
-    if (!settingsSearchActive.value) return true;
-    return settingsSearchMatchTotal.value > 0;
-});
-const safeConfig = computed(() => {
-    if (!config) {
-        return {
-            display_name: "",
-            identity_hash: "",
-            lxmf_address_hash: "",
-            theme: "system",
-            is_transport_enabled: false,
-            location_source: "disabled",
-            location_manual_lat: "0.0",
-            location_manual_lon: "0.0",
-            location_manual_alt: "0.0",
-        };
-    }
-    return config;
-});
-const previewTextStyle = computed(() => {
-    const size = config?.message_font_size || 14;
-    return { "font-size": `${size}px` };
-});
-const messageIconPreviewStyle = computed(() => {
-    const size = Number(config?.message_icon_size) || 28;
-    return {
-        width: `${size}px`,
-        height: `${size}px`,
-        minWidth: `${size}px`,
-        minHeight: `${size}px`,
-        transition: "width 120ms linear, height 120ms linear",
-    };
-});
-const inboundStampsEnabled = computed(() => {
-    const c = config?.lxmf_inbound_stamp_cost;
-    return (typeof c === "number" ? c : Number(c) || 0) > 0;
-});
-const mapOverlayLimitFields = computed(() => {
-    return [
-        {
-            key: "map_overlay_max_bytes",
-            labelKey: "app.map_overlay_max_bytes",
-            min: 65536,
-            max: 67108864,
-        },
-        {
-            key: "map_overlay_max_features",
-            labelKey: "app.map_overlay_max_features",
-            min: 100,
-            max: 500000,
-        },
-        {
-            key: "map_overlay_max_kmz_uncompressed_bytes",
-            labelKey: "app.map_overlay_max_kmz_uncompressed_bytes",
-            min: 262144,
-            max: 134217728,
-        },
-        {
-            key: "map_overlay_max_sources",
-            labelKey: "app.map_overlay_max_sources",
-            min: 1,
-            max: 256,
-        },
-        {
-            key: "map_overlay_max_concurrent_jobs",
-            labelKey: "app.map_overlay_max_concurrent_jobs",
-            min: 1,
-            max: 8,
-        },
-        {
-            key: "map_overlay_path_timeout_seconds",
-            labelKey: "app.map_overlay_path_timeout_seconds",
-            min: 5,
-            max: 300,
-        },
-        {
-            key: "map_overlay_transfer_timeout_seconds",
-            labelKey: "app.map_overlay_transfer_timeout_seconds",
-            min: 15,
-            max: 600,
-        },
-        {
-            key: "map_overlay_job_timeout_seconds",
-            labelKey: "app.map_overlay_job_timeout_seconds",
-            min: 30,
-            max: 1800,
-        },
-        {
-            key: "map_overlay_max_retries",
-            labelKey: "app.map_overlay_max_retries",
-            min: 0,
-            max: 10,
-        },
-        {
-            key: "map_overlay_retry_delay_seconds",
-            labelKey: "app.map_overlay_retry_delay_seconds",
-            min: 1,
-            max: 120,
-        },
-    ];
-});
-const isMeshChatXAndroid = computed(() => {
-    return (
-        typeof window !== "undefined" &&
-        window.MeshChatXAndroid &&
-        typeof window.MeshChatXAndroid.getPlatform === "function" &&
-        window.MeshChatXAndroid.getPlatform() === "android"
-    );
-});
-const isAndroidLocationSourceAvailable = computed(() => {
-    return isAndroidLocationSupported();
+const {
+    sectionKeywords,
+    micronWasmBundledInBuild,
+    oidcRedirectUri,
+    effectiveSettingsTab,
+    settingsNavActiveTab,
+    settingsSearchMatchCounts,
+    settingsSearchMatchTotal,
+    hasSearchResults,
+    safeConfig,
+    previewTextStyle,
+    messageIconPreviewStyle,
+    inboundStampsEnabled,
+    mapOverlayLimitFields,
+    isMeshChatXAndroid,
+    isAndroidLocationSourceAvailable,
+} = useSettingsPageComputeds({
+    t,
+    config,
+    searchQuery,
+    searchTabFilter,
+    settingsMode,
+    activeSettingsTab,
+    settingsSearchActive,
+    settingsSearchMatchedKeys,
 });
 
 const settingsMaintenanceLoaders = {
@@ -1307,6 +1098,81 @@ const {
     triggerNomadnetFavouritesImport,
     importNomadnetFavouritesLayoutFile,
 } = settingsDataApi;
+
+const maintenanceActions = computed(() => {
+    return [
+        {
+            key: "messages",
+            icon: "forum-remove-outline",
+            title: "maintenance.clear_messages",
+            desc: "maintenance.clear_messages_desc",
+            handler: clearMessages,
+        },
+        {
+            key: "duplicates",
+            icon: "content-duplicate",
+            title: "maintenance.clear_duplicates",
+            desc: "maintenance.clear_duplicates_desc",
+            handler: clearDuplicateMessages,
+        },
+        {
+            key: "announces",
+            icon: "broadcast-off",
+            title: "maintenance.clear_announces",
+            desc: "maintenance.clear_announces_desc",
+            handler: clearAnnounces,
+        },
+        {
+            key: "nomadnet_favs",
+            icon: "bookmark-remove",
+            title: "maintenance.clear_nomadnet_favs",
+            desc: "maintenance.clear_nomadnet_favs_desc",
+            handler: clearNomadnetFavorites,
+        },
+        {
+            key: "lxmf_icons",
+            icon: "account-off",
+            title: "maintenance.clear_lxmf_icons",
+            desc: "maintenance.clear_lxmf_icons_desc",
+            handler: clearLxmfIcons,
+        },
+        {
+            key: "stickers",
+            icon: "emoticon-outline",
+            title: "maintenance.clear_stickers",
+            desc: "maintenance.clear_stickers_desc",
+            handler: clearStickers,
+        },
+        {
+            key: "gifs",
+            icon: "file-gif-box",
+            title: "maintenance.clear_gifs",
+            desc: "maintenance.clear_gifs_desc",
+            handler: clearGifs,
+        },
+        {
+            key: "archives",
+            icon: "delete-sweep",
+            title: "maintenance.clear_archives",
+            desc: "maintenance.clear_archives_desc",
+            handler: clearArchives,
+        },
+        {
+            key: "reticulum_docs",
+            icon: "book-remove",
+            title: "maintenance.clear_reticulum_docs",
+            desc: "maintenance.clear_reticulum_docs_desc",
+            handler: clearReticulumDocs,
+        },
+        {
+            key: "path_table",
+            icon: "map-marker-remove",
+            title: "maintenance.clear_path_table",
+            desc: "maintenance.clear_path_table_desc",
+            handler: clearPathTable,
+        },
+    ];
+});
 
 settingsMaintenanceLoaders.loadStickerCount = loadStickerCount;
 settingsMaintenanceLoaders.loadGifCount = loadGifCount;
