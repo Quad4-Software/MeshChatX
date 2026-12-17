@@ -69,9 +69,12 @@ def iter_ws_source_files(repo_root: Path) -> list[Path]:
     lifecycle_root = repo_root / "meshchatx" / "src" / "backend" / "lifecycle"
     if lifecycle_root.is_dir():
         files.extend(sorted(lifecycle_root.rglob("*.py")))
-    link_manager = repo_root / "meshchatx" / "src" / "backend" / "rns_link_manager.py"
+    backend = repo_root / "meshchatx" / "src" / "backend"
+    link_manager = backend / "rns_link_manager.py"
     if link_manager.is_file():
         files.append(link_manager)
+    if backend.is_dir():
+        files.extend(sorted(backend.glob("meshchat_*.py")))
     return files
 
 
@@ -188,7 +191,12 @@ def extract_client_direct_response_types(meshchat_py: Path) -> list[str]:
         text = path.read_text(encoding="utf-8")
         block = _direct_response_block(text)
         scan = block or text
-        if not block and "backend/http" not in path.as_posix():
+        posix = path.as_posix()
+        if (
+            not block
+            and "backend/http" not in posix
+            and not path.name.startswith("meshchat_")
+        ):
             continue
         for blob in _WS_SEND_STR_RE.findall(scan):
             msg_type = _extract_type_literals_from_dict_literal(blob, members)
