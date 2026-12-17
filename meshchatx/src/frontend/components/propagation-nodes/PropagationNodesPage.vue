@@ -583,6 +583,7 @@ import {
     incomingDeliveryBytesFromPresetKey,
     syncIncomingDeliveryFieldsFromBytes,
 } from "../../js/settings/incomingDeliveryLimit";
+import { bytesToMb, mbToBytes } from "../../js/propagation/propagationByteFormat.js";
 
 defineOptions({ name: "PropagationNodesPage" });
 
@@ -971,20 +972,6 @@ function syncManagerInputsFromConfig() {
     lxmfIncomingDeliveryCustomUnit.value = incoming.customUnit;
     propagationLimitInputMb.value = bytesToMb(config.value.lxmf_propagation_transfer_limit_in_bytes);
     propagationSyncLimitInputMb.value = bytesToMb(config.value.lxmf_propagation_sync_limit_in_bytes);
-}
-function bytesToMb(value) {
-    const n = Number(value);
-    if (!Number.isFinite(n) || n <= 0) {
-        return 0;
-    }
-    return Math.max(0.001, Math.round((n / 1000000) * 1000) / 1000);
-}
-function mbToBytes(value) {
-    const n = Number(value);
-    if (!Number.isFinite(n) || n <= 0) {
-        return 1000;
-    }
-    return Math.max(1000, Math.round(n * 1000000));
 }
 async function refreshPriorityNodePaths() {
     const hashes = new Set();
