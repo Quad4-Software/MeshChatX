@@ -56,7 +56,9 @@ def test_android_gradle_syncs_frontend_public_tree():
 
 
 def test_backend_serves_wasm_mime_type():
-    meshchat = _read("meshchatx/meshchat.py")
+    meshchat = _read("meshchatx/meshchat.py") + _read(
+        "meshchatx/src/backend/meshchat_http_lifecycle.py",
+    )
     assert 'mimetypes.add_type("application/wasm", ".wasm")' in meshchat
 
 

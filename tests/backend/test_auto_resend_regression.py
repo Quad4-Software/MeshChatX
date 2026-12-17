@@ -289,7 +289,10 @@ def test_source_keeps_auto_resend_and_duplicate_guards():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[2]
-    sources = [root / "meshchatx" / "meshchat.py"]
+    sources = [
+        root / "meshchatx" / "meshchat.py",
+        root / "meshchatx" / "src" / "backend" / "meshchat_announce_ingress.py",
+    ]
     routes_dir = root / "meshchatx" / "src" / "backend" / "http" / "routes"
     if routes_dir.is_dir():
         sources.extend(sorted(routes_dir.glob("*.py")))
