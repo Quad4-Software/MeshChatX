@@ -110,10 +110,13 @@ describe("identity switch and settings UI contracts", () => {
     });
 
     it("SettingsPage listens for identity-switched and refreshes config", () => {
-        const src = readFileSync(
-            join(process.cwd(), "meshchatx/src/frontend/components/settings/SettingsPage.vue"),
-            "utf8"
-        );
+        const src = [
+            readFileSync(join(process.cwd(), "meshchatx/src/frontend/components/settings/SettingsPage.vue"), "utf8"),
+            readFileSync(
+                join(process.cwd(), "meshchatx/src/frontend/components/settings/useSettingsShellHandlers.js"),
+                "utf8"
+            ),
+        ].join("\n");
         expect(src).toMatch(/GlobalEmitter\.on\(\s*(EMITTER_EVENTS\.IDENTITY_SWITCHED|"identity-switched")/);
         expect(src).toContain("onIdentitySwitched()");
         expect(src).toMatch(/onIdentitySwitched\(\)\s*\{[\s\S]*getConfig\(\)/);

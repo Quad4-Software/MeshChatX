@@ -12,7 +12,9 @@ function readRepo(relPath) {
 
 describe("sidebar virtualization wiring reference", () => {
     it("MessagesSidebar virtualizes conversations at MIN_VIRTUAL_SIDEBAR_ITEMS", () => {
-        const src = readRepo("meshchatx/src/frontend/components/messages/MessagesSidebar.vue");
+        const src = readRepo(
+            "meshchatx/src/frontend/components/messages/MessagesSidebarConversationList.vue"
+        );
         expect(src).toContain("SidebarVirtualList");
         expect(src).toContain("displayedConversations.length >= MIN_VIRTUAL_SIDEBAR_ITEMS");
         expect(src).toContain('@scroll="onConversationsScroll"');
@@ -20,7 +22,9 @@ describe("sidebar virtualization wiring reference", () => {
     });
 
     it("NomadNetworkSidebar virtualizes searched nodes at the threshold", () => {
-        const src = readRepo("meshchatx/src/frontend/components/nomadnetwork/NomadNetworkSidebar.vue");
+        const src = readRepo(
+            "meshchatx/src/frontend/components/nomadnetwork/NomadSidebarAnnouncePane.vue"
+        );
         expect(src).toContain("SidebarVirtualList");
         expect(src).toContain("searchedNodes.length >= MIN_VIRTUAL_SIDEBAR_ITEMS");
         expect(src).toContain('@scroll="onNodesScroll"');

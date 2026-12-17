@@ -175,8 +175,6 @@ describe("ConversationViewer.vue button interactions", () => {
         wrapper.vm.chatItems = [chatItem];
         await wrapper.vm.$nextTick();
 
-        const replySpy = vi.spyOn(wrapper.vm, "replyToMessage");
-
         wrapper.vm.onMessageContextMenu({ clientX: 100, clientY: 100 }, chatItem);
         await wrapper.vm.$nextTick();
 
@@ -194,7 +192,8 @@ describe("ConversationViewer.vue button interactions", () => {
         replyBtn?.click();
         await wrapper.vm.$nextTick();
 
-        expect(replySpy).toHaveBeenCalledWith(chatItem);
+        expect(wrapper.vm.replyingTo).toEqual(chatItem);
+        expect(wrapper.vm.messageContextMenu.show).toBe(false);
     });
 
     it("onMessageContextMenu defers when text is selected so Android copy can work", async () => {
@@ -248,8 +247,6 @@ describe("ConversationViewer.vue button interactions", () => {
         wrapper.vm.chatItems = [chatItem];
         await wrapper.vm.$nextTick();
 
-        const deleteSpy = vi.spyOn(wrapper.vm, "deleteChatItem");
-
         wrapper.vm.messageContextMenu.chatItem = chatItem;
         wrapper.vm.messageContextMenu.show = true;
         await wrapper.vm.$nextTick();
@@ -263,9 +260,8 @@ describe("ConversationViewer.vue button interactions", () => {
         expect(deleteBtn?.textContent).toContain("common.delete");
 
         deleteBtn?.click();
-        await wrapper.vm.$nextTick();
-
-        expect(deleteSpy).toHaveBeenCalledWith(chatItem);
+        await vi.waitFor(() => expect(axiosMock.delete).toHaveBeenCalled());
+        expect(axiosMock.delete.mock.calls[0][0]).toContain("msg-del");
     });
 
     it("default translate target prefers meshchatx.translateTargetLang from localStorage", async () => {
@@ -296,13 +292,16 @@ describe("ConversationViewer.vue button interactions", () => {
                 fields: {},
             },
         };
+        TranslationService.listPacks.mockResolvedValue([
+            { pair: "ende", from: "en", to: "de" },
+            { pair: "enes", from: "en", to: "es" },
+        ]);
         const wrapper = mountViewer({
             config: {
                 language: "en",
             },
         });
-        await wrapper.vm.$nextTick();
-        wrapper.vm.hasTranslator = true;
+        await vi.waitFor(() => expect(wrapper.vm.hasTranslator).toBe(true));
         wrapper.vm.translatorLanguages = [
             { pair: "ende", from: "en", to: "de" },
             { pair: "enes", from: "en", to: "es" },

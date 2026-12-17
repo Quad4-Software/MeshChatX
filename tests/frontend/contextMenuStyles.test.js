@@ -38,10 +38,10 @@ describe("context menu styling", () => {
     it("uses ContextMenuPanel and ContextMenuItem on all right-click context menus", () => {
         const files = [
             "meshchatx/src/frontend/components/contacts/ContactsPage.vue",
-            "meshchatx/src/frontend/components/messages/MessagesSidebar.vue",
-            "meshchatx/src/frontend/components/messages/ConversationViewer.vue",
-            "meshchatx/src/frontend/components/nomadnetwork/NomadNetworkSidebar.vue",
-            "meshchatx/src/frontend/components/map/MapPage.vue",
+            "meshchatx/src/frontend/components/messages/MessagesSidebarContextMenu.vue",
+            "meshchatx/src/frontend/components/messages/ConversationMessageContextMenu.vue",
+            "meshchatx/src/frontend/components/nomadnetwork/NomadFavouriteContextMenu.vue",
+            "meshchatx/src/frontend/components/map/MapContextMenu.vue",
         ];
         for (const f of files) {
             const src = readProjectFile(f);

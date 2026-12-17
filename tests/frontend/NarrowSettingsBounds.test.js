@@ -20,7 +20,7 @@ describe("narrow viewport settings containment", () => {
 
         // SettingsPage has a scoped deep override of the same rule that wins
         // on specificity, so it must use the same wrapping behavior.
-        const settings = readProjectFile("meshchatx/src/frontend/components/settings/SettingsPage.vue");
+        const settings = readProjectFile("meshchatx/src/frontend/components/settings/settingsPage.css");
         const scoped = settings.match(/:deep\(\.address-card__value\)\s*\{[^}]*\}/);
         expect(scoped, "scoped address-card__value override exists").toBeTruthy();
         expect(scoped[0]).toContain("wrap-anywhere");
@@ -36,10 +36,8 @@ describe("narrow viewport settings containment", () => {
     });
 
     it("remote management identity hash wraps inside settings card", () => {
-        const settings = readProjectFile("meshchatx/src/frontend/components/settings/SettingsPage.vue");
-        const hash = settings.match(
-            /<span class="font-mono[^"]*">[\s\S]*?settingsMgmtIdentityHash[\s\S]*?<\/span>/
-        );
+        const settings = readProjectFile("meshchatx/src/frontend/components/settings/SettingsTransportSection.vue");
+        const hash = settings.match(/<span class="font-mono[^"]*">[\s\S]*?settingsMgmtIdentityHash[\s\S]*?<\/span>/);
         expect(hash, "management identity hash span found").toBeTruthy();
         expect(hash[0]).toContain("break-all");
         expect(hash[0]).toContain("wrap-break-word");

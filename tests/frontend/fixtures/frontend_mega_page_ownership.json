@@ -85,7 +85,7 @@
                 "MapExportConfigPanel",
                 "MapExportProgressPanel",
                 "MapLoadingOverlay",
-                "MapSidePanel",
+                "MapToolsPanel",
                 "MapSaveDrawingModal",
                 "MapLoadDrawingModal",
                 "MapMobileNoteModal",

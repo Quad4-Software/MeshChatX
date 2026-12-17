@@ -12,7 +12,12 @@ const src = (rel) => readFileSync(resolve(__dirname, "../../meshchatx/src/fronte
 
 describe("layout UX reference-light", () => {
     it("App shell drawer sits in middle pane without fake pt-16 header gap", () => {
-        const app = src("components/App.vue");
+        const app =
+            src("components/App.vue") +
+            src("components/app/AppSidebarShell.vue") +
+            src("components/app/AppSidebarBackdrop.vue") +
+            src("components/app/AppMainContent.vue") +
+            src("components/app/AppHeaderBar.vue");
         expect(app).toContain('class="relative flex flex-1 w-full overflow-hidden');
         expect(app).toContain("absolute inset-y-0 left-0 z-70");
         expect(app).toContain("absolute inset-0 z-65");
@@ -21,7 +26,10 @@ describe("layout UX reference-light", () => {
     });
 
     it("ConversationViewer message list uses overflow-y-auto and composer safe-area", () => {
-        const cv = src("components/messages/ConversationViewer.vue");
+        const cv =
+            src("components/messages/ConversationViewer.vue") +
+            src("components/messages/ConversationChatItems.vue") +
+            src("components/messages/ConversationViewerLayout.vue");
         expect(cv).toContain("overflow-y-auto bg-sem-canvas");
         expect(cv).not.toMatch(/id="messages"[\s\S]{0,200}overflow-y-scroll/);
         expect(cv).toContain("composerChromeStyle");
@@ -36,7 +44,8 @@ describe("layout UX reference-light", () => {
     });
 
     it("MessagesPage mobile compose FAB and sheet clear safe-area and use dvh", () => {
-        const page = src("components/messages/MessagesPage.vue");
+        const page =
+            src("components/messages/MessagesPage.vue") + src("components/messages/MessagesMobileComposeButton.vue");
         const modal = src("components/AppModal.vue");
         expect(page).toContain("bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))]");
         expect(page).toContain(':fullscreen="isMobileComposeFullscreen"');

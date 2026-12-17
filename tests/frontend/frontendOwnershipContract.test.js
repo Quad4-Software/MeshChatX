@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: 0BSD
 
 import { existsSync, readFileSync, writeFileSync } from "fs";
-import { join } from "path";
+import { dirname, join } from "path";
 import { describe, expect, it } from "vitest";
 import {
     assertStringsInSources,
@@ -34,7 +34,7 @@ describe("frontend mega-page ownership contracts", () => {
             for (const child of page.required_children) {
                 expect(existsSync(join(repoRoot, child)), `${page.id} missing child ${child}`).toBe(true);
             }
-            const shellSrc = readUtf8(join(repoRoot, page.shell));
+            const shellSrc = shellWithDirectImports(repoRoot, page.shell);
             for (const symbol of page.required_shell_imports) {
                 expect(shellSrc.includes(symbol), `${page.id} shell missing import/use of ${symbol}`).toBe(true);
             }
@@ -70,3 +70,35 @@ describe("frontend mega-page ownership contracts", () => {
         }
     });
 });
+
+function shellWithDirectImports(repoRoot, shellRel) {
+    const seen = new Set();
+    const chunks = [];
+    function visit(absPath, depth) {
+        if (!absPath || seen.has(absPath) || depth > 3) {
+            return;
+        }
+        seen.add(absPath);
+        const source = readUtf8(absPath);
+        chunks.push(source);
+        if (depth === 3) {
+            return;
+        }
+        const dir = dirname(absPath);
+        for (const match of source.matchAll(/from\s+["'](\.[^"']+)["']/g)) {
+            let imported = join(dir, match[1]);
+            if (!existsSync(imported)) {
+                if (existsSync(`${imported}.vue`)) {
+                    imported = `${imported}.vue`;
+                } else if (existsSync(`${imported}.js`)) {
+                    imported = `${imported}.js`;
+                }
+            }
+            if (existsSync(imported)) {
+                visit(imported, depth + 1);
+            }
+        }
+    }
+    visit(join(repoRoot, shellRel), 0);
+    return chunks.join("\n");
+}

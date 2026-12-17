@@ -23,7 +23,10 @@ describe("conversation list API caps", () => {
     });
 
     it("MapPage requests conversations with an explicit limit", () => {
-        const src = readFileSync(resolve(ROOT, "meshchatx/src/frontend/components/map/MapPage.vue"), "utf8");
+        const src = readFileSync(
+            resolve(ROOT, "meshchatx/src/frontend/components/map/useMapInteractionSearch.js"),
+            "utf8"
+        );
         const apiSrc = readFileSync(resolve(ROOT, "meshchatx/src/frontend/js/api/lxmf.js"), "utf8");
         expect(apiSrc).toContain('apiPath("/lxmf/conversations")');
         expect(src).toMatch(/listConversations\(/);

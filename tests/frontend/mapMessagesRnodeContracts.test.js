@@ -152,7 +152,10 @@ describe("map, messages, and rnode integrity contracts", () => {
     });
 
     it("stale remote overlay generation removes layers added after a newer load started", () => {
-        const src = readFileSync(join(process.cwd(), "meshchatx/src/frontend/components/map/MapPage.vue"), "utf8");
+        const src = readFileSync(
+            join(process.cwd(), "meshchatx/src/frontend/components/map/useMapDrawings.js"),
+            "utf8"
+        );
         expect(src).toMatch(/async function onRemoteOverlaysChanged/);
         expect(src).toMatch(/const gen = \+\+remoteOverlayLoadGeneration\.value/);
         expect(src).toMatch(/if \(gen !== remoteOverlayLoadGeneration\.value\)[\s\S]*removeRemoteOverlayLayer\(id\)/);

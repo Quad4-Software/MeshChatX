@@ -17,7 +17,7 @@ describe("narrow viewport clip bounds", () => {
     });
 
     it("about logo strip shrinks gap and logo at narrow widths", () => {
-        const src = read("meshchatx/src/frontend/components/about/AboutPage.vue");
+        const src = read("meshchatx/src/frontend/components/about/AboutLoadedHeader.vue");
         // 80px logo plus 24px gap plus the large title clipped 12px at 320px.
         const img = src.match(/<img :src="logoUrl" class="[^"]*"/);
         expect(img, "logo found").toBeTruthy();
@@ -37,7 +37,7 @@ describe("narrow viewport clip bounds", () => {
     });
 
     it("add interface footer buttons wrap instead of clipping", () => {
-        const src = read("meshchatx/src/frontend/components/interfaces/AddInterfacePage.vue");
+        const src = read("meshchatx/src/frontend/components/interfaces/AddInterfaceSaveFooter.vue");
         const footer = src.match(/<div\s+class="pt-8 flex[^"]*border-t border-sem-border"/);
         expect(footer, "footer row found").toBeTruthy();
         expect(footer[0]).toContain("flex-wrap");
@@ -68,7 +68,7 @@ describe("narrow viewport clip bounds", () => {
     });
 
     it("app header toolbar wraps below sm so every button stays reachable", () => {
-        const src = read("meshchatx/src/frontend/components/App.vue");
+        const src = read("meshchatx/src/frontend/components/app/AppHeaderToolbar.vue");
         // The toolbar scrolled horizontally with no scrollbar and no fade at
         // 320px, hiding buttons with no affordance. It now wraps onto two
         // rows below sm.

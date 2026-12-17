@@ -98,7 +98,7 @@ describe("localeTheme adversarial / fuzz", () => {
     });
 
     it("contract: App updateConfig prefers HTTP PATCH when window.api is available", () => {
-        const app = readSource("meshchatx/src/frontend/components/App.vue");
+        const app = readSource("meshchatx/src/frontend/components/app/useAppIdentityPropagation.js");
         const body = extractMethodBody(app, "updateConfig");
         expect(body).toContain("patchServerConfig");
         expect(body).toMatch(/if\s*\(\s*window\.api\?\.patch\s*\)/);
@@ -119,7 +119,7 @@ describe("localeTheme adversarial / fuzz", () => {
     });
 
     it("contract: CallPage requestAudioPermission prompts getUserMedia before refreshAudioDevices", () => {
-        const call = readSource("meshchatx/src/frontend/components/call/CallPage.vue");
+        const call = readSource("meshchatx/src/frontend/components/call/useCallWebAudio.js");
         const body = extractMethodBody(call, "requestAudioPermission");
         const gum = body.indexOf("promptMicrophoneAccess");
         const refresh = body.indexOf("refreshAudioDevices");

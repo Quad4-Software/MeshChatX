@@ -684,7 +684,7 @@ describe("MapPage.vue", () => {
     });
 
     it("standalone map toolbar wraps like the tab strip branch", () => {
-        const src = readFileSync(join(process.cwd(), "meshchatx/src/frontend/components/map/MapPage.vue"), "utf8");
+        const src = readFileSync(join(process.cwd(), "meshchatx/src/frontend/components/map/MapToolbar.vue"), "utf8");
         expect(src).toMatch(
             /: 'flex flex-wrap items-center gap-1 px-2 py-1 sm:px-4 border-b border-sem-border bg-sem-surface z-10 relative min-w-0'/
         );

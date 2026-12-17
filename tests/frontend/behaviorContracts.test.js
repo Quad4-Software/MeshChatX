@@ -13,14 +13,20 @@ function readSources(relativePaths) {
 describe("behavior contracts: user-visible wiring must stay connected", () => {
     describe("cancel send", () => {
         it("ConversationMessageEntry exposes cancel for in-flight outbound messages", () => {
-            const src = readSource("meshchatx/src/frontend/components/messages/ConversationMessageEntry.vue");
+            const src = readSource("meshchatx/src/frontend/components/messages/ConversationMessageFooter.vue");
             expect(src).toContain("canCancelOutboundSend");
             expect(src).toContain("cancelSendingMessage");
             expect(src).toContain("messages.cancel_send");
         });
 
         it("ConversationViewer implements cancelSendingMessage and canCancelOutboundSend", () => {
-            const src = readSource("meshchatx/src/frontend/components/messages/ConversationViewer.vue");
+            const src = readSources([
+                "meshchatx/src/frontend/components/messages/ConversationViewer.vue",
+                "meshchatx/src/frontend/components/messages/conversationMessageHelpers.js",
+                "meshchatx/src/frontend/components/messages/useConversationActions.js",
+                "meshchatx/src/frontend/components/messages/useConversationActionsTail.js",
+                "meshchatx/src/frontend/components/messages/useConversationActionsSend.js",
+            ]);
             expect(src).toContain("async function cancelSendingMessage(");
             expect(src).toContain("function canCancelOutboundSend(");
             expect(src).toContain("/lxmf-messages/${");
@@ -29,7 +35,11 @@ describe("behavior contracts: user-visible wiring must stay connected", () => {
         });
 
         it("outbound send jobs carry a cancelKey for queue cancellation", () => {
-            const src = readSource("meshchatx/src/frontend/components/messages/ConversationViewer.vue");
+            const src = readSources([
+                "meshchatx/src/frontend/components/messages/ConversationViewer.vue",
+                "meshchatx/src/frontend/components/messages/useConversationActionsSend.js",
+                "meshchatx/src/frontend/components/messages/useConversationActionsTail.js",
+            ]);
             expect(src).toContain("cancelKey:");
             expect(src).toContain("job.cancelled");
         });
@@ -87,7 +97,7 @@ describe("behavior contracts: user-visible wiring must stay connected", () => {
         });
 
         it("chat file attachments do not rely on WebView-unfriendly anchor downloads", () => {
-            const src = readSource("meshchatx/src/frontend/components/messages/ConversationMessageEntry.vue");
+            const src = readSource("meshchatx/src/frontend/components/messages/useConversationActions.js");
             expect(src).toContain("downloadLxmfFileAttachment");
             expect(src).not.toMatch(/:download\s*=\s*["']file_attachment\.file_name["']/);
             expect(src).not.toMatch(/\/attachment\/\$\{chatItem\.lxmf_message\.hash\}\/file\?file_index=\$\{index\}/);
@@ -137,7 +147,7 @@ describe("behavior contracts: user-visible wiring must stay connected", () => {
         });
 
         it("SettingsPage deep-scopes shared toggle styles for extracted sections", () => {
-            const src = readSource("meshchatx/src/frontend/components/settings/SettingsPage.vue");
+            const src = readSource("meshchatx/src/frontend/components/settings/settingsPage.css");
             expect(src).toContain(":deep(.setting-toggle)");
             expect(src).toContain(":deep(.setting-toggle__label)");
             expect(src).toContain(":deep(.setting-toggle__title)");
@@ -228,8 +238,11 @@ describe("behavior contracts: dead API surface", () => {
     });
 
     it("frontend cancel helper is referenced outside its definition file", () => {
-        const viewer = readSource("meshchatx/src/frontend/components/messages/ConversationViewer.vue");
-        const entry = readSource("meshchatx/src/frontend/components/messages/ConversationMessageEntry.vue");
+        const viewer = readSources([
+            "meshchatx/src/frontend/components/messages/ConversationViewer.vue",
+            "meshchatx/src/frontend/components/messages/useConversationActionsTail.js",
+        ]);
+        const entry = readSource("meshchatx/src/frontend/components/messages/ConversationMessageFooter.vue");
         expect(entry.match(/cancelSendingMessage/g)?.length ?? 0).toBeGreaterThanOrEqual(1);
         expect(viewer).toContain("cancelSendingMessage(");
     });
@@ -274,7 +287,11 @@ describe("behavior contracts: Android Chaquopy Python sync", () => {
 
 describe("behavior contracts: Reticulum instance settings", () => {
     it("Settings transport section wires Sideband-parity instance controls", () => {
-        const page = readSource("meshchatx/src/frontend/components/settings/SettingsPage.vue");
+        const page = readSources([
+            "meshchatx/src/frontend/components/settings/SettingsPage.vue",
+            "meshchatx/src/frontend/components/settings/SettingsTransportSection.vue",
+            "meshchatx/src/frontend/components/settings/SettingsPrivacySection.vue",
+        ]);
         expect(page).toContain("share-reticulum-instance");
         expect(page).toContain("obfuscate-hops");
         // Instance state lives in the composable extracted from SettingsPage.
@@ -284,7 +301,10 @@ describe("behavior contracts: Reticulum instance settings", () => {
         expect(instance).toContain("applyReticulumInstanceSettings");
         const service = readSource("meshchatx/src/frontend/js/settings/settingsReticulumInstanceService.js");
         expect(service).toContain('apiPath("/reticulum/instance")');
-        const selfCheck = readSource("meshchatx/src/backend/self_check.py");
+        const selfCheck = readSources([
+            "meshchatx/src/backend/self_check.py",
+            "meshchatx/src/backend/self_check_web.py",
+        ]);
         expect(selfCheck).toContain("http_reticulum_instance_good");
         expect(selfCheck).toContain("/api/v1/reticulum/instance");
     });
@@ -292,17 +312,29 @@ describe("behavior contracts: Reticulum instance settings", () => {
 
 describe("behavior contracts: RNS Link API", () => {
     it("keeps generic rns.link transport wired for plugins and self-check", () => {
-        const meshchat = readSource("meshchatx/meshchat.py");
+        const meshchat = readSources([
+            "meshchatx/meshchat.py",
+            "meshchatx/src/backend/meshchat_rns_link.py",
+            "meshchatx/src/backend/meshchat_self_check.py",
+        ]);
         expect(meshchat).toContain("rns.link.open");
         expect(meshchat).toContain("rns.link.request");
         expect(meshchat).toContain("websocket_rns_link_good");
         const manager = readSource("meshchatx/src/backend/rns_link_manager.py");
         expect(manager).toContain("class RnsLinkManager");
         expect(manager).toContain("rns.link.event");
-        const plugins = readSource("meshchatx/src/backend/plugin_manager.py");
+        const plugins = readSources([
+            "meshchatx/src/backend/plugin_manager.py",
+            "meshchatx/src/backend/plugin_manager_capabilities.py",
+        ]);
         expect(plugins).toContain("rnsLink.open");
         expect(plugins).toContain("rns.link.event");
-        const selfCheck = readSource("meshchatx/src/backend/self_check.py");
+        const selfCheck = readSources([
+            "meshchatx/src/backend/self_check.py",
+            "meshchatx/src/backend/self_check_web.py",
+            "meshchatx/src/backend/self_check_common.py",
+            "meshchatx/src/backend/meshchat_self_check.py",
+        ]);
         expect(selfCheck).toContain("websocket_rns_link_good");
         expect(selfCheck).toContain("_probe_rns_link_api");
         expect(selfCheck).toContain("http_plugins_good");
@@ -348,7 +380,10 @@ describe("behavior contracts: plugin install permissions", () => {
         expect(perms).toContain("collect_network_endpoints");
         expect(perms).toContain('permission_id_for_network("fetch")');
         expect(perms).toContain("KNOWN_NETWORK");
-        const manager = readSource("meshchatx/src/backend/plugin_manager.py");
+        const manager = readSources([
+            "meshchatx/src/backend/plugin_manager.py",
+            "meshchatx/src/backend/plugin_manager_install.py",
+        ]);
         expect(manager).toContain("preview_from_zip_bytes");
         expect(manager).toContain("granted_allows_network_fetch");
         expect(manager).toContain("require_valid_signature");
@@ -372,7 +407,10 @@ describe("behavior contracts: phased startup and early UI mount", () => {
     });
 
     it("App gates shell until mesh ready and shows starting banner", () => {
-        const app = readSource("meshchatx/src/frontend/components/App.vue");
+        const app = readSources([
+            "meshchatx/src/frontend/components/App.vue",
+            "meshchatx/src/frontend/components/app/useAppShellLifecycle.js",
+        ]);
         expect(app).toContain("waitForMeshThenStartShell");
         expect(app).toContain("showNetworkStartingBanner");
         expect(app).toContain("networkStarting");
@@ -385,7 +423,11 @@ describe("behavior contracts: phased startup and early UI mount", () => {
     });
 
     it("backend publishes ui_ready early and defers secondary identity services", () => {
-        const mesh = readSource("meshchatx/meshchat.py");
+        const mesh = readSources([
+            "meshchatx/meshchat.py",
+            "meshchatx/src/backend/meshchat_identity_lifecycle.py",
+            "meshchatx/src/backend/meshchat_init.py",
+        ]);
         expect(mesh).toContain("self._ui_ready = True");
         expect(mesh).toContain("_finish_deferred_startup_services");
         expect(mesh).toContain("_start_deferred_reticulum_services");
@@ -412,7 +454,10 @@ describe("behavior contracts: phased startup and early UI mount", () => {
 
 describe("behavior contracts: network visualiser performance", () => {
     it("keeps lean physics and edge-hide options for large meshes", () => {
-        const src = readSource("meshchatx/src/frontend/components/network-visualiser/NetworkVisualiser.vue");
+        const src = readSources([
+            "meshchatx/src/frontend/components/network-visualiser/NetworkVisualiser.vue",
+            "meshchatx/src/frontend/components/network-visualiser/useNetworkGraph.js",
+        ]);
         expect(src).toContain("hideEdgesOnDrag: true");
         expect(src).toContain("hideEdgesOnZoom: true");
         expect(src).toMatch(/avoidOverlap:\s*0/);
@@ -423,7 +468,10 @@ describe("behavior contracts: network visualiser performance", () => {
     });
 
     it("prefers WebGL with WASM scene and keeps vis-network fallback", () => {
-        const src = readSource("meshchatx/src/frontend/components/network-visualiser/NetworkVisualiser.vue");
+        const src = readSources([
+            "meshchatx/src/frontend/components/network-visualiser/NetworkVisualiser.vue",
+            "meshchatx/src/frontend/components/network-visualiser/useNetworkGraph.js",
+        ]);
         expect(src).toContain("tryStartWebGL");
         expect(src).toContain("initVisNetwork");
         expect(src).toContain("preferredRenderer");
@@ -461,7 +509,10 @@ describe("behavior contracts: network visualiser performance", () => {
 
 describe("behavior contracts: locale, theme, and call audio", () => {
     it("App persists shell config through HTTP PATCH helpers", () => {
-        const app = readSource("meshchatx/src/frontend/components/App.vue");
+        const app = readSources([
+            "meshchatx/src/frontend/components/App.vue",
+            "meshchatx/src/frontend/components/app/useAppIdentityPropagation.js",
+        ]);
         expect(app).toContain("patchServerConfig");
         expect(app).toContain("normalizeUiLocaleCode");
         expect(app).toContain("async function applyLocale(");
@@ -478,7 +529,10 @@ describe("behavior contracts: locale, theme, and call audio", () => {
     });
 
     it("Settings language change applies vue-i18n locale after PATCH", () => {
-        const settings = readSource("meshchatx/src/frontend/components/settings/SettingsPage.vue");
+        const settings = readSources([
+            "meshchatx/src/frontend/components/settings/SettingsPage.vue",
+            "meshchatx/src/frontend/components/settings/useSettingsAppearanceHandlers.js",
+        ]);
         expect(settings).toContain("async function onLanguageChange()");
         expect(settings).toContain("setLocale(resolveComponentI18n()");
         expect(settings).toContain("patchServerConfig");
@@ -496,14 +550,20 @@ describe("behavior contracts: locale, theme, and call audio", () => {
     });
 
     it("network visualiser theme follows config store before html.dark fallback", () => {
-        const vis = readSource("meshchatx/src/frontend/components/network-visualiser/NetworkVisualiser.vue");
+        const vis = readSources([
+            "meshchatx/src/frontend/components/network-visualiser/NetworkVisualiser.vue",
+            "meshchatx/src/frontend/components/network-visualiser/networkVisualiserRuntime.js",
+        ]);
         expect(vis).toContain("resolveVisualiserIsDark");
         expect(vis).toContain('theme === "light"');
         expect(vis).toContain("useConfigStore().config");
     });
 
     it("CallPage refresh devices uses getUserMedia before device enumeration", () => {
-        const call = readSource("meshchatx/src/frontend/components/call/CallPage.vue");
+        const call = readSources([
+            "meshchatx/src/frontend/components/call/CallPage.vue",
+            "meshchatx/src/frontend/components/call/useCallWebAudio.js",
+        ]);
         expect(call).toContain("Wide-open { audio: true } is what");
         expect(call).toMatch(/requestAudioPermission[\s\S]*promptMicrophoneAccess/);
         expect(call).toMatch(/requestAudioPermission[\s\S]*promptMicrophoneAccess[\s\S]*refreshAudioDevices/);

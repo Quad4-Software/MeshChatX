@@ -27,7 +27,10 @@ describe("renderMode flag", () => {
 
 describe("route transition configuration", () => {
     it("App.vue wraps the routed page in an out-in transition", () => {
-        const appVue = fs.readFileSync(path.join(ROOT, "meshchatx/src/frontend/components/App.vue"), "utf8");
+        const appVue = fs.readFileSync(
+            path.join(ROOT, "meshchatx/src/frontend/components/app/AppMainContent.vue"),
+            "utf8"
+        );
         // mode out-in serializes leave before enter, so two page roots can
         // never be mounted at once during a route change.
         expect(appVue).toMatch(/<Transition name="route-view-fade" mode="out-in">/);

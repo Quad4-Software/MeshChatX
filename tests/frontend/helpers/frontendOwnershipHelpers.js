@@ -131,7 +131,7 @@ export function discoverMegaPageOwnership(repoRoot) {
                 "MapExportConfigPanel",
                 "MapExportProgressPanel",
                 "MapLoadingOverlay",
-                "MapSidePanel",
+                "MapToolsPanel",
                 "MapSaveDrawingModal",
                 "MapLoadDrawingModal",
                 "MapMobileNoteModal",

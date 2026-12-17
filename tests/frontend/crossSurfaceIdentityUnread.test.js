@@ -133,13 +133,13 @@ describe("notifications DND unread reference", () => {
 
     it("still refreshes unread badge under DND (DND suppresses OS/sound only)", () => {
         // Reference: DND must not freeze the Messages nav badge while other pages are open.
-        const src = readFrontend("components/App.vue");
+        const src = readFrontend("components/app/useAppShellLifecycle.js");
         expect(src).toMatch(/DND suppresses OS notifications and sound only/);
         expect(src).toMatch(/do_not_disturb_enabled[\s\S]{0,1200}updateUnreadConversationsCount\(\)/);
     });
 
     it("still skips unread refresh for sieve-suppressed non-user-facing deliveries", () => {
-        const src = readFrontend("components/App.vue");
+        const src = readFrontend("components/app/useAppShellLifecycle.js");
         expect(src).toMatch(/if \(json\.sieve_suppress_notifications\)\s*\{\s*return;\s*\}/);
     });
 });
@@ -175,7 +175,10 @@ describe("identity-switch surface contracts", () => {
     }
 
     it("RelayChatPage listens for identity-switched and clears hub UI state", () => {
-        const src = readFrontend("components/relay/RelayChatPage.vue");
+        const src =
+            readFrontend("components/relay/RelayChatPage.vue") +
+            "\n" +
+            readFrontend("components/relay/useRelayRoomChrome.js");
         expect(src).toMatch(/GlobalEmitter\.on\(\s*(EMITTER_EVENTS\.IDENTITY_SWITCHED|"identity-switched")/);
         expect(src).toMatch(/onIdentitySwitched/);
         expect(src).toMatch(/hubs\.value\s*=\s*\[\]/);
