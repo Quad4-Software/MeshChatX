@@ -2,83 +2,17 @@
 
 <template>
     <div :class="sidebarRootClass">
-        <div v-if="effectiveCollapsed" class="flex flex-col h-full min-h-0 bg-sem-surface border-r border-sem-border">
-            <div class="hidden sm:flex h-10 shrink-0 items-center justify-center border-b border-sem-border px-2">
-                <button
-                    type="button"
-                    class="p-1.5 rounded-lg text-sem-fg-muted hover:bg-sem-surface-muted text-sem-fg-muted dark:hover:bg-sem-surface transition-colors focus-ring-inset"
-                    @click="$emit('toggle-collapse')"
-                >
-                    <MaterialDesignIcon icon-name="chevron-right" class="size-5" />
-                </button>
-            </div>
-            <div class="flex flex-col items-center gap-1 py-2 px-1 border-b border-sem-border">
-                <button
-                    type="button"
-                    class="p-2 rounded-xl transition-colors focus-ring-inset"
-                    :class="
-                        tab === 'favourites'
-                            ? 'bg-sem-action-primary text-sem-action-primary-text dark:bg-sem-info'
-                            : 'text-sem-fg-muted hover:bg-sem-surface-muted text-sem-fg-muted dark:hover:bg-sem-surface'
-                    "
-                    @click="tab = 'favourites'"
-                >
-                    <MaterialDesignIcon icon-name="star" class="size-6" />
-                </button>
-                <button
-                    type="button"
-                    class="p-2 rounded-xl transition-colors focus-ring-inset"
-                    :class="
-                        tab === 'announces'
-                            ? 'bg-sem-action-primary text-sem-action-primary-text dark:bg-sem-info'
-                            : 'text-sem-fg-muted hover:bg-sem-surface-muted text-sem-fg-muted dark:hover:bg-sem-surface'
-                    "
-                    @click="tab = 'announces'"
-                >
-                    <MaterialDesignIcon icon-name="satellite-uplink" class="size-6" />
-                </button>
-            </div>
-            <div
-                v-if="tab === 'favourites'"
-                class="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden flex flex-col items-center gap-1 py-1 px-0.5"
-            >
-                <button
-                    v-for="fav in collapsedFavouritePreview"
-                    :key="fav.destination_hash"
-                    type="button"
-                    class="shrink-0 p-1 rounded-xl transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-sem-accent"
-                    :class="
-                        fav.destination_hash === selectedDestinationHash
-                            ? 'ring-2 ring-sem-accent ring-offset-1 ring-offset-sem-surface'
-                            : 'hover:bg-white/10'
-                    "
-                    :title="favouriteDisplayName(fav)"
-                    @click="onFavouriteClick(fav)"
-                >
-                    <MaterialDesignIcon icon-name="server-network" class="size-6 text-sem-fg-muted" />
-                </button>
-            </div>
-            <div
-                v-else-if="tab === 'announces'"
-                class="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden flex flex-col items-center gap-1 py-1 px-0.5"
-            >
-                <button
-                    v-for="node in collapsedAnnounceNodesPreview"
-                    :key="node.destination_hash"
-                    type="button"
-                    class="shrink-0 p-1 rounded-xl transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-sem-accent"
-                    :class="
-                        node.destination_hash === selectedDestinationHash
-                            ? 'ring-2 ring-sem-accent ring-offset-1 ring-offset-sem-surface'
-                            : 'hover:bg-white/10'
-                    "
-                    :title="node.custom_display_name || node.display_name"
-                    @click="onNodeClick(node)"
-                >
-                    <MaterialDesignIcon icon-name="satellite-uplink" class="size-6 text-sem-fg-muted" />
-                </button>
-            </div>
-        </div>
+        <NomadSidebarCollapsedRail
+            v-if="effectiveCollapsed"
+            v-model:tab="tab"
+            :collapsed-favourite-preview="collapsedFavouritePreview"
+            :collapsed-announce-nodes-preview="collapsedAnnounceNodesPreview"
+            :selected-destination-hash="selectedDestinationHash"
+            :favourite-display-name="favouriteDisplayName"
+            :on-favourite-click="onFavouriteClick"
+            :on-node-click="onNodeClick"
+            @toggle-collapse="$emit('toggle-collapse')"
+        />
         <template v-else>
             <div class="-mb-px flex h-10 min-w-0 items-stretch border-b border-sem-border bg-sem-surface">
                 <div class="flex min-w-0 flex-1">
@@ -387,444 +321,66 @@
                     </div>
                 </div>
 
-                <!-- Favourite Context Menu (Teleport to body to avoid overflow clipping) -->
-                <Teleport to="body">
-                    <ContextMenuPanel
-                        v-click-outside="{
-                            handler: () => {
-                                if (!favouriteContextMenu.justOpened) closeContextMenus();
-                            },
-                            capture: true,
-                            isActive: favouriteContextMenu.show,
-                        }"
-                        :show="favouriteContextMenu.show"
-                        :x="favouriteContextMenu.x"
-                        :y="favouriteContextMenu.y"
-                        panel-class="z-200 min-w-56"
-                    >
-                        <ContextMenuItem @click="renameFavouriteFromContext">
-                            <MaterialDesignIcon icon-name="pencil" class="size-4 text-sem-fg-muted" />
-                            {{ $t("nomadnet.rename") }}
-                        </ContextMenuItem>
-                        <ContextMenuItem @click="toggleIdentifyOnConnectFromContext">
-                            <MaterialDesignIcon
-                                icon-name="fingerprint"
-                                class="size-4"
-                                :class="favouriteContextIdentifiesOnConnect ? 'text-sem-accent' : 'text-sem-fg-muted'"
-                            />
-                            {{
-                                favouriteContextIdentifiesOnConnect
-                                    ? $t("nomadnet.identify_on_connect_on")
-                                    : $t("nomadnet.identify_on_connect_off")
-                            }}
-                        </ContextMenuItem>
-                        <ContextMenuItem
-                            v-if="!isBlocked(favouriteContextMenu.targetHash)"
-                            item-class="text-sem-danger"
-                            @click="banishFavouriteFromContext"
-                        >
-                            <MaterialDesignIcon icon-name="gavel" class="size-4 text-sem-danger" />
-                            {{ $t("nomadnet.block_node") }}
-                        </ContextMenuItem>
-                        <ContextMenuItem v-else item-class="text-sem-success" @click="unblockFavouriteFromContext">
-                            <MaterialDesignIcon icon-name="check-circle" class="size-4 text-sem-success" />
-                            {{ $t("nomadnet.lift_banishment") }}
-                        </ContextMenuItem>
-                        <ContextMenuItem item-class="text-sem-danger" @click="removeFavouriteFromContext">
-                            <MaterialDesignIcon icon-name="trash-can" class="size-4 text-sem-danger" />
-                            {{ $t("nomadnet.remove") }}
-                        </ContextMenuItem>
-                        <ContextMenuDivider />
-                        <ContextMenuSectionLabel>Move to Section</ContextMenuSectionLabel>
-                        <div class="max-h-56 overflow-y-auto custom-scrollbar">
-                            <ContextMenuItem
-                                v-for="section in sectionsWithFavourites"
-                                :key="section.id + '-move'"
-                                @click="moveContextFavouriteToSection(section.id)"
-                            >
-                                <MaterialDesignIcon icon-name="folder" class="size-4 opacity-70" />
-                                <span class="truncate">{{ section.name }}</span>
-                            </ContextMenuItem>
-                        </div>
-                    </ContextMenuPanel>
-                </Teleport>
+                <NomadFavouriteContextMenu
+                    :favourite-context-menu="favouriteContextMenu"
+                    :favourite-context-identifies-on-connect="favouriteContextIdentifiesOnConnect"
+                    :sections-with-favourites="sectionsWithFavourites"
+                    :is-blocked="isBlocked"
+                    :close-context-menus="closeContextMenus"
+                    :rename-favourite-from-context="renameFavouriteFromContext"
+                    :toggle-identify-on-connect-from-context="toggleIdentifyOnConnectFromContext"
+                    :banish-favourite-from-context="banishFavouriteFromContext"
+                    :unblock-favourite-from-context="unblockFavouriteFromContext"
+                    :remove-favourite-from-context="removeFavouriteFromContext"
+                    :move-context-favourite-to-section="moveContextFavouriteToSection"
+                />
 
-                <!-- Section Context Menu (Teleport to body) -->
-                <Teleport to="body">
-                    <ContextMenuPanel
-                        v-click-outside="{
-                            handler: closeContextMenus,
-                            capture: true,
-                            isActive: sectionContextMenu.show,
-                        }"
-                        :show="sectionContextMenu.show"
-                        :x="sectionContextMenu.x"
-                        :y="sectionContextMenu.y"
-                        panel-class="z-200"
-                    >
-                        <ContextMenuItem @click="renameSectionFromContext">
-                            <MaterialDesignIcon icon-name="pencil" class="size-4 text-sem-fg-muted" />
-                            Rename Section
-                        </ContextMenuItem>
-                        <ContextMenuItem @click="exportSectionFavouritesFromContext">
-                            <MaterialDesignIcon icon-name="file-export" class="size-4 text-sem-fg-muted" />
-                            {{ $t("nomadnet.export_section_favourites") }}
-                        </ContextMenuItem>
-                        <ContextMenuItem
-                            :item-class="
-                                'text-sem-danger' +
-                                (sectionContextMenu.sectionId === defaultSectionId
-                                    ? ' opacity-50 cursor-not-allowed'
-                                    : '')
-                            "
-                            :disabled="sectionContextMenu.sectionId === defaultSectionId"
-                            @click="removeSectionFromContext"
-                        >
-                            <MaterialDesignIcon icon-name="delete" class="size-4 text-sem-danger" />
-                            Delete Section
-                        </ContextMenuItem>
-                    </ContextMenuPanel>
-                </Teleport>
+                <NomadSectionContextMenu
+                    :section-context-menu="sectionContextMenu"
+                    :default-section-id="defaultSectionId"
+                    :close-context-menus="closeContextMenus"
+                    :rename-section-from-context="renameSectionFromContext"
+                    :export-section-favourites-from-context="exportSectionFavouritesFromContext"
+                    :remove-section-from-context="removeSectionFromContext"
+                />
             </div>
 
-            <div v-else class="flex-1 flex flex-col min-h-0">
-                <div class="p-3 border-b border-sem-border space-y-2">
-                    <div class="flex gap-1.5 items-center">
-                        <div class="relative flex-1 min-w-0">
-                            <input
-                                :value="nodesSearchTerm"
-                                type="text"
-                                :placeholder="$t('nomadnet.search_placeholder_announces', { count: totalNodesCount })"
-                                class="input-field w-full min-w-0 rounded-none"
-                                :class="{ 'pr-7': isSearchingNodes }"
-                                @input="onNodesSearchInput"
-                            />
-                            <span
-                                v-if="isSearchingNodes"
-                                class="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-sem-fg-muted"
-                                :title="$t('nomadnet.searching_announces')"
-                            >
-                                <MaterialDesignIcon icon-name="loading" class="size-4 animate-spin" />
-                            </span>
-                        </div>
-                        <button
-                            type="button"
-                            class="shrink-0 self-center inline-flex items-center justify-center p-0.5 rounded-sm text-sem-fg-muted hover:text-sem-info dark:hover:text-sem-info transition-colors leading-none"
-                            :title="$t('nomadnet.sidebar_selection_mode')"
-                            :class="{ 'text-sem-info': announcesSelectionMode }"
-                            @click="toggleAnnouncesSelectionMode"
-                        >
-                            <span class="block size-[14px]">
-                                <MaterialDesignIcon icon-name="checkbox-multiple-marked-outline" />
-                            </span>
-                        </button>
-                    </div>
-                    <select
-                        :value="announcesSort"
-                        class="input-field w-full min-w-0 rounded-none text-[11px] leading-tight py-0.5 px-2"
-                        :title="$t('nomadnet.sort_announces')"
-                        @change="onAnnouncesSortChange"
-                    >
-                        <option value="last_announced">{{ $t("nomadnet.sort_last_announced") }}</option>
-                        <option value="newest_discovered">{{ $t("nomadnet.sort_newest_discovered") }}</option>
-                        <option value="most_announced">{{ $t("nomadnet.sort_most_announced") }}</option>
-                        <option value="name">{{ $t("nomadnet.sort_name") }}</option>
-                    </select>
-                    <div v-if="announcesSelectionMode" class="flex flex-col gap-2 px-2 py-2 bg-sem-info/15 rounded-lg">
-                        <div class="flex items-center gap-2 min-w-0 w-full">
-                            <div class="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
-                                <input
-                                    type="checkbox"
-                                    :checked="allVisibleAnnouncesSelected"
-                                    class="rounded-sm border-sem-border text-sem-info focus:ring-sem-accent shrink-0"
-                                    @change="toggleSelectAllVisibleAnnounces"
-                                />
-                                <span class="text-xs font-semibold text-sem-info truncate leading-none">
-                                    {{ $t("nomadnet.bulk_selected_count", { count: selectedAnnounceHashes.length }) }}
-                                </span>
-                            </div>
-                            <div class="flex items-center gap-2 shrink-0">
-                                <button
-                                    type="button"
-                                    class="inline-flex items-center whitespace-nowrap rounded px-0 py-0.5 text-xs font-bold leading-none text-sem-warning hover:underline disabled:pointer-events-none disabled:opacity-40"
-                                    :disabled="selectedAnnounceHashes.length === 0"
-                                    @click="bulkAddSelectedAnnouncesToFavourites"
-                                >
-                                    {{ $t("nomadnet.bulk_add_to_favourites") }}
-                                </button>
-                                <button
-                                    type="button"
-                                    class="inline-flex items-center whitespace-nowrap rounded px-0 py-0.5 text-xs font-bold leading-none text-sem-danger hover:underline disabled:pointer-events-none disabled:opacity-40"
-                                    :disabled="selectedAnnounceHashes.length === 0"
-                                    @click="bulkBanishSelectedAnnounces"
-                                >
-                                    {{ $t("nomadnet.bulk_block_nodes") }}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="flex-1 min-h-0 px-2 pb-4">
-                    <SidebarVirtualList
-                        v-if="searchedNodes.length >= MIN_VIRTUAL_SIDEBAR_ITEMS"
-                        class="h-full pt-2"
-                        :items="searchedNodes"
-                        :item-key="(item) => item.destination_hash"
-                        @scroll="onNodesScroll"
-                    >
-                        <template #item="{ item: node }">
-                            <div
-                                class="announce-card relative mb-2"
-                                :class="[
-                                    node.destination_hash === selectedDestinationHash ? 'announce-card--active' : '',
-                                    announcesSelectionMode && selectedAnnounceHashes.includes(node.destination_hash)
-                                        ? 'ring-1 ring-sem-info dark:ring-sem-info/50'
-                                        : '',
-                                ]"
-                                @contextmenu="openAnnounceContextMenu($event, node)"
-                            >
-                                <!-- banished overlay -->
-                                <div
-                                    v-if="configStore.config.banished_effect_enabled && isBlocked(node.identity_hash)"
-                                    class="banished-overlay"
-                                    :style="{ background: configStore.config.banished_color + '33' }"
-                                >
-                                    <span
-                                        class="banished-text text-[10px]! opacity-100! tracking-widest! border! px-1! py-0.5! text-white! shadow-lg!"
-                                        :style="{ 'background-color': configStore.config.banished_color }"
-                                        >{{ configStore.config.banished_text }}</span
-                                    >
-                                </div>
-
-                                <div
-                                    class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer"
-                                    @click="onAnnounceRowActivate(node)"
-                                >
-                                    <div v-if="announcesSelectionMode" class="my-auto shrink-0 px-0.5" @click.stop>
-                                        <input
-                                            type="checkbox"
-                                            :checked="selectedAnnounceHashes.includes(node.destination_hash)"
-                                            class="rounded-sm border-sem-border text-sem-info focus:ring-sem-accent"
-                                            @change="toggleSelectAnnounce(node.destination_hash)"
-                                        />
-                                    </div>
-                                    <div class="announce-card__icon shrink-0">
-                                        <MaterialDesignIcon icon-name="satellite-uplink" class="w-5 h-5" />
-                                    </div>
-                                    <div class="min-w-0 flex-1">
-                                        <div
-                                            class="text-sm font-semibold text-sem-fg truncate"
-                                            :title="node.custom_display_name || node.display_name"
-                                        >
-                                            {{ node.custom_display_name || node.display_name }}
-                                        </div>
-                                        <div class="text-xs text-sem-fg-muted flex flex-col gap-0.5">
-                                            <span class="truncate">{{
-                                                $t("nomadnet.announced_time_ago", {
-                                                    time: formatTimeAgoForI18n(node.updated_at),
-                                                })
-                                            }}</span>
-                                            <span
-                                                class="cursor-pointer hover:text-sem-info dark:hover:text-sem-info inline-flex items-center"
-                                                :title="$t('common.copy_to_clipboard')"
-                                                @click.stop="copyToClipboard(node.destination_hash, 'Address')"
-                                            >
-                                                {{ formatDestinationHash(node.destination_hash) }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="shrink-0">
-                                    <DropDownMenu>
-                                        <template #button>
-                                            <IconButton>
-                                                <MaterialDesignIcon icon-name="dots-vertical" class="w-5 h-5" />
-                                            </IconButton>
-                                        </template>
-                                        <template #items>
-                                            <DropDownMenuItem
-                                                v-if="!isBlocked(node.identity_hash)"
-                                                @click.stop="onBlockNode(node)"
-                                            >
-                                                <MaterialDesignIcon icon-name="gavel" class="w-5 h-5 text-sem-danger" />
-                                                <span class="text-sem-danger">{{ $t("nomadnet.block_node") }}</span>
-                                            </DropDownMenuItem>
-                                            <DropDownMenuItem v-else @click.stop="onUnblockNode(node.identity_hash)">
-                                                <MaterialDesignIcon
-                                                    icon-name="check-circle"
-                                                    class="w-5 h-5 text-sem-success"
-                                                />
-                                                <span class="text-sem-success">{{
-                                                    $t("nomadnet.lift_banishment")
-                                                }}</span>
-                                            </DropDownMenuItem>
-                                        </template>
-                                    </DropDownMenu>
-                                </div>
-                            </div>
-                        </template>
-                    </SidebarVirtualList>
-                    <div
-                        v-else-if="searchedNodes.length > 0"
-                        class="h-full overflow-y-auto space-y-2 pt-2"
-                        @scroll="onNodesScroll"
-                    >
-                        <div
-                            v-for="node of searchedNodes"
-                            :key="node.destination_hash"
-                            class="announce-card relative"
-                            :class="[
-                                node.destination_hash === selectedDestinationHash ? 'announce-card--active' : '',
-                                announcesSelectionMode && selectedAnnounceHashes.includes(node.destination_hash)
-                                    ? 'ring-1 ring-sem-info dark:ring-sem-info/50'
-                                    : '',
-                            ]"
-                            @contextmenu="openAnnounceContextMenu($event, node)"
-                        >
-                            <div
-                                v-if="configStore.config.banished_effect_enabled && isBlocked(node.identity_hash)"
-                                class="banished-overlay"
-                                :style="{ background: configStore.config.banished_color + '33' }"
-                            >
-                                <span
-                                    class="banished-text text-[10px]! opacity-100! tracking-widest! border! px-1! py-0.5! text-white! shadow-lg!"
-                                    :style="{ 'background-color': configStore.config.banished_color }"
-                                    >{{ configStore.config.banished_text }}</span
-                                >
-                            </div>
-                            <div
-                                class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer"
-                                @click="onAnnounceRowActivate(node)"
-                            >
-                                <div v-if="announcesSelectionMode" class="my-auto shrink-0 px-0.5" @click.stop>
-                                    <input
-                                        type="checkbox"
-                                        :checked="selectedAnnounceHashes.includes(node.destination_hash)"
-                                        class="rounded-sm border-sem-border text-sem-info focus:ring-sem-accent"
-                                        @change="toggleSelectAnnounce(node.destination_hash)"
-                                    />
-                                </div>
-                                <div class="announce-card__icon shrink-0">
-                                    <MaterialDesignIcon icon-name="satellite-uplink" class="w-5 h-5" />
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                    <div
-                                        class="text-sm font-semibold text-sem-fg truncate"
-                                        :title="node.custom_display_name || node.display_name"
-                                    >
-                                        {{ node.custom_display_name || node.display_name }}
-                                    </div>
-                                    <div class="text-xs text-sem-fg-muted flex flex-col gap-0.5">
-                                        <span class="truncate">{{
-                                            $t("nomadnet.announced_time_ago", {
-                                                time: formatTimeAgoForI18n(node.updated_at),
-                                            })
-                                        }}</span>
-                                        <span
-                                            class="cursor-pointer hover:text-sem-info dark:hover:text-sem-info inline-flex items-center"
-                                            :title="$t('common.copy_to_clipboard')"
-                                            @click.stop="copyToClipboard(node.destination_hash, 'Address')"
-                                        >
-                                            {{ formatDestinationHash(node.destination_hash) }}
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="shrink-0">
-                                <DropDownMenu>
-                                    <template #button>
-                                        <IconButton>
-                                            <MaterialDesignIcon icon-name="dots-vertical" class="w-5 h-5" />
-                                        </IconButton>
-                                    </template>
-                                    <template #items>
-                                        <DropDownMenuItem
-                                            v-if="!isBlocked(node.identity_hash)"
-                                            @click.stop="onBlockNode(node)"
-                                        >
-                                            <MaterialDesignIcon icon-name="gavel" class="w-5 h-5 text-sem-danger" />
-                                            <span class="text-sem-danger">{{ $t("nomadnet.block_node") }}</span>
-                                        </DropDownMenuItem>
-                                        <DropDownMenuItem v-else @click.stop="onUnblockNode(node.identity_hash)">
-                                            <MaterialDesignIcon
-                                                icon-name="check-circle"
-                                                class="w-5 h-5 text-sem-success"
-                                            />
-                                            <span class="text-sem-success">{{ $t("nomadnet.lift_banishment") }}</span>
-                                        </DropDownMenuItem>
-                                    </template>
-                                </DropDownMenu>
-                            </div>
-                        </div>
-
-                        <!-- loading more spinner -->
-                        <div v-if="isLoadingMoreNodes" class="p-4 text-center">
-                            <MaterialDesignIcon icon-name="loading" class="size-6 animate-spin text-sem-fg-muted" />
-                        </div>
-                    </div>
-                    <div
-                        v-else-if="isSearchingNodes && nodesSearchTerm.trim() !== ''"
-                        class="empty-state empty-state--panel"
-                    >
-                        <MaterialDesignIcon icon-name="loading" class="w-8 h-8 animate-spin" />
-                        <div class="font-semibold">{{ $t("nomadnet.searching_announces") }}</div>
-                    </div>
-                    <div v-else-if="nodesSearchTerm.trim() !== ''" class="empty-state empty-state--panel">
-                        <MaterialDesignIcon icon-name="radar" class="w-8 h-8" />
-                        <div class="font-semibold">{{ $t("nomadnet.no_search_results_peers") }}</div>
-                    </div>
-                    <div v-else class="empty-state empty-state--panel">
-                        <MaterialDesignIcon icon-name="radar" class="w-8 h-8" />
-                        <div class="font-semibold">{{ $t("nomadnet.no_announces_yet") }}</div>
-                        <div class="text-sm text-sem-fg-muted">
-                            {{ $t("nomadnet.listening_for_peers") }}
-                        </div>
-                    </div>
-                    <div
-                        v-if="isLoadingMoreNodes && searchedNodes.length >= MIN_VIRTUAL_SIDEBAR_ITEMS"
-                        class="p-4 text-center"
-                    >
-                        <MaterialDesignIcon icon-name="loading" class="size-6 animate-spin text-sem-fg-muted" />
-                    </div>
-                </div>
-
-                <!-- Announce Context Menu (right-click, Teleport to body) -->
-                <Teleport to="body">
-                    <ContextMenuPanel
-                        v-click-outside="{
-                            handler: () => {
-                                if (!announceContextMenu.justOpened) closeContextMenus();
-                            },
-                            capture: true,
-                            isActive: announceContextMenu.show,
-                        }"
-                        :show="announceContextMenu.show"
-                        :x="announceContextMenu.x"
-                        :y="announceContextMenu.y"
-                        panel-class="z-200"
-                    >
-                        <ContextMenuItem
-                            v-if="!isFavourite(announceContextMenu.node?.destination_hash)"
-                            @click="addFavouriteFromContext"
-                        >
-                            <MaterialDesignIcon icon-name="star-outline" class="size-4 text-sem-warning" />
-                            {{ $t("nomadnet.add_favourite") }}
-                        </ContextMenuItem>
-                        <ContextMenuItem
-                            v-if="!isBlocked(announceContextMenu.node?.identity_hash)"
-                            item-class="text-sem-danger"
-                            @click="blockAnnounceFromContext"
-                        >
-                            <MaterialDesignIcon icon-name="gavel" class="size-4 text-sem-danger" />
-                            {{ $t("nomadnet.block_node") }}
-                        </ContextMenuItem>
-                        <ContextMenuItem v-else item-class="text-sem-success" @click="unblockAnnounceFromContext">
-                            <MaterialDesignIcon icon-name="check-circle" class="size-4 text-sem-success" />
-                            {{ $t("nomadnet.lift_banishment") }}
-                        </ContextMenuItem>
-                    </ContextMenuPanel>
-                </Teleport>
-            </div>
+            <NomadSidebarAnnouncePane
+                v-else
+                :nodes-search-term="nodesSearchTerm"
+                :total-nodes-count="totalNodesCount"
+                :is-searching-nodes="isSearchingNodes"
+                :on-nodes-search-input="onNodesSearchInput"
+                :announces-selection-mode="announcesSelectionMode"
+                :toggle-announces-selection-mode="toggleAnnouncesSelectionMode"
+                :announces-sort="announcesSort"
+                :on-announces-sort-change="onAnnouncesSortChange"
+                :all-visible-announces-selected="allVisibleAnnouncesSelected"
+                :toggle-select-all-visible-announces="toggleSelectAllVisibleAnnounces"
+                :selected-announce-hashes="selectedAnnounceHashes"
+                :bulk-add-selected-announces-to-favourites="bulkAddSelectedAnnouncesToFavourites"
+                :bulk-banish-selected-announces="bulkBanishSelectedAnnounces"
+                :searched-nodes="searchedNodes"
+                :on-nodes-scroll="onNodesScroll"
+                :selected-destination-hash="selectedDestinationHash"
+                :open-announce-context-menu="openAnnounceContextMenu"
+                :is-blocked="isBlocked"
+                :on-announce-row-activate="onAnnounceRowActivate"
+                :toggle-select-announce="toggleSelectAnnounce"
+                :format-time-ago-for-i18n="formatTimeAgoForI18n"
+                :copy-to-clipboard="copyToClipboard"
+                :format-destination-hash="formatDestinationHash"
+                :on-block-node="onBlockNode"
+                :on-unblock-node="onUnblockNode"
+                :config-store="configStore"
+                :is-loading-more-nodes="isLoadingMoreNodes"
+                :announce-context-menu="announceContextMenu"
+                :close-context-menus="closeContextMenus"
+                :is-favourite="isFavourite"
+                :add-favourite-from-context="addFavouriteFromContext"
+                :block-announce-from-context="blockAnnounceFromContext"
+                :unblock-announce-from-context="unblockAnnounceFromContext"
+            />
         </template>
     </div>
 </template>
@@ -836,13 +392,11 @@ import { useConfigStore } from "../../js/stores/configStore";
 import { useIdentityStore } from "../../js/stores/identityStore";
 import Utils from "../../js/Utils";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
-import ContextMenuDivider from "../contextmenu/ContextMenuDivider.vue";
-import ContextMenuItem from "../contextmenu/ContextMenuItem.vue";
-import ContextMenuPanel from "../contextmenu/ContextMenuPanel.vue";
-import ContextMenuSectionLabel from "../contextmenu/ContextMenuSectionLabel.vue";
-import DropDownMenu from "../DropDownMenu.vue";
+import NomadFavouriteContextMenu from "./NomadFavouriteContextMenu.vue";
+import NomadSectionContextMenu from "./NomadSectionContextMenu.vue";
+import NomadSidebarCollapsedRail from "./NomadSidebarCollapsedRail.vue";
+import NomadSidebarAnnouncePane from "./NomadSidebarAnnouncePane.vue";
 import IconButton from "../IconButton.vue";
-import DropDownMenuItem from "../DropDownMenuItem.vue";
 import DialogUtils from "../../js/DialogUtils";
 import GlobalEmitter from "../../js/GlobalEmitter";
 import ToastUtils from "../../js/ToastUtils";
@@ -852,8 +406,6 @@ import { isUnknownNodeDisplayName } from "../../js/nomadUnknownNodeName.js";
 import { useNomadFavouritesLayout } from "../../js/nomadnet/useNomadFavouritesLayout.js";
 import { getNomadSidebarTab, setNomadSidebarTab } from "../../js/nomadnet/nomadSidebarTabState.js";
 import { loadNomadAnnouncesSort, saveNomadAnnouncesSort } from "../../js/browserLayoutStore.js";
-import { MIN_VIRTUAL_SIDEBAR_ITEMS } from "../../js/sidebarListVirtual.js";
-import SidebarVirtualList from "../SidebarVirtualList.vue";
 import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 
 defineOptions({ name: "NomadNetworkSidebar" });

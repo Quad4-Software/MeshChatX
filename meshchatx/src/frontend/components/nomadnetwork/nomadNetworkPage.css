@@ -1,0 +1,67 @@
+/* SPDX-License-Identifier: 0BSD */
+
+@import "../../css/nomad-page-chrome.css";
+
+.nomad-icon-btn {
+    border-radius: 10px !important;
+    border: none !important;
+    background: transparent !important;
+}
+
+.nomad-icon-btn:hover {
+    background: color-mix(in srgb, var(--mc-context-hover) 65%, transparent) !important;
+}
+
+.nomad-labeled-btn {
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-height: 2.75rem;
+    padding: 0 0.5rem;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.nomad-labeled-btn:hover {
+    background: color-mix(in srgb, var(--mc-context-hover) 65%, transparent);
+}
+
+.nomad-labeled-btn:focus-visible {
+    outline: 2px solid var(--mc-accent, #60a5fa);
+    outline-offset: 1px;
+}
+
+.nomad-labeled-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.nomad-url-input {
+    border-radius: 0.5rem;
+    border: 1px solid var(--mc-border, #27272a);
+    background: color-mix(in srgb, var(--mc-surface-muted, #18181b) 85%, transparent);
+    padding: 0.35rem 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--mc-text, #f3f4f6);
+    outline: none;
+    transition:
+        border-color 120ms ease,
+        box-shadow 120ms ease;
+}
+
+@media (max-height: 700px) {
+    .nomad-url-input {
+        padding: 0.2rem 0.6rem;
+        font-size: 0.75rem;
+    }
+}
+
+.nomad-url-input:focus {
+    border-color: var(--mc-accent, #60a5fa);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mc-accent, #60a5fa) 25%, transparent);
+}
