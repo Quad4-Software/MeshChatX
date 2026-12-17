@@ -402,9 +402,12 @@ def main():
 
         # generate a new identity and save to provided file path
         identity = RNS.Identity(create_keys=True)
+        private_key = identity.get_private_key()
+        if private_key is None:
+            raise RuntimeError("generated identity has no private key")
         atomic_write_bytes(
             args.generate_identity_file,
-            identity.get_private_key(),
+            private_key,
             mode=0o600,
         )
 
@@ -416,7 +419,10 @@ def main():
     # util to generate reticulum identity as base64 without using rnid
     if args.generate_identity_base64 is True:
         identity = RNS.Identity(create_keys=True)
-        print(base64.b64encode(identity.get_private_key()).decode("utf-8"))
+        private_key = identity.get_private_key()
+        if private_key is None:
+            raise RuntimeError("generated identity has no private key")
+        print(base64.b64encode(private_key).decode("utf-8"))
         return
 
     profile_was_new = False
@@ -451,9 +457,12 @@ def main():
         os.makedirs(base_storage_dir, exist_ok=True)
         default_identity_file = os.path.join(base_storage_dir, "identity")
         if not os.path.exists(default_identity_file):
+            private_key = identity.get_private_key()
+            if private_key is None:
+                raise RuntimeError("generated identity has no private key")
             atomic_write_bytes(
                 default_identity_file,
-                identity.get_private_key(),
+                private_key,
                 mode=0o600,
             )
         identity_file_path = default_identity_file
@@ -471,9 +480,12 @@ def main():
         # if default identity file does not exist, generate a new identity and save it
         if not os.path.exists(default_identity_file):
             identity = RNS.Identity(create_keys=True)
+            private_key = identity.get_private_key()
+            if private_key is None:
+                raise RuntimeError("generated identity has no private key")
             atomic_write_bytes(
                 default_identity_file,
-                identity.get_private_key(),
+                private_key,
                 mode=0o600,
             )
             print(

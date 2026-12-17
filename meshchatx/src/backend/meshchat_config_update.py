@@ -888,7 +888,7 @@ class ReticulumMeshChatConfigUpdateMixin:
                 self.config.local_message_auto_delete_value.get(),
             )
             try:
-                v = int(v_raw)
+                v = 30 if v_raw is None else int(v_raw)
             except (TypeError, ValueError):
                 v = 30
             v = max(1, v)

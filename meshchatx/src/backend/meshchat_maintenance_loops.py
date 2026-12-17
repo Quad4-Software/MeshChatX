@@ -74,16 +74,14 @@ class ReticulumMeshChatMaintenanceLoopsMixin:
                     continue
                 v = ctx.config.local_message_auto_delete_value.get() or 30
                 u = ctx.config.local_message_auto_delete_unit.get() or "days"
-                if ctx.message_router is not None:
 
-                    def _cancel(h):
-                        try:
-                            ctx.message_router.cancel_outbound(h)
-                        except Exception:
-                            pass
+                def _cancel_outbound(h):
+                    try:
+                        ctx.message_router.cancel_outbound(h)
+                    except Exception:
+                        pass
 
-                else:
-                    _cancel = None
+                _cancel = _cancel_outbound if ctx.message_router is not None else None
                 await asyncio.to_thread(
                     lmr.apply_local_message_retention,
                     ctx.database.messages,

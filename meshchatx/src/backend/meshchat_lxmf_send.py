@@ -45,9 +45,9 @@ class ReticulumMeshChatLxmfSendMixin:
         self,
         destination_hash: str,
         content: str,
-        image_field: LxmfImageField = None,
-        audio_field: LxmfAudioField = None,
-        file_attachments_field: LxmfFileAttachmentsField = None,
+        image_field: LxmfImageField | None = None,
+        audio_field: LxmfAudioField | None = None,
+        file_attachments_field: LxmfFileAttachmentsField | None = None,
         telemetry_data: bytes | None = None,
         commands: list | None = None,
         delivery_method: str | None = None,
@@ -305,10 +305,10 @@ class ReticulumMeshChatLxmfSendMixin:
                 "utf-8",
             )
 
-        if has_standard_reaction:
+        if reaction_to_hash is not None and reaction_emoji is not None:
             lxmf_message.fields[FIELD_REACTION] = build_lxmf_reaction_field(
                 reaction_to_hash,
-                reaction_emoji or "",
+                reaction_emoji,
             )
         elif app_extensions is not None:
             lxmf_message.fields[LXMF_APP_EXTENSIONS_FIELD] = app_extensions

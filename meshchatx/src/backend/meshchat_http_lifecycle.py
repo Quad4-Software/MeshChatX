@@ -12,9 +12,11 @@ import ssl
 import sys
 import time
 import webbrowser
+from typing import cast
 
 import RNS
 from aiohttp import WSCloseCode, web
+from aiohttp.typedefs import Middleware
 from aiohttp_session import setup as setup_session
 from aiohttp_session.cookie_storage import EncryptedCookieStorage
 
@@ -666,17 +668,20 @@ class ReticulumMeshChatHttpLifecycleMixin:
 
         # add other middlewares
         app.middlewares.extend(
-            [
-                bad_request_middleware,
-                sqlite_unavailable_middleware,
-                auth_middleware,
-                mime_type_middleware,
-                cache_control_middleware,
-                security_middleware,
-                csrf_middleware,
-                ip_allowlist_middleware,
-                demo_mode_middleware,
-            ],
+            cast(
+                list[Middleware],
+                [
+                    bad_request_middleware,
+                    sqlite_unavailable_middleware,
+                    auth_middleware,
+                    mime_type_middleware,
+                    cache_control_middleware,
+                    security_middleware,
+                    csrf_middleware,
+                    ip_allowlist_middleware,
+                    demo_mode_middleware,
+                ],
+            ),
         )
 
         app.add_routes(routes)

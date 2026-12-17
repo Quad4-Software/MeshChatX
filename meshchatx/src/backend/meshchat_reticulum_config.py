@@ -77,12 +77,12 @@ class ReticulumMeshChatReticulumConfigMixin:
                         )
                     elif group == "int":
                         try:
-                            values[key] = int(value)
+                            values[key] = None if value is None else int(value)
                         except (TypeError, ValueError):
                             values[key] = None
                     else:
                         try:
-                            values[key] = float(value)
+                            values[key] = None if value is None else float(value)
                         except (TypeError, ValueError):
                             values[key] = None
             result[section] = values

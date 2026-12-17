@@ -108,6 +108,8 @@ class ReticulumMeshChatWebsocketMixin:
                 data = json.dumps(payload_obj)
             clients = list(self.websocket_clients)
             targets = [c for c in clients if client_allows_topic(c, topic)]
+        if not isinstance(data, str):
+            data = json.dumps(data)
 
         async def _send_one(websocket_client):
             try:
@@ -164,7 +166,7 @@ class ReticulumMeshChatWebsocketMixin:
         if not data or len(data) < 2:
             return
         try:
-            import msgpack
+            import msgpack  # type: ignore[import-not-found]
         except ImportError:
             return
         try:

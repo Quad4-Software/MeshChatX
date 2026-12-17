@@ -6,6 +6,7 @@ import os
 import threading
 import time
 import traceback
+from typing import cast
 
 import RNS
 
@@ -100,7 +101,8 @@ class ReticulumMeshChatStartupMixin:
 
             cfg = ConfigObj(config_path)
             if "default_bootstrap_only" in cfg.get("reticulum", {}):
-                cfg["reticulum"].pop("default_bootstrap_only", None)
+                reticulum = cast(dict, cfg["reticulum"])
+                reticulum.pop("default_bootstrap_only", None)
                 cfg.write()
         except Exception as exc:
             logger.warning(
