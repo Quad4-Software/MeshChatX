@@ -3,7 +3,9 @@
 import base64
 import threading
 import time
+import weakref
 from datetime import UTC, datetime
+from typing import ClassVar
 
 from meshchatx.src.backend.meshchat_utils import normalize_hex_identifier
 
@@ -91,6 +93,8 @@ def _norm_hash(value) -> str:
 
 
 class AnnounceManager:
+    _live: ClassVar[weakref.WeakSet] = weakref.WeakSet()
+
     def __init__(
         self,
         db: Database,
@@ -180,6 +184,7 @@ class AnnounceManager:
             daemon=True,
         )
         self._flush_thread.start()
+        AnnounceManager._live.add(self)
 
     def stop(self):
         """Stop the flush thread and commit any pending journal rows."""
@@ -189,6 +194,7 @@ class AnnounceManager:
             thread.join(timeout=5)
         self._flush_thread = None
         self.flush_pending()
+        AnnounceManager._live.discard(self)
 
     def _flush_loop(self):
         while not self._flush_stop.wait(ANNOUNCE_JOURNAL_FLUSH_SECONDS):

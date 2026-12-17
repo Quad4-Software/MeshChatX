@@ -20,7 +20,9 @@ import json
 import logging
 import sys
 import threading
+import weakref
 from itertools import pairwise
+from typing import ClassVar
 
 import psutil
 
@@ -33,6 +35,7 @@ _log = logging.getLogger("meshchatx.health_monitor")
 
 
 class HealthMonitor:
+    _live: ClassVar[weakref.WeakSet] = weakref.WeakSet()
     CHECK_INTERVAL = 300  # 5 minutes
     # Main-loop liveness probe. If the asyncio loop stops scheduling
     # callbacks for this long, HTTP/TLS accepts pile up in the kernel
@@ -90,6 +93,7 @@ class HealthMonitor:
             daemon=True,
         )
         self._loop_probe_thread.start()
+        HealthMonitor._live.add(self)
         _log.info("HealthMonitor started (interval=%ds)", self.CHECK_INTERVAL)
 
     def stop(self, timeout=5.0):
@@ -106,6 +110,7 @@ class HealthMonitor:
         probe = self._loop_probe_thread
         if probe is not None and probe.is_alive():
             probe.join(timeout=timeout)
+        HealthMonitor._live.discard(self)
 
     def _run_loop(self):
         try:

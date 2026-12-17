@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: 0BSD
 
 import asyncio
+import gc
 import os
 
 # Disable Landlock sandbox globally during backend testing to prevent process lockdown and PermissionError crashes.
@@ -56,6 +57,34 @@ def pytest_configure(config):
         )
 
 
+@pytest.fixture(autouse=True)
+def _stop_leaked_background_workers():
+    yield
+    from meshchatx.src.backend.announce_manager import AnnounceManager
+    from meshchatx.src.backend.recovery.health_monitor import HealthMonitor
+
+    stopped = False
+    for monitor in list(HealthMonitor._live):
+        stopped = True
+        try:
+            monitor.stop(timeout=1.0)
+        except Exception:
+            pass
+    for manager in list(AnnounceManager._live):
+        stopped = True
+        try:
+            manager.stop()
+        except Exception:
+            pass
+    from meshchatx.src.backend.database.provider import DatabaseProvider
+
+    if DatabaseProvider._instances:
+        DatabaseProvider.close_all_instances()
+        stopped = True
+    if stopped:
+        gc.collect()
+
+
 @pytest.fixture(scope="session")
 def loopback_available():
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -97,6 +126,17 @@ _ASYNC_UTILS_CONSUMERS = (
     "meshchatx.src.backend.http.ws.handlers_core",
     "meshchatx.src.backend.http.ws.handlers_lxmf",
     "meshchatx.src.backend.http.ws.handlers_nomad",
+    "meshchatx.src.backend.meshchat_announce_api",
+    "meshchatx.src.backend.meshchat_announce_ingress",
+    "meshchatx.src.backend.meshchat_config_update",
+    "meshchatx.src.backend.meshchat_http_lifecycle",
+    "meshchatx.src.backend.meshchat_lxmf_delivery",
+    "meshchatx.src.backend.meshchat_lxmf_policy",
+    "meshchatx.src.backend.meshchat_lxmf_send",
+    "meshchatx.src.backend.meshchat_page_serve",
+    "meshchatx.src.backend.meshchat_realtime_callbacks",
+    "meshchatx.src.backend.meshchat_rns_link",
+    "meshchatx.src.backend.meshchat_startup",
 )
 
 
