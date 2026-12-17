@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "meshchatx/src/backend/database/schema.py"
+MIGRATIONS = ROOT / "meshchatx/src/backend/database/schema_migrations.py"
 FIXTURE_MANIFEST = ROOT / "tests/backend/fixtures/schema_versions/manifest.json"
 
 DESTRUCTIVE = re.compile(
@@ -23,7 +24,7 @@ ALLOW_TAG = "migration-safety: allow-destructive"
 
 
 def _run_migrations_source() -> str:
-    text = SCHEMA.read_text(encoding="utf-8")
+    text = MIGRATIONS.read_text(encoding="utf-8")
     marker = "def _run_migrations"
     start = text.index(marker)
     rest = text[start:]
@@ -59,8 +60,11 @@ def _check_schema_fixtures() -> list[str]:
 
 
 def main() -> int:
-    if not SCHEMA.is_file():
-        print(f"check_schema_migrations: missing {SCHEMA}", file=sys.stderr)
+    if not SCHEMA.is_file() or not MIGRATIONS.is_file():
+        print(
+            f"check_schema_migrations: missing {SCHEMA} or {MIGRATIONS}",
+            file=sys.stderr,
+        )
         return 1
     violations: list[str] = []
     for line in _run_migrations_source().splitlines():
