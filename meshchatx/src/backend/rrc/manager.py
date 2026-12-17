@@ -10,6 +10,7 @@ persists them, and relays change and message notifications to the application.
 import contextlib
 import hashlib
 import os
+import random  # noqa: F401
 import threading
 import time
 
@@ -49,7 +50,16 @@ from meshchatx.src.backend.rrc.hub import (
     DUP_WARN_COUNTS as DUP_WARN_COUNTS,
 )
 from meshchatx.src.backend.rrc.hub import (
+    MANUAL_CONNECT_MIN_INTERVAL_S as MANUAL_CONNECT_MIN_INTERVAL_S,
+)
+from meshchatx.src.backend.rrc.hub import (
     MAX_PACKET_BYTES as MAX_PACKET_BYTES,
+)
+from meshchatx.src.backend.rrc.hub import (
+    PATH_REQUEST_REFILL_S as PATH_REQUEST_REFILL_S,
+)
+from meshchatx.src.backend.rrc.hub import (
+    RECONNECT_BACKOFF_MAX_S as RECONNECT_BACKOFF_MAX_S,
 )
 from meshchatx.src.backend.rrc.hub import (
     RateLimitedError as RateLimitedError,
