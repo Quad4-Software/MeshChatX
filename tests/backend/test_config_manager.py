@@ -216,6 +216,7 @@ def test_all_registered_config_keys_are_handled_in_update_config():
     repo = Path(__file__).resolve().parents[2]
     cm_src = (repo / "meshchatx/src/backend/config_manager.py").read_text()
     app_src = (repo / "meshchatx/meshchat.py").read_text()
+    app_src += (repo / "meshchatx/src/backend/meshchat_config_update.py").read_text()
 
     registered = set(
         re.findall(
@@ -329,6 +330,7 @@ def test_font_family_whitelist_matches_frontend_bundled_fonts():
 
     repo = Path(__file__).resolve().parents[2]
     app_src = (repo / "meshchatx/meshchat.py").read_text()
+    app_src += (repo / "meshchatx/src/backend/meshchat_config_update.py").read_text()
 
     start = app_src.index('if "ui_font_family" in data:')
     end = app_src.index("self.config.ui_font_family.set", start)
