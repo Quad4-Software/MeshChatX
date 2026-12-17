@@ -4,6 +4,7 @@ import asyncio
 import base64
 import contextlib
 import logging
+import sys
 import time
 
 import LXMF
@@ -33,9 +34,6 @@ from meshchatx.src.backend.lxmf_message_fields import (
     LxmfImageField,
 )
 from meshchatx.src.backend.lxmf_utils import (
-    convert_lxmf_message_to_dict,
-    convert_lxmf_method_to_string,
-    convert_lxmf_state_to_string,
     is_lxmf_outbound_progress_terminal,
 )
 from meshchatx.src.backend.memory_pressure import prune_announce_timestamps
@@ -166,6 +164,7 @@ class ReticulumMeshChatAnnounceIngressMixin:
         ctx = context or self.current_context
         if not ctx:
             return
+        meshchat_mod = sys.modules["meshchatx.meshchat"]
 
         # Dirty-check gate for the 1 Hz persistence below: an unconditional
         # update per tick costs one UPDATE plus a conversation-summary
@@ -191,14 +190,14 @@ class ReticulumMeshChatAnnounceIngressMixin:
             try:
                 terminal = is_lxmf_outbound_progress_terminal(lxmf_message)
                 progress_pct = round(lxmf_message.progress * 100, 2)
-                state = convert_lxmf_state_to_string(lxmf_message)
+                state = meshchat_mod.convert_lxmf_state_to_string(lxmf_message)
                 delivery_attempts = lxmf_message.delivery_attempts
                 next_delivery_attempt_at = getattr(
                     lxmf_message,
                     "next_delivery_attempt",
                     None,
                 )
-                method = convert_lxmf_method_to_string(lxmf_message)
+                method = meshchat_mod.convert_lxmf_method_to_string(lxmf_message)
 
                 # Whole-percent progress floor: sub-percent movement is
                 # broadcast but not persisted. State, delivery-attempt,
@@ -235,7 +234,7 @@ class ReticulumMeshChatAnnounceIngressMixin:
                     last_persisted = persist_key
                 self._maybe_store_path_at_send_for_lxmf(ctx, lxmf_message)
 
-                msg_dict = convert_lxmf_message_to_dict(
+                msg_dict = meshchat_mod.convert_lxmf_message_to_dict(
                     lxmf_message,
                     include_attachments=False,
                     reticulum=reticulum,

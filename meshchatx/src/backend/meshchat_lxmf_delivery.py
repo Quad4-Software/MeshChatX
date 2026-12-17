@@ -11,7 +11,7 @@ import LXMF
 import RNS
 
 from meshchatx.src.backend import reticulum_pathfinding
-from meshchatx.src.backend.async_utils import AsyncUtils
+from meshchatx.src.backend.async_utils import AsyncUtils  # noqa: F401
 from meshchatx.src.backend.lxmf_message_fields import (
     LxmfAudioField,
     LxmfFileAttachment,
@@ -21,8 +21,6 @@ from meshchatx.src.backend.lxmf_message_fields import (
 from meshchatx.src.backend.lxmf_utils import (
     LXMF_APP_EXTENSIONS_FIELD,
     convert_lxmf_message_to_dict,
-    convert_lxmf_method_to_string,
-    convert_lxmf_state_to_string,
     extract_sideband_command_entries,
 )
 from meshchatx.src.backend.meshchat_lxmf_send import (
@@ -271,6 +269,8 @@ class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
             pass
 
     def on_lxmf_sending_state_updated(self, lxmf_message, context=None):
+        meshchat_mod = sys.modules["meshchatx.meshchat"]
+        run_async = meshchat_mod.AsyncUtils.run_async
         ctx = context or self.current_context
         # Router callbacks can fire during/after identity teardown: a
         # stopped context must not write through its closed provider.
@@ -299,7 +299,7 @@ class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
         try:
             ctx.database.messages.update_lxmf_message_state(
                 message_hash=lxmf_message.hash.hex(),
-                state=convert_lxmf_state_to_string(lxmf_message),
+                state=meshchat_mod.convert_lxmf_state_to_string(lxmf_message),
                 progress=progress_pct,
                 delivery_attempts=lxmf_message.delivery_attempts,
                 next_delivery_attempt_at=getattr(
@@ -310,7 +310,7 @@ class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
                 rssi=rssi,
                 snr=snr,
                 quality=quality,
-                method=convert_lxmf_method_to_string(lxmf_message),
+                method=meshchat_mod.convert_lxmf_method_to_string(lxmf_message),
             )
         except Exception:
             if not getattr(ctx, "running", True):
@@ -318,7 +318,7 @@ class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
             raise
         self._maybe_store_path_at_send_for_lxmf(ctx, lxmf_message)
 
-        msg_dict = convert_lxmf_message_to_dict(
+        msg_dict = meshchat_mod.convert_lxmf_message_to_dict(
             lxmf_message,
             include_attachments=False,
             reticulum=reticulum,
@@ -326,7 +326,7 @@ class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
         )
         self._merge_stored_path_fields_from_db(ctx, lxmf_message.hash.hex(), msg_dict)
 
-        AsyncUtils.run_async(
+        run_async(
             self.websocket_broadcast(
                 {
                     "type": "lxmf_message_state_updated",
