@@ -54,9 +54,6 @@ from meshchatx.src.path_utils import (
     is_loopback_bind_host,
     resolve_under_root,
 )
-from meshchatx.src.path_utils import (
-    request_client_ip as _request_client_ip,
-)
 
 logger = logging.getLogger("meshchatx")
 
@@ -410,7 +407,10 @@ class ReticulumMeshChatHttpLifecycleMixin:
     def _enforce_login_access(self, request, path: str):
         if not self.database:
             return None
-        ip = _request_client_ip(request, get_trusted_proxy_cidrs(self.storage_dir))
+        ip = sys.modules["meshchatx.meshchat"]._request_client_ip(
+            request,
+            get_trusted_proxy_cidrs(self.storage_dir),
+        )
         ua = request.headers.get("User-Agent", "") or ""
         ua_h = user_agent_hash(ua)
         id_hash = self.identity.hash.hex()

@@ -20,12 +20,87 @@ from meshchatx.src.backend.self_check_common import (
     SELF_CHECK_LABELS as SELF_CHECK_LABELS,
 )
 from meshchatx.src.backend.self_check_environment import (
+    _check_storage_lock_soft_fallback as _check_storage_lock_soft_fallback,
+)
+from meshchatx.src.backend.self_check_environment import (
+    _frontend_source_available as _frontend_source_available,
+)
+from meshchatx.src.backend.self_check_environment import (
     _is_frozen_executable,
+)
+from meshchatx.src.backend.self_check_environment import (
+    check_appcontainer_launch as check_appcontainer_launch,
+)
+from meshchatx.src.backend.self_check_environment import (
+    check_critical_imports as check_critical_imports,
+)
+from meshchatx.src.backend.self_check_environment import (
+    check_fs_sandbox as check_fs_sandbox,
+)
+from meshchatx.src.backend.self_check_environment import (
+    check_identity as check_identity,
+)
+from meshchatx.src.backend.self_check_environment import (
+    check_lxmf_router as check_lxmf_router,
+)
+from meshchatx.src.backend.self_check_environment import (
+    check_meshchatx_run_module as check_meshchatx_run_module,
+)
+from meshchatx.src.backend.self_check_environment import (
+    check_python_runtime as check_python_runtime,
+)
+from meshchatx.src.backend.self_check_environment import (
+    check_rns_backbone_patch as check_rns_backbone_patch,
+)
+from meshchatx.src.backend.self_check_environment import (
+    check_storage_lock as check_storage_lock,
+)
+from meshchatx.src.backend.self_check_environment import (
+    check_temp_filesystem as check_temp_filesystem,
 )
 from meshchatx.src.backend.self_check_media import (
     check_audio_codec_roundtrip,
     check_lxst_telephony,
     check_miniaudio_decode,
+)
+from meshchatx.src.backend.self_check_media import (
+    check_bot_launcher as check_bot_launcher,
+)
+from meshchatx.src.backend.self_check_media import (
+    check_cbor_roundtrip as check_cbor_roundtrip,
+)
+from meshchatx.src.backend.self_check_media import (
+    check_rnode_support as check_rnode_support,
+)
+from meshchatx.src.backend.self_check_media import (
+    check_translation_pack_import as check_translation_pack_import,
+)
+from meshchatx.src.backend.self_check_media import (
+    check_umsgpack_roundtrip as check_umsgpack_roundtrip,
+)
+from meshchatx.src.backend.self_check_storage import (
+    check_identity_file_roundtrip as check_identity_file_roundtrip,
+)
+from meshchatx.src.backend.self_check_storage import (
+    check_loopback_tcp as check_loopback_tcp,
+)
+from meshchatx.src.backend.self_check_storage import (
+    check_sqlite_roundtrip as check_sqlite_roundtrip,
+)
+from meshchatx.src.backend.self_check_storage import (
+    check_unicode_path as check_unicode_path,
+)
+from meshchatx.src.backend.self_check_web import (
+    _WEB_PROBE_KEYS as _WEB_PROBE_KEYS,
+)
+from meshchatx.src.backend.self_check_web import (
+    _probe_rns_link_api as _probe_rns_link_api,
+)
+from meshchatx.src.backend.self_check_web import (
+    check_plugins_runtime as check_plugins_runtime,
+)
+from meshchatx.src.backend.self_check_web import (
+    check_web_stack as check_web_stack,
 )
 
 

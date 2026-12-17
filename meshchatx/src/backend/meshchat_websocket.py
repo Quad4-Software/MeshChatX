@@ -2,18 +2,19 @@
 
 import asyncio
 import json
+import sys
 
 from aiohttp import WSCloseCode
 
 from meshchatx.src.backend.active_sessions import should_warn_multi_session
-from meshchatx.src.backend.async_utils import AsyncUtils
 
 
 class ReticulumMeshChatWebsocketMixin:
     def _broadcast_to_websocket_clients(self, payload: dict) -> None:
         """Thread-safe fire-and-forget broadcast from RNS callback threads."""
         try:
-            AsyncUtils.run_async(self.websocket_broadcast(payload))
+            run_async = sys.modules["meshchatx.meshchat"].AsyncUtils.run_async
+            run_async(self.websocket_broadcast(payload))
         except Exception as e:
             print(f"websocket broadcast failed: {e}")
 
@@ -46,7 +47,7 @@ class ReticulumMeshChatWebsocketMixin:
         # coalesce flush task, and the aiohttp send transports are all bound
         # to the main loop. Sending from here would interleave send_str calls
         # across loops and tear frames. Re-dispatch onto the main loop.
-        main_loop = AsyncUtils.main_loop
+        main_loop = sys.modules["meshchatx.meshchat"].AsyncUtils.main_loop
         running_loop = asyncio.get_running_loop()
         if (
             isinstance(main_loop, asyncio.AbstractEventLoop)

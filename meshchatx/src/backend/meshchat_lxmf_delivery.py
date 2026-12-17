@@ -2,6 +2,7 @@
 
 import contextlib
 import logging
+import sys
 import threading
 import time
 from collections import deque
@@ -47,6 +48,7 @@ logger = logging.getLogger("meshchatx")
 class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
     def handle_forwarding(self, lxmf_message: LXMF.LXMessage, context=None):
         try:
+            run_async = sys.modules["meshchatx.meshchat"].AsyncUtils.run_async
             ctx = context or self.current_context
             if not ctx:
                 return
@@ -103,7 +105,7 @@ class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
                 print(
                     f"Forwarding reply from {source_hash} back to original sender {mapping['original_sender_hash']}",
                 )
-                AsyncUtils.run_async(
+                run_async(
                     self.send_message(
                         destination_hash=mapping["original_sender_hash"],
                         content=lxmf_message.content,
@@ -145,7 +147,7 @@ class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
                 print(
                     f"Forwarding message from {source_hash} to {rule['forward_to_hash']} via alias {mapping['alias_hash']}",
                 )
-                AsyncUtils.run_async(
+                run_async(
                     self.send_message(
                         destination_hash=rule["forward_to_hash"],
                         content=lxmf_message.content,

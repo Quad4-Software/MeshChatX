@@ -4,26 +4,25 @@
 import contextlib
 import gc
 import os
+import sys
 
 import bcrypt
 import RNS
 
 from meshchatx.src.backend.demo_mode import demo_auth_password_from_env
-from meshchatx.src.backend.identity_context import IdentityContext
 from meshchatx.src.backend.meshchat_rns_bootstrap import (
     _create_reticulum_instance,
     _resolve_rns_loglevel,
     _restore_rns_console_logging_after_reticulum_init,
 )
 from meshchatx.src.backend.meshchat_utils import normalize_identity_storage_hash
-from meshchatx.src.backend.nomadnet_downloader import clear_all_nomadnet_cached_links
 from meshchatx.src.backend.persistent_log_handler import memory_log_handler
 from meshchatx.src.backend.recovery import HealthMonitor
-from meshchatx.src.backend.rns_link_manager import clear_all_cached_links
 
 
 class ReticulumMeshChatIdentityLifecycleMixin:
     def setup_identity(self, identity: RNS.Identity):
+        IdentityContext = sys.modules["meshchatx.meshchat"].IdentityContext
         identity_hash = identity.hash.hex()
 
         self.running = True
@@ -235,8 +234,9 @@ class ReticulumMeshChatIdentityLifecycleMixin:
 
     def _clear_mesh_link_caches(self):
         """Drop process-global mesh links so identity switch cannot reuse sessions."""
-        clear_all_cached_links()
-        clear_all_nomadnet_cached_links()
+        meshchat_mod = sys.modules["meshchatx.meshchat"]
+        meshchat_mod.clear_all_cached_links()
+        meshchat_mod.clear_all_nomadnet_cached_links()
 
     def _drop_auto_resend_locks(self, identity_hash: str | None) -> None:
         """Drop idle auto-resend locks for a torn-down identity."""
@@ -268,4 +268,10 @@ class ReticulumMeshChatIdentityLifecycleMixin:
             # Drop Nomad and RNS links that may have identified as the prior identity.
             self._clear_mesh_link_caches()
             self._drop_auto_resend_locks(identity_hash)
+            if not self.contexts:
+                monitor = getattr(self, "_health_monitor", None)
+                if monitor is not None:
+                    with contextlib.suppress(Exception):
+                        monitor.stop()
+                    self._health_monitor = None
             gc.collect()

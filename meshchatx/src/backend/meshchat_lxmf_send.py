@@ -2,10 +2,10 @@
 
 import contextlib
 import logging
+import sys
 import time
 
 import LXMF
-import RNS
 
 from meshchatx.src.backend import reticulum_pathfinding, traffic_stats
 from meshchatx.src.backend.async_utils import AsyncUtils
@@ -62,6 +62,11 @@ class ReticulumMeshChatLxmfSendMixin:
         timestamp: float | None = None,
         context=None,
     ) -> LXMF.LXMessage:
+        meshchat_mod = sys.modules["meshchatx.meshchat"]
+        RNS = meshchat_mod.RNS
+        LXMF = meshchat_mod.LXMF
+        AsyncUtils = meshchat_mod.AsyncUtils
+        convert_lxmf_message_to_dict = meshchat_mod.convert_lxmf_message_to_dict
         ctx = context or self.current_context
         if not ctx:
             raise RuntimeError("No identity context available for sending message")

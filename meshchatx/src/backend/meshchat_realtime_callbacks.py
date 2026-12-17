@@ -2,7 +2,7 @@
 
 import contextlib
 import logging
-import threading
+import sys
 import time
 
 import RNS
@@ -44,6 +44,9 @@ class ReticulumMeshChatRealtimeCallbacksMixin:
         )
 
     def on_incoming_telephone_call(self, caller_identity: RNS.Identity, context=None):
+        meshchat_mod = sys.modules["meshchatx.meshchat"]
+        threading = meshchat_mod.threading
+        AsyncUtils = meshchat_mod.AsyncUtils
         ctx = context or self.current_context
         if not ctx:
             return

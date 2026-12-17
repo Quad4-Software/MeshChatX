@@ -5,9 +5,9 @@ import contextlib
 import hashlib
 import json
 import logging
+import sys
 
 import RNS
-from aiohttp_session import get_session
 
 from meshchatx.src.backend.limited_bandwidth import limited_bandwidth_enabled
 from meshchatx.src.backend.meshchat_utils import (
@@ -152,7 +152,7 @@ class ReticulumMeshChatRuntimeHelpersMixin:
         if request is None:
             return False
         try:
-            session = await get_session(request)
+            session = await sys.modules["meshchatx.meshchat"].get_session(request)
         except Exception:
             return False
         identity_hash = self.identity.hash.hex() if self.identity else None
