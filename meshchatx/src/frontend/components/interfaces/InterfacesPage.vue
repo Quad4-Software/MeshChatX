@@ -26,67 +26,16 @@
                     </button>
                 </div>
 
-                <div
-                    class="interfaces-section interfaces-section--hero flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                >
-                    <div class="space-y-3 flex-1 min-w-0">
-                        <div class="text-xs uppercase tracking-wide text-sem-fg-muted">
-                            {{ $t("interfaces.manage") }}
-                        </div>
-                        <div class="text-3xl font-black text-sem-fg tracking-tight">
-                            {{ $t("interfaces.title") }}
-                        </div>
-                        <div class="text-sm text-sem-fg-muted leading-relaxed max-w-xl">
-                            {{ $t("interfaces.description") }}
-                        </div>
-                        <div class="flex flex-wrap gap-2 pt-2">
-                            <RouterLink
-                                :to="{ name: 'interfaces.add' }"
-                                class="primary-chip px-4 py-2 text-sm min-h-[44px] sm:min-h-0 items-center justify-center hidden sm:inline-flex"
-                            >
-                                <MaterialDesignIcon icon-name="plus" class="w-4 h-4" />
-                                {{ $t("interfaces.add_interface") }}
-                            </RouterLink>
-                            <button type="button" class="secondary-chip text-sm" @click="showImportInterfacesModal">
-                                <MaterialDesignIcon icon-name="import" class="w-4 h-4" />
-                                {{ $t("interfaces.import") }}
-                            </button>
-                            <button type="button" class="secondary-chip text-sm" @click="exportInterfaces">
-                                <MaterialDesignIcon icon-name="export" class="w-4 h-4" />
-                                {{ $t("interfaces.export_all") }}
-                            </button>
-                            <button
-                                type="button"
-                                class="secondary-chip text-sm transition-shadow"
-                                :class="
-                                    showRestartReminder
-                                        ? 'ring-2 ring-sem-warning shadow-lg shadow-amber-500/40 animate-pulse motion-reduce:animate-none'
-                                        : ''
-                                "
-                                :disabled="reloadingRns"
-                                @click="reloadRns"
-                            >
-                                <MaterialDesignIcon icon-name="restart" class="w-4 h-4" />
-                                <span>{{ reloadingRns ? $t("app.reloading_rns") : "Restart RNS" }}</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="w-full md:w-96 shrink-0 space-y-4">
-                        <SearchInput v-model="searchTerm" :placeholder="$t('interfaces.search_placeholder')" />
-                        <div>
-                            <select
-                                v-model="typeFilter"
-                                class="w-full px-4 py-2.5 bg-sem-surface border border-sem-border rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-sem-info/50 text-sem-fg"
-                            >
-                                <option value="all">{{ $t("interfaces.all_types") }}</option>
-                                <option v-for="type in sortedInterfaceTypes" :key="type" :value="type">
-                                    {{ type }}
-                                </option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
+                <InterfacesHero
+                    v-model:searchTerm="searchTerm"
+                    v-model:typeFilter="typeFilter"
+                    :showRestartReminder="showRestartReminder"
+                    :showImportInterfacesModal="showImportInterfacesModal"
+                    :exportInterfaces="exportInterfaces"
+                    :reloadingRns="reloadingRns"
+                    :reloadRns="reloadRns"
+                    :sortedInterfaceTypes="sortedInterfaceTypes"
+                />
 
                 <div class="interfaces-section space-y-4">
                     <div class="flex flex-wrap gap-2">
@@ -103,84 +52,22 @@
                     </div>
 
                     <div v-if="activeTab === 'overview'" class="space-y-4">
-                        <div class="interfaces-subpanel space-y-3">
-                            <div class="flex flex-wrap items-center justify-between gap-4">
-                                <div class="space-y-1">
-                                    <div class="text-xs uppercase tracking-wide text-sem-fg-muted">Configured</div>
-                                    <div class="text-xl font-semibold text-sem-fg">
-                                        Interfaces
-                                        <span
-                                            v-if="filteredInterfaces.length > 0"
-                                            class="ml-2 text-sm font-medium text-sem-fg-muted"
-                                            >({{ filteredInterfaces.length }})</span
-                                        >
-                                    </div>
-                                </div>
-                                <div class="flex gap-2 flex-wrap">
-                                    <button
-                                        type="button"
-                                        :class="filterChipClass(statusFilter === 'all')"
-                                        class="py-1! px-3!"
-                                        @click="setStatusFilter('all')"
-                                    >
-                                        {{ $t("interfaces.all") }}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        :class="filterChipClass(statusFilter === 'enabled')"
-                                        class="py-1! px-3!"
-                                        @click="setStatusFilter('enabled')"
-                                    >
-                                        {{ $t("app.enabled") }}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        :class="filterChipClass(statusFilter === 'disabled')"
-                                        class="py-1! px-3!"
-                                        @click="setStatusFilter('disabled')"
-                                    >
-                                        {{ $t("app.disabled") }}
-                                    </button>
-                                </div>
-                            </div>
-                            <div
-                                v-if="filteredInterfaces.length !== 0"
-                                class="grid gap-4 xl:grid-cols-2 2xl:grid-cols-3 3xl:grid-cols-4 4xl:grid-cols-5"
-                            >
-                                <Interface
-                                    v-for="iface of filteredInterfaces"
-                                    :key="iface._name"
-                                    :iface="iface"
-                                    :is-reticulum-running="isReticulumRunning"
-                                    @enable="enableInterface(iface._name)"
-                                    @disable="disableInterface(iface._name)"
-                                    @edit="editInterface(iface._name)"
-                                    @export="exportInterface(iface._name)"
-                                    @share="shareInterface(iface)"
-                                    @delete="deleteInterface(iface._name)"
-                                    @reload="restartInterface(iface._name)"
-                                />
-                            </div>
-                            <LoadingState
-                                v-else-if="!interfacesLoaded"
-                                :message="$t('common.loading')"
-                                root-class="py-10"
-                            />
-                            <div
-                                v-else
-                                class="text-center py-10 px-4 text-gray-500 dark:text-sem-fg-secondary border border-dashed border-sem-border rounded-xl"
-                            >
-                                <MaterialDesignIcon icon-name="lan-disconnect" class="w-10 h-10 mx-auto mb-3" />
-                                <div class="text-lg font-semibold">{{ $t("interfaces.no_interfaces_found") }}</div>
-                                <div class="text-sm">
-                                    {{
-                                        interfacesWithStats.length === 0
-                                            ? $t("interfaces.no_interfaces_yet")
-                                            : $t("interfaces.no_interfaces_description")
-                                    }}
-                                </div>
-                            </div>
-                        </div>
+                        <InterfacesConfiguredPanel
+                            :filteredInterfaces="filteredInterfaces"
+                            :filterChipClass="filterChipClass"
+                            :statusFilter="statusFilter"
+                            :setStatusFilter="setStatusFilter"
+                            :isReticulumRunning="isReticulumRunning"
+                            :enableInterface="enableInterface"
+                            :disableInterface="disableInterface"
+                            :editInterface="editInterface"
+                            :exportInterface="exportInterface"
+                            :shareInterface="shareInterface"
+                            :deleteInterface="deleteInterface"
+                            :restartInterface="restartInterface"
+                            :interfacesLoaded="interfacesLoaded"
+                            :interfacesWithStats="interfacesWithStats"
+                        />
 
                         <div class="interfaces-subpanel space-y-3">
                             <div class="flex flex-col gap-3 min-w-0 lg:flex-row lg:items-start lg:justify-between">
@@ -272,629 +159,46 @@
                                 {{ discoveredEmptyMessage }}
                             </div>
 
-                            <div
+                            <InterfacesDiscoveredGrid
                                 v-else
-                                class="grid gap-4 min-w-0 grid-cols-1 sm:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 3xl:grid-cols-5 4xl:grid-cols-6"
-                            >
-                                <div
-                                    v-for="iface in pagedDiscoveredInterfaces"
-                                    :key="iface.discovery_hash || iface.name"
-                                    class="interface-card group transition-all duration-300 min-w-0"
-                                    :class="{
-                                        'opacity-85 md:opacity-70 md:grayscale-[0.3]': !isDiscoveredConnected(iface),
-                                    }"
-                                >
-                                    <div
-                                        class="flex flex-col gap-3 sm:flex-row sm:gap-4 sm:items-start relative min-w-0 pt-11 sm:pt-0"
-                                    >
-                                        <!-- Disconnected Overlay -->
-                                        <div
-                                            v-if="!isDiscoveredConnected(iface)"
-                                            class="absolute inset-0 z-10 flex items-center justify-center bg-white/25 dark:bg-sem-surface md:backdrop-blur-[0.5px] rounded-3xl pointer-events-none"
-                                        >
-                                            <div
-                                                class="bg-sem-action-danger/90 text-sem-action-danger-text px-3 py-1.5 rounded-full shadow-lg flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider"
-                                            >
-                                                <MaterialDesignIcon
-                                                    :icon-name="
-                                                        isDiscoveredBlacklisted(iface) ? 'cancel' : 'lan-disconnect'
-                                                    "
-                                                    class="w-3.5 h-3.5"
-                                                />
-                                                <span>{{
-                                                    isDiscoveredBlacklisted(iface) ? "Blacklisted" : $t("app.disabled")
-                                                }}</span>
-                                            </div>
-                                        </div>
+                                :pagedDiscoveredInterfaces="pagedDiscoveredInterfaces"
+                                :isDiscoveredConnected="isDiscoveredConnected"
+                                :isDiscoveredBlacklisted="isDiscoveredBlacklisted"
+                                :getDiscoveryIcon="getDiscoveryIcon"
+                                :formatLastHeard="formatLastHeard"
+                                :discoveredBytes="discoveredBytes"
+                                :copyToClipboard="copyToClipboard"
+                                :discoveredNetworkName="discoveredNetworkName"
+                                :discoveredPassphrase="discoveredPassphrase"
+                                :maskPassphrase="maskPassphrase"
+                                :closeDiscoveryActionsMenu="closeDiscoveryActionsMenu"
+                                :toggleDiscoveryActionsMenu="toggleDiscoveryActionsMenu"
+                                :openDiscoveryActionKey="openDiscoveryActionKey"
+                                :discoveryKey="discoveryKey"
+                                :useDiscoveredInterface="useDiscoveredInterface"
+                                :copyDiscoveredConfigEntry="copyDiscoveredConfigEntry"
+                                :savingDiscoveryAction="savingDiscoveryAction"
+                                :addDiscoveredInterfaceToList="addDiscoveredInterfaceToList"
+                                :goToMap="goToMap"
+                            />
 
-                                        <div class="flex gap-3 sm:gap-4 min-w-0 flex-1">
-                                            <div class="interface-card__icon shrink-0">
-                                                <MaterialDesignIcon
-                                                    :icon-name="getDiscoveryIcon(iface)"
-                                                    class="w-6 h-6"
-                                                />
-                                            </div>
-
-                                            <div class="flex-1 min-w-0 space-y-2">
-                                                <div class="flex items-center gap-2 flex-nowrap min-w-0">
-                                                    <div
-                                                        class="text-base sm:text-lg font-semibold text-sem-fg truncate min-w-0"
-                                                    >
-                                                        {{ iface.name }}
-                                                    </div>
-                                                    <span class="type-chip shrink-0">{{ iface.type }}</span>
-                                                </div>
-
-                                                <div class="flex items-center gap-2 flex-wrap">
-                                                    <span
-                                                        v-if="iface.value"
-                                                        class="text-[10px] font-bold text-sem-accent"
-                                                    >
-                                                        Stamps: {{ iface.value }}
-                                                    </span>
-                                                    <span
-                                                        v-if="isDiscoveredConnected(iface)"
-                                                        class="inline-flex items-center rounded-full bg-sem-success/15 text-sem-success px-2 py-0.5 text-[10px] font-semibold dark:bg-sem-success/15 text-sem-success shrink-0"
-                                                    >
-                                                        Connected
-                                                    </span>
-                                                    <span
-                                                        v-if="iface.is_blacklisted"
-                                                        class="inline-flex items-center rounded-full bg-sem-danger/15 text-sem-danger px-2 py-0.5 text-[10px] font-semibold dark:bg-sem-danger/15 text-sem-danger shrink-0"
-                                                    >
-                                                        Blocked
-                                                    </span>
-                                                    <span
-                                                        v-else-if="iface.is_allowed === false"
-                                                        class="inline-flex items-center rounded-full bg-sem-warning/15 text-sem-warning px-2 py-0.5 text-[10px] font-semibold dark:bg-sem-warning/15 dark:text-sem-warning shrink-0"
-                                                    >
-                                                        Not allowed
-                                                    </span>
-                                                </div>
-
-                                                <div class="flex flex-wrap gap-1.5 text-[10px] sm:text-xs">
-                                                    <span class="stat-chip bg-sem-surface-muted/50"
-                                                        >Hops: {{ iface.hops }}</span
-                                                    >
-                                                    <span class="stat-chip capitalize bg-sem-surface-muted/50">{{
-                                                        iface.status
-                                                    }}</span>
-                                                    <span
-                                                        v-if="iface.impl_name"
-                                                        class="stat-chip bg-sem-surface-muted/50"
-                                                        :title="$t('interfaces.discovered_impl_hint')"
-                                                    >
-                                                        {{ iface.impl_name
-                                                        }}<template v-if="iface.version"> {{ iface.version }}</template>
-                                                    </span>
-                                                    <span
-                                                        v-if="iface.last_heard"
-                                                        class="stat-chip bg-sem-surface-muted/50"
-                                                    >
-                                                        Heard: {{ formatLastHeard(iface.last_heard) }}
-                                                    </span>
-                                                    <template v-if="discoveredBytes(iface)">
-                                                        <span class="stat-chip bg-sem-surface-muted/50">
-                                                            {{ $t("interface.tx") }}
-                                                            {{ discoveredBytes(iface).tx }}
-                                                        </span>
-                                                        <span class="stat-chip bg-sem-surface-muted/50">
-                                                            {{ $t("interface.rx") }}
-                                                            {{ discoveredBytes(iface).rx }}
-                                                        </span>
-                                                    </template>
-                                                </div>
-
-                                                <div class="grid gap-1.5 text-[10px] sm:text-[11px] pt-1 min-w-0">
-                                                    <div
-                                                        v-if="iface.reachable_on"
-                                                        class="flex items-center gap-2 text-sem-fg-muted hover:text-sem-info cursor-pointer transition-colors min-w-0"
-                                                        @click="
-                                                            copyToClipboard(
-                                                                `${iface.reachable_on}:${iface.port}`,
-                                                                'Address'
-                                                            )
-                                                        "
-                                                    >
-                                                        <MaterialDesignIcon
-                                                            icon-name="link-variant"
-                                                            class="w-3.5 h-3.5 shrink-0"
-                                                        />
-                                                        <span class="truncate"
-                                                            >Address: {{ iface.reachable_on }}:{{ iface.port }}</span
-                                                        >
-                                                    </div>
-
-                                                    <div
-                                                        v-if="iface.transport_id"
-                                                        class="flex items-center gap-2 text-sem-fg-muted hover:text-sem-info cursor-pointer transition-colors min-w-0"
-                                                        @click="copyToClipboard(iface.transport_id, 'Transport ID')"
-                                                    >
-                                                        <MaterialDesignIcon
-                                                            icon-name="identifier"
-                                                            class="w-3.5 h-3.5 shrink-0"
-                                                        />
-                                                        <span class="truncate font-mono"
-                                                            >Transport ID: {{ iface.transport_id }}</span
-                                                        >
-                                                    </div>
-
-                                                    <div
-                                                        v-if="iface.network_id"
-                                                        class="flex items-center gap-2 text-sem-fg-muted hover:text-sem-info cursor-pointer transition-colors min-w-0"
-                                                        @click="copyToClipboard(iface.network_id, 'Network ID')"
-                                                    >
-                                                        <MaterialDesignIcon
-                                                            icon-name="lan"
-                                                            class="w-3.5 h-3.5 shrink-0"
-                                                        />
-                                                        <span class="truncate font-mono"
-                                                            >Network ID: {{ iface.network_id }}</span
-                                                        >
-                                                    </div>
-
-                                                    <div
-                                                        v-if="discoveredNetworkName(iface)"
-                                                        class="flex items-center gap-2 text-sem-warning hover:text-sem-warning cursor-pointer transition-colors min-w-0"
-                                                        :title="$t('interfaces.discovered_copy_network_name')"
-                                                        data-testid="discovered-network-name"
-                                                        @click="
-                                                            copyToClipboard(
-                                                                discoveredNetworkName(iface),
-                                                                $t('interfaces.discovered_network_name')
-                                                            )
-                                                        "
-                                                    >
-                                                        <MaterialDesignIcon
-                                                            icon-name="shield-key"
-                                                            class="w-3.5 h-3.5 shrink-0"
-                                                        />
-                                                        <span class="truncate font-mono"
-                                                            >{{ $t("interfaces.discovered_network_name") }}:
-                                                            {{ discoveredNetworkName(iface) }}</span
-                                                        >
-                                                    </div>
-
-                                                    <div
-                                                        v-if="discoveredPassphrase(iface)"
-                                                        class="flex items-center gap-2 text-sem-warning hover:text-sem-warning cursor-pointer transition-colors min-w-0"
-                                                        :title="$t('interfaces.discovered_copy_passphrase')"
-                                                        data-testid="discovered-passphrase"
-                                                        @click="
-                                                            copyToClipboard(
-                                                                discoveredPassphrase(iface),
-                                                                $t('interfaces.discovered_passphrase')
-                                                            )
-                                                        "
-                                                    >
-                                                        <MaterialDesignIcon
-                                                            icon-name="shield-lock"
-                                                            class="w-3.5 h-3.5 shrink-0"
-                                                        />
-                                                        <span class="truncate font-mono"
-                                                            >{{ $t("interfaces.discovered_passphrase") }}:
-                                                            {{ maskPassphrase(discoveredPassphrase(iface)) }}</span
-                                                        >
-                                                    </div>
-
-                                                    <div
-                                                        v-if="iface.latitude != null && iface.longitude != null"
-                                                        class="flex items-center gap-2 text-sem-fg-muted hover:text-sem-info cursor-pointer transition-colors min-w-0"
-                                                        @click="
-                                                            copyToClipboard(
-                                                                `${iface.latitude}, ${iface.longitude}`,
-                                                                'Location'
-                                                            )
-                                                        "
-                                                    >
-                                                        <MaterialDesignIcon
-                                                            icon-name="map-marker"
-                                                            class="w-3.5 h-3.5 shrink-0"
-                                                        />
-                                                        <span class="truncate"
-                                                            >Loc: {{ iface.latitude }}, {{ iface.longitude }}</span
-                                                        >
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div
-                                            class="absolute top-0 right-0 z-20 flex flex-row gap-1 sm:static sm:z-auto sm:ml-auto sm:flex-col sm:gap-2 sm:shrink-0 sm:self-auto sm:justify-end"
-                                        >
-                                            <div v-click-outside="closeDiscoveryActionsMenu" class="relative">
-                                                <button
-                                                    type="button"
-                                                    class="secondary-chip p-2! rounded-xl!"
-                                                    title="Discovery actions"
-                                                    @click.stop="toggleDiscoveryActionsMenu(iface)"
-                                                >
-                                                    <MaterialDesignIcon icon-name="dots-vertical" class="w-4 h-4" />
-                                                </button>
-                                                <div
-                                                    v-if="openDiscoveryActionKey === discoveryKey(iface)"
-                                                    class="absolute right-0 mt-1 z-20 min-w-44 rounded-xl border border-sem-border bg-sem-surface shadow-lg p-1"
-                                                >
-                                                    <button
-                                                        type="button"
-                                                        class="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-sem-info/15 dark:hover:bg-sem-info/15 text-sem-info"
-                                                        data-testid="use-discovered-interface"
-                                                        @click="useDiscoveredInterface(iface)"
-                                                    >
-                                                        {{ $t("interfaces.discovered_use_this") }}
-                                                    </button>
-                                                    <button
-                                                        v-if="iface.config_entry"
-                                                        type="button"
-                                                        class="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-sem-surface-muted text-sem-fg"
-                                                        data-testid="copy-discovered-config"
-                                                        @click="copyDiscoveredConfigEntry(iface)"
-                                                    >
-                                                        {{ $t("interfaces.discovered_copy_config") }}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        class="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-sem-success/15 dark:hover:bg-sem-success/15 text-sem-success"
-                                                        :disabled="savingDiscoveryAction"
-                                                        @click="addDiscoveredInterfaceToList(iface, 'allow')"
-                                                    >
-                                                        Allow this announce
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        class="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-sem-danger/15 dark:hover:bg-sem-danger/15 text-sem-danger"
-                                                        :disabled="savingDiscoveryAction"
-                                                        @click="addDiscoveredInterfaceToList(iface, 'block')"
-                                                    >
-                                                        Blacklist this announce
-                                                    </button>
-                                                </div>
-                                            </div>
-                                            <button
-                                                v-if="iface.latitude != null && iface.longitude != null"
-                                                type="button"
-                                                class="secondary-chip p-2! rounded-xl!"
-                                                :title="$t('map.title')"
-                                                @click="goToMap(iface)"
-                                            >
-                                                <MaterialDesignIcon icon-name="map" class="w-4 h-4" />
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div
-                                v-if="sortedDiscoveredInterfaces.length > discoveredPageSize || discoveredPage > 1"
-                                class="flex flex-wrap items-center justify-between gap-3 pt-1"
-                            >
-                                <div class="text-xs text-sem-fg-muted">
-                                    {{ discoveredRangeStart }}-{{ discoveredRangeEnd }} of
-                                    {{ sortedDiscoveredInterfaces.length }}
-                                </div>
-                                <div class="flex items-center gap-2">
-                                    <select
-                                        v-model.number="discoveredPageSize"
-                                        class="input-field w-auto! py-1! text-xs"
-                                        aria-label="Items per page"
-                                    >
-                                        <option :value="24">24</option>
-                                        <option :value="48">48</option>
-                                        <option :value="96">96</option>
-                                        <option :value="192">192</option>
-                                    </select>
-                                    <button
-                                        type="button"
-                                        class="secondary-chip text-xs py-1! px-3!"
-                                        :disabled="discoveredPage <= 1"
-                                        @click="discoveredPage -= 1"
-                                    >
-                                        <MaterialDesignIcon icon-name="chevron-left" class="w-4 h-4" />
-                                        {{ $t("interfaces.previous") }}
-                                    </button>
-                                    <span class="text-xs text-sem-fg-muted">
-                                        {{ discoveredPage }} / {{ discoveredPageCount }}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        class="secondary-chip text-xs py-1! px-3!"
-                                        :disabled="discoveredPage >= discoveredPageCount"
-                                        @click="discoveredPage += 1"
-                                    >
-                                        {{ $t("interfaces.next") }}
-                                        <MaterialDesignIcon icon-name="chevron-right" class="w-4 h-4" />
-                                    </button>
-                                </div>
-                            </div>
+                            <InterfacesDiscoveredPagination
+                                v-model:discovered-page-size="discoveredPageSize"
+                                v-model:discovered-page="discoveredPage"
+                                :sorted-discovered-interfaces="sortedDiscoveredInterfaces"
+                                :discovered-range-start="discoveredRangeStart"
+                                :discovered-range-end="discoveredRangeEnd"
+                                :discovered-page-count="discoveredPageCount"
+                            />
                         </div>
                     </div>
 
-                    <div v-else class="space-y-4">
-                        <div class="interfaces-subpanel space-y-4">
-                            <div class="flex flex-wrap gap-3 items-center">
-                                <div class="flex-1">
-                                    <div class="text-xs uppercase tracking-wide text-sem-fg-muted">Discovery</div>
-                                    <div class="text-xl font-semibold text-sem-fg">Interface Discovery</div>
-                                    <div class="text-sm text-sem-fg-muted">
-                                        Publish your interfaces for others to find, or listen for announced entrypoints
-                                        and auto-connect to them.
-                                    </div>
-                                </div>
-                                <RouterLink :to="{ name: 'interfaces.add' }" class="secondary-chip text-sm">
-                                    <MaterialDesignIcon icon-name="lan" class="w-4 h-4" />
-                                    Configure Per-Interface
-                                </RouterLink>
-                            </div>
-                            <div class="grid gap-4 min-w-0 lg:grid-cols-2">
-                                <div class="space-y-2 text-sm text-sem-fg min-w-0">
-                                    <div class="font-semibold text-sem-fg">Publish (Server)</div>
-                                    <div>
-                                        Enable discovery while adding or editing an interface to broadcast reachable
-                                        details. Reticulum will sign and stamp announces automatically.
-                                    </div>
-                                    <div class="text-xs text-sem-fg-muted">
-                                        Requires LXMF in the Python environment. Transport is optional for publishing,
-                                        but usually recommended so peers can connect back.
-                                    </div>
-                                </div>
-                                <div class="space-y-3 min-w-0">
-                                    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                                        <div class="flex flex-col min-w-0 pr-0 sm:pr-4">
-                                            <div class="text-sm font-semibold text-sem-fg">
-                                                Discover Interfaces (Peer)
-                                            </div>
-                                            <div class="text-xs text-sem-fg-muted">
-                                                Listen for discovery announces and optionally auto-connect to available
-                                                interfaces.
-                                            </div>
-                                        </div>
-                                        <Toggle
-                                            v-model="discoveryConfig.discover_interfaces"
-                                            class="shrink-0 sm:my-auto"
-                                        />
-                                    </div>
-                                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 min-w-0">
-                                        <div>
-                                            <div class="text-xs font-semibold text-sem-fg">Allowed Sources</div>
-                                            <input
-                                                v-model="discoveryConfig.interface_discovery_sources"
-                                                type="text"
-                                                placeholder="Comma separated identity hashes"
-                                                class="input-field"
-                                            />
-                                        </div>
-                                        <div>
-                                            <div class="text-xs font-semibold text-sem-fg">Discovery Whitelist</div>
-                                            <input
-                                                v-model="discoveryConfig.interface_discovery_whitelist"
-                                                type="text"
-                                                placeholder="Names, hosts, ids, or host:port globs"
-                                                class="input-field"
-                                            />
-                                        </div>
-                                        <div>
-                                            <div class="text-xs font-semibold text-sem-fg">Discovery Blacklist</div>
-                                            <input
-                                                v-model="discoveryConfig.interface_discovery_blacklist"
-                                                type="text"
-                                                placeholder="Names, hosts, ids, or host:port globs"
-                                                class="input-field"
-                                            />
-                                        </div>
-                                        <div>
-                                            <div class="text-xs font-semibold text-sem-fg">Required Stamp Value</div>
-                                            <input
-                                                v-model.number="discoveryConfig.required_discovery_value"
-                                                type="number"
-                                                min="0"
-                                                class="input-field"
-                                            />
-                                        </div>
-                                        <div>
-                                            <div class="text-xs font-semibold text-sem-fg">Max Stored Interfaces</div>
-                                            <input
-                                                v-model.number="discoveryConfig.discovered_interfaces_max_return"
-                                                type="number"
-                                                min="1"
-                                                max="50000"
-                                                class="input-field"
-                                            />
-                                            <div class="text-xs text-sem-fg-muted">
-                                                Cap on stored and listed discovered interfaces, default 500.
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <div class="text-xs font-semibold text-sem-fg">
-                                                Mark Unknown After (Days)
-                                            </div>
-                                            <input
-                                                v-model.number="discoveryConfig.interface_discovery_unknown_after_days"
-                                                type="number"
-                                                min="0"
-                                                step="0.5"
-                                                class="input-field"
-                                            />
-                                            <div class="text-xs text-sem-fg-muted">Default 1 day.</div>
-                                        </div>
-                                        <div>
-                                            <div class="text-xs font-semibold text-sem-fg">Mark Stale After (Days)</div>
-                                            <input
-                                                v-model.number="discoveryConfig.interface_discovery_stale_after_days"
-                                                type="number"
-                                                min="0"
-                                                step="0.5"
-                                                class="input-field"
-                                            />
-                                            <div class="text-xs text-sem-fg-muted">Default 3 days.</div>
-                                        </div>
-                                        <div>
-                                            <div class="text-xs font-semibold text-sem-fg">Delete After (Days)</div>
-                                            <input
-                                                v-model.number="discoveryConfig.interface_discovery_remove_after_days"
-                                                type="number"
-                                                min="0"
-                                                step="0.5"
-                                                class="input-field"
-                                            />
-                                            <div class="text-xs text-sem-fg-muted">
-                                                Discovered interfaces older than this are deleted, default 7 days.
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <div class="text-xs font-semibold text-sem-fg">Auto-connect Slots</div>
-                                            <input
-                                                v-model.number="discoveryConfig.autoconnect_discovered_interfaces"
-                                                type="number"
-                                                min="0"
-                                                max="32"
-                                                class="input-field"
-                                            />
-                                            <div class="text-xs text-sem-fg-muted">
-                                                0 disables auto-connect. 3 suits a home node, about 12 a backbone node.
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <div class="text-xs font-semibold text-sem-fg">
-                                                {{ $t("interfaces.default_gravity_label") }}
-                                            </div>
-                                            <input
-                                                v-model.number="discoveryConfig.default_gravity"
-                                                type="number"
-                                                class="input-field"
-                                            />
-                                            <div class="text-xs text-sem-fg-muted">
-                                                {{ $t("interfaces.default_gravity_hint") }}
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <div class="text-xs font-semibold text-sem-fg">
-                                                {{ $t("interfaces.autoconnect_interface_mode_label") }}
-                                            </div>
-                                            <select
-                                                v-model="discoveryConfig.autoconnect_interface_mode"
-                                                class="input-field"
-                                            >
-                                                <option value="">
-                                                    {{ $t("interfaces.mode_default_full") }}
-                                                </option>
-                                                <option value="full">
-                                                    {{ $t("interfaces.mode_full") }}
-                                                </option>
-                                                <option value="gateway">
-                                                    {{ $t("interfaces.mode_gateway") }}
-                                                </option>
-                                                <option value="access_point">
-                                                    {{ $t("interfaces.mode_access_point") }}
-                                                </option>
-                                                <option value="roaming">
-                                                    {{ $t("interfaces.mode_roaming") }}
-                                                </option>
-                                                <option value="boundary">
-                                                    {{ $t("interfaces.mode_boundary") }}
-                                                </option>
-                                                <option value="internal">
-                                                    {{ $t("interfaces.mode_internal") }}
-                                                </option>
-                                            </select>
-                                            <div class="text-xs text-sem-fg-muted">
-                                                {{ $t("interfaces.autoconnect_interface_mode_hint") }}
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <div class="text-xs font-semibold text-sem-fg">
-                                                {{ $t("interfaces.autoconnect_interface_gravity_label") }}
-                                            </div>
-                                            <input
-                                                v-model.number="discoveryConfig.autoconnect_interface_gravity"
-                                                type="number"
-                                                class="input-field"
-                                            />
-                                            <div class="text-xs text-sem-fg-muted">
-                                                {{ $t("interfaces.autoconnect_interface_gravity_hint") }}
-                                            </div>
-                                        </div>
-                                        <div class="sm:col-span-2">
-                                            <div
-                                                class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
-                                            >
-                                                <div class="min-w-0 pr-0 sm:pr-4">
-                                                    <div class="text-sm font-semibold text-sem-fg">
-                                                        {{ $t("interfaces.autoconnect_announces_to_internal_label") }}
-                                                    </div>
-                                                    <div class="text-xs text-sem-fg-muted">
-                                                        {{ $t("interfaces.autoconnect_announces_to_internal_hint") }}
-                                                    </div>
-                                                </div>
-                                                <Toggle
-                                                    v-model="discoveryConfig.autoconnect_announces_to_internal"
-                                                    class="shrink-0 sm:my-auto"
-                                                />
-                                            </div>
-                                        </div>
-                                        <div class="sm:col-span-2">
-                                            <div
-                                                class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
-                                            >
-                                                <div class="min-w-0 pr-0 sm:pr-4">
-                                                    <div class="text-sm font-semibold text-sem-fg">
-                                                        {{ $t("interfaces.autoconnect_unverified_label") }}
-                                                    </div>
-                                                    <div class="text-xs text-sem-fg-muted">
-                                                        {{ $t("interfaces.autoconnect_unverified_hint") }}
-                                                    </div>
-                                                </div>
-                                                <Toggle
-                                                    v-model="discoveryConfig.autoconnect_unverified_implementations"
-                                                    class="shrink-0 sm:my-auto"
-                                                />
-                                            </div>
-                                        </div>
-                                        <div class="sm:col-span-2">
-                                            <div
-                                                class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
-                                            >
-                                                <div class="min-w-0 pr-0 sm:pr-4">
-                                                    <div class="text-sm font-semibold text-sem-fg">
-                                                        {{ $t("interfaces.discovery_default_bootstrap_only") }}
-                                                    </div>
-                                                    <div class="text-xs text-sem-fg-muted">
-                                                        <BundledDocsHint paragraph-class="text-xs text-sem-fg-muted" />
-                                                    </div>
-                                                </div>
-                                                <Toggle
-                                                    v-model="discoveryConfig.default_bootstrap_only"
-                                                    class="shrink-0 sm:my-auto"
-                                                />
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <div class="text-xs font-semibold text-sem-fg">Network Identity Path</div>
-                                            <input
-                                                v-model="discoveryConfig.network_identity"
-                                                type="text"
-                                                placeholder="~/.reticulum/storage/identities/..."
-                                                class="input-field"
-                                            />
-                                        </div>
-                                    </div>
-                                    <div class="flex justify-end">
-                                        <button
-                                            type="button"
-                                            class="primary-chip text-xs"
-                                            :disabled="savingDiscovery"
-                                            @click="saveDiscoveryConfig"
-                                        >
-                                            <MaterialDesignIcon
-                                                :icon-name="savingDiscovery ? 'progress-clock' : 'content-save'"
-                                                class="w-4 h-4"
-                                            />
-                                            <span class="ml-1">Save Discovery Settings</span>
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <InterfacesDiscoverySettings
+                        v-else
+                        v-model:discoveryConfig="discoveryConfig"
+                        :savingDiscovery="savingDiscovery"
+                        :saveDiscoveryConfig="saveDiscoveryConfig"
+                    />
                 </div>
             </div>
         </div>
@@ -919,22 +223,39 @@ import { useNetworkStore } from "../../js/stores/networkStore";
 import { useInterfaceChangesStore } from "../../js/stores/interfaceChangesStore.js";
 import DialogUtils from "../../js/DialogUtils";
 import DesktopUtils from "../../js/DesktopUtils";
-import Interface from "./Interface.vue";
 import Utils from "../../js/Utils";
 import ImportInterfacesModal from "./ImportInterfacesModal.vue";
 import DownloadUtils from "../../js/DownloadUtils";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
-import LoadingState from "../LoadingState.vue";
-import SearchInput from "../SearchInput.vue";
+import InterfacesHero from "./InterfacesHero.vue";
+import InterfacesConfiguredPanel from "./InterfacesConfiguredPanel.vue";
+import InterfacesDiscoveredGrid from "./InterfacesDiscoveredGrid.vue";
+import InterfacesDiscoveredPagination from "./InterfacesDiscoveredPagination.vue";
+import InterfacesDiscoverySettings from "./InterfacesDiscoverySettings.vue";
 import ToastUtils from "../../js/ToastUtils";
 import { copyTextToClipboard } from "../../js/clipboardUtils.js";
-import Toggle from "../forms/Toggle.vue";
-import BundledDocsHint from "./BundledDocsHint.vue";
 import GlobalEmitter from "../../js/GlobalEmitter";
 import { apiPath, EMITTER_EVENTS, STORAGE_KEYS } from "../../js/constants";
 import { useInterfaceListFilters } from "../../js/interfaces/useInterfaceListFilters.js";
 import { BATTERY_SAVER_CHANGED_EVENT, loadBatterySaverPrefs } from "../../js/settings/batterySaverPrefs.js";
 import { documentIsHidden, interfacePollPlan, noteVisibilityEdge, takeVisibleResume } from "../../js/idlePower.js";
+import { parseBool } from "../../js/interfaces/addInterfaceParseUtils.js";
+import {
+    discoveryKey,
+    formatLastHeard,
+    readFileAsBase64,
+    normalizeDiscoveryPatternInput,
+    sanitizeDiscoveryPattern,
+    discoveryFilterCandidates,
+    matchesDiscoveryGlob,
+    getDiscoveryIcon,
+    discoveredNetworkName,
+    discoveredPassphrase,
+    maskPassphrase,
+    interfaceStatLinkUp,
+    discoveryPatternToken,
+    copyToClipboard,
+} from "../../js/interfaces/interfaceDiscoveryFormat.js";
 
 const DEFAULT_DISCOVERED_INTERFACES_CAP = 500;
 
@@ -1423,23 +744,6 @@ async function loadDiscoveredInterfaces() {
     }
 }
 
-function discoveryKey(iface) {
-    return (
-        iface.discovery_hash ||
-        `${iface.reachable_on || iface.target_host || iface.remote || iface.listen_ip || iface.name || "unknown"}:${
-            iface.port || iface.target_port || iface.listen_port || ""
-        }`
-    );
-}
-
-function formatLastHeard(ts) {
-    const seconds = Math.max(0, Math.floor(Date.now() / 1000 - ts));
-    if (seconds < 60) return `${seconds}s ago`;
-    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-    return `${Math.floor(seconds / 86400)}d ago`;
-}
-
 function isDiscoveredConnected(iface) {
     const reach = iface.reachable_on;
     const port = iface.port;
@@ -1493,13 +797,6 @@ function mapAllDiscovered() {
         name: "map",
         query: { view: "discovered" },
     });
-}
-
-function interfaceStatLinkUp(s) {
-    if (!s || typeof s !== "object") return false;
-    if (s.status === false || s.connected === false || s.online === false) return false;
-    if (s.status === true || s.connected === true || s.online === true) return true;
-    return true;
 }
 
 function discoveredBytes(iface) {
@@ -1568,13 +865,6 @@ function discoveredBytes(iface) {
 
 function formatBytes(bytes) {
     return Utils.formatBytes(bytes || 0);
-}
-
-function parseBool(value) {
-    if (typeof value === "string") {
-        return ["true", "yes", "1", "y", "on"].includes(value.toLowerCase());
-    }
-    return Boolean(value);
 }
 
 async function loadDiscoveryConfig() {
@@ -1751,19 +1041,6 @@ async function onDiscoveredImportFile(event) {
     }
 }
 
-function readFileAsBase64(file) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-            const result = String(reader.result || "");
-            const comma = result.indexOf(",");
-            resolve(comma >= 0 ? result.slice(comma + 1) : result);
-        };
-        reader.onerror = () => reject(reader.error || new Error("file read failed"));
-        reader.readAsDataURL(file);
-    });
-}
-
 function toggleDiscoveryActionsMenu(iface) {
     const key = discoveryKey(iface);
     openDiscoveryActionKey.value = openDiscoveryActionKey.value === key ? null : key;
@@ -1773,57 +1050,6 @@ function closeDiscoveryActionsMenu() {
     openDiscoveryActionKey.value = null;
 }
 
-function normalizeDiscoveryPatternInput(value) {
-    if (!value) return [];
-    return String(value)
-        .replace(/\r?\n/g, ",")
-        .split(",")
-        .map((part) => part.trim())
-        .filter(Boolean);
-}
-
-function sanitizeDiscoveryPattern(value) {
-    if (value === null || value === undefined) return "";
-    return String(value)
-        .replace(/[\r\n,]/g, "")
-        .trim()
-        .slice(0, 128);
-}
-
-function discoveryFilterCandidates(iface) {
-    const values = [
-        iface.name,
-        iface.type,
-        iface.reachable_on,
-        iface.target_host,
-        iface.remote,
-        iface.listen_ip,
-        iface.port,
-        iface.target_port,
-        iface.listen_port,
-        iface.discovery_hash,
-        iface.transport_id,
-        iface.network_id,
-    ]
-        .map((value) => sanitizeDiscoveryPattern(value))
-        .filter(Boolean);
-    const host = sanitizeDiscoveryPattern(iface.reachable_on || iface.target_host || iface.remote || iface.listen_ip);
-    const port = sanitizeDiscoveryPattern(iface.port || iface.target_port || iface.listen_port);
-    if (host && port) {
-        values.push(`${host}:${port}`);
-    }
-    return values.map((value) => value.toLowerCase());
-}
-
-function matchesDiscoveryGlob(pattern, value) {
-    const escaped = String(pattern)
-        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-        .replace(/\*/g, ".*");
-    /* eslint-disable-next-line security/detect-non-literal-regexp -- pattern is escaped above */
-    const regex = new RegExp(`^${escaped}$`, "i");
-    return regex.test(value);
-}
-
 function isDiscoveredBlacklisted(iface) {
     const blacklist = normalizeDiscoveryPatternInput(discoveryConfig.value.interface_discovery_blacklist).map(
         (pattern) => sanitizeDiscoveryPattern(pattern).toLowerCase()
@@ -1831,18 +1057,6 @@ function isDiscoveredBlacklisted(iface) {
     if (!blacklist.length) return false;
     const candidates = discoveryFilterCandidates(iface);
     return blacklist.some((pattern) => candidates.some((candidate) => matchesDiscoveryGlob(pattern, candidate)));
-}
-
-function discoveryPatternToken(iface) {
-    const host = sanitizeDiscoveryPattern(iface.reachable_on || iface.target_host || iface.remote || iface.listen_ip);
-    const port = sanitizeDiscoveryPattern(iface.port || iface.target_port || iface.listen_port);
-    if (host && port) return `${host}:${port}`;
-    return (
-        host ||
-        sanitizeDiscoveryPattern(iface.transport_id) ||
-        sanitizeDiscoveryPattern(iface.network_id) ||
-        sanitizeDiscoveryPattern(iface.name)
-    );
 }
 
 async function addDiscoveredInterfaceToList(iface, action) {
@@ -1893,58 +1107,6 @@ async function addDiscoveredInterfaceToList(iface, action) {
     } finally {
         savingDiscoveryAction.value = false;
     }
-}
-
-function getDiscoveryIcon(iface) {
-    switch (iface.type) {
-        case "AutoInterface":
-            return "home-automation";
-        case "RNodeInterface":
-            return iface.port && iface.port.toString().startsWith("tcp://") ? "lan-connect" : "radio-tower";
-        case "RNodeMultiInterface":
-            return "access-point-network";
-        case "TCPClientInterface":
-        case "BackboneInterface":
-            return "lan-connect";
-        case "TCPServerInterface":
-            return "lan";
-        case "UDPInterface":
-            return "wan";
-        case "SerialInterface":
-            return "usb-port";
-        case "KISSInterface":
-        case "AX25KISSInterface":
-            return "antenna";
-        case "I2PInterface":
-            return "eye";
-        case "PipeInterface":
-            return "pipe";
-        default:
-            return "server-network";
-    }
-}
-
-function copyToClipboard(text, label) {
-    if (!text) return;
-    navigator.clipboard.writeText(text);
-    ToastUtils.success(`${label} copied to clipboard`);
-}
-
-function discoveredNetworkName(iface) {
-    if (!iface) return null;
-    return iface.network_name || iface.ifac_netname || null;
-}
-
-function discoveredPassphrase(iface) {
-    if (!iface) return null;
-    return iface.passphrase || iface.ifac_netkey || null;
-}
-
-function maskPassphrase(value) {
-    if (!value) return "";
-    const str = String(value);
-    if (str.length <= 4) return "*".repeat(str.length);
-    return `${str.slice(0, 2)}${"*".repeat(Math.max(4, str.length - 4))}${str.slice(-2)}`;
 }
 
 function copyDiscoveredConfigEntry(iface) {
