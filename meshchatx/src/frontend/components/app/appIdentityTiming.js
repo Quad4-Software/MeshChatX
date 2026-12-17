@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: 0BSD
+
+const IDENTITY_SAVE_DEBOUNCE_MS = 500;
+
+export { IDENTITY_SAVE_DEBOUNCE_MS };
