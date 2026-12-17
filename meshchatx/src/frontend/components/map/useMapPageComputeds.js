@@ -75,7 +75,7 @@ export function useMapPageComputeds(options) {
     });
 
     const trackedPeers = computed(() => {
-        return telemetryList.value.filter((t) => t.is_tracking);
+        return (telemetryList.value || []).filter((t) => t.is_tracking);
     });
 
     const displayCoords = computed(() => {
