@@ -110,6 +110,65 @@ describe("BlockedPage.vue (Banished UI)", () => {
         expect(wrapper.text()).toContain("RNS Blackhole");
     });
 
+    const mountBlockedPageEmpty = () => {
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/blocked-destinations") {
+                return Promise.resolve({ data: { blocked_destinations: [] } });
+            }
+            if (url === "/api/v1/reticulum/blackhole") {
+                return Promise.resolve({ data: { blackholed_identities: {} } });
+            }
+            if (url === "/api/v1/announces") {
+                return Promise.resolve({ data: { announces: [] } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+
+        const translations = {
+            "banishment.no_items": "No banished items found",
+            "banishment.empty_hint": "Identities and nodes you banish show up here.",
+            "banishment.no_search_results": "No banished items match your search.",
+        };
+
+        return mount(BlockedPage, {
+            global: {
+                mocks: {
+                    $t: (key) => translations[key] || key,
+                },
+                stubs: {
+                    MaterialDesignIcon: {
+                        template: '<div class="mdi-stub" :data-icon-name="iconName"></div>',
+                        props: ["iconName"],
+                    },
+                },
+            },
+        });
+    };
+
+    it("shows banishment empty hint when there are no items", async () => {
+        const wrapper = mountBlockedPageEmpty();
+        await vi.waitFor(() => expect(wrapper.vm.isLoading).toBe(false));
+
+        const text = wrapper.text();
+        expect(text).toMatch(/No banished items found|banishment\.no_items/);
+        expect(text).toContain("Identities and nodes you banish show up here.");
+        expect(text).not.toContain("No announces yet");
+        expect(text).not.toContain("nomadnet.no_announces_yet");
+    });
+
+    it("shows banishment no search results when search has no matches", async () => {
+        const wrapper = mountBlockedPageEmpty();
+        await vi.waitFor(() => expect(wrapper.vm.isLoading).toBe(false));
+
+        wrapper.vm.searchQuery = "nonexistent";
+        await wrapper.vm.$nextTick();
+
+        const text = wrapper.text();
+        expect(text).toContain("No banished items match your search.");
+        expect(text).not.toContain("No peers found matching your search.");
+        expect(text).not.toContain("nomadnet.no_search_results_peers");
+    });
+
     it("calls delete API when lifting banishment", async () => {
         // Mock DialogUtils.confirm
         const DialogUtils = await import("@/js/DialogUtils");

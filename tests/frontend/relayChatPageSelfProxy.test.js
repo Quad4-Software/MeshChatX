@@ -57,6 +57,23 @@ describe("createRelayChatPageSelfProxy", () => {
         );
         expect(page.displayName()).toBe("from-setup");
     });
+
+    it("falls through to exposed when setupState holds undefined for a method", () => {
+        let exposedCalled = false;
+        const setupState = { closeMessageMenu: undefined };
+        const exposed = {
+            closeMessageMenu: () => {
+                exposedCalled = true;
+            },
+        };
+        const page = createRelayChatPageSelfProxy(
+            () => setupState,
+            () => exposed,
+            () => null
+        );
+        page.closeMessageMenu();
+        expect(exposedCalled).toBe(true);
+    });
 });
 
 describe("RelayMessageEntry with relayChatPageSelfProxy", () => {

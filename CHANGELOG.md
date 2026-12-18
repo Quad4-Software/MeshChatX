@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- Relay chat: choosing a room from the sidebar no longer crashes.
+- Banished: an empty list now says that identities and nodes you banish show up here. A search with no matches says so, instead of the Nomad Network announce text.
 - Map: the peer list no longer crashes when telemetry has not loaded yet.
 - Builds: the security scan no longer hangs when Ubuntu's package mirror does not answer. It uses the Azure mirror and stops waiting on a dead one.
 - Nomad Network: opening the browser no longer crashes while a tab checks whether the node is a favourite.

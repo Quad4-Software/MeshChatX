@@ -2970,6 +2970,8 @@
         "search_placeholder": "Search by hash or display name...",
         "loading_items": "Loading banished items...",
         "no_items": "No banished items found",
+        "empty_hint": "Identities and nodes you banish show up here.",
+        "no_search_results": "No banished items match your search.",
         "lift_banishment": "Lift Banishment",
         "lift_banishment_confirm": "Are you sure you want to lift the banishment for {name}?",
         "banished_at": "Banished at",

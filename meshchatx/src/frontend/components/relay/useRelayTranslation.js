@@ -104,10 +104,18 @@ export function useRelayTranslation(options = {}) {
         return exposedSetupState.clearLocalRoomUnread(...args);
     }
     function closeMessageMenu(...args) {
-        return exposedSetupState.closeMessageMenu(...args);
+        const fn = exposedSetupState?.closeMessageMenu;
+        if (typeof fn === "function") {
+            return fn(...args);
+        }
+        return undefined;
     }
     function closeSidebarMenu(...args) {
-        return exposedSetupState.closeSidebarMenu(...args);
+        const fn = exposedSetupState?.closeSidebarMenu;
+        if (typeof fn === "function") {
+            return fn(...args);
+        }
+        return undefined;
     }
     function isIgnoredMsg(...args) {
         return exposedSetupState.isIgnoredMsg(...args);

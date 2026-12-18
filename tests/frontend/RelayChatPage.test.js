@@ -154,6 +154,24 @@ describe("RelayChatPage.vue", () => {
         expect(wrapper.vm.selectedHubHash).toBe(HUB_HASH);
     });
 
+    it("selects a room from sidebar click when setupState omits menu closers", async () => {
+        const wrapper = mountPage();
+        await vi.waitFor(() => expect(wrapper.vm.hubs.length).toBe(1));
+        await vi.waitFor(() => expect(wrapper.text()).toContain("lobby"));
+
+        wrapper.vm.messageMenu.show = true;
+        wrapper.vm.$.setupState.closeMessageMenu = undefined;
+        wrapper.vm.$.setupState.closeSidebarMenu = undefined;
+
+        const lobbyRow = wrapper.findAll("li").find((li) => li.text().includes("lobby"));
+        expect(lobbyRow).toBeTruthy();
+
+        await lobbyRow.trigger("click");
+        await vi.waitFor(() => expect(wrapper.vm.selectedRoom).toBe("lobby"));
+
+        expect(wrapper.vm.messageMenu.show).toBe(false);
+    });
+
     it("keeps host visible and renders bots and search icon-only below md", async () => {
         const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.hubs.length).toBe(1));

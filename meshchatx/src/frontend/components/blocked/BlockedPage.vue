@@ -125,7 +125,7 @@
                         {{ $t("banishment.no_items") }}
                     </h3>
                     <p class="mx-auto mt-1 max-w-sm text-sm text-sem-fg-muted">
-                        {{ searchQuery ? $t("nomadnet.no_search_results_peers") : $t("nomadnet.no_announces_yet") }}
+                        {{ searchQuery ? $t("banishment.no_search_results") : $t("banishment.empty_hint") }}
                     </p>
                 </div>
 

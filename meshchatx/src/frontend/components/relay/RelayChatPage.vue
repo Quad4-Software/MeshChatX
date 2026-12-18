@@ -1170,7 +1170,7 @@ watch(composer, () => {
 
 onBeforeMount(() => {
     exposedSetupState = getCurrentInstance()?.setupState ?? null;
-    setRelayChatExposedSetupState(exposedSetupState);
+    setRelayChatExposedSetupState(relayChatPageSelf);
     // Holds layout writes until restoreRelayLayout has read the saved
     // layout. Without this, mount time auto-selection persists an empty
     // layout over the saved one before the restore reads it.
@@ -1181,7 +1181,7 @@ onBeforeMount(() => {
 
 onMounted(() => {
     exposedSetupState = getCurrentInstance()?.setupState ?? null;
-    setRelayChatExposedSetupState(exposedSetupState);
+    setRelayChatExposedSetupState(relayChatPageSelf);
 
     onWsEvent(WS_EVENTS.RRC_CHANGE, onRrcChange);
     onWsEvent(WS_EVENTS.RRC_MESSAGE, onRrcMessage);
