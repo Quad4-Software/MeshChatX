@@ -45,8 +45,9 @@ describe("BlockedPage UI", () => {
             join(process.cwd(), "meshchatx/src/frontend/components/blocked/BlockedPage.vue"),
             "utf8"
         );
-        const toolbar = src.match(/<div class="flex w-full flex-wrap items-center gap-2 sm:shrink-0">/);
+        const toolbar = src.match(/<div class="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">/);
         expect(toolbar, "toolbar row wraps").toBeTruthy();
+        expect(src).toContain('class="min-w-0 flex-1 space-y-1"');
         const search = src.match(/<div class="min-w-0 flex-1 basis-full sm:basis-auto sm:w-64 lg:w-80">/);
         expect(search, "search field can shrink and span full row").toBeTruthy();
     });
@@ -62,7 +63,9 @@ describe("BlockedPage UI", () => {
         const wrapper = mountBlockedPage();
         await flushPromises();
         expect(wrapper.vm.isLoading).toBe(false);
-        expect(wrapper.text()).toMatch(/banishment\.no_items|nomadnet\.no_announces_yet|banishment\.loading_items/);
+        expect(wrapper.text()).toContain("banishment.no_items");
+        expect(wrapper.text()).not.toContain("nomadnet.no_announces_yet");
+        expect(wrapper.text()).not.toContain("archives.select_all");
     });
 
     it("renders blocked items when provided", async () => {

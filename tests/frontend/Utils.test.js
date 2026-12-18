@@ -200,6 +200,8 @@ describe("Utils.js", () => {
             vi.setSystemTime(new Date("2025-06-01T15:00:00Z"));
             expect(Utils.formatSecondsAgoForI18n(nowSec - 10)).toBe("less than a minute");
             expect(Utils.formatSecondsAgoForI18n(nowSec - 120)).toBe("2 minutes");
+            const detached = Utils.formatSecondsAgoForI18n;
+            expect(detached(nowSec - 120)).toBe("2 minutes");
         });
     });
 

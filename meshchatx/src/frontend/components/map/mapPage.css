@@ -166,14 +166,14 @@
 
 /* When the attribution control is mounted into the corner row it must flow
    inline next to the scale chip instead of using OpenLayers absolute corners. */
-.ol-attribution-mount :deep(.ol-attribution) {
+:deep(.ol-attribution-mount .ol-attribution) {
     position: static;
     right: auto;
     bottom: auto;
     max-width: 100%;
 }
 
-.ol-scale-line-host :deep(.ol-scale-line) {
+:deep(.ol-scale-line-host .ol-scale-line) {
     position: relative;
     bottom: auto;
     left: auto;
@@ -189,7 +189,7 @@
     --ol-foreground-color: var(--mc-text);
     --ol-subtle-foreground-color: var(--mc-text);
 }
-.ol-scale-line-host :deep(.ol-scale-line-inner) {
+:deep(.ol-scale-line-host .ol-scale-line-inner) {
     border-color: var(--mc-text);
     color: var(--mc-text);
     font-size: 0.625rem;
@@ -197,7 +197,7 @@
     font-variant-numeric: tabular-nums;
 }
 
-.ol-scale-line-host--dark-basemap :deep(.ol-scale-line) {
+:deep(.ol-scale-line-host--dark-basemap .ol-scale-line) {
     background: transparent;
     border-color: transparent;
     box-shadow: none;
@@ -205,7 +205,7 @@
     --ol-foreground-color: rgba(255, 255, 255, 0.85);
     --ol-subtle-foreground-color: rgba(255, 255, 255, 0.85);
 }
-.ol-scale-line-host--dark-basemap :deep(.ol-scale-line-inner) {
+:deep(.ol-scale-line-host--dark-basemap .ol-scale-line-inner) {
     color: rgba(255, 255, 255, 0.9);
     border-color: rgba(255, 255, 255, 0.85);
     text-shadow:

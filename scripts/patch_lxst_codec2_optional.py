@@ -11,6 +11,10 @@ Also guards the LXST 0.6.0 wants_destination_type() call in Telephony.py:
 it dereferences Reticulum.get_instance() unconditionally, which crashes
 Telephone construction when no Reticulum instance exists yet.
 
+LXST 0.6.2 adds STREAM_BALANCED and STREAM_HIGH Opus profiles to
+Telephone.get_codec. Both layouts are patched. The stream branches stay
+Opus and do not require Codec2.
+
 Idempotent. Safe to run after every uv sync / pip install.
 """
 
@@ -96,6 +100,58 @@ _NEW_GET_CODEC = """    @staticmethod
         else:                                         return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
 """
 
+# LXST 0.6.2 inserts two Opus audio profiles before the default branch.
+_OLD_GET_CODEC_STREAM = """    @staticmethod
+    def get_codec(profile):
+        if   profile == Profiles.BANDWIDTH_ULTRA_LOW: return Codec2(mode=Codec2.CODEC2_700C)
+        elif profile == Profiles.BANDWIDTH_VERY_LOW:  return Codec2(mode=Codec2.CODEC2_1600)
+        elif profile == Profiles.BANDWIDTH_LOW:       return Codec2(mode=Codec2.CODEC2_3200)
+        elif profile == Profiles.QUALITY_MEDIUM:      return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
+        elif profile == Profiles.QUALITY_HIGH:        return Opus(profile=Opus.PROFILE_VOICE_HIGH)
+        elif profile == Profiles.QUALITY_MAX:         return Opus(profile=Opus.PROFILE_VOICE_MAX)
+        elif profile == Profiles.LATENCY_LOW:         return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
+        elif profile == Profiles.LATENCY_ULTRA_LOW:   return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
+        elif profile == Profiles.STREAM_BALANCED:     return Opus(profile=Opus.PROFILE_AUDIO_MEDIUM)
+        elif profile == Profiles.STREAM_HIGH:         return Opus(profile=Opus.PROFILE_AUDIO_HIGH)
+        else:                                         return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
+"""
+
+_NEW_GET_CODEC_STREAM = """    @staticmethod
+    def get_codec(profile):
+        if Codec2 is not None:
+            if   profile == Profiles.BANDWIDTH_ULTRA_LOW: return Codec2(mode=Codec2.CODEC2_700C)
+            elif profile == Profiles.BANDWIDTH_VERY_LOW:  return Codec2(mode=Codec2.CODEC2_1600)
+            elif profile == Profiles.BANDWIDTH_LOW:       return Codec2(mode=Codec2.CODEC2_3200)
+        if   profile == Profiles.QUALITY_MEDIUM:      return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
+        elif profile == Profiles.QUALITY_HIGH:        return Opus(profile=Opus.PROFILE_VOICE_HIGH)
+        elif profile == Profiles.QUALITY_MAX:         return Opus(profile=Opus.PROFILE_VOICE_MAX)
+        elif profile == Profiles.LATENCY_LOW:         return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
+        elif profile == Profiles.LATENCY_ULTRA_LOW:   return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
+        elif profile == Profiles.STREAM_BALANCED:     return Opus(profile=Opus.PROFILE_AUDIO_MEDIUM)
+        elif profile == Profiles.STREAM_HIGH:         return Opus(profile=Opus.PROFILE_AUDIO_HIGH)
+        else:                                         return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
+"""
+
+_GET_CODEC_PATCHES = (
+    (_OLD_GET_CODEC, _NEW_GET_CODEC),
+    (_OLD_GET_CODEC_STREAM, _NEW_GET_CODEC_STREAM),
+)
+
+
+def apply_get_codec_patch(tel_text: str) -> str | None:
+    """Return patched Telephony source.
+
+    None means the get_codec layout is not one this script knows.
+    Already guarded source is returned unchanged.
+    """
+    if "if Codec2 is not None:" in tel_text and "BANDWIDTH_ULTRA_LOW" in tel_text:
+        return tel_text
+    for old, new in _GET_CODEC_PATCHES:
+        if old in tel_text:
+            return tel_text.replace(old, new, 1)
+    return None
+
+
 # LXST 0.6.0 declares destination-type interest for RNS 1.6 announce
 # filtering, but calls Reticulum.get_instance() unguarded. With no live
 # Reticulum (tests, diagnostics, early init) that raises AttributeError and
@@ -150,22 +206,20 @@ def main() -> int:
         return 1
 
     tel_text = telephony.read_text(encoding="utf-8")
-    if "if Codec2 is not None:" in tel_text and "BANDWIDTH_ULTRA_LOW" in tel_text:
+    patched = apply_get_codec_patch(tel_text)
+    if patched is None:
         print(
-            f"patch_lxst_codec2_optional: Telephony get_codec already guarded ({telephony})",
-        )
-    elif _OLD_GET_CODEC not in tel_text:
-        print(
-            "patch_lxst_codec2_optional: unexpected Telephony get_codec layout; "
+            "patch_lxst_codec2_optional: unexpected Telephony get_codec layout. "
             f"manual check required ({telephony})",
             file=sys.stderr,
         )
         return 1
-    else:
-        telephony.write_text(
-            tel_text.replace(_OLD_GET_CODEC, _NEW_GET_CODEC, 1),
-            encoding="utf-8",
+    if patched == tel_text:
+        print(
+            f"patch_lxst_codec2_optional: Telephony get_codec already guarded ({telephony})",
         )
+    else:
+        telephony.write_text(patched, encoding="utf-8")
         print(f"patch_lxst_codec2_optional: patched Telephony get_codec ({telephony})")
 
     # Guard the RNS 1.6 destination-type declaration so Telephone() survives

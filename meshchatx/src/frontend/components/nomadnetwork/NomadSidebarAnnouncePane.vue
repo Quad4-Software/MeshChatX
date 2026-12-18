@@ -377,3 +377,16 @@ defineProps({
     unblockAnnounceFromContext: { type: Function, required: true },
 });
 </script>
+
+<style scoped>
+@reference "../../style.css";
+.announce-card {
+    @apply flex flex-nowrap items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-sem-surface-muted/80 hover:z-10;
+}
+.announce-card--active {
+    @apply bg-sem-info/15 dark:bg-sem-info/15;
+}
+.announce-card__icon {
+    @apply w-9 h-9 rounded-lg bg-sem-surface-muted flex items-center justify-center text-gray-500 dark:text-sem-fg-secondary;
+}
+</style>

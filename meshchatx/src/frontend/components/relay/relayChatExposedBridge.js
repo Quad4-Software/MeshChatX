@@ -16,6 +16,14 @@ export function setRelayChatExposedSetupState(state) {
     relayChatExposedHolder.exposedSetupState = state;
 }
 
+export function invokeRelayChatExposedMethod(methodName, args) {
+    const fn = relayChatExposedHolder.exposedSetupState?.[methodName];
+    if (typeof fn === "function") {
+        return fn(...args);
+    }
+    return undefined;
+}
+
 /**
  * Proxy so moved RelayChatPage handlers can keep `exposedSetupState?.fn` calls
  * without each composable holding a stale reference after onMounted assigns setupState.

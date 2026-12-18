@@ -34,7 +34,11 @@ import {
     putCachedTranslation,
 } from "../../js/translation/messageTranslationCache.js";
 import { nextTick } from "vue";
-import { relayChatExposedProxy as exposedSetupState, relayChatInternal } from "./relayChatExposedBridge.js";
+import {
+    invokeRelayChatExposedMethod,
+    relayChatExposedProxy as exposedSetupState,
+    relayChatInternal,
+} from "./relayChatExposedBridge.js";
 
 export function useRelayTranslation(options = {}) {
     const {
@@ -86,57 +90,49 @@ export function useRelayTranslation(options = {}) {
     } = options;
 
     function _invalidateMessageTimelineCache(...args) {
-        return exposedSetupState._invalidateMessageTimelineCache(...args);
+        return invokeRelayChatExposedMethod("_invalidateMessageTimelineCache", args);
     }
     function _rebuildMessageTimelineCache(...args) {
-        return exposedSetupState._rebuildMessageTimelineCache(...args);
+        return invokeRelayChatExposedMethod("_rebuildMessageTimelineCache", args);
     }
     function _setSelectedHub(...args) {
-        return exposedSetupState._setSelectedHub(...args);
+        return invokeRelayChatExposedMethod("_setSelectedHub", args);
     }
     function applyLocalHighlightFlags(...args) {
-        return exposedSetupState.applyLocalHighlightFlags(...args);
+        return invokeRelayChatExposedMethod("applyLocalHighlightFlags", args);
     }
     function applyLocalMentionRooms(...args) {
-        return exposedSetupState.applyLocalMentionRooms(...args);
+        return invokeRelayChatExposedMethod("applyLocalMentionRooms", args);
     }
     function clearLocalRoomUnread(...args) {
-        return exposedSetupState.clearLocalRoomUnread(...args);
+        return invokeRelayChatExposedMethod("clearLocalRoomUnread", args);
     }
     function closeMessageMenu(...args) {
-        const fn = exposedSetupState?.closeMessageMenu;
-        if (typeof fn === "function") {
-            return fn(...args);
-        }
-        return undefined;
+        return invokeRelayChatExposedMethod("closeMessageMenu", args);
     }
     function closeSidebarMenu(...args) {
-        const fn = exposedSetupState?.closeSidebarMenu;
-        if (typeof fn === "function") {
-            return fn(...args);
-        }
-        return undefined;
+        return invokeRelayChatExposedMethod("closeSidebarMenu", args);
     }
     function isIgnoredMsg(...args) {
-        return exposedSetupState.isIgnoredMsg(...args);
+        return invokeRelayChatExposedMethod("isIgnoredMsg", args);
     }
     function isRoomGone(...args) {
-        return exposedSetupState.isRoomGone(...args);
+        return invokeRelayChatExposedMethod("isRoomGone", args);
     }
     function markRoomRead(...args) {
-        return exposedSetupState.markRoomRead(...args);
+        return invokeRelayChatExposedMethod("markRoomRead", args);
     }
     function persistRelayLayout(...args) {
-        return exposedSetupState.persistRelayLayout(...args);
+        return invokeRelayChatExposedMethod("persistRelayLayout", args);
     }
     function saveCurrentRoomDraft(...args) {
-        return exposedSetupState.saveCurrentRoomDraft(...args);
+        return invokeRelayChatExposedMethod("saveCurrentRoomDraft", args);
     }
     function scrollToBottom(...args) {
-        return exposedSetupState.scrollToBottom(...args);
+        return invokeRelayChatExposedMethod("scrollToBottom", args);
     }
     function updateUnreadBadge(...args) {
-        return exposedSetupState.updateUnreadBadge(...args);
+        return invokeRelayChatExposedMethod("updateUnreadBadge", args);
     }
 
     function canMentionMessageAuthor(msg) {

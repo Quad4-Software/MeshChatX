@@ -67,7 +67,7 @@ class Utils {
     }
 
     static formatSecondsWithoutAgo(seconds) {
-        const parsedSeconds = this.parseSeconds(seconds);
+        const parsedSeconds = Utils.parseSeconds(seconds);
 
         if (parsedSeconds.days > 0) {
             return parsedSeconds.days === 1 ? "1 day" : parsedSeconds.days + " days";
@@ -89,7 +89,7 @@ class Utils {
     }
 
     static formatSeconds(seconds) {
-        return this.formatSecondsWithoutAgo(seconds) + " ago";
+        return Utils.formatSecondsWithoutAgo(seconds) + " ago";
     }
 
     static formatTimeAgo(datetimeString) {
@@ -121,7 +121,7 @@ class Utils {
             return formatDate(date, "MMM D, h:mm A");
         }
 
-        return this.formatSeconds(diffSec);
+        return Utils.formatSeconds(diffSec);
     }
 
     /**
@@ -154,12 +154,12 @@ class Utils {
             return formatDate(date, "MMM D, h:mm A");
         }
 
-        return this.formatSecondsWithoutAgo(diffSec);
+        return Utils.formatSecondsWithoutAgo(diffSec);
     }
 
     static formatSecondsAgo(seconds) {
         const secondsAgo = Math.round(Date.now() / 1000 - seconds);
-        return this.formatSeconds(secondsAgo);
+        return Utils.formatSeconds(secondsAgo);
     }
 
     static formatSecondsAgoForI18n(seconds) {
@@ -167,11 +167,11 @@ class Utils {
         if (secondsAgo < 60) {
             return "less than a minute";
         }
-        return this.formatSecondsWithoutAgo(secondsAgo);
+        return Utils.formatSecondsWithoutAgo(secondsAgo);
     }
 
     static formatMinutesSeconds(seconds) {
-        const parsedSeconds = this.parseSeconds(seconds);
+        const parsedSeconds = Utils.parseSeconds(seconds);
         const paddedMinutes = parsedSeconds.minutes.toString().padStart(2, "0");
         const paddedSeconds = parsedSeconds.seconds.toString().padStart(2, "0");
         return `${paddedMinutes}:${paddedSeconds}`;
@@ -182,7 +182,7 @@ class Utils {
     }
 
     static convertDateTimeToLocalDateTimeString(dateTime) {
-        return this.convertUnixMillisToLocalDateTimeString(dateTime.getTime());
+        return Utils.convertUnixMillisToLocalDateTimeString(dateTime.getTime());
     }
 
     static arrayBufferToBase64(arrayBuffer) {

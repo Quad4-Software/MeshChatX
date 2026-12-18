@@ -20,7 +20,7 @@
                 <button
                     type="button"
                     class="p-1 mr-1 text-sem-fg-muted hover:text-sem-accent transition-colors"
-                    :title="$t('nomadnet.sidebar_selection_mode')"
+                    :title="$t('messages.sidebar_selection_mode')"
                     :class="{ 'text-sem-accent ': selectionMode }"
                     @click="toggleSelectionMode"
                 >

@@ -28,7 +28,11 @@ import {
     parseAnnounceIntervalMinutes,
 } from "../../js/announceIntervalSliderMap.js";
 import { nextTick } from "vue";
-import { relayChatExposedProxy as exposedSetupState, relayChatInternal } from "./relayChatExposedBridge.js";
+import {
+    invokeRelayChatExposedMethod,
+    relayChatExposedProxy as exposedSetupState,
+    relayChatInternal,
+} from "./relayChatExposedBridge.js";
 
 export function useRelayRoomSession(options = {}) {
     const {
@@ -92,43 +96,43 @@ export function useRelayRoomSession(options = {}) {
     } = options;
 
     function _invalidateMessageTimelineCache(...args) {
-        return exposedSetupState._invalidateMessageTimelineCache(...args);
+        return invokeRelayChatExposedMethod("_invalidateMessageTimelineCache", args);
     }
     function _maybeAutoTranslateRelay(...args) {
-        return exposedSetupState._maybeAutoTranslateRelay(...args);
+        return invokeRelayChatExposedMethod("_maybeAutoTranslateRelay", args);
     }
     function _setSelectedHub(...args) {
-        return exposedSetupState._setSelectedHub(...args);
+        return invokeRelayChatExposedMethod("_setSelectedHub", args);
     }
     function applyLocalHighlightFlags(...args) {
-        return exposedSetupState.applyLocalHighlightFlags(...args);
+        return invokeRelayChatExposedMethod("applyLocalHighlightFlags", args);
     }
     function clearLocalRoomMentionFlag(...args) {
-        return exposedSetupState.clearLocalRoomMentionFlag(...args);
+        return invokeRelayChatExposedMethod("clearLocalRoomMentionFlag", args);
     }
     function fetchHubs(...args) {
-        return exposedSetupState.fetchHubs(...args);
+        return invokeRelayChatExposedMethod("fetchHubs", args);
     }
     function flagLocalRoomMention(...args) {
-        return exposedSetupState.flagLocalRoomMention(...args);
+        return invokeRelayChatExposedMethod("flagLocalRoomMention", args);
     }
     function isIgnoredMsg(...args) {
-        return exposedSetupState.isIgnoredMsg(...args);
+        return invokeRelayChatExposedMethod("isIgnoredMsg", args);
     }
     function restoreViewAfterRoomClose(...args) {
-        return exposedSetupState.restoreViewAfterRoomClose(...args);
+        return invokeRelayChatExposedMethod("restoreViewAfterRoomClose", args);
     }
     function scheduleHubRefresh(...args) {
-        return exposedSetupState.scheduleHubRefresh(...args);
+        return invokeRelayChatExposedMethod("scheduleHubRefresh", args);
     }
     function scheduleRoomReadMark(...args) {
-        return exposedSetupState.scheduleRoomReadMark(...args);
+        return invokeRelayChatExposedMethod("scheduleRoomReadMark", args);
     }
     function shouldBumpRoomMention(...args) {
-        return exposedSetupState.shouldBumpRoomMention(...args);
+        return invokeRelayChatExposedMethod("shouldBumpRoomMention", args);
     }
     function updateUnreadBadge(...args) {
-        return exposedSetupState.updateUnreadBadge(...args);
+        return invokeRelayChatExposedMethod("updateUnreadBadge", args);
     }
 
     function clearLocalRoomUnread(hubHash, room) {

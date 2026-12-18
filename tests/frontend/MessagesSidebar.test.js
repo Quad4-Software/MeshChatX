@@ -192,8 +192,9 @@ describe("MessagesSidebar UI", () => {
             ],
         });
         await wrapper.vm.$nextTick();
-        const selectionBtn = wrapper.find('button[title="nomadnet.sidebar_selection_mode"]');
+        const selectionBtn = wrapper.find('button[title="messages.sidebar_selection_mode"]');
         expect(selectionBtn.exists()).toBe(true);
+        expect(wrapper.find('button[title="nomadnet.sidebar_selection_mode"]').exists()).toBe(false);
         await selectionBtn.trigger("click");
         await wrapper.vm.$nextTick();
         expect(wrapper.vm.selectionMode).toBe(true);

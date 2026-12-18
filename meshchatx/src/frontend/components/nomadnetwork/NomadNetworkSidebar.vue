@@ -1308,18 +1308,11 @@ const formatDestinationHash = (destinationHash) => Utils.formatDestinationHash(d
 .favourite-card--active {
     @apply bg-sem-info/15 dark:bg-sem-info/15;
 }
-.favourite-card__icon,
-.announce-card__icon {
+.favourite-card__icon {
     @apply w-9 h-9 rounded-lg bg-sem-surface-muted flex items-center justify-center text-gray-500 dark:text-sem-fg-secondary;
 }
 .favourite-card--dragging {
     @apply opacity-60 ring-1 ring-sem-info dark:ring-sem-info;
-}
-.announce-card {
-    @apply flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-sem-surface-muted/80 hover:z-10;
-}
-.announce-card--active {
-    @apply bg-sem-info/15 dark:bg-sem-info/15;
 }
 .empty-state {
     @apply flex flex-col items-center justify-center text-center gap-2 text-sem-fg-muted;

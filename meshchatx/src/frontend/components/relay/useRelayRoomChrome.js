@@ -73,7 +73,11 @@ import {
     parseAnnounceIntervalMinutes,
 } from "../../js/announceIntervalSliderMap.js";
 import { getCurrentInstance, nextTick } from "vue";
-import { relayChatExposedProxy as exposedSetupState, relayChatInternal } from "./relayChatExposedBridge.js";
+import {
+    invokeRelayChatExposedMethod,
+    relayChatExposedProxy as exposedSetupState,
+    relayChatInternal,
+} from "./relayChatExposedBridge.js";
 
 export function useRelayRoomChrome(options = {}) {
     const {
@@ -161,55 +165,55 @@ export function useRelayRoomChrome(options = {}) {
     } = options;
 
     function closeHostModeration(...args) {
-        return exposedSetupState.closeHostModeration(...args);
+        return invokeRelayChatExposedMethod("closeHostModeration", args);
     }
     function connectHub(...args) {
-        return exposedSetupState.connectHub(...args);
+        return invokeRelayChatExposedMethod("connectHub", args);
     }
     function copyHash(...args) {
-        return exposedSetupState.copyHash(...args);
+        return invokeRelayChatExposedMethod("copyHash", args);
     }
     function disconnectHub(...args) {
-        return exposedSetupState.disconnectHub(...args);
+        return invokeRelayChatExposedMethod("disconnectHub", args);
     }
     function displayName(...args) {
-        return exposedSetupState.displayName(...args);
+        return invokeRelayChatExposedMethod("displayName", args);
     }
     function fetchDiscovered(...args) {
-        return exposedSetupState.fetchDiscovered(...args);
+        return invokeRelayChatExposedMethod("fetchDiscovered", args);
     }
     function fetchHubs(...args) {
-        return exposedSetupState.fetchHubs(...args);
+        return invokeRelayChatExposedMethod("fetchHubs", args);
     }
     function fetchServers(...args) {
-        return exposedSetupState.fetchServers(...args);
+        return invokeRelayChatExposedMethod("fetchServers", args);
     }
     function isRoomGone(...args) {
-        return exposedSetupState.isRoomGone(...args);
+        return invokeRelayChatExposedMethod("isRoomGone", args);
     }
     function leaveRoom(...args) {
-        return exposedSetupState.leaveRoom(...args);
+        return invokeRelayChatExposedMethod("leaveRoom", args);
     }
     function openAddHub(...args) {
-        return exposedSetupState.openAddHub(...args);
+        return invokeRelayChatExposedMethod("openAddHub", args);
     }
     function openSettings(...args) {
-        return exposedSetupState.openSettings(...args);
+        return invokeRelayChatExposedMethod("openSettings", args);
     }
     function refreshMembers(...args) {
-        return exposedSetupState.refreshMembers(...args);
+        return invokeRelayChatExposedMethod("refreshMembers", args);
     }
     function removeHub(...args) {
-        return exposedSetupState.removeHub(...args);
+        return invokeRelayChatExposedMethod("removeHub", args);
     }
     function scrollToBottom(...args) {
-        return exposedSetupState.scrollToBottom(...args);
+        return invokeRelayChatExposedMethod("scrollToBottom", args);
     }
     function selectRoom(...args) {
-        return exposedSetupState.selectRoom(...args);
+        return invokeRelayChatExposedMethod("selectRoom", args);
     }
     function shareHubLink(...args) {
-        return exposedSetupState.shareHubLink(...args);
+        return invokeRelayChatExposedMethod("shareHubLink", args);
     }
 
     function _invalidateMessageTimelineCache() {

@@ -7,15 +7,15 @@
                 <div
                     class="flex w-full flex-col gap-3 border-b border-sem-border py-3 sm:flex-row sm:items-start sm:justify-between sm:py-4"
                 >
-                    <div class="min-w-0 space-y-1">
+                    <div class="min-w-0 flex-1 space-y-1">
                         <h1 class="text-xl font-semibold tracking-tight sm:text-2xl">
                             {{ $t("banishment.title") }}
                         </h1>
-                        <p class="text-sm text-sem-fg-muted">
+                        <p class="max-w-xl text-sm text-sem-fg-muted">
                             {{ $t("banishment.description") }}
                         </p>
                     </div>
-                    <div class="flex w-full flex-wrap items-center gap-2 sm:shrink-0">
+                    <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
                         <div class="min-w-0 flex-1 basis-full sm:basis-auto sm:w-64 lg:w-80">
                             <SearchInput
                                 v-model="searchQuery"
@@ -40,7 +40,7 @@
                                     :checked="isAllSelected"
                                     @change="toggleSelectAll"
                                 />
-                                <span class="text-xs text-sem-fg-muted">{{ $t("archives.select_all") }}</span>
+                                <span class="text-xs text-sem-fg-muted">{{ $t("common.select_all") }}</span>
                             </label>
                             <button
                                 v-if="selectedIdentities.length > 0"

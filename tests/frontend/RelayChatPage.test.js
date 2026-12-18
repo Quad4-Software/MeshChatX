@@ -172,6 +172,43 @@ describe("RelayChatPage.vue", () => {
         expect(wrapper.vm.messageMenu.show).toBe(false);
     });
 
+    it("mentions a user from the message menu when setupState omits translation forwarders", async () => {
+        const wrapper = mountPage();
+        await vi.waitFor(() => expect(wrapper.vm.hubs.length).toBe(1));
+        await vi.waitFor(() => expect(wrapper.text()).toContain("lobby"));
+
+        const lobbyRow = wrapper.findAll("li").find((li) => li.text().includes("lobby"));
+        expect(lobbyRow).toBeTruthy();
+        await lobbyRow.trigger("click");
+        await vi.waitFor(() => expect(wrapper.vm.selectedRoom).toBe("lobby"));
+
+        wrapper.vm.messageMenu.show = true;
+        wrapper.vm.messageMenu.x = 0;
+        wrapper.vm.messageMenu.y = 0;
+        wrapper.vm.messageMenu.msg = {
+            kind: "msg",
+            room: "lobby",
+            src: "aabb",
+            nick: "carol",
+            text: "hello",
+            ts: 1,
+        };
+
+        wrapper.vm.$.setupState.closeMessageMenu = undefined;
+        wrapper.vm.$.setupState.insertMention = undefined;
+        wrapper.vm.$.setupState.displayName = undefined;
+
+        await wrapper.vm.$nextTick();
+
+        const mentionItem = wrapper.findAll("button.context-item").find((btn) => btn.text().includes("Mention user"));
+        expect(mentionItem).toBeTruthy();
+
+        await mentionItem.trigger("click");
+        await vi.waitFor(() => expect(wrapper.vm.composer).toContain("@carol"));
+
+        expect(wrapper.vm.messageMenu.show).toBe(false);
+    });
+
     it("keeps host visible and renders bots and search icon-only below md", async () => {
         const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.hubs.length).toBe(1));

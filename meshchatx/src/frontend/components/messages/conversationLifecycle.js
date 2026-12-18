@@ -6,6 +6,30 @@ import GlobalEmitter from "../../js/GlobalEmitter";
 import { documentIsHidden } from "../../js/idlePower.js";
 import { EMITTER_EVENTS, WS_EVENTS } from "../../js/constants";
 
+/**
+ * Resolve a ConversationViewer handler from proxy, defineExpose, setupState,
+ * or the composable fallback without calling a non-function.
+ */
+export function callConversationSpiable(ownerInstance, exposedSetupState, name, fallback, ...args) {
+    const vm = ownerInstance?.proxy;
+    if (vm && typeof vm[name] === "function") {
+        return vm[name](...args);
+    }
+    const exposed = ownerInstance?.exposed;
+    if (exposed && typeof exposed[name] === "function") {
+        return exposed[name](...args);
+    }
+    const fromState = exposedSetupState?.[name];
+    let fn = typeof fromState === "function" ? fromState : fallback;
+    if (typeof fn !== "function") {
+        return undefined;
+    }
+    if (fn === fromState && exposedSetupState) {
+        return fn.apply(exposedSetupState, args);
+    }
+    return fn(...args);
+}
+
 export function registerConversationLifecycle(options) {
     let exposedSetupState = null;
     let _onWindowResize;
@@ -58,12 +82,7 @@ export function registerConversationLifecycle(options) {
     } = options;
 
     function callSpiable(name, fallback, ...args) {
-        const vm = ownerInstance?.proxy;
-        if (vm && typeof vm[name] === "function") {
-            return vm[name](...args);
-        }
-        const fn = exposedSetupState?.[name] ?? fallback;
-        return fn.apply(exposedSetupState ?? undefined, args);
+        return callConversationSpiable(ownerInstance, exposedSetupState, name, fallback, ...args);
     }
     conversationSpiable.call = callSpiable;
 

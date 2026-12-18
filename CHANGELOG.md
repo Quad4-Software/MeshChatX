@@ -9,6 +9,10 @@
 
 ### Fixed
 
+- Calls: a machine without the Codec2 library can still load telephone support on LXST 0.6.2.
+- Settings: the propagation last-synced line no longer crashes the page.
+- Nomad Network: the announce menu stays on the same row as the name when the sidebar is narrow.
+- Map: the attribution button sits beside the scale bar.
 - Relay chat: choosing a room from the sidebar no longer crashes.
 - Banished: an empty list now says that identities and nodes you banish show up here. A search with no matches says so, instead of the Nomad Network announce text.
 - Map: the peer list no longer crashes when telemetry has not loaded yet.

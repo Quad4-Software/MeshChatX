@@ -89,6 +89,12 @@ describe("BlockedPage.vue (Banished UI)", () => {
 
         expect(wrapper.text()).toContain("Banished");
         expect(wrapper.text()).toContain("Manage Banished users and nodes");
+
+        const title = wrapper.find("h1");
+        expect(title.element.parentElement.className).toContain("flex-1");
+        const actions = title.element.parentElement.nextElementSibling;
+        expect(actions.className).toContain("sm:w-auto");
+        expect(actions.className).toContain("sm:shrink-0");
     });
 
     it("combines local blocked and RNS blackholed items", async () => {
@@ -128,6 +134,9 @@ describe("BlockedPage.vue (Banished UI)", () => {
             "banishment.no_items": "No banished items found",
             "banishment.empty_hint": "Identities and nodes you banish show up here.",
             "banishment.no_search_results": "No banished items match your search.",
+            "common.select": "Select",
+            "common.select_all": "Select all",
+            "common.cancel": "Cancel",
         };
 
         return mount(BlockedPage, {
@@ -167,6 +176,20 @@ describe("BlockedPage.vue (Banished UI)", () => {
         expect(text).toContain("No banished items match your search.");
         expect(text).not.toContain("No peers found matching your search.");
         expect(text).not.toContain("nomadnet.no_search_results_peers");
+    });
+
+    it("uses common select all label in bulk select mode", async () => {
+        const wrapper = mountBlockedPageEmpty();
+        await vi.waitFor(() => expect(wrapper.vm.isLoading).toBe(false));
+
+        const selectButton = wrapper.findAll("button").find((b) => b.text() === "Select");
+        expect(selectButton).toBeTruthy();
+        await selectButton.trigger("click");
+        await wrapper.vm.$nextTick();
+
+        const text = wrapper.text();
+        expect(text).toContain("Select all");
+        expect(text).not.toContain("archives.select_all");
     });
 
     it("calls delete API when lifting banishment", async () => {
