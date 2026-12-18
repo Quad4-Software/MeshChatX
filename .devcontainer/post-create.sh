@@ -7,17 +7,17 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 
 echo "==> Installing pnpm"
-npm install -g pnpm@12.15.0
+npm install -g pnpm@12.29.0
 
 echo "==> Installing uv"
 curl -fsSL https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 
 echo "==> Installing Task"
-sh scripts/ci/setup-task.sh 3.54.0 || sudo sh scripts/ci/setup-task.sh 3.54.0
+sh scripts/ci/setup-task.sh 3.55.0 || sudo sh scripts/ci/setup-task.sh 3.55.0
 
 echo "==> Installing TinyGo"
-TINYGO_VERSION=0.44.0
+TINYGO_VERSION=0.45.0
 curl -fsSL -o /tmp/tinygo.tar.gz \
     "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo${TINYGO_VERSION}.linux-amd64.tar.gz"
 sudo tar -C /usr/local -xzf /tmp/tinygo.tar.gz

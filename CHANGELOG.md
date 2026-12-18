@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- Map: the peer list no longer crashes when telemetry has not loaded yet.
+- Builds: the security scan no longer hangs when Ubuntu's package mirror does not answer. It uses the Azure mirror and stops waiting on a dead one.
 - Nomad Network: opening the browser no longer crashes while a tab checks whether the node is a favourite.
 - Other languages include the new interface and message strings, and an active call still checks status every second when the live connection is up.
 - Battery: a hidden Messages tab no longer refetches the conversation list or path data on every delivery, and a pending send stops ticking while the tab is hidden. Docs, Bots, the call timer, and the Nomad download clock pause the same way. An active call still polls status once a second.
@@ -59,7 +61,8 @@
 - About: the Monero donation address is updated.
 - Power: a hidden window, or a page you are not looking at, stops the status polls and the network visualiser animation that only update the screen. An active call still checks call status on its normal interval. Opening the page again refreshes once. Battery saver is separate and still slows those timers further when it is on. The desktop window heartbeat is 15 seconds.
 - Frontend: page components now use Vue script setup. The screens and controls are the same.
-- Dependencies and toolchains: updated frontend packages (Vite 8.4.4, Vue 3.5.47, Vue Router 5.6.1, Vitest 5.1.2, ESLint 10.16.0, Prettier 3.10.2, MapLibre GL 6.21.0, pnpm 12.27.0), Python desktop and dev packages (cryptography 51.0.1, bcrypt 5.1.0, bleak 3.1.0, wasmtime 51.0.0, pytest 9.2.0, ruff 0.17.6), Go toolchain to 1.27.5, Android Gradle 9.9.3 with AGP 9.5.3, Chaquopy 17.2.0, compileSdk 37, and AndroidX/OkHttp libraries, plus pinned GitHub Actions and CI toolchain versions (Node 26, uv 0.13.15, Task 3.55.0).
+- App structure: Messages, the map, calls, settings, Nomad Network, relay chat, interfaces, about, the micron editor, and the network visualiser were split into smaller pieces. The sidebar and header moved out of the main window shell. Backend startup, delivery, config, and pages were split the same way. The screens work as before.
+- Dependencies and toolchains: frontend packages are Vite 8.4.4, Vue 3.5.47, Vue Router 5.7.0, vue-i18n 11.4.29, Vitest 5.1.2, ESLint 10.16.0, Prettier 3.10.2, MapLibre GL 6.22.0, DOMPurify 3.5.1, and pnpm 12.29.0. Python packages include cryptography 51.0.1, bcrypt 5.1.0, bleak 3.1.0, wasmtime 51.0.0, aioquic 1.9.3, LXST 0.6.2, and miniaudio 1.73. Go is 1.27.5 and TinyGo is 0.45.0. Android uses Gradle 9.9.4, AGP 9.5.3, Chaquopy 17.2.0, compileSdk 37, and AndroidX core 1.20.0. CI uses Node 26, uv 0.13.15, and Task 3.55.0. Container images use Python 3.15.1. The code scan action includes the latest published security fix.
 - Relay chat: Translate message asks for the language pair, the same way a direct message does. The composer can translate a draft before you send it, and a room can keep translating new messages.
 - Map: place search uses the MeshChatX geocoder at geocoder.quad4.io. Results are biased toward the map you are looking at. A blank address or the old Nominatim default uses that geocoder, and any other saved address stays a custom server. The map credits OpenStreetMap contributors.
 - Translator: language packs download from the MeshChatX archive at s3.quad4.io. Settings, under Translation, has a model server address when you want another archive that uses the same layout. A language pair is listed once, with both directions together, and Update appears when the archive copy does not match the pack you have. Updating replaces those files.

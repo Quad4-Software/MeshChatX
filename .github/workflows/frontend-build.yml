@@ -32,7 +32,7 @@ on:
                 description: pnpm version installed globally via npm.
                 required: false
                 type: string
-                default: "12.27.0"
+                default: "12.29.0"
             python_version:
                 description: Python version used by the docs bundler.
                 required: false
@@ -61,7 +61,7 @@ on:
                 description: pnpm version installed globally via npm.
                 required: false
                 type: string
-                default: "12.27.0"
+                default: "12.29.0"
             python_version:
                 description: Python version used by the docs bundler.
                 required: false
@@ -140,7 +140,7 @@ env:
         ziglang.org:443
     FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     NODE_OPTIONS: --max-old-space-size=8192
-    TINYGO_VERSION: "0.44.0"
+    TINYGO_VERSION: "0.45.0"
 
 jobs:
     build:

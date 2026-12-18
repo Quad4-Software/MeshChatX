@@ -32,7 +32,7 @@ concurrency:
     cancel-in-progress: true
 
 env:
-    TINYGO_VERSION: "0.44.0"
+    TINYGO_VERSION: "0.45.0"
     HARDEN_ENDPOINTS: >
         github.com:443
         api.github.com:443
@@ -102,7 +102,7 @@ env:
     PYTHON_VERSION: "3.15"
     NODE_VERSION: "26"
     UV_VERSION: "0.13.15"
-    PNPM_VERSION: "12.27.0"
+    PNPM_VERSION: "12.29.0"
     COSIGN_VERSION: "3.1.3"
     # Official .deb from aquasecurity/trivy releases. Scripts/ci/setup-trivy.sh verifies
     # checksums.txt (sigstore) + .deb SHA256 + .deb (sigstore). Bump with upstream tags.
@@ -117,7 +117,7 @@ jobs:
         with:
             artifact_name: meshchatx-frontend-release-${{ github.run_id }}-${{ github.run_attempt }}
             retention_days: 7
-            pnpm_version: "12.27.0"
+            pnpm_version: "12.29.0"
 
     frontend-android:
         name: Build frontend (Android / Python 3.11)
@@ -129,7 +129,7 @@ jobs:
             artifact_name: meshchatx-frontend-android-rel-${{ github.run_id }}-${{ github.run_attempt }}
             retention_days: 7
             python_version: "3.11"
-            pnpm_version: "12.27.0"
+            pnpm_version: "12.29.0"
 
     android-release:
         name: Android APKs (tag)

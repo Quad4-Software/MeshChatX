@@ -6,8 +6,8 @@ set -euo pipefail
 
 cd /src
 
-export UV_VERSION="${UV_VERSION:-0.13.5}"
-export PNPM_VERSION="${PNPM_VERSION:-12.24.0}"
+export UV_VERSION="${UV_VERSION:-0.13.15}"
+export PNPM_VERSION="${PNPM_VERSION:-12.29.0}"
 export WAILS3_VERSION="${WAILS3_VERSION:-v3.1.0}"
 
 apt-get update -y
@@ -30,7 +30,7 @@ if ! command -v node >/dev/null 2>&1; then
     bash scripts/ci/install-node-tarball.sh
 fi
 
-sh scripts/ci/setup-task.sh "${TASK_VERSION:-3.54.0}"
+sh scripts/ci/setup-task.sh "${TASK_VERSION:-3.55.0}"
 
 corepack enable
 corepack prepare "pnpm@${PNPM_VERSION}" --activate

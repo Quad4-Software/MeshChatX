@@ -13,7 +13,7 @@ ARG PYTHON_RUNTIME_HASH=sha256:be3186ca62d4036a6cdcecb13150314783c36655b14579d96
 FROM --platform=linux/amd64 ${NODE_IMAGE}@${NODE_HASH} AS build-frontend
 USER root
 WORKDIR /src
-ARG TINYGO_VERSION=0.44.0
+ARG TINYGO_VERSION=0.45.0
 RUN apk add --no-cache git python3 go \
     && wget -qO /tmp/tinygo.tar.gz "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo${TINYGO_VERSION}.linux-amd64.tar.gz" \
     && tar -C /usr/local -xzf /tmp/tinygo.tar.gz \
@@ -64,12 +64,12 @@ COPY scripts/docker/builder-apk-chainguard.sh scripts/docker/builder-apk-chaingu
 COPY scripts/ci/github-install-uv.sh scripts/ci/priv.sh /tmp/ci/
 RUN sh scripts/docker/builder-apk-chainguard.sh \
     && apk add --no-cache curl ca-certificates \
-    && UV_VERSION=0.13.5 sh /tmp/ci/github-install-uv.sh \
+    && UV_VERSION=0.13.15 sh /tmp/ci/github-install-uv.sh \
     && rm -rf /tmp/ci
 RUN uv venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv
-RUN uv pip install --no-cache "setuptools>=83.0.0" "wheel" "jaraco.context>=6.1.0"
+RUN uv pip install --no-cache "setuptools>=84.2.1" "wheel>=0.48.0" "jaraco.context>=6.1.0"
 COPY pyproject.toml uv.lock README.md CHANGELOG.md ./
 COPY logo ./logo
 COPY vendor ./vendor

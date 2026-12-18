@@ -6,12 +6,12 @@
 # Inside: task lint / task test:backend / task test:frontend work without
 # touching PyPI or npm because uv and pnpm caches are pre-populated.
 
-FROM python:3.15.0-bookworm@sha256:4f531c055767345fb2391f9def4613624805139ffc2d7472af9021935277f4d9
+FROM python:3.15.1-bookworm@sha256:2734c1683bd937b316f31b18972026302f155f0ffd932b329811d2e3a8450775
 
-ARG NODE_VERSION=24.22.1
-ARG UV_VERSION=0.13.5
-ARG PNPM_VERSION=12.15.0
-ARG TASK_VERSION=3.54.0
+ARG NODE_VERSION=26.15.0
+ARG UV_VERSION=0.13.15
+ARG PNPM_VERSION=12.29.0
+ARG TASK_VERSION=3.55.0
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -22,8 +22,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Node.js from the official tarball.
-ARG NODE_SHA256_X64=6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6
-ARG NODE_SHA256_ARM64=dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e
+ARG NODE_SHA256_X64=8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
+ARG NODE_SHA256_ARM64=9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af
 RUN arch="$(dpkg --print-architecture)" \
     && case "$arch" in \
         amd64) node_arch=x64; node_sha="${NODE_SHA256_X64}" ;; \

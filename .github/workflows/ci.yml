@@ -104,9 +104,9 @@ env:
     PYTHON_VERSION: "3.15"
     NODE_VERSION: "26"
     UV_VERSION: "0.13.15"
-    PNPM_VERSION: "12.27.0"
+    PNPM_VERSION: "12.29.0"
     GO_VERSION: "1.27.5"
-    TINYGO_VERSION: "0.44.0"
+    TINYGO_VERSION: "0.45.0"
     RNS_REQUIRED_SIGNER: e46112d44649266d71fe2193e00a4710
 
 jobs:
@@ -235,7 +235,7 @@ jobs:
             - name: Setup Task
               env:
                   GITHUB_TOKEN: ${{ github.token }}
-              run: sh scripts/ci/setup-task.sh 3.54.0
+              run: sh scripts/ci/setup-task.sh 3.55.0
 
             - name: Run visualiser-wasm tests
               run: task test:visualiser-wasm
@@ -292,7 +292,7 @@ jobs:
             - name: Setup Task
               env:
                   GITHUB_TOKEN: ${{ github.token }}
-              run: sh scripts/ci/setup-task.sh 3.54.0
+              run: sh scripts/ci/setup-task.sh 3.55.0
 
             - name: Run geo-wasm tests
               run: task test:geo-wasm

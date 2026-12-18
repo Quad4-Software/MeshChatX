@@ -7,7 +7,7 @@ set -eu
 # shellcheck source=priv.sh disable=SC1091
 . "$(dirname "$0")/priv.sh"
 
-TASK_VERSION="${1:-3.54.0}"
+TASK_VERSION="${1:-3.55.0}"
 
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 case "$OS" in

@@ -4,4 +4,4 @@
 // and olc from git.quad4.io/libraries/olc-go.
 module github.com/Quad4-Software/MeshChatX/geo-wasm
 
-go 1.27.4
+go 1.27.5

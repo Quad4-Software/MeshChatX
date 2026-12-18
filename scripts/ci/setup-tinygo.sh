@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: 0BSD
 # Install TinyGo so `tinygo` lands on PATH for WASM builds.
-# Usage: sh scripts/ci/setup-tinygo.sh <version>  (e.g. 0.44.0)
+# Usage: sh scripts/ci/setup-tinygo.sh <version>  (e.g. 0.45.0)
 
 set -eu
 

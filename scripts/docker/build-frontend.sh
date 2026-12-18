@@ -12,7 +12,7 @@ export GOTMPDIR="${GOTMPDIR:-/tmp/go-tmp}"
 # bundled in the pinned node image cannot shim. Install through npm so the
 # platform-correct @pnpm/exe package is resolved.
 DEFAULT_PNPM="$(node -p 'require("./package.json").packageManager.split("@").pop()' 2>/dev/null || true)"
-PNPM_VERSION="${MESHCHATX_PNPM_VERSION:-${DEFAULT_PNPM:-12.7.0}}"
+PNPM_VERSION="${MESHCHATX_PNPM_VERSION:-${DEFAULT_PNPM:-12.29.0}}"
 
 npm install -g "pnpm@${PNPM_VERSION}"
 pnpm config set verify-store-integrity true

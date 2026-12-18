@@ -5,15 +5,15 @@
 
 ARG NODE_IMAGE=node:24-alpine
 ARG NODE_HASH=sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
-ARG PYTHON_IMAGE=python:3.15.0-alpine3.24
-ARG PYTHON_HASH=sha256:2699b90f4d562a22e2dd076c82f964032f64814204bff36d271a54ba4cc2c7e2
+ARG PYTHON_IMAGE=python:3.15.1-alpine3.24
+ARG PYTHON_HASH=sha256:54448f67d7c31c39e5cdd3ea2d6382395ce142806c284425f8e897d78a0465b3
 ARG VARIANT=standard
 ARG OCI_DESCRIPTION="MeshChatX is an all-in-one Reticulum client."
 ARG OCI_LICENSES="MIT AND 0BSD"
 
 FROM --platform=linux/amd64 ${NODE_IMAGE}@${NODE_HASH} AS build-frontend
 WORKDIR /src
-ARG TINYGO_VERSION=0.44.0
+ARG TINYGO_VERSION=0.45.0
 RUN apk add --no-cache git python3 go gcompat \
     && wget -qO /tmp/tinygo.tar.gz "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo${TINYGO_VERSION}.linux-amd64.tar.gz" \
     && tar -C /usr/local -xzf /tmp/tinygo.tar.gz \
@@ -62,12 +62,12 @@ WORKDIR /build
 COPY scripts/docker/builder-apk-alpine.sh scripts/docker/builder-apk-alpine.sh
 COPY scripts/ci/github-install-uv.sh scripts/ci/priv.sh /tmp/ci/
 RUN sh scripts/docker/builder-apk-alpine.sh \
-    && UV_VERSION=0.13.5 sh /tmp/ci/github-install-uv.sh \
+    && UV_VERSION=0.13.15 sh /tmp/ci/github-install-uv.sh \
     && rm -rf /tmp/ci
 RUN uv venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv
-RUN uv pip install --no-cache "setuptools>=83.0.0" "wheel" "jaraco.context>=6.1.0"
+RUN uv pip install --no-cache "setuptools>=84.2.1" "wheel>=0.48.0" "jaraco.context>=6.1.0"
 COPY pyproject.toml uv.lock README.md CHANGELOG.md ./
 COPY logo ./logo
 COPY vendor ./vendor
