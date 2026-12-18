@@ -9,12 +9,12 @@
 
 ### Fixed
 
-- Calls: a machine without the Codec2 library can still load telephone support on LXST 0.6.2.
+- Calls: a machine without the Codec2 library can still load telephone support on LXST 0.6.2. Balanced Streaming and High Quality Streaming are available as audio profiles.
 - Settings: the propagation last-synced line no longer crashes the page.
 - Nomad Network: the announce menu stays on the same row as the name when the sidebar is narrow.
 - Map: the attribution button sits beside the scale bar.
 - Relay chat: choosing a room from the sidebar no longer crashes.
-- Banished: an empty list now says that identities and nodes you banish show up here. A search with no matches says so, instead of the Nomad Network announce text.
+- Banished: an empty list now says that identities and nodes you banish show up here. A search with no matches says so, instead of the Nomad Network announce text. Those lines, and the shared Select all and Selection mode labels, are translated in every language.
 - Map: the peer list no longer crashes when telemetry has not loaded yet.
 - Builds: the security scan no longer hangs when Ubuntu's package mirror does not answer. It uses the Azure mirror and stops waiting on a dead one.
 - Nomad Network: opening the browser no longer crashes while a tab checks whether the node is a favourite.

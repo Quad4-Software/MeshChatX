@@ -22,6 +22,8 @@ EXPECTED_PROFILES = {
     96: "Super High Quality",
     112: "Ultra Low Latency",
     128: "Low Latency",
+    144: "Balanced Streaming",
+    160: "High Quality Streaming",
 }
 
 

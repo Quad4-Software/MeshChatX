@@ -387,6 +387,6 @@ defineProps({
     @apply bg-sem-info/15 dark:bg-sem-info/15;
 }
 .announce-card__icon {
-    @apply w-9 h-9 rounded-lg bg-sem-surface-muted flex items-center justify-center text-gray-500 dark:text-sem-fg-secondary;
+    @apply w-9 h-9 rounded-lg bg-sem-surface-muted flex items-center justify-center text-sem-fg-secondary;
 }
 </style>

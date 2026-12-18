@@ -7,27 +7,27 @@ import { documentIsHidden } from "../../js/idlePower.js";
 import { EMITTER_EVENTS, WS_EVENTS } from "../../js/constants";
 
 /**
- * Resolve a ConversationViewer handler from proxy, defineExpose, setupState,
- * or the composable fallback without calling a non-function.
+ * Resolve a ConversationViewer handler from the proxy, setupState, defineExpose,
+ * or the composable fallback. A non-function on setupState falls through.
+ * setupState is checked before defineExpose so a test spy on the live binding wins.
  */
 export function callConversationSpiable(ownerInstance, exposedSetupState, name, fallback, ...args) {
     const vm = ownerInstance?.proxy;
     if (vm && typeof vm[name] === "function") {
         return vm[name](...args);
     }
+    const fromState = exposedSetupState?.[name];
+    if (typeof fromState === "function") {
+        return fromState.apply(exposedSetupState, args);
+    }
     const exposed = ownerInstance?.exposed;
     if (exposed && typeof exposed[name] === "function") {
         return exposed[name](...args);
     }
-    const fromState = exposedSetupState?.[name];
-    let fn = typeof fromState === "function" ? fromState : fallback;
-    if (typeof fn !== "function") {
-        return undefined;
+    if (typeof fallback === "function") {
+        return fallback(...args);
     }
-    if (fn === fromState && exposedSetupState) {
-        return fn.apply(exposedSetupState, args);
-    }
-    return fn(...args);
+    return undefined;
 }
 
 export function registerConversationLifecycle(options) {
