@@ -19,7 +19,7 @@ from meshchatx.src.backend.self_check_common import (
     _SELF_CHECK_PROBE_MODULE,
     _status,
 )
-from meshchatx.src.env_utils import env_snapshot
+from meshchatx.src.env_utils import env_snapshot, env_str
 
 
 def _is_chaquopy_android() -> bool:
@@ -37,7 +37,7 @@ def _chaquopy_run_probe_argv(
     saved_env: dict[str, str | None] = {}
     if env:
         for key, value in env.items():
-            saved_env[key] = os.environ.get(key)
+            saved_env[key] = env_str(key)
             os.environ[key] = value
     old_argv = list(sys.argv)
     out = io.StringIO()
