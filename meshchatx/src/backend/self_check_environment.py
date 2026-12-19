@@ -22,6 +22,44 @@ from meshchatx.src.backend.self_check_common import (
 from meshchatx.src.env_utils import env_snapshot
 
 
+def _is_chaquopy_android() -> bool:
+    return hasattr(sys, "getandroidapilevel")
+
+
+def _chaquopy_run_probe_argv(
+    argv_tail: list[str],
+    env: dict[str, str] | None = None,
+) -> tuple[int, str, str]:
+    """Run self_check_probe.main in-process when subprocess spawn is unavailable."""
+    import contextlib
+    import io
+
+    saved_env: dict[str, str | None] = {}
+    if env:
+        for key, value in env.items():
+            saved_env[key] = os.environ.get(key)
+            os.environ[key] = value
+    old_argv = list(sys.argv)
+    out = io.StringIO()
+    err = io.StringIO()
+    try:
+        sys.argv = [_SELF_CHECK_PROBE_MODULE, *argv_tail]
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            from meshchatx.src.backend.self_check_probe import main as probe_main
+
+            probe_main()
+        return 0, out.getvalue(), err.getvalue()
+    except Exception as exc:
+        return 1, out.getvalue(), f"{err.getvalue()}{exc}"
+    finally:
+        sys.argv = old_argv
+        for key, previous in saved_env.items():
+            if previous is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = previous
+
+
 def check_python_runtime() -> dict[str, str]:
     if not sys.executable or not os.path.exists(sys.executable):
         return _status(False, f"sys.executable is missing: {sys.executable!r}")
@@ -519,15 +557,24 @@ def check_meshchatx_run_module() -> dict[str, str]:
         ]
 
     try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=45,
-            check=False,
-            env=env,
-            stdin=subprocess.DEVNULL,
-        )
+        if _is_chaquopy_android():
+            rc, stdout, stderr = _chaquopy_run_probe_argv(["self-check"], env=env)
+            result = subprocess.CompletedProcess(
+                args=cmd,
+                returncode=rc,
+                stdout=stdout,
+                stderr=stderr,
+            )
+        else:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=45,
+                check=False,
+                env=env,
+                stdin=subprocess.DEVNULL,
+            )
         if result.returncode != 0:
             detail = (result.stderr or result.stdout or "").strip()[-500:]
             return _status(
@@ -559,6 +606,20 @@ def check_subprocess_spawn() -> dict[str, str]:
     """
     try:
         env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+        if _is_chaquopy_android():
+            rc, stdout, stderr = _chaquopy_run_probe_argv(["spawn-ok"], env=env)
+            if rc != 0:
+                detail = (stderr or stdout or "").strip()[-300:]
+                return _status(
+                    False,
+                    f"in-process spawn probe exited {rc}: {detail or 'no output'}",
+                )
+            if "meshchatx-self-check-probe" not in (stdout or ""):
+                return _status(
+                    False,
+                    f"Unexpected in-process spawn output: {stdout!r}",
+                )
+            return _status(True)
         if _is_frozen_executable():
             env["MESHCHAT_SKIP_STORAGE_LOCK"] = "1"
             cmd = [

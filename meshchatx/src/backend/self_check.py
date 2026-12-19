@@ -26,6 +26,7 @@ from meshchatx.src.backend.self_check_environment import (
     _frontend_source_available as _frontend_source_available,
 )
 from meshchatx.src.backend.self_check_environment import (
+    _is_chaquopy_android,
     _is_frozen_executable,
 )
 from meshchatx.src.backend.self_check_environment import (
@@ -161,6 +162,8 @@ def run_probe(name: str) -> dict[str, str]:
 
 def run_isolated(name: str, timeout: float = 120.0) -> dict[str, str]:
     """Run a probe-registered check in a subprocess and return its status."""
+    if _is_chaquopy_android():
+        return run_probe(name)
     if _is_frozen_executable():
         cmd = [
             sys.executable,

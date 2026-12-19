@@ -55,6 +55,8 @@
 - Messages: the open conversation header takes the peer name when the sidebar does. An announce that replaces Anonymous Peer updates the header as well as the conversation list.
 - Messages: a direct send that falls back to a propagation node no longer deadlocks the router. The failure callback runs while LXMF still holds its outbound lock, and the fallback was calling back into that same lock, so the processing thread waited on itself and the interface stopped responding until restart. The fallback now requeues the message after that lock is free.
 - Android: the HTTP Tunnel interface now works. The app never copied its bundled `HTTPInterface.py` into the Reticulum interfaces folder, because Android does not keep Python source files on disk, so Reticulum could not find the interface type. The same problem affected the bundled `AwareInterface.py`. The files are now shipped as data files and installed at startup. If a bundled module is missing, the log now says so instead of skipping it silently.
+- Flatpak: identity, interfaces, and Reticulum state persist across restarts. The sandbox now keeps `.reticulum-meshchatx` and `.reticulum` under the app data directory instead of wiping them on every launch.
+- Android: Diagnostics no longer spawns a second Python interpreter for subprocess, run-module, LXST telephony, or codec probes. Chaquopy cannot create a dalvik-cache child process, so those checks run in-process and report real results instead of failing with permission errors.
 
 ### Changed
 

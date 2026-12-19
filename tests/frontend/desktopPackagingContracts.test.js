@@ -134,6 +134,8 @@ describe("desktop packaging contracts", () => {
         // not WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS.
         expect(manifest["finish-args"]).toContain("--env=WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=0");
         expect(manifest["finish-args"].join(" ")).not.toContain("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1");
+        expect(manifest["finish-args"]).toContain("--persist=.reticulum-meshchatx");
+        expect(manifest["finish-args"]).toContain("--persist=.reticulum");
 
         // StartupWMClass in every shipped desktop file matches the id so
         // windows group with the launcher on Wayland and X11.

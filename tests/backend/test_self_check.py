@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from meshchatx.src.backend import self_check
+from meshchatx.src.backend import self_check, self_check_environment
 
 
 def test_check_python_runtime_ok():
@@ -339,3 +339,44 @@ async def test_probe_rns_link_api_rejects_unexpected_failure():
     )
     result = await self_check._probe_rns_link_api(ws, timeout=1)
     assert result["status"] == "failed"
+
+
+def test_run_isolated_uses_inprocess_on_android(monkeypatch):
+    calls: list[str] = []
+
+    def _fake_probe(name: str):
+        calls.append(name)
+        return {"status": "ok", "reason": ""}
+
+    def _no_subprocess(*_args, **_kwargs):
+        raise AssertionError("subprocess.run should not be called on Android")
+
+    monkeypatch.setattr(self_check_environment, "_is_chaquopy_android", lambda: True)
+    monkeypatch.setattr(self_check, "_is_chaquopy_android", lambda: True)
+    monkeypatch.setattr(self_check, "run_probe", _fake_probe)
+    monkeypatch.setattr(self_check.subprocess, "run", _no_subprocess)
+    result = self_check.run_isolated("lxst_telephony")
+    assert result["status"] == "ok"
+    assert calls == ["lxst_telephony"]
+
+
+def test_check_subprocess_spawn_android_inprocess(monkeypatch):
+    monkeypatch.setattr(self_check_environment, "_is_chaquopy_android", lambda: True)
+
+    def _no_subprocess(*_args, **_kwargs):
+        raise AssertionError("subprocess.run should not be called on Android")
+
+    monkeypatch.setattr(self_check.subprocess, "run", _no_subprocess)
+    result = self_check.check_subprocess_spawn()
+    assert result["status"] == "ok", result.get("reason")
+
+
+def test_check_meshchatx_run_module_android_inprocess(monkeypatch):
+    monkeypatch.setattr(self_check_environment, "_is_chaquopy_android", lambda: True)
+
+    def _no_subprocess(*_args, **_kwargs):
+        raise AssertionError("subprocess.run should not be called on Android")
+
+    monkeypatch.setattr(self_check.subprocess, "run", _no_subprocess)
+    result = self_check.check_meshchatx_run_module()
+    assert result["status"] == "ok", result.get("reason")

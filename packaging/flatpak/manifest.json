@@ -19,6 +19,8 @@
     "--talk-name=org.freedesktop.portal.Desktop",
     "--talk-name=org.freedesktop.Flatpak",
     "--filesystem=xdg-download/MeshChatX:create",
+    "--persist=.reticulum-meshchatx",
+    "--persist=.reticulum",
     "--env=TMPDIR=/var/tmp",
     "--env=XDG_DATA_HOME=/var/data",
     "--env=WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=0"
