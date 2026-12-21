@@ -1,17 +1,18 @@
 <!-- SPDX-License-Identifier: 0BSD -->
 
 <template>
-    <!-- image modal -->
-    <ConversationImageModal
-        ref="imageModal"
-        :url="imageModalUrl || ''"
-        :gallery="imageModalGallery"
-        :index="imageModalIndex"
-        @close="closeImageModal"
-        @navigate="imageModalNavigate"
-        @download="downloadImageModalCurrent"
-        @contextmenu="onImageModalContextMenu"
-    />
+    <Teleport to="body">
+        <ConversationImageModal
+            ref="imageModal"
+            :url="imageModalUrl || ''"
+            :gallery="imageModalGallery"
+            :index="imageModalIndex"
+            @close="closeImageModal"
+            @navigate="imageModalNavigate"
+            @download="downloadImageModalCurrent"
+            @contextmenu="onImageModalContextMenu"
+        />
+    </Teleport>
 </template>
 
 <script setup>

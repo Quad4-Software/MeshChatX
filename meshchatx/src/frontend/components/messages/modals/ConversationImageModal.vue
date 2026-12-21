@@ -12,15 +12,17 @@
         <div
             v-if="url"
             ref="imageModalOverlay"
-            tabindex="0"
+            tabindex="-1"
+            role="dialog"
+            aria-modal="true"
             data-testid="image-viewer"
-            class="fixed inset-0 z-50 bg-black/80 outline-hidden backdrop-blur-xs dark:bg-black/90"
+            class="fixed inset-0 z-150 flex flex-col bg-black/85 outline-hidden backdrop-blur-xs dark:bg-black/90 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
             @keydown.left.prevent="emit('navigate', -1)"
             @keydown.right.prevent="emit('navigate', 1)"
             @keydown.escape.prevent="emit('close')"
         >
             <div
-                class="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]"
+                class="flex shrink-0 items-center justify-between gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]"
             >
                 <div class="pointer-events-auto flex items-center gap-2">
                     <button
@@ -70,23 +72,22 @@
             <div
                 ref="stage"
                 data-testid="image-viewer-stage"
-                class="absolute inset-0 overflow-auto"
+                class="min-h-0 flex-1 overflow-auto overscroll-contain touch-none mx-3"
                 :class="scale > 1 ? 'cursor-grab' : ''"
                 @pointerdown="onPointerDown"
                 @pointermove="onPointerMove"
                 @pointerup="onPointerUp"
                 @pointercancel="onPointerUp"
             >
-                <div
-                    class="flex min-h-full min-w-full items-center justify-center px-4 pb-6 pt-16"
-                    @click="onStageClick"
-                >
+                <div class="flex w-max min-h-full min-w-full items-center justify-center" @click="onStageClick">
                     <img
+                        ref="image"
                         :src="url"
                         :style="imageStyle"
-                        class="h-auto max-w-none rounded-xl shadow-2xl select-none"
+                        class="h-auto max-w-none shrink-0 rounded-xl select-none"
                         alt=""
                         draggable="false"
+                        @load="measureStage"
                         @click.stop
                         @dblclick.stop="resetZoom"
                         @contextmenu.stop="emit('contextmenu', $event)"
@@ -113,7 +114,7 @@
             </button>
             <div
                 v-if="gallery && gallery.length > 1"
-                class="pointer-events-none absolute bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-full bg-black/55 px-3 py-1 text-xs font-medium text-white"
+                class="pointer-events-none mt-2 shrink-0 self-center rounded-full bg-black/55 px-3 py-1 text-xs font-medium text-white"
             >
                 {{ index + 1 }} / {{ gallery.length }}
             </div>
@@ -151,7 +152,8 @@ const maxScale = 8;
 const imageModalOverlay = ref<HTMLElement | null>(null);
 const stage = ref<HTMLElement | null>(null);
 const scale = ref(1);
-const stageWidth = ref(0);
+const image = ref<HTMLImageElement | null>(null);
+const fittedWidth = ref(0);
 
 let resizeObserver: ResizeObserver | null = null;
 let wheelTarget: HTMLElement | null = null;
@@ -159,15 +161,7 @@ let drag: { id: number; x: number; y: number; left: number; top: number; moved: 
 let suppressClick = false;
 
 const imageStyle = computed(() => {
-    if (scale.value <= 1 && stageWidth.value <= 0) {
-        return { width: "100%", maxWidth: "100%", height: "auto" };
-    }
-    const base = stageWidth.value > 48 ? stageWidth.value - 32 : 320;
-    return {
-        width: `${Math.round(base * scale.value)}px`,
-        maxWidth: "none",
-        height: "auto",
-    };
+    return { width: `${fittedWidth.value * scale.value}px` };
 });
 
 function clampScale(value: number) {
@@ -175,10 +169,14 @@ function clampScale(value: number) {
 }
 
 function measureStage() {
-    const width = stage.value?.clientWidth || 0;
-    if (width > 0) {
-        stageWidth.value = width;
-    }
+    const el = stage.value;
+    const img = image.value;
+    if (!el || !img) return;
+    const { naturalWidth, naturalHeight } = img;
+    const width = el.offsetWidth || el.clientWidth;
+    const height = el.offsetHeight || el.clientHeight;
+    fittedWidth.value =
+        naturalWidth && naturalHeight ? Math.min(width, naturalWidth, (height * naturalWidth) / naturalHeight) : width;
 }
 
 function resetZoom() {
@@ -193,7 +191,9 @@ function resetZoom() {
 watch(
     () => props.url,
     () => {
+        fittedWidth.value = 0;
         resetZoom();
+        nextTick(measureStage);
     }
 );
 
@@ -203,22 +203,7 @@ function onWheel(event: WheelEvent) {
         return;
     }
     event.preventDefault();
-    measureStage();
-    const prev = scale.value;
-    const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
-    const next = clampScale(prev * factor);
-    if (next === prev) {
-        return;
-    }
-    const rect = el.getBoundingClientRect();
-    const offsetX = event.clientX - rect.left + el.scrollLeft;
-    const offsetY = event.clientY - rect.top + el.scrollTop;
-    const ratio = next / prev;
-    scale.value = next;
-    nextTick(() => {
-        el.scrollLeft = offsetX * ratio - (event.clientX - rect.left);
-        el.scrollTop = offsetY * ratio - (event.clientY - rect.top);
-    });
+    if (event.deltaY) zoomBy(event.deltaY < 0 ? 1.12 : 1 / 1.12, event);
 }
 
 function bindWheel(el: HTMLElement | null) {
@@ -238,6 +223,7 @@ watch(
     imageModalOverlay,
     (el) => {
         bindWheel(el);
+        el?.focus({ preventScroll: true });
     },
     { flush: "post" }
 );
@@ -263,7 +249,7 @@ onBeforeUnmount(() => {
     resizeObserver = null;
 });
 
-function zoomBy(factor: number) {
+function zoomBy(factor: number, event?: WheelEvent) {
     const el = stage.value;
     measureStage();
     const prev = scale.value;
@@ -273,20 +259,23 @@ function zoomBy(factor: number) {
         return;
     }
     const rect = el.getBoundingClientRect();
-    const cx = rect.width / 2;
-    const cy = rect.height / 2;
-    const offsetX = cx + el.scrollLeft;
-    const offsetY = cy + el.scrollTop;
+    const before = image.value?.getBoundingClientRect();
+    if (!before) return;
+    const cx = event?.clientX ?? rect.left + rect.width / 2;
+    const cy = event?.clientY ?? rect.top + rect.height / 2;
     const ratio = next / prev;
     scale.value = next;
     nextTick(() => {
-        el.scrollLeft = offsetX * ratio - cx;
-        el.scrollTop = offsetY * ratio - cy;
+        const after = image.value?.getBoundingClientRect();
+        if (!after) return;
+        el.scrollLeft += after.left + (cx - before.left) * ratio - cx;
+        el.scrollTop += after.top + (cy - before.top) * ratio - cy;
     });
 }
 
 function onPointerDown(event: PointerEvent) {
-    if (event.button !== 0) {
+    suppressClick = false;
+    if (event.button !== 0 || scale.value <= 1) {
         return;
     }
     const el = stage.value;
@@ -301,7 +290,6 @@ function onPointerDown(event: PointerEvent) {
         top: el.scrollTop,
         moved: false,
     };
-    el.setPointerCapture?.(event.pointerId);
 }
 
 function onPointerMove(event: PointerEvent) {
@@ -314,7 +302,8 @@ function onPointerMove(event: PointerEvent) {
     }
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 4) {
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 4) {
+        el.setPointerCapture?.(event.pointerId);
         drag.moved = true;
     }
     el.scrollLeft = drag.left - dx;

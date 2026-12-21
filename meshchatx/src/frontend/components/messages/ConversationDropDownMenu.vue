@@ -20,13 +20,17 @@
                 <MaterialDesignIcon icon-name="notebook-outline" class="size-5" />
                 <span>{{ $t("messages.share_contact") }}</span>
             </DropDownMenuItem>
+            <DropDownMenuItem :disabled="exporting" @click="onExportConversation">
+                <MaterialDesignIcon icon-name="download" class="size-5" />
+                <span>{{ $t("messages.export_chat") }}</span>
+            </DropDownMenuItem>
             <DropDownMenuItem v-if="isMeshChatXAndroid" @click="onShareApk">
                 <MaterialDesignIcon icon-name="share-variant" class="size-5" />
                 <span>{{ $t("messages.share_apk") }}</span>
             </DropDownMenuItem>
             <DropDownMenuItem
                 data-testid="path-finder-quick"
-                :class="{ 'opacity-40 pointer-events-none': pathfinderInProgress }"
+                :disabled="pathfinderInProgress"
                 @click="$emit('path-finder-quick')"
             >
                 <MaterialDesignIcon icon-name="flash" class="size-5" />
@@ -34,7 +38,7 @@
             </DropDownMenuItem>
             <DropDownMenuItem
                 data-testid="path-finder-force"
-                :class="{ 'opacity-40 pointer-events-none': pathfinderInProgress }"
+                :disabled="pathfinderInProgress"
                 @click="$emit('path-finder-force')"
             >
                 <MaterialDesignIcon icon-name="map-marker-radius" class="size-5" />
@@ -42,7 +46,7 @@
             </DropDownMenuItem>
             <DropDownMenuItem
                 data-testid="path-finder-drop"
-                :class="{ 'opacity-40 pointer-events-none': pathfinderInProgress }"
+                :disabled="pathfinderInProgress"
                 @click="$emit('path-finder-drop')"
             >
                 <MaterialDesignIcon icon-name="reload-alert" class="size-5" />
@@ -121,6 +125,10 @@
                     <MaterialDesignIcon icon-name="notebook-outline" class="size-5" />
                     <span>{{ $t("messages.share_contact") }}</span>
                 </DropDownMenuItem>
+                <DropDownMenuItem :disabled="exporting" @click="onExportConversation">
+                    <MaterialDesignIcon icon-name="download" class="size-5" />
+                    <span>{{ $t("messages.export_chat") }}</span>
+                </DropDownMenuItem>
                 <DropDownMenuItem v-if="isMeshChatXAndroid" :title="$t('messages.share_apk')" @click="onShareApk">
                     <MaterialDesignIcon icon-name="share-variant" class="size-5" />
                     <span>{{ $t("messages.share_apk") }}</span>
@@ -188,6 +196,7 @@ import GlobalEmitter from "../../js/GlobalEmitter";
 import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import * as pingApi from "../../js/api/ping.js";
 import ToastUtils from "../../js/ToastUtils";
+import { exportConversation } from "../../js/messages/exportConversation";
 import AndroidBridge from "../../js/rnode/AndroidBridge.js";
 import { isRetryableHttpError } from "../../js/httpRetry.js";
 import { isIdentityHttpReady, runWhenIdentityHttpReady } from "../../js/identityHttpReady.js";
@@ -234,6 +243,7 @@ const configStore = useConfigStore();
 
 const contact = ref(null);
 const pingInFlight = ref(false);
+const exporting = ref(false);
 let stopContactReadyWatch = null;
 
 const isBlocked = computed(() => {
@@ -357,6 +367,21 @@ async function onUnblockDestination() {
     } catch (e) {
         DialogUtils.alert(t("banishment.failed_lift_banishment"));
         console.log(e);
+    }
+}
+
+async function onExportConversation() {
+    if (exporting.value) return;
+    exporting.value = true;
+    const key = `export-chat-${props.peer.destination_hash}`;
+    ToastUtils.loading(t("messages.exporting_chat"), 0, key);
+    try {
+        await exportConversation(props.peer);
+    } catch {
+        ToastUtils.error(t("messages.export_chat_failed"));
+    } finally {
+        ToastUtils.dismiss(key);
+        exporting.value = false;
     }
 }
 

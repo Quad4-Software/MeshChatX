@@ -13,6 +13,21 @@ function mountViewer(props = {}) {
 }
 
 describe("ConversationImageModal", () => {
+    it("fits a portrait image into the space below the toolbar and resets zoom on navigation", async () => {
+        const wrapper = mountViewer();
+        const stage = wrapper.get("[data-testid='image-viewer-stage']").element;
+        Object.defineProperties(stage, { clientWidth: { value: 800 }, clientHeight: { value: 400 } });
+        const image = wrapper.get("img");
+        Object.defineProperties(image.element, { naturalWidth: { value: 600 }, naturalHeight: { value: 1200 } });
+        await image.trigger("load");
+        expect(image.element.style.width).toBe("200px");
+        await wrapper.get("[data-testid='image-viewer-zoom-in']").trigger("click");
+        expect(image.element.style.width).toBe("250px");
+        await wrapper.setProps({ url: "next.png" });
+        await image.trigger("load");
+        expect(image.element.style.width).toBe("200px");
+    });
+
     it("keeps close, save and zoom controls in the viewport", () => {
         const wrapper = mountViewer();
         const close = wrapper.get("[data-testid='image-viewer-close']");
