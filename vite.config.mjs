@@ -377,8 +377,8 @@ export default defineConfig(({ command }) => {
             meshchatxServiceWorkerPlugin({ buildId: appBuildTimeIso }),
         ],
 
-        css: {
-            devSourcemap: true,
+        dev: {
+            sourcemap: { css: true },
         },
 
         server: {

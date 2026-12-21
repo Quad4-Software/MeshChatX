@@ -46,7 +46,7 @@ describe("vite-dx Vue DevTools gate", () => {
         expect(vite).toContain("isVueDevToolsEnabled({ command })");
         expect(vite).toContain('__VUE_PROD_DEVTOOLS__: "false"');
         expect(vite).toContain("sourcemap: false");
-        expect(vite).toContain("devSourcemap: true");
+        expect(vite).toMatch(/dev:\s*\{\s*sourcemap:\s*\{\s*css: true/);
         expect(vite).toContain('host: "127.0.0.1"');
         expect(vite).toContain("strictPort: true");
         expect(vite).toContain("clearScreen: false");

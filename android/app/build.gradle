@@ -438,7 +438,7 @@ chaquopy {
             }
             options "--find-links", vendorWheelDir.absolutePath
             install "packaging>=26.4"
-            install "aiohttp==3.14.5"
+            install "aiohttp==3.14.3"
             if (!rnsPatchedWheel.exists()) {
                 throw new org.gradle.api.GradleException("Missing patched RNS wheel at ${rnsPatchedWheel}")
             }

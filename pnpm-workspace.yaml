@@ -31,7 +31,7 @@ overrides:
     brace-expansion: ">=5.0.9"
     browserslist: ">=4.16.5"
     cross-spawn: ">=7.1.1"
-    "minimatch@>=11.0.6": ">=11.0.12"
+    "minimatch@>=11.0.6": "^11.0.13"
     debug: ">=4.3.1"
     "@babel/core": ">=7.29.6 <8"
     "@babel/traverse": ">=7.29.6 <8"
@@ -49,7 +49,7 @@ overrides:
     js-yaml: ">=5.2.2"
     lodash: ">=4.17.24"
     micromatch: ">=4.0.8"
-    minimatch: ">=11.0.12"
+    minimatch: "^11.0.13"
     minimist: ">=1.2.8"
     fast-uri: ">=4.2.3"
     fflate: ">=0.8.3"
@@ -99,6 +99,23 @@ minimumReleaseAgeExclude:
     - "@rolldown/binding-win32-x64-msvc@1.5.0"
     - rolldown@1.5.0
     - vite@8.4.4
+    - "@pnpm/exe.android-arm64@12.30.1"
+    - "@pnpm/exe.android-x64@12.30.1"
+    - "@pnpm/exe.darwin-arm64@12.30.1"
+    - "@pnpm/exe.darwin-x64@12.30.1"
+    - "@pnpm/exe.freebsd-x64@12.30.1"
+    - "@pnpm/exe.linux-arm64-musl@12.30.1"
+    - "@pnpm/exe.linux-arm64@12.30.1"
+    - "@pnpm/exe.linux-loong64@12.30.1"
+    - "@pnpm/exe.linux-ppc64@12.30.1"
+    - "@pnpm/exe.linux-riscv64@12.30.1"
+    - "@pnpm/exe.linux-s390x@12.30.1"
+    - "@pnpm/exe.linux-x64-musl@12.30.1"
+    - "@pnpm/exe.linux-x64@12.30.1"
+    - "@pnpm/exe.netbsd-x64@12.30.1"
+    - "@pnpm/exe.win32-arm64@12.30.1"
+    - "@pnpm/exe.win32-x64@12.30.1"
+    - pnpm@12.30.1
 
 peerDependencyRules:
     allowedVersions:
@@ -106,5 +123,5 @@ peerDependencyRules:
         vis-network>uuid: ">=14.0.0"
 patchedDependencies:
     "@maplibre/maplibre-gl-style-spec@26.7.0": patches/@maplibre__maplibre-gl-style-spec@26.7.0.patch
-    ol-mapbox-style@13.10.0: patches/ol-mapbox-style@13.10.0.patch
+    ol-mapbox-style@13.11.0: patches/ol-mapbox-style@13.11.0.patch
     ol@10.11.0: patches/ol@10.11.0.patch
