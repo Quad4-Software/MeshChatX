@@ -1,24 +1,22 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # Chainguard/Wolfi MeshChatX image (hardened tags).
 # Glibc LXST wheels as published. Musl filterlib bake is skipped.
 # Runtime uses opus (not Alpine opusfile). Voicemail without espeak-ng is optional.
 
 ARG NODE_IMAGE=cgr.dev/chainguard/node:latest-dev
-ARG NODE_HASH=sha256:93392e072927d7aa481d63dea2c8cafb33363806b5f4eee119d589483250b1f6
+ARG NODE_HASH=sha256:e8014aed480534a791f45851838cdf4ce39ddcf0e01b2b3b34ed6a442dc0e1af
 ARG PYTHON_BUILD_IMAGE=cgr.dev/chainguard/python:latest-dev
-ARG PYTHON_BUILD_HASH=sha256:be3186ca62d4036a6cdcecb13150314783c36655b14579d96edb30c930d8c0cf
+ARG PYTHON_BUILD_HASH=sha256:db6cb493d69285a0f262ada9c15f64374b82ccd9506752384dd5a74c8b704abe
 ARG PYTHON_RUNTIME_IMAGE=cgr.dev/chainguard/python:latest-dev
-ARG PYTHON_RUNTIME_HASH=sha256:be3186ca62d4036a6cdcecb13150314783c36655b14579d96edb30c930d8c0cf
+ARG PYTHON_RUNTIME_HASH=sha256:db6cb493d69285a0f262ada9c15f64374b82ccd9506752384dd5a74c8b704abe
 
 FROM --platform=linux/amd64 ${NODE_IMAGE}@${NODE_HASH} AS build-frontend
 USER root
 WORKDIR /src
 ARG TINYGO_VERSION=0.45.0
-RUN apk add --no-cache git python3 go \
-    && wget -qO /tmp/tinygo.tar.gz "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo${TINYGO_VERSION}.linux-amd64.tar.gz" \
-    && tar -C /usr/local -xzf /tmp/tinygo.tar.gz \
-    && rm /tmp/tinygo.tar.gz \
-    && /usr/local/tinygo/bin/tinygo version
+COPY scripts/ci/setup-tinygo.sh /tmp/ci/
+RUN apk add --no-cache curl git python3 go \
+    && sh /tmp/ci/setup-tinygo.sh "${TINYGO_VERSION}"
 ENV PATH="/usr/local/tinygo/bin:${PATH}"
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml vite.config.mjs ./
 COPY brand.json ./
@@ -39,6 +37,7 @@ COPY scripts/ensure-micron-parser-package.js scripts/ensure-micron-parser-packag
 COPY scripts/sync-meshchatx-docs.js scripts/sync-meshchatx-docs.js
 COPY scripts/sync-desktop-bridge.mjs scripts/sync-desktop-bridge.mjs
 COPY desktop/shell/loading.html desktop/shell/loading.html
+COPY desktop/shell/close-dialog.html desktop/shell/close-dialog.html
 COPY desktop/shell/crash.html desktop/shell/crash.html
 COPY desktop/shell/desktop-bridge.js desktop/shell/desktop-bridge.js
 COPY desktop/shell/assets/css/desktop-shell.src.css desktop/shell/assets/css/desktop-shell.src.css
@@ -64,7 +63,7 @@ COPY scripts/docker/builder-apk-chainguard.sh scripts/docker/builder-apk-chaingu
 COPY scripts/ci/github-install-uv.sh scripts/ci/priv.sh /tmp/ci/
 RUN sh scripts/docker/builder-apk-chainguard.sh \
     && apk add --no-cache curl ca-certificates \
-    && UV_VERSION=0.13.15 sh /tmp/ci/github-install-uv.sh \
+    && UV_VERSION=0.14.0 sh /tmp/ci/github-install-uv.sh \
     && rm -rf /tmp/ci
 RUN uv venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"

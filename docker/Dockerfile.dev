@@ -6,11 +6,11 @@
 # Inside: task lint / task test:backend / task test:frontend work without
 # touching PyPI or npm because uv and pnpm caches are pre-populated.
 
-FROM python:3.15.1-bookworm@sha256:2734c1683bd937b316f31b18972026302f155f0ffd932b329811d2e3a8450775
+FROM python:3.15.3-bookworm@sha256:24821a1f4b9c4e486aa3f4229dee2c509587aa71e52141ed8bb7aca96f83ab14
 
-ARG NODE_VERSION=26.15.0
-ARG UV_VERSION=0.13.15
-ARG PNPM_VERSION=12.29.0
+ARG NODE_VERSION=26.15.1
+ARG UV_VERSION=0.14.0
+ARG PNPM_VERSION=12.30.1
 ARG TASK_VERSION=3.55.0
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -22,8 +22,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Node.js from the official tarball.
-ARG NODE_SHA256_X64=8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
-ARG NODE_SHA256_ARM64=9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af
+ARG NODE_SHA256_X64=382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
+ARG NODE_SHA256_ARM64=47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420
 RUN arch="$(dpkg --print-architecture)" \
     && case "$arch" in \
         amd64) node_arch=x64; node_sha="${NODE_SHA256_X64}" ;; \
@@ -34,28 +34,21 @@ RUN arch="$(dpkg --print-architecture)" \
     && echo "${node_sha}  /tmp/node.tar.xz" | sha256sum -c - \
     && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
     && rm /tmp/node.tar.xz \
-    && npm install -g "pnpm@${PNPM_VERSION}"
+    && npm install -g --ignore-scripts "pnpm@${PNPM_VERSION}"
 
-# uv from pinned GitHub release.
-RUN arch="$(uname -m)" \
-    && curl -fsSL "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${arch}-unknown-linux-gnu.tar.gz" -o /tmp/uv.tgz \
-    && tar -xzf /tmp/uv.tgz -C /usr/local/bin --strip-components=1 \
-    && rm /tmp/uv.tgz
-
-# go-task via the repo's checksum-verified installer.
-COPY scripts/ci/setup-task.sh scripts/ci/priv.sh /tmp/ci/
-RUN sh /tmp/ci/setup-task.sh "${TASK_VERSION}"
+COPY scripts/ci/github-install-uv.sh scripts/ci/setup-task.sh scripts/ci/priv.sh /tmp/ci/
+RUN bash /tmp/ci/github-install-uv.sh && sh /tmp/ci/setup-task.sh "${TASK_VERSION}"
 
 WORKDIR /src
 
 # Warm dependency caches with the locked graphs. Sources are copied
 # separately so these layers survive code edits.
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --group dev || true
+RUN uv sync --frozen --group dev --no-install-project
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches ./patches
-RUN pnpm install --frozen-lockfile || true
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # Whole tree for bake steps that need it (integrity manifests, wasm packs).
 COPY . .

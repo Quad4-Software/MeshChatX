@@ -17,20 +17,20 @@
 
 - name: Pull meshchatx image
   containers.podman.podman_image:
-      name: "{{ meshchatx_image }}:{{ meshchatx_version }}"
+      name: "{{ meshchatx_image_ref }}"
       pull: true
   when: ansible_facts.packages.podman is defined
 
 - name: Pull meshchatx image (docker)
   community.docker.docker_image:
-      name: "{{ meshchatx_image }}:{{ meshchatx_version }}"
+      name: "{{ meshchatx_image_ref }}"
       source: pull
   when: ansible_facts.packages.podman is not defined
 
 - name: Run meshchatx container
   containers.podman.podman_container:
       name: "{{ meshchatx_container_name }}"
-      image: "{{ meshchatx_image }}:{{ meshchatx_version }}"
+      image: "{{ meshchatx_image_ref }}"
       state: started
       restart_policy: unless-stopped
       read_only: true
@@ -53,7 +53,7 @@
 - name: Run meshchatx container (docker)
   community.docker.docker_container:
       name: "{{ meshchatx_container_name }}"
-      image: "{{ meshchatx_image }}:{{ meshchatx_version }}"
+      image: "{{ meshchatx_image_ref }}"
       state: started
       restart_policy: unless-stopped
       read_only: true

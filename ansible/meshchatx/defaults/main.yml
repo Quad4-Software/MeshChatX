@@ -1,8 +1,12 @@
 ---
 # MeshChatX Ansible role defaults.
 
-meshchatx_version: "latest"
+meshchatx_version: "4.13.0"
 meshchatx_image: "quad4io/meshchatx"
+meshchatx_image_ref: >-
+    {{ meshchatx_image ~ ('@sha256:46a444f44cd42460133a4e4960698126f0e12cbec8c663f51dbfffc21a387cad'
+    if meshchatx_image == 'quad4io/meshchatx' and meshchatx_version == '4.13.0'
+    else ':' ~ meshchatx_version) }}
 meshchatx_container_name: "reticulum-meshchatx"
 meshchatx_port: 8000
 meshchatx_bind: "127.0.0.1"

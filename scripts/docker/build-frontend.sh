@@ -12,9 +12,9 @@ export GOTMPDIR="${GOTMPDIR:-/tmp/go-tmp}"
 # bundled in the pinned node image cannot shim. Install through npm so the
 # platform-correct @pnpm/exe package is resolved.
 DEFAULT_PNPM="$(node -p 'require("./package.json").packageManager.split("@").pop()' 2>/dev/null || true)"
-PNPM_VERSION="${MESHCHATX_PNPM_VERSION:-${DEFAULT_PNPM:-12.29.0}}"
+PNPM_VERSION="${MESHCHATX_PNPM_VERSION:-${DEFAULT_PNPM:-12.30.1}}"
 
-npm install -g "pnpm@${PNPM_VERSION}"
+npm install -g --ignore-scripts "pnpm@${PNPM_VERSION}"
 pnpm config set verify-store-integrity true
 pnpm install --frozen-lockfile
 node scripts/ensure-micron-parser-package.js

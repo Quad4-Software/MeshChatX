@@ -3,10 +3,10 @@
 # VARIANT=standard|extra (extra adds i2pd with SAM and an I2P HTTP site tunnel, plus yggdrasil).
 # LXST musl filterlib bake runs in scripts/docker/prepare-venv.sh.
 
-ARG NODE_IMAGE=node:24-alpine
-ARG NODE_HASH=sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
-ARG PYTHON_IMAGE=python:3.15.1-alpine3.24
-ARG PYTHON_HASH=sha256:54448f67d7c31c39e5cdd3ea2d6382395ce142806c284425f8e897d78a0465b3
+ARG NODE_IMAGE=node:26.15.1-alpine
+ARG NODE_HASH=sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+ARG PYTHON_IMAGE=python:3.15.3-alpine3.24
+ARG PYTHON_HASH=sha256:8dd93c7c85ffa0a934cdbc771f47a0ed90866abb0a0a06ecc3a158764db1d9f1
 ARG VARIANT=standard
 ARG OCI_DESCRIPTION="MeshChatX is an all-in-one Reticulum client."
 ARG OCI_LICENSES="MIT AND 0BSD"
@@ -14,11 +14,9 @@ ARG OCI_LICENSES="MIT AND 0BSD"
 FROM --platform=linux/amd64 ${NODE_IMAGE}@${NODE_HASH} AS build-frontend
 WORKDIR /src
 ARG TINYGO_VERSION=0.45.0
-RUN apk add --no-cache git python3 go gcompat \
-    && wget -qO /tmp/tinygo.tar.gz "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo${TINYGO_VERSION}.linux-amd64.tar.gz" \
-    && tar -C /usr/local -xzf /tmp/tinygo.tar.gz \
-    && rm /tmp/tinygo.tar.gz \
-    && /usr/local/tinygo/bin/tinygo version
+COPY scripts/ci/setup-tinygo.sh /tmp/ci/
+RUN apk add --no-cache curl git python3 go gcompat \
+    && sh /tmp/ci/setup-tinygo.sh "${TINYGO_VERSION}"
 ENV PATH="/usr/local/tinygo/bin:${PATH}"
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml vite.config.mjs ./
 COPY brand.json ./
@@ -39,6 +37,7 @@ COPY scripts/ensure-micron-parser-package.js scripts/ensure-micron-parser-packag
 COPY scripts/sync-meshchatx-docs.js scripts/sync-meshchatx-docs.js
 COPY scripts/sync-desktop-bridge.mjs scripts/sync-desktop-bridge.mjs
 COPY desktop/shell/loading.html desktop/shell/loading.html
+COPY desktop/shell/close-dialog.html desktop/shell/close-dialog.html
 COPY desktop/shell/crash.html desktop/shell/crash.html
 COPY desktop/shell/desktop-bridge.js desktop/shell/desktop-bridge.js
 COPY desktop/shell/assets/css/desktop-shell.src.css desktop/shell/assets/css/desktop-shell.src.css
@@ -62,7 +61,7 @@ WORKDIR /build
 COPY scripts/docker/builder-apk-alpine.sh scripts/docker/builder-apk-alpine.sh
 COPY scripts/ci/github-install-uv.sh scripts/ci/priv.sh /tmp/ci/
 RUN sh scripts/docker/builder-apk-alpine.sh \
-    && UV_VERSION=0.13.15 sh /tmp/ci/github-install-uv.sh \
+    && UV_VERSION=0.14.0 sh /tmp/ci/github-install-uv.sh \
     && rm -rf /tmp/ci
 RUN uv venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
