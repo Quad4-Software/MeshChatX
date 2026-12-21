@@ -285,6 +285,54 @@ describe("MessagesPage.vue", () => {
         vi.useRealTimers();
     });
 
+    it("continues past filtered pages using the database offset", async () => {
+        const wrapper = mountMessagesPage();
+        await flushPromises();
+        wrapper.vm.pageSize = 2;
+        const offsets = [];
+        axiosMock.get.mockImplementation(async (url, { params } = {}) => {
+            if (url !== "/api/v1/lxmf/conversations") return { data: {} };
+            offsets.push(params.offset);
+            const peers = { 0: [], 2: ["a"], 4: ["b"], 6: ["c"] }[params.offset];
+            return {
+                data: {
+                    conversations: peers.map((destination_hash) => ({ destination_hash })),
+                    next_offset: params.offset === 6 ? null : params.offset + 2,
+                },
+            };
+        });
+        await wrapper.vm.getConversations();
+        expect(offsets).toEqual([0, 2, 4]);
+        expect(wrapper.vm.hasMoreConversations).toBe(true);
+        await wrapper.vm.getConversations(true);
+        expect(offsets).toEqual([0, 2, 4, 6]);
+        expect(wrapper.vm.conversations.map((c) => c.destination_hash)).toEqual(["a", "b", "c"]);
+        expect(wrapper.vm.hasMoreConversations).toBe(false);
+        wrapper.unmount();
+    });
+
+    it("discards late responses and merges overlapping conversation pages by peer", async () => {
+        const wrapper = mountMessagesPage();
+        await flushPromises();
+        const pending = [];
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/lxmf/conversations") return new Promise((resolve) => pending.push(resolve));
+            return Promise.resolve({ data: {} });
+        });
+        const stale = wrapper.vm.getConversations();
+        const current = wrapper.vm.getConversations();
+        pending[1]({ data: { conversations: [{ destination_hash: "current" }] } });
+        await current;
+        pending[0]({ data: { conversations: [{ destination_hash: "stale" }] } });
+        await stale;
+        expect(wrapper.vm.conversations.map((c) => c.destination_hash)).toEqual(["current"]);
+        const more = wrapper.vm.getConversations(true);
+        pending[2]({ data: { conversations: [{ destination_hash: "current" }, { destination_hash: "older" }] } });
+        await more;
+        expect(wrapper.vm.conversations.map((c) => c.destination_hash)).toEqual(["current", "older"]);
+        wrapper.unmount();
+    });
+
     it("does not prematurely clear isLoadingConversations when a superseded request aborts", async () => {
         vi.useFakeTimers();
         axiosMock.isCancel = vi.fn((e) => e?.isCancelled === true);

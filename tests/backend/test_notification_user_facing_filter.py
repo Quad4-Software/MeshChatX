@@ -859,6 +859,23 @@ class TestNotificationsMarkReadSync:
         assert after["unread_count"] == 0
         assert after["notifications"] == []
 
+    async def test_conversation_cursor_counts_hidden_rows(self, bell_app):
+        peers = [f"{i:032x}" for i in range(1, 6)]
+        for peer in peers:
+            bell_app.database.messages.upsert_lxmf_message(
+                _mk_message(msg_hash=peer, peer_hash=peer, content="hello"),
+            )
+        bell_app._lxmf_sieve_hides_peer = lambda peer, **kwargs: peer in peers[-2:]
+        path = "/api/v1/lxmf/conversations"
+        first = await self._get(bell_app, path=path, limit=3)
+        assert [c["destination_hash"] for c in first["conversations"]] == [peers[2]]
+        assert first["next_offset"] == 3
+        second = await self._get(
+            bell_app, path=path, limit=3, offset=first["next_offset"]
+        )
+        assert [c["destination_hash"] for c in second["conversations"]] == peers[1::-1]
+        assert second["next_offset"] is None
+
     async def test_conversation_list_and_bell_agree_after_mark_read(self, bell_app):
         bell_app.database.messages.upsert_lxmf_message(
             _mk_message(

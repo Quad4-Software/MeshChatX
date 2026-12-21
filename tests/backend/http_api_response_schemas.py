@@ -362,8 +362,11 @@ PATH_TABLE_SCHEMA: dict = {
 
 LXMF_CONVERSATIONS_SCHEMA: dict = {
     "type": "object",
-    "required": ["conversations"],
-    "properties": {"conversations": _ARRAY},
+    "required": ["conversations", "next_offset"],
+    "properties": {
+        "conversations": _ARRAY,
+        "next_offset": {"type": ["integer", "null"], "minimum": 0},
+    },
     "additionalProperties": True,
 }
 

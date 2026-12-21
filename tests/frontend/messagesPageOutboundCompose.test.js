@@ -112,6 +112,16 @@ describe("MessagesPage outbound compose reference", () => {
         expect(wrapper.vm.conversations[0].latest_message_created_at).toBeGreaterThan(1);
     });
 
+    it("updates the attachment indicator when the latest message changes", async () => {
+        const wrapper = mountPage();
+        await flushPromises();
+        wrapper.vm.onOutboundComposeEnqueued({ peerHash: PEER, fields: { image: { type: "png" } } });
+        expect(wrapper.vm.conversations[0].has_attachments).toBe(true);
+        wrapper.vm.onOutboundComposeEnqueued({ peerHash: PEER, previewText: "plain text" });
+        expect(wrapper.vm.conversations[0].has_attachments).toBe(false);
+        wrapper.unmount();
+    });
+
     it("onOutboundComposeEnqueued ignores empty peerHash (must not create orphan row)", () => {
         const wrapper = mountPage();
         wrapper.vm.onOutboundComposeEnqueued({ peerHash: "", previewText: "x" });

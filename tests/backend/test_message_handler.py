@@ -80,7 +80,7 @@ class TestMessageHandler(unittest.TestCase):
         self.db.provider.fetchall.return_value = []
         self.handler.get_conversations("local", filter_failed=True)
         args, _ = self.db.provider.fetchall.call_args
-        self.assertIn("s.state = 'failed'", args[0])
+        self.assertIn("s.failed_count > 0", args[0])
 
     def test_search_messages(self):
         self.db.provider.fetchall.return_value = [

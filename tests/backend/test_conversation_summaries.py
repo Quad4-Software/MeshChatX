@@ -100,6 +100,8 @@ class TestConversationSummaries(unittest.TestCase):
         )
         self.assertEqual(summary["failed_count"], 1)
         self.assertEqual(summary["state"], "delivered")
+        filtered = self.handler.get_conversations("local", filter_failed=True)
+        self.assertEqual([row["peer_hash"] for row in filtered], [peer])
 
         self.db.messages.update_lxmf_message_state(
             second["hash"],
@@ -114,6 +116,23 @@ class TestConversationSummaries(unittest.TestCase):
         )
         self.assertEqual(summary["failed_count"], 2)
         self.assertEqual(summary["state"], "failed")
+
+    def test_restart_sweep_refreshes_outbound_and_incoming_summaries(self):
+        outgoing, incoming = secrets.token_hex(16), secrets.token_hex(16)
+        self.db.messages.upsert_lxmf_message(
+            _message(outgoing, 0, is_incoming=0, state="sending"),
+        )
+        self.db.messages.upsert_lxmf_message(_message(incoming, 0, state="failed"))
+        self.db.messages.mark_stuck_messages_as_failed()
+        rows = self.handler.get_conversations("local", filter_failed=True)
+        self.assertEqual([row["peer_hash"] for row in rows], [outgoing])
+        self.assertEqual(rows[0]["failed_count"], 1)
+        self.assertEqual(rows[0]["state"], "failed")
+        repaired = self.db.provider.fetchone(
+            "SELECT state, failed_count FROM lxmf_conversation_summaries WHERE peer_hash = ?",
+            (incoming,),
+        )
+        self.assertEqual(repaired, {"state": "delivered", "failed_count": 0})
 
     def test_delete_last_message_removes_summary(self):
         peer = secrets.token_hex(16)
@@ -203,6 +222,19 @@ class TestConversationSummaries(unittest.TestCase):
         rows = self.handler.get_conversations("local", search="needle")
         hashes = {dict(r)["peer_hash"] for r in rows}
         self.assertIn(peer, hashes)
+
+    def test_folder_id_is_not_the_mapping_row_id(self):
+        peer = secrets.token_hex(16)
+        self.db.messages.upsert_lxmf_message(_message(peer, 0))
+        self.db.messages.create_folder("First")
+        self.db.messages.create_folder("Second")
+        folder = self.db.provider.fetchone(
+            "SELECT id FROM lxmf_folders WHERE name = 'Second'",
+        )
+        self.db.messages.move_conversations_to_folder([peer], folder["id"])
+        rows = self.handler.get_conversations("local", folder_id=folder["id"])
+        self.assertEqual(rows[0]["folder_id"], folder["id"])
+        self.assertEqual(rows[0]["folder_name"], "Second")
 
     def test_filter_failed_and_unread(self):
         failed_peer = secrets.token_hex(16)

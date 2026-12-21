@@ -172,6 +172,46 @@ describe("conversation incremental load smoke", () => {
         }
     });
 
+    it("catches up across multiple pages after reconnecting", async () => {
+        let newest = 50;
+        const cursors = [];
+        axiosMock.get.mockImplementation(async (url, { params } = {}) => {
+            if (!url.includes("/lxmf-messages/conversation/")) return { data: {} };
+            cursors.push(params.after_id);
+            const start = (params.after_id ?? newest + 1) - 1;
+            return { data: { lxmf_messages: Array.from({ length: params.count }, (_, i) => lxmfRow(start - i)) } };
+        });
+        const wrapper = mountViewer();
+        await flushPromises();
+        newest = 160;
+        cursors.length = 0;
+        await wrapper.vm.softResyncOpenConversation();
+        expect(cursors).toEqual([undefined, 111, 61]);
+        expect(wrapper.vm.chatItems.map((item) => item.lxmf_message.id)).toEqual(
+            Array.from({ length: newest }, (_, i) => i + 1)
+        );
+    });
+
+    it("retries the same older page after a transient error", async () => {
+        const page = Array.from({ length: 50 }, (_, i) => lxmfRow(51 - i));
+        const history = vi
+            .fn()
+            .mockResolvedValueOnce({ data: { lxmf_messages: page } })
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce({ data: { lxmf_messages: [lxmfRow(1)] } });
+        axiosMock.get.mockImplementation(async (url, { params } = {}) =>
+            url.includes("/lxmf-messages/conversation/") ? history(params.after_id) : { data: {} }
+        );
+        const wrapper = mountViewer();
+        await flushPromises();
+        await wrapper.vm.loadPrevious();
+        expect(wrapper.vm.hasMorePrevious).toBe(true);
+        await wrapper.vm.loadPrevious();
+        expect(history.mock.calls.slice(1)).toEqual([[2], [2]]);
+        expect(wrapper.vm.chatItems[0].lxmf_message.id).toBe(1);
+        expect(wrapper.vm.hasMorePrevious).toBe(false);
+    });
+
     it("adversarial: duplicate full page stops further pagination fetches", async () => {
         const duplicatePage = Array.from({ length: CONVERSATION_MESSAGES_PAGE_SIZE }, (_, i) =>
             lxmfRow(100 + i)

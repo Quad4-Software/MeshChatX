@@ -767,7 +767,7 @@ export function useConversationScroll(options = {}) {
                 nextTick(() => _trimChatWindowTail());
             }
 
-            if (pageChatItems.length < pageSize) {
+            if (!Array.isArray(rawList) || rawList.length < pageSize) {
                 hasMorePrevious.value = false;
             } else if (toPrepend.length === 0 && pageChatItems.length > 0) {
                 // API returned a full page but every row was already in the UI (hash dedupe).
@@ -777,7 +777,8 @@ export function useConversationScroll(options = {}) {
 
             autoLoadAudioAttachments(toPrepend);
         } catch {
-            hasMorePrevious.value = false;
+            // A failed request says nothing about whether older messages exist.
+            return;
         } finally {
             loadPreviousInFlight.value = Math.max(0, loadPreviousInFlight.value - 1);
             isLoadingPrevious.value = loadPreviousInFlight.value > 0;
@@ -800,6 +801,7 @@ export function useConversationScroll(options = {}) {
             if (drop <= 0) {
                 return;
             }
+            hasMorePrevious.value = true;
             if (!scrollEl) {
                 chatItems.value.splice(0, drop);
                 _invalidateDisplayGroupsCache();
@@ -1001,24 +1003,40 @@ export function useConversationScroll(options = {}) {
         try {
             const seq = ++lxmfMessagesRequestSequence.value;
             const pageSize = CONVERSATION_MESSAGES_PAGE_SIZE;
-            const response = await lxmfMessagesApi.getConversation(peerHash, {
-                params: {
-                    count: pageSize,
-                    order: "desc",
-                },
-            });
-            if (seq !== lxmfMessagesRequestSequence.value) {
-                return;
+            const tip = selectedPeerChatItems.value.reduce((latest, item) => {
+                const id = item.lxmf_message?.id;
+                return Number.isSafeInteger(id) && id > latest ? id : latest;
+            }, 0);
+            const rawList = [];
+            let afterId;
+            let firstPage;
+            while (true) {
+                const params = { count: pageSize, order: "desc" };
+                if (afterId != null) params.after_id = afterId;
+                const { data } = await lxmfMessagesApi.getConversation(peerHash, { params });
+                if (
+                    seq !== lxmfMessagesRequestSequence.value ||
+                    !_hexEqual(props.selectedPeer?.destination_hash, peerHash)
+                ) {
+                    return;
+                }
+                const rows = data?.lxmf_messages;
+                if (!Array.isArray(rows)) return;
+                firstPage ??= data;
+                rawList.push(...rows);
+                if (rows.length < pageSize) break;
+                if (!tip || rawList.length >= MAX_CHAT_ITEMS) {
+                    hasMorePrevious.value = true;
+                    break;
+                }
+                const cursor = rows.at(-1)?.id;
+                if (!Number.isSafeInteger(cursor) || cursor >= afterId) return;
+                if (cursor <= tip) break;
+                afterId = cursor;
             }
-            if (!_hexEqual(props.selectedPeer?.destination_hash, peerHash)) {
-                return;
-            }
-            // Refresh the warm-start stash so the next open paints the
-            // page we just merged rather than an older snapshot.
-            stashConversationFirstPage(peerHash, response.data);
-            const rawList = response.data?.lxmf_messages;
+            stashConversationFirstPage(peerHash, firstPage);
             const lxmfMessages = mergeLxmfReactionRowsIntoMessages(
-                Array.isArray(rawList) ? rawList : [],
+                rawList,
                 chatItems.value.map((c) => c?.lxmf_message)
             );
             const myHash = (props.myLxmfAddressHash || "").toLowerCase();
@@ -1037,6 +1055,7 @@ export function useConversationScroll(options = {}) {
                     onLxmfMessageUpdated(lxmfMessage);
                     continue;
                 }
+                if (tip && lxmfMessage.id <= tip) continue;
                 const src = (lxmfMessage.source_hash || "").toLowerCase();
                 const isOutbound = myHash !== "" && myHash === src;
                 if (isOutbound) {

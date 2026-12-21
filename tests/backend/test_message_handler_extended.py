@@ -101,7 +101,7 @@ def test_get_conversations_with_filters(mock_db):
     params = args[1]
     # Check if any part of the query matches search or filters
     assert "s.peer_hash" in query
-    assert "s.state = 'failed'" in query
+    assert "s.failed_count > 0" in query
     assert "COALESCE(s.has_image" in query or "has_image" in query
     assert "%test%" in params
 

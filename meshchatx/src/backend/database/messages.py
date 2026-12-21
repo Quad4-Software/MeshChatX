@@ -772,6 +772,8 @@ class MessageDAO:
             self.provider.execute("DELETE FROM lxmf_conversation_read_state")
             self.provider.execute("DELETE FROM lxmf_conversation_summaries")
             self.provider.execute("DELETE FROM notification_viewed_state")
+            self.provider.execute("DELETE FROM lxmf_conversation_pins")
+            self.provider.execute("DELETE FROM lxmf_conversation_folders")
 
     def get_all_lxmf_messages(self, limit=5000, offset=0):
         return self.provider.fetchall(
@@ -1017,38 +1019,32 @@ class MessageDAO:
         return arrival_ts is not None and arrival_ts > last_read_at.timestamp()
 
     def mark_stuck_messages_as_failed(self):
-        # Incoming rows marked failed were already received. Mapping them
-        # to the transient generating state would leave them stuck, since
-        # nothing ever advances an incoming generating row.
-        self.provider.execute(
-            """
-            UPDATE lxmf_messages
-            SET state = 'delivered'
-            WHERE is_incoming = 1 AND state = 'failed'
-            """,
-        )
-
-        # Only outbound messages can get stuck mid-send, as incoming messages are
-        # never failed (we already received them). sent+direct and
-        # sent+opportunistic both mean transmitted-but-unproven. The router
-        # memory holding them is gone after a restart so they can never
-        # advance or be retried. Marking failed risks a duplicate resend of a
-        # message that did arrive, which is the accepted tradeoff so the user
-        # has a recourse instead of a permanently stuck row.
-        self.provider.execute(
-            """
-            UPDATE lxmf_messages
-            SET state = 'failed', updated_at = ?
-            WHERE is_incoming = 0
-            AND (
-                state = 'outbound'
+        """Repair received rows and unproven sends after router state is lost."""
+        affected = """
+            (is_incoming = 1 AND state = 'failed')
+            OR (is_incoming = 0 AND (
+                state IN ('outbound', 'sending', 'generating')
                 OR (state = 'sent' AND method IN ('opportunistic', 'direct'))
-                OR state = 'sending'
-                OR state = 'generating'
+            ))
+        """
+        with self.provider:
+            peers = self.provider.fetchall(
+                "SELECT DISTINCT peer_hash FROM lxmf_messages WHERE " + affected,
             )
-            """,
-            (datetime.now(UTC).isoformat(),),
-        )
+            if not peers:
+                return
+            self.provider.execute(
+                """
+                UPDATE lxmf_messages
+                SET state = CASE WHEN is_incoming = 1 THEN 'delivered' ELSE 'failed' END,
+                    updated_at = CASE WHEN is_incoming = 1 THEN updated_at ELSE ? END
+                WHERE """
+                + affected,
+                (datetime.now(UTC).isoformat(),),
+            )
+            self.refresh_conversation_summaries_for_peers(
+                row["peer_hash"] for row in peers
+            )
 
     def list_duplicate_lxmf_message_hashes_by_content(self) -> list[str]:
         """Hashes of duplicate rows (same peer, direction, and text), excluding the oldest keep.

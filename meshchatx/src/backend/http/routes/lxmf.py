@@ -1213,7 +1213,7 @@ def register_lxmf_routes(routes, app):
 
         try:
             offset = request.query.get("offset")
-            offset = int(offset) if offset is not None else 0
+            offset = max(0, int(offset)) if offset is not None else 0
         except ValueError:
             offset = 0
 
@@ -1359,6 +1359,9 @@ def register_lxmf_routes(routes, app):
             return web.json_response(
                 {
                     "conversations": conversations,
+                    "next_offset": offset + len(db_conversations)
+                    if limit and len(db_conversations) == limit
+                    else None,
                 },
             )
         except Exception as e:

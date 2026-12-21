@@ -119,11 +119,6 @@ class MessageHandler:
         f"({_FIELDS_HAS_IMAGE_SQL} = 1 OR {_FIELDS_HAS_AUDIO_SQL} = 1 "
         f"OR {_FIELDS_HAS_FILES_SQL} = 1)"
     )
-    # Filter path: prefer summary has_* so filter_has_attachments stays cheap.
-    _FILTER_HAS_ATTACHMENTS_SQL = (
-        "(COALESCE(s.has_image, 0) = 1 OR COALESCE(s.has_audio, 0) = 1 "
-        "OR COALESCE(s.has_files, 0) = 1)"
-    )
     # EXISTS match across identity / lxmf / lxst. Do not ORDER BY outer
     # s.peer_hash inside a subquery. SQLite 3.45 (GitHub-hosted Python 3.14)
     # raises no such column s.peer_hash for that pattern.
@@ -223,7 +218,7 @@ class MessageHandler:
                 {self._contact_coalesce_sql("con.name")} as contact_name,
                 i.icon_name, i.foreground_colour, i.background_colour,
                 r.last_read_at,
-                f.id as folder_id,
+                f.folder_id,
                 fn.name as folder_name,
                 COALESCE(s.failed_count, 0) as failed_count,
                 CASE WHEN EXISTS (
@@ -255,10 +250,10 @@ class MessageHandler:
             )
 
         if filter_failed:
-            where_clauses.append("s.state = 'failed'")
+            where_clauses.append("s.failed_count > 0")
 
         if filter_has_attachments:
-            where_clauses.append(self._FILTER_HAS_ATTACHMENTS_SQL)
+            where_clauses.append(self._FIELDS_HAS_ATTACHMENTS_SQL)
 
         if search:
             search = _strip_utf16_surrogates(search) or ""

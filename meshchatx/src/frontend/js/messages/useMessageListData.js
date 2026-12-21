@@ -53,6 +53,7 @@ export function useMessageListData(options = {}) {
 
     let _announcesSilentRefreshInFlight = false;
     let _skipSelectedFolderRestore = false;
+    let nextConversationOffset = null;
 
     async function getLxmfDeliveryAnnounces(append = false) {
         if (!append) {
@@ -91,6 +92,7 @@ export function useMessageListData(options = {}) {
                 signal: myController.signal,
             });
 
+            if (myController.signal.aborted || announcesAbortController.value !== myController) return;
             const newAnnounces = response.data.announces;
 
             totalPeersCount.value = response.data.total_count || 0;
@@ -101,7 +103,7 @@ export function useMessageListData(options = {}) {
 
             hasMoreAnnounces.value = newAnnounces.length === pageSize.value;
         } catch (e) {
-            if (window.api.isCancel?.(e)) return;
+            if (myController?.signal.aborted || window.api?.isCancel?.(e)) return;
             console.log(e);
             if (!append) {
                 // Allow the next tab activation to retry; otherwise a
@@ -127,15 +129,23 @@ export function useMessageListData(options = {}) {
             return;
         }
         _announcesSilentRefreshInFlight = true;
+        const controller = announcesAbortController.value;
+        const search = peersSearchTerm.value;
         try {
             const response = await announcesApi.listAnnounces({
                 params: {
                     aspect: "lxmf.delivery",
                     limit: pageSize.value,
                     offset: 0,
-                    search: peersSearchTerm.value,
+                    search,
                 },
             });
+            if (
+                controller?.signal.aborted ||
+                controller !== announcesAbortController.value ||
+                search !== peersSearchTerm.value
+            )
+                return;
             totalPeersCount.value = response.data.total_count || 0;
             for (const ann of response.data.announces || []) {
                 updatePeerFromAnnounce(ann);
@@ -195,47 +205,49 @@ export function useMessageListData(options = {}) {
                 isLoadingConversations.value = true;
             }
 
-            const offset = append ? conversations.value.length : 0;
-            const response = await lxmfApi.listConversations({
-                params: {
-                    ...buildConversationQueryParams(),
-                    limit: pageSize.value,
-                    offset: offset,
-                },
-                signal: myController.signal,
-            });
-            if (!response) {
-                return;
-            }
-
-            const newConversations = response.data.conversations;
-            if (!append) {
+            const filters = buildConversationQueryParams();
+            const limit = pageSize.value;
+            let offset = append ? (nextConversationOffset ?? conversations.value.length) : 0;
+            const newConversations = [];
+            do {
+                const response = await lxmfApi.listConversations({
+                    params: { ...filters, limit, offset },
+                    signal: myController.signal,
+                });
+                if (!response || myController.signal.aborted || conversationsAbortController.value !== myController) {
+                    return;
+                }
+                const { conversations: rows, next_offset: next } = response.data;
+                newConversations.push(...rows);
+                if (next === undefined) {
+                    offset = rows.length === limit ? offset + rows.length : null;
+                    break;
+                }
+                offset = Number.isSafeInteger(next) && next > offset ? next : null;
+            } while (offset !== null && newConversations.length < limit);
+            nextConversationOffset = offset;
+            hasMoreConversations.value = offset !== null;
+            if (append) {
+                const byHash = new Map(conversations.value.map((row) => [row.destination_hash, row]));
+                for (const row of newConversations) {
+                    const existing = byHash.get(row.destination_hash);
+                    if (existing) Object.assign(existing, row);
+                    else byHash.set(row.destination_hash, row);
+                }
+                conversations.value = Array.from(byHash.values());
+                conversationListSignature.value = buildConversationListSignature(conversations.value);
+            } else {
                 const nextSignature = buildConversationListSignature(newConversations);
                 if (nextSignature === conversationListSignature.value) {
                     hasLoadedConversations.value = true;
-                    hasMoreConversations.value = newConversations.length === pageSize.value;
                     // Open panes can still be unread if mark-as-read raced an earlier fetch.
                     messagesStaticMethodsBridge.dismissUnreadForVisiblePanes();
                     syncOpenPaneIdentity();
                     return;
                 }
-            }
-
-            if (append) {
-                conversations.value = [...conversations.value, ...newConversations];
-                conversationListSignature.value = buildConversationListSignature(conversations.value);
-            } else {
-                const nextSignature = buildConversationListSignature(newConversations);
-                if (nextSignature !== conversationListSignature.value) {
-                    conversationListSignature.value = nextSignature;
-                    if (conversations.value.length === 0) {
-                        conversations.value = newConversations.slice();
-                    } else {
-                        const structureChanged = syncConversationListInPlace(conversations.value, newConversations);
-                        if (!structureChanged) {
-                            conversations.value = conversations.value.slice();
-                        }
-                    }
+                conversationListSignature.value = nextSignature;
+                if (!syncConversationListInPlace(conversations.value, newConversations)) {
+                    conversations.value = conversations.value.slice();
                 }
             }
 
@@ -275,7 +287,6 @@ export function useMessageListData(options = {}) {
             syncOpenPaneIdentity();
 
             hasLoadedConversations.value = true;
-            hasMoreConversations.value = newConversations.length === pageSize.value;
             if (!append) {
                 messagesStaticMethodsBridge.dismissUnreadForVisiblePanes();
             }
@@ -336,86 +347,56 @@ export function useMessageListData(options = {}) {
         if (!payload || !payload.peerHash) {
             return;
         }
-        const peerHash = payload.peerHash;
-        const nowSec = Math.floor(Date.now() / 1000);
-        const stub = {
+        updateOutboundPreview(payload.peerHash, {
             content: payload.previewText || "",
             title: payload.title || "",
             fields: payload.fields || {},
             hash: payload.pendingHash || "",
-            timestamp: nowSec,
+            source_hash: config.value?.lxmf_address_hash,
+            timestamp: Math.floor(Date.now() / 1000),
             is_incoming: false,
-        };
-        const peerDisplay = peerDisplayNameForConversationSidebar(peerHash);
-        const preview = lxmfConversationListPreview(stub, {
-            myLxmfAddressHash: config.value?.lxmf_address_hash || "",
-            peerDisplayName: peerDisplay,
-            t: t,
         });
-        const idx = conversations.value.findIndex((c) => c.destination_hash === peerHash);
-        if (idx !== -1) {
-            const conv = conversations.value[idx];
-            conv.latest_message_preview = preview;
-            conv.latest_message_title = stub.title;
-            conv.latest_message_created_at = nowSec;
-            conv.updated_at = new Date(nowSec * 1000).toISOString();
-        } else {
-            const peer = peers.value[peerHash];
-            conversations.value.unshift({
-                destination_hash: peerHash,
-                display_name: peer?.display_name ?? selectedPeer.value?.display_name ?? "Anonymous Peer",
-                custom_display_name: peer?.custom_display_name ?? selectedPeer.value?.custom_display_name ?? null,
-                contact_image: peer?.contact_image ?? null,
-                lxmf_user_icon: peer?.lxmf_user_icon ?? null,
-                is_unread: false,
-                is_tracking: peer?.is_tracking ?? false,
-                failed_messages_count: 0,
-                has_attachments: false,
-                latest_message_preview: preview,
-                latest_message_title: stub.title,
-                latest_message_created_at: nowSec,
-                updated_at: new Date(nowSec * 1000).toISOString(),
-                is_contact: false,
-            });
-            resolvePeerDisplayName(peerHash);
-        }
     }
 
     function onOutboundMessageCreated(msg) {
-        const peerHash = peerHashFromMessage(msg);
-        const peerDisplay = peerDisplayNameForConversationSidebar(peerHash);
+        updateOutboundPreview(peerHashFromMessage(msg), msg);
+    }
+
+    function updateOutboundPreview(peerHash, msg) {
+        if (!peerHash) return;
         const preview = lxmfConversationListPreview(msg, {
             myLxmfAddressHash: config.value?.lxmf_address_hash || "",
-            peerDisplayName: peerDisplay,
-            t: t,
+            peerDisplayName: peerDisplayNameForConversationSidebar(peerHash),
+            t,
         });
-        const idx = conversations.value.findIndex((c) => c.destination_hash === peerHash);
-        if (idx !== -1) {
-            const conv = conversations.value[idx];
-            conv.latest_message_preview = preview;
-            conv.latest_message_title = msg.title;
-            conv.latest_message_created_at = msg.timestamp;
-            conv.updated_at = new Date(msg.timestamp * 1000).toISOString();
-        } else {
-            const peer = peers.value[peerHash];
-            conversations.value.unshift({
-                destination_hash: peerHash,
-                display_name: peer?.display_name ?? selectedPeer.value?.display_name ?? "Anonymous Peer",
-                custom_display_name: peer?.custom_display_name ?? selectedPeer.value?.custom_display_name ?? null,
-                contact_image: peer?.contact_image ?? null,
-                lxmf_user_icon: peer?.lxmf_user_icon ?? null,
-                is_unread: false,
-                is_tracking: peer?.is_tracking ?? false,
-                failed_messages_count: 0,
-                has_attachments: false,
-                latest_message_preview: preview,
-                latest_message_title: msg.title,
-                latest_message_created_at: msg.timestamp,
-                updated_at: new Date(msg.timestamp * 1000).toISOString(),
-                is_contact: false,
-            });
-            resolvePeerDisplayName(peerHash);
+        const fields = msg.fields;
+        const latest = {
+            latest_message_preview: preview,
+            latest_message_title: msg.title,
+            latest_message_created_at: msg.timestamp,
+            updated_at: new Date(msg.timestamp * 1000).toISOString(),
+            has_attachments: Boolean(fields?.image || fields?.audio || fields?.file_attachments?.length),
+        };
+        const conversation = conversations.value.find((c) => c.destination_hash === peerHash);
+        if (conversation) {
+            Object.assign(conversation, latest);
+            return;
         }
+        const selected = selectedPeer.value?.destination_hash === peerHash ? selectedPeer.value : null;
+        const peer = peers.value[peerHash] ?? selected;
+        conversations.value.unshift({
+            destination_hash: peerHash,
+            display_name: peer?.display_name ?? selected?.display_name ?? "Anonymous Peer",
+            custom_display_name: peer?.custom_display_name ?? selected?.custom_display_name ?? null,
+            contact_image: peer?.contact_image ?? null,
+            lxmf_user_icon: peer?.lxmf_user_icon ?? null,
+            is_unread: false,
+            is_tracking: peer?.is_tracking ?? false,
+            failed_messages_count: 0,
+            is_contact: peer?.is_contact ?? false,
+            ...latest,
+        });
+        resolvePeerDisplayName(peerHash);
     }
 
     function onOutboundMessageStateUpdated(msg) {
