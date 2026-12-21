@@ -6,7 +6,7 @@ set -eu
 # shellcheck source=priv.sh disable=SC1091
 . "$(dirname "$0")/priv.sh"
 
-COSIGN_VERSION="${1:-3.0.6}"
+COSIGN_VERSION="${1:-3.1.7}"
 
 ARCH="$(uname -m)"
 case "$ARCH" in
@@ -32,17 +32,17 @@ _fetch() {
         "$@"
 }
 
-_fetch "$CHECKSUMS_URL" -o "${TMPDIR:-/tmp}/cosign-checksums.txt"
-_fetch "${BASE_URL}/${BINARY}" -o "${TMPDIR:-/tmp}/cosign"
+workdir="$(mktemp -d)"
+trap 'rm -f "$workdir/cosign" "$workdir/checksums" && rmdir "$workdir"' EXIT
+_fetch "$CHECKSUMS_URL" -o "$workdir/checksums"
+_fetch "${BASE_URL}/${BINARY}" -o "$workdir/cosign"
 
-EXPECTED="$(grep "  ${BINARY}\$" ${TMPDIR:-/tmp}/cosign-checksums.txt | awk '{print $1}')"
-ACTUAL="$(cd "${TMPDIR:-/tmp}" && sha256sum cosign | awk '{print $1}')"
+EXPECTED="$(awk -v file="$BINARY" '$2 == file {print $1}' "$workdir/checksums")"
+ACTUAL="$(sha256sum "$workdir/cosign" | awk '{print $1}')"
 if [ -z "$EXPECTED" ] || [ "$EXPECTED" != "$ACTUAL" ]; then
     echo "SHA256 verification failed for ${BINARY}" >&2
-    rm -f ${TMPDIR:-/tmp}/cosign ${TMPDIR:-/tmp}/cosign-checksums.txt
     exit 1
 fi
 
-install_tool ${TMPDIR:-/tmp}/cosign cosign
-rm -f ${TMPDIR:-/tmp}/cosign ${TMPDIR:-/tmp}/cosign-checksums.txt
+install_tool "$workdir/cosign" cosign
 cosign version

@@ -7,8 +7,12 @@
 # downloaded by downstream jobs instead of rebuilding on every runner.
 #
 # Pinned first-party actions (bump tag and SHA together when upgrading):
-#   actions/checkout@v7.0.1            3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1        5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0     cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2   9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2            d8cbb8045d7f43706b9177cceb36c1f91a6644d5
-#   actions/cache@v6.1.0               55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+#   actions/checkout@v7.0.1  3d3c42e5aac5ba805825da76410c181273ba90b1
+#   actions/setup-go@v7.1.0  d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+#   actions/setup-node@v7.2.0  8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+#   actions/upload-artifact@v7.0.2  cf430e030ddbb5b0abf93d22962f4752f3646cd9
+#   actions/download-artifact@v8.0.2  9000827ccba6bdab643e8b6fd33ac0654aef8333
+#   actions/cache@v6.1.0  55cc8345863c7cc4c66a329aec7e433d2d1c52a9
 
 name: CI
 
@@ -103,8 +107,8 @@ env:
     NODE_OPTIONS: --max-old-space-size=8192
     PYTHON_VERSION: "3.15"
     NODE_VERSION: "26"
-    UV_VERSION: "0.13.15"
-    PNPM_VERSION: "12.29.0"
+    UV_VERSION: "0.14.0"
+    PNPM_VERSION: "12.30.1"
     GO_VERSION: "1.27.5"
     TINYGO_VERSION: "0.45.0"
     RNS_REQUIRED_SIGNER: e46112d44649266d71fe2193e00a4710
@@ -112,7 +116,7 @@ env:
 jobs:
     frontend:
         name: Build frontend artifact
-        uses: $/.github/workflows/frontend-build.yml
+        uses: ./.github/workflows/frontend-build.yml
         permissions:
             contents: read
         with:
@@ -155,7 +159,7 @@ jobs:
                   persist-credentials: false
 
             - name: Set up development environment
-              uses: $/.github/actions/setup-dev-environment
+              uses: ./.github/actions/setup-dev-environment
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
@@ -198,7 +202,7 @@ jobs:
                   esac
 
             - name: Verify workspace clean
-              uses: $/.github/actions/verify-workspace-clean
+              uses: ./.github/actions/verify-workspace-clean
 
     visualiser-wasm:
         name: Visualiser WASM (Go)
@@ -208,7 +212,7 @@ jobs:
             contents: read
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -218,14 +222,14 @@ jobs:
                   persist-credentials: false
 
             - name: Set up Go
-              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
               env:
                   TMPDIR: ${{ runner.temp }}
               with:
                   go-version: ${{ env.GO_VERSION }}
 
             - name: Set up Node
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: ${{ env.NODE_VERSION }}
 
@@ -265,7 +269,7 @@ jobs:
             contents: read
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -275,14 +279,14 @@ jobs:
                   persist-credentials: false
 
             - name: Set up Go
-              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
               env:
                   TMPDIR: ${{ runner.temp }}
               with:
                   go-version: ${{ env.GO_VERSION }}
 
             - name: Set up Node
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: ${{ env.NODE_VERSION }}
 
@@ -331,14 +335,14 @@ jobs:
                   persist-credentials: false
 
             - name: Set up development environment
-              uses: $/.github/actions/setup-dev-environment
+              uses: ./.github/actions/setup-dev-environment
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
                   install-node: "false"
 
             - name: Set up Node (backend tests invoke node scripts)
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: ${{ env.NODE_VERSION }}
 
@@ -354,10 +358,10 @@ jobs:
               run: task test:backend
 
             - name: Verify workspace clean
-              uses: $/.github/actions/verify-workspace-clean
+              uses: ./.github/actions/verify-workspace-clean
 
             - name: Upload shard coverage data
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: backend-coverage-shard-${{ matrix.shard }}
                   path: temp-tests/coverage/
@@ -380,14 +384,14 @@ jobs:
                   fetch-depth: 0
 
             - name: Set up development environment
-              uses: $/.github/actions/setup-dev-environment
+              uses: ./.github/actions/setup-dev-environment
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
                   install-node: "false"
 
             - name: Download shard coverage data
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   pattern: backend-coverage-shard-*
                   path: temp-tests/coverage
@@ -425,14 +429,14 @@ jobs:
                   persist-credentials: false
 
             - name: Set up development environment
-              uses: $/.github/actions/setup-dev-environment
+              uses: ./.github/actions/setup-dev-environment
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
                   install-node: "false"
 
             - name: Audit workflow files
-              run: uvx zizmor@1.30.1 --min-severity medium --format plain .github/workflows/
+              run: uvx zizmor@1.33.1 --min-severity medium --format plain .github/workflows/
 
     quarantined-tests:
         name: Quarantined backend tests (non-gating)
@@ -449,7 +453,7 @@ jobs:
                   persist-credentials: false
 
             - name: Set up development environment
-              uses: $/.github/actions/setup-dev-environment
+              uses: ./.github/actions/setup-dev-environment
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
@@ -482,7 +486,7 @@ jobs:
                   persist-credentials: false
 
             - name: Set up development environment
-              uses: $/.github/actions/setup-dev-environment
+              uses: ./.github/actions/setup-dev-environment
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
@@ -492,7 +496,7 @@ jobs:
               run: task test:lxmf:live
 
             - name: Verify workspace clean
-              uses: $/.github/actions/verify-workspace-clean
+              uses: ./.github/actions/verify-workspace-clean
 
     build-check:
         name: Linux build check
@@ -506,7 +510,7 @@ jobs:
             MESHCHATX_FRONTEND_PREBUILT: "1"
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -521,7 +525,7 @@ jobs:
               run: bash scripts/ci/verify-package-contents-smoke.sh
 
             - name: Set up development environment
-              uses: $/.github/actions/setup-dev-environment
+              uses: ./.github/actions/setup-dev-environment
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
@@ -529,7 +533,7 @@ jobs:
                   pnpm-version: ${{ env.PNPM_VERSION }}
 
             - name: Fetch frontend artifact
-              uses: $/.github/actions/fetch-frontend-artifact
+              uses: ./.github/actions/fetch-frontend-artifact
               with:
                   artifact-name: ${{ env.FRONTEND_ARTIFACT_NAME }}
 
@@ -558,10 +562,10 @@ jobs:
               run: bash scripts/ci/verify-package-contents.sh frozen build/exe
 
             - name: Verify workspace clean
-              uses: $/.github/actions/verify-workspace-clean
+              uses: ./.github/actions/verify-workspace-clean
 
             - name: Upload Linux build-check artifacts
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: meshchatx-linux-build-check-${{ github.run_id }}
                   path: |
@@ -578,7 +582,7 @@ jobs:
             contents: read
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -588,7 +592,7 @@ jobs:
                   persist-credentials: false
 
             - name: Download Linux build-check artifact
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: meshchatx-linux-build-check-${{ github.run_id }}
                   path: .artifacts/linux-build-check
@@ -627,7 +631,7 @@ jobs:
                   persist-credentials: false
 
             - name: Set up development environment
-              uses: $/.github/actions/setup-dev-environment
+              uses: ./.github/actions/setup-dev-environment
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
@@ -635,7 +639,7 @@ jobs:
                   pnpm-version: ${{ env.PNPM_VERSION }}
 
             - name: Cache Playwright browsers
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cache/ms-playwright
                   key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -648,7 +652,7 @@ jobs:
 
             - name: Upload Playwright junit results
               if: always()
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: e2e-junit
                   path: |
@@ -675,7 +679,7 @@ jobs:
                   persist-credentials: false
 
             - name: Set up development environment
-              uses: $/.github/actions/setup-dev-environment
+              uses: ./.github/actions/setup-dev-environment
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
@@ -683,13 +687,13 @@ jobs:
                   pnpm-version: ${{ env.PNPM_VERSION }}
 
             - name: Cache Playwright browsers
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cache/ms-playwright
                   key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
             - name: Fetch frontend artifact
-              uses: $/.github/actions/fetch-frontend-artifact
+              uses: ./.github/actions/fetch-frontend-artifact
               with:
                   artifact-name: ${{ env.FRONTEND_ARTIFACT_NAME }}
 
@@ -701,7 +705,7 @@ jobs:
 
             - name: Upload Lighthouse reports
               if: always()
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: lighthouse-reports
                   path: |

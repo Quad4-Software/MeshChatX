@@ -6,8 +6,8 @@ set -euo pipefail
 
 cd /src
 
-export UV_VERSION="${UV_VERSION:-0.13.15}"
-export PNPM_VERSION="${PNPM_VERSION:-12.29.0}"
+export UV_VERSION="${UV_VERSION:-0.14.0}"
+export PNPM_VERSION="${PNPM_VERSION:-12.30.1}"
 export WAILS3_VERSION="${WAILS3_VERSION:-v3.1.0}"
 
 apt-get update -y
@@ -32,15 +32,15 @@ fi
 
 sh scripts/ci/setup-task.sh "${TASK_VERSION:-3.55.0}"
 
-corepack enable
-corepack prepare "pnpm@${PNPM_VERSION}" --activate
+npm install --global --ignore-scripts "pnpm@${PNPM_VERSION}"
 
 bash scripts/ci/github-install-uv.sh
 
 # wails3 CLI for the desktop shell build/package tasks
 if ! command -v wails3 >/dev/null 2>&1; then
     go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS3_VERSION}"
-    export PATH="$PATH:$(go env GOPATH)/bin"
+    go_path="$(go env GOPATH)"
+    export PATH="$PATH:$go_path/bin"
 fi
 
 export TRIVY_SBOM=0

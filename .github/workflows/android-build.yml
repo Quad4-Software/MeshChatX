@@ -2,7 +2,11 @@
 # Tagged APKs attached to GitHub Releases are built in build-release.yml (android-apk-tag.yml).
 #
 # Pinned first-party actions (bump tag and SHA together when upgrading):
-#   actions/checkout@v7.0.1            3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1        5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0          de7274f081f381c8f8158605e0321c36c376e2e6 # v7.0.1     cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2   9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2               55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+#   actions/checkout@v7.0.1  3d3c42e5aac5ba805825da76410c181273ba90b1
+#   actions/setup-java@v6.3.0  d1374f8ac74474200d16ef8ecee22c7ae7a51880
+#   actions/setup-python@v7.1.0  6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+#   actions/cache@v6.1.0  55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+#   actions/upload-artifact@v7.0.2  cf430e030ddbb5b0abf93d22962f4752f3646cd9
 
 name: Android build
 
@@ -94,7 +98,7 @@ env:
     FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     NODE_OPTIONS: --max-old-space-size=8192
     NODE_VERSION: "26"
-    PNPM_VERSION: "12.29.0"
+    PNPM_VERSION: "12.30.1"
     PYTHON_VERSION: "3.11"
     JAVA_VERSION: "17"
     CHAQUOPY_REF: "9f563f45108a873d7feb363e1f754c0173f1114e"
@@ -102,7 +106,7 @@ env:
 jobs:
     frontend:
         name: Build frontend artifact
-        uses: $/.github/workflows/frontend-build.yml
+        uses: ./.github/workflows/frontend-build.yml
         permissions:
             contents: read
         with:
@@ -126,7 +130,7 @@ jobs:
             FRONTEND_ARTIFACT_NAME: ${{ needs.frontend.outputs.artifact_name }}
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -143,7 +147,7 @@ jobs:
                   set -euo pipefail
                   git fetch --no-tags origin master
                   sha="$(git rev-parse HEAD)"
-                  if git branch -r --contains "${sha}" | grep -Eq '(^|[[:space:]])origin/master[[:space:]]*$'; then
+                  if git branch -r --contains "${sha}" | grep -E '(^|[[:space:]])origin/master[[:space:]]*$' >/dev/null; then
                     track=master
                   else
                     track=none
@@ -172,7 +176,7 @@ jobs:
                   exit 1
 
             - name: Set up Java
-              uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+              uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
               with:
                   distribution: temurin
                   java-version: ${{ env.JAVA_VERSION }}
@@ -183,12 +187,12 @@ jobs:
                       android/app/build.gradle
 
             - name: Set up Python
-              uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+              uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
 
             - name: Download frontend artifact
-              uses: $/.github/actions/fetch-frontend-artifact
+              uses: ./.github/actions/fetch-frontend-artifact
               with:
                   artifact-name: ${{ env.FRONTEND_ARTIFACT_NAME }}
 
@@ -198,7 +202,7 @@ jobs:
                   sudo apt-get install -y build-essential cmake pkg-config patchelf
 
             - name: Cache Cargo registry
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: |
                       ~/.cargo/registry
@@ -208,7 +212,7 @@ jobs:
                       android-cargo-
 
             - name: Cache Chaquopy wheel workdir
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: .local/chaquopy-build-wheel
                   key: chaquopy-work-${{ hashFiles('uv.lock', 'android/**/*.gradle', 'scripts/build-android-wheels-local.sh') }}-${{ env.CHAQUOPY_REF }}
@@ -296,7 +300,7 @@ jobs:
                   )
                   missing=0
                   for pattern in "${required[@]}"; do
-                      if ! ls android/vendor/${pattern} >/dev/null 2>&1; then
+                      if ! compgen -G "android/vendor/${pattern}" >/dev/null; then
                           echo "::error::Missing wheel matching android/vendor/${pattern}"
                           missing=1
                       fi
@@ -309,7 +313,7 @@ jobs:
                   echo "All required Android wheels present:"
                   ls -1 android/vendor/
                   for wheel in android/vendor/pycodec2-*-android_24_*.whl; do
-                      if ! unzip -l "${wheel}" | grep -q 'pycodec2/libcodec2\.so'; then
+                      if ! unzip -l "${wheel}" | grep 'pycodec2/libcodec2\.so' >/dev/null; then
                           echo "::error::${wheel} is missing bundled pycodec2/libcodec2.so"
                           exit 1
                       fi
@@ -369,7 +373,7 @@ jobs:
                   bash scripts/sign-android-apks.sh
 
             - name: Upload wheels
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: android-wheels-${{ github.ref_name }}-${{ github.run_id }}
                   path: android/vendor/*.whl
@@ -377,7 +381,7 @@ jobs:
 
             - name: Upload debug APK
               if: ${{ github.ref_type != 'tag' || steps.track.outputs.track != 'master' }}
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: meshchatx-android-debug-${{ github.ref_name }}-${{ github.run_id }}
                   path: android/app/build/outputs/apk/debug/*.apk
@@ -385,7 +389,7 @@ jobs:
 
             - name: Upload test reports
               if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: meshchatx-android-tests-${{ github.ref_name }}-${{ github.run_id }}
                   path: |
@@ -397,7 +401,7 @@ jobs:
 
             - name: Upload release APK
               if: ${{ (github.ref_type == 'tag' && steps.track.outputs.track == 'master') || (github.ref_type != 'tag' && (github.event_name != 'workflow_dispatch' || inputs.build_release)) }}
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: meshchatx-android-release-${{ github.ref_name }}-${{ github.run_id }}
                   path: android/app/build/outputs/apk/release/*.apk

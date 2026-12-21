@@ -30,7 +30,21 @@ unset _ci_cand
 unset _ci_tmp
 
 VERSION="${1:?tinygo version required}"
-TARBALL="tinygo${VERSION}.linux-amd64.tar.gz"
+case "${VERSION}:$(uname -m)" in
+    0.45.0:x86_64|0.45.0:amd64)
+        ARCH=amd64
+        SHA256=a8557e525b8b125b02ca52b6ece5ec3bd9bda8e6d9a04321a3b3a9c5c82bc8a8
+        ;;
+    0.45.0:aarch64|0.45.0:arm64)
+        ARCH=arm64
+        SHA256=20884c786bd891a6dc7f195d9fd71ddf2a9554039a039d9d5b986667cfb81576
+        ;;
+    *)
+        echo "No pinned TinyGo checksum for ${VERSION} on $(uname -m)" >&2
+        exit 1
+        ;;
+esac
+TARBALL="tinygo${VERSION}.linux-${ARCH}.tar.gz"
 URL="https://github.com/tinygo-org/tinygo/releases/download/v${VERSION}/${TARBALL}"
 
 # Resolve the install destination first so an existing copy (from an
@@ -52,7 +66,7 @@ for _cand in "$(command -v tinygo 2>/dev/null || true)" \
     "${HOME}/.local/meshchatx-ci/tinygo/bin/tinygo" \
     "${HOME}/.local/bin/tinygo"; do
     [ -n "${_cand}" ] && [ -x "${_cand}" ] || continue
-    if "${_cand}" version 2>/dev/null | grep -q "${VERSION}"; then
+    if [ "$("${_cand}" version 2>/dev/null | awk 'NR == 1 {print $3}')" = "${VERSION}" ]; then
         _existing="${_cand}"
         break
     fi
@@ -69,6 +83,8 @@ fi
 
 # GitHub release downloads intermittently return 5xx for minutes at a
 # time, so retry both inside curl and across a few spaced attempts.
+archive="$(mktemp)"
+trap 'rm -f "$archive"' EXIT
 _attempt=0
 while [ "${_attempt}" -lt 3 ]; do
     _attempt=$((_attempt + 1))
@@ -79,7 +95,7 @@ while [ "${_attempt}" -lt 3 ]; do
         --retry-max-time 240 \
         --connect-timeout 20 \
         --max-time 300 \
-        -o "${TMPDIR:-/tmp}/${TARBALL}" "${URL}"; then
+        -o "${archive}" "${URL}"; then
         break
     fi
     if [ "${_attempt}" -ge 3 ]; then
@@ -90,6 +106,7 @@ while [ "${_attempt}" -lt 3 ]; do
     sleep 30
 done
 unset _attempt
+echo "${SHA256}  ${archive}" | sha256sum -c -
 
 # /usr/local is not writable on all self-hosted runners (and sudo may be
 # unavailable under no_new_privs). DEST was resolved above.
@@ -98,7 +115,7 @@ if [ "${DEST}" = "/usr/local" ] && [ ! -w /usr/local ]; then
     TAR="sudo tar"
 fi
 mkdir -p "${DEST}"
-${TAR} -C "${DEST}" -xzf "${TMPDIR:-/tmp}/${TARBALL}"
+${TAR} -C "${DEST}" -xzf "${archive}"
 
 if [ -n "${GITHUB_PATH:-}" ]; then
     echo "${BINDIR}" >> "${GITHUB_PATH}"

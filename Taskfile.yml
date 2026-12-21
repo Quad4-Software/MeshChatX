@@ -258,7 +258,7 @@ tasks:
         cmds:
             - uv run vulture meshchatx/ scripts/ci/vulture_whitelist.py --min-confidence 80
             - "{{.NPM}} exec knip"
-            - cmd: cd desktop && go run golang.org/x/tools/cmd/deadcode@latest ./...
+            - cmd: cd desktop && go run golang.org/x/tools/cmd/deadcode@v0.54.0 ./...
               ignore_error: true
 
     schema-fixtures:

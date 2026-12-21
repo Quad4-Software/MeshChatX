@@ -7,26 +7,21 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 
 echo "==> Installing pnpm"
-npm install -g pnpm@12.29.0
+npm install -g --ignore-scripts "$(node -p 'require("./package.json").packageManager')"
 
 echo "==> Installing uv"
-curl -fsSL https://astral.sh/uv/install.sh | sh
+UV_INSTALL_DIR="$HOME/.local/bin" bash scripts/ci/github-install-uv.sh
 export PATH="$HOME/.local/bin:$PATH"
 
 echo "==> Installing Task"
 sh scripts/ci/setup-task.sh 3.55.0 || sudo sh scripts/ci/setup-task.sh 3.55.0
 
 echo "==> Installing TinyGo"
-TINYGO_VERSION=0.45.0
-curl -fsSL -o /tmp/tinygo.tar.gz \
-    "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo${TINYGO_VERSION}.linux-amd64.tar.gz"
-sudo tar -C /usr/local -xzf /tmp/tinygo.tar.gz
-rm /tmp/tinygo.tar.gz
-export PATH="/usr/local/tinygo/bin:$PATH"
+sh scripts/ci/setup-tinygo.sh 0.45.0
+export PATH="/usr/local/tinygo/bin:$HOME/.local/meshchatx-ci/tinygo/bin:$PATH"
 
 echo "==> Installing Python deps"
-uv venv .venv
-uv pip install -e ".[dev]" --python .venv/bin/python
+uv sync --locked --group dev
 
 echo "==> Installing Node deps"
 pnpm install --frozen-lockfile

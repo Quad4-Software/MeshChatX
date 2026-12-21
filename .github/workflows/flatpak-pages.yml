@@ -2,7 +2,9 @@
 # tag, e.g. to retry after the build-release job's best-effort publish failed.
 #
 # Pinned first-party actions (bump tag and SHA together when upgrading):
-#   actions/checkout@v7.0.1            3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 Flatpak Pages
+#   actions/checkout@v7.0.1  3d3c42e5aac5ba805825da76410c181273ba90b1
+
+name: Flatpak Pages
 
 on:
     workflow_dispatch:
@@ -51,7 +53,7 @@ jobs:
             contents: write
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -82,7 +84,7 @@ jobs:
 
             - name: Import Flatpak GPG key
               id: gpg
-              uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb
+              uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb # v7.1.0
               with:
                   gpg_private_key: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
                   passphrase: ${{ secrets.FLATPAK_GPG_PASSPHRASE }}

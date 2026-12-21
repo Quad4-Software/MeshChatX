@@ -7,7 +7,7 @@ set -euo pipefail
 #                           .whl link in descriptions (default: derived from the feed URL)
 # Cosign: Sigstore attestation verify needs the real cosign binary. This script can
 # download a checksum-verified release from GitHub to /tmp if none is on PATH.
-#   MESHCHATX_COSIGN_VERSION   (default: 3.0.6)
+#   MESHCHATX_COSIGN_VERSION   (default: 3.1.7)
 #   MESHCHATX_COSIGN_PUB_URL   (default: raw cosign.pub from master in this repo)
 
 RUN_USER="${SUDO_USER:-$USER}"
@@ -430,13 +430,13 @@ install_package_if_possible() {
 check_port_available() {
     local port="$1"
     if command -v ss >/dev/null 2>&1; then
-        if ss -tlnH 2>/dev/null | grep -qE ":${port}( |$)"; then
+        if ss -tlnH 2>/dev/null | grep -E ":${port}( |$)" >/dev/null; then
             return 1
         fi
         return 0
     fi
     if command -v netstat >/dev/null 2>&1; then
-        if netstat -tln 2>/dev/null | grep -qE ":${port}( |$)"; then
+        if netstat -tln 2>/dev/null | grep -E ":${port}( |$)" >/dev/null; then
             return 1
         fi
         return 0
@@ -530,15 +530,15 @@ api_status_is_ok() {
     local url="${scheme}://${h}:${p}/api/v1/status"
     if command -v curl >/dev/null 2>&1; then
         if [[ "$scheme" == "https" ]]; then
-            curl -fsS -k -m 2 "$url" 2>/dev/null | grep -qE '"status"[[:space:]]*:[[:space:]]*"ok"'
+            curl -fsS -k -m 2 "$url" 2>/dev/null | grep -E '"status"[[:space:]]*:[[:space:]]*"ok"' >/dev/null
         else
-            curl -fsS -m 2 "$url" 2>/dev/null | grep -qE '"status"[[:space:]]*:[[:space:]]*"ok"'
+            curl -fsS -m 2 "$url" 2>/dev/null | grep -E '"status"[[:space:]]*:[[:space:]]*"ok"' >/dev/null
         fi
     elif command -v wget >/dev/null 2>&1; then
         if [[ "$scheme" == "https" ]]; then
-            wget -qO- -T 2 --no-check-certificate "$url" 2>/dev/null | grep -qE '"status"[[:space:]]*:[[:space:]]*"ok"'
+            wget -qO- -T 2 --no-check-certificate "$url" 2>/dev/null | grep -E '"status"[[:space:]]*:[[:space:]]*"ok"' >/dev/null
         else
-            wget -qO- -T 2 "$url" 2>/dev/null | grep -qE '"status"[[:space:]]*:[[:space:]]*"ok"'
+            wget -qO- -T 2 "$url" 2>/dev/null | grep -E '"status"[[:space:]]*:[[:space:]]*"ok"' >/dev/null
         fi
     else
         return 1
@@ -558,9 +558,8 @@ ensure_cosign_binary() {
             return 1
             ;;
     esac
-    ver="${MESHCHATX_COSIGN_VERSION:-3.0.6}"
-    tmpd="${TMPDIR:-/tmp}/meshchatx-cosign-${$}"
-    mkdir -p "$tmpd" || return 1
+    ver="${MESHCHATX_COSIGN_VERSION:-3.1.7}"
+    tmpd="$(mktemp -d "${TMPDIR:-/tmp}/meshchatx-cosign-XXXXXXXX")" || return 1
     sumf="${tmpd}/cosign_checksums.txt"
     base="https://github.com/sigstore/cosign/releases/download/v${ver}"
     if ! curl -fsSL -m 120 "$base/cosign_checksums.txt" -o "$sumf" \
@@ -569,7 +568,7 @@ ensure_cosign_binary() {
         err "Could not download cosign ${ver} for verification."
         return 1
     fi
-    expect="$(awk -v b="$bin_name" 'index($0, b) {print $1; exit}' "$sumf" 2>/dev/null || true)"
+    expect="$(awk -v b="$bin_name" '$2 == b {print $1}' "$sumf" 2>/dev/null || true)"
     act="$(sha256sum "${tmpd}/cosign" | awk '{print $1}')"
     if [[ -z "$expect" || "$expect" != "$act" ]]; then
         rm -rf "$tmpd"

@@ -52,7 +52,8 @@ env:
     REGISTRY: ghcr.io
     # Official .deb from aquasecurity/trivy releases. Scripts/ci/setup-trivy.sh verifies
     # checksums.txt (sigstore) + .deb SHA256 + .deb (sigstore). Bump with upstream tags.
-    TRIVY_VERSION: "0.76.0"
+    TRIVY_VERSION: "0.77.0"
+    COSIGN_VERSION: "3.1.7"
 
 jobs:
     build:
@@ -185,10 +186,10 @@ jobs:
                   IMAGE_NAME: ${{ steps.image.outputs.name }}
               run: |
                   set -euo pipefail
-                  sh scripts/ci/docker-tags.sh "${IMAGE_NAME}" ${RUNNER_TEMP:-/tmp}/docker-tags.txt
+                  sh scripts/ci/docker-tags.sh "${IMAGE_NAME}" "${RUNNER_TEMP:-/tmp}/docker-tags.txt"
                   {
                     echo 'tags<<EOF'
-                    sed 's/^-t //' ${RUNNER_TEMP:-/tmp}/docker-tags.txt
+                    sed 's/^-t //' "${RUNNER_TEMP:-/tmp}/docker-tags.txt"
                     echo 'EOF'
                   } >> "$GITHUB_OUTPUT"
 
@@ -206,10 +207,10 @@ jobs:
                   set -euo pipefail
                   repo="${DH_REPO_NAME:-meshchatx}"
                   base="docker.io/$(printf '%s' "$DH_USER" | tr '[:upper:]' '[:lower:]')/$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')"
-                  sh scripts/ci/docker-tags.sh "${base}" ${RUNNER_TEMP:-/tmp}/docker-hub-tags.txt
+                  sh scripts/ci/docker-tags.sh "${base}" "${RUNNER_TEMP:-/tmp}/docker-hub-tags.txt"
                   {
                     echo 'tags<<EOF'
-                    sed 's/^-t //' ${RUNNER_TEMP:-/tmp}/docker-hub-tags.txt
+                    sed 's/^-t //' "${RUNNER_TEMP:-/tmp}/docker-hub-tags.txt"
                     echo 'EOF'
                   } >> "$GITHUB_OUTPUT"
 
@@ -290,6 +291,8 @@ jobs:
 
             - name: Install Cosign
               uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+              with:
+                  cosign-release: v${{ env.COSIGN_VERSION }}
 
             - name: Cosign sign (keyless, GHCR only)
               env:

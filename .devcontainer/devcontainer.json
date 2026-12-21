@@ -1,12 +1,12 @@
 {
     "name": "MeshChatX Dev",
-    "image": "mcr.microsoft.com/devcontainers/python:3.14-bookworm",
+    "image": "mcr.microsoft.com/devcontainers/python:3.15-bookworm@sha256:b8311f1315c58c26a06e05fb44fe3f649e1df1ecceb86646d8b9f6a95c94ad07",
     "features": {
         "ghcr.io/devcontainers/features/node:1": {
-            "version": "26"
+            "version": "26.15.1"
         },
         "ghcr.io/devcontainers/features/go:1": {
-            "version": "1.27"
+            "version": "1.27.5"
         },
         "ghcr.io/devcontainers/features/docker-in-docker:2": {},
         "ghcr.io/devcontainers/features/git:1": {}

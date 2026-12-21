@@ -4,7 +4,12 @@
 # One workflow run per tag keeps the release graph immutable.
 #
 # Pinned first-party actions (bump tag and SHA together when upgrading):
-#   actions/checkout@v7.0.1            3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1        5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0     cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2   9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2               55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0          de7274f081f381c8f8158605e0321c36c376e2e6 # v7.0.1   2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0 SLSA generator: SHA-pin this reusable workflow. Nested composite actions inside
+#   actions/checkout@v7.0.1  3d3c42e5aac5ba805825da76410c181273ba90b1
+#   actions/cache@v6.1.0  55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+#   actions/setup-go@v7.1.0  d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+#   actions/upload-artifact@v7.0.2  cf430e030ddbb5b0abf93d22962f4752f3646cd9
+#   actions/download-artifact@v8.0.2  9000827ccba6bdab643e8b6fd33ac0654aef8333
+# SLSA generator: SHA-pin this reusable workflow. Nested composite actions inside
 # generator_generic_slsa3.yml are tag-pinned at v2.1.0 (detect-workflow-js,
 # generate-builder, secure-download-artifact, secure-builder-checkout). Repo
 # Actions policy must allow slsa-framework/slsa-github-generator/.github/actions/*
@@ -101,41 +106,41 @@ env:
     NODE_OPTIONS: --max-old-space-size=8192
     PYTHON_VERSION: "3.15"
     NODE_VERSION: "26"
-    UV_VERSION: "0.13.15"
-    PNPM_VERSION: "12.29.0"
-    COSIGN_VERSION: "3.1.3"
+    UV_VERSION: "0.14.0"
+    PNPM_VERSION: "12.30.1"
+    COSIGN_VERSION: "3.1.7"
     # Official .deb from aquasecurity/trivy releases. Scripts/ci/setup-trivy.sh verifies
     # checksums.txt (sigstore) + .deb SHA256 + .deb (sigstore). Bump with upstream tags.
-    TRIVY_VERSION: "0.76.0"
+    TRIVY_VERSION: "0.77.0"
 
 jobs:
     frontend:
         name: Build frontend artifact
-        uses: $/.github/workflows/frontend-build.yml
+        uses: ./.github/workflows/frontend-build.yml
         permissions:
             contents: read
         with:
             artifact_name: meshchatx-frontend-release-${{ github.run_id }}-${{ github.run_attempt }}
             retention_days: 7
-            pnpm_version: "12.29.0"
+            pnpm_version: "12.30.1"
 
     frontend-android:
         name: Build frontend (Android / Python 3.11)
         if: startsWith(github.ref, 'refs/tags/')
-        uses: $/.github/workflows/frontend-build.yml
+        uses: ./.github/workflows/frontend-build.yml
         permissions:
             contents: read
         with:
             artifact_name: meshchatx-frontend-android-rel-${{ github.run_id }}-${{ github.run_attempt }}
             retention_days: 7
             python_version: "3.11"
-            pnpm_version: "12.29.0"
+            pnpm_version: "12.30.1"
 
     android-release:
         name: Android APKs (tag)
         if: startsWith(github.ref, 'refs/tags/')
         needs: [frontend-android]
-        uses: $/.github/workflows/android-apk-tag.yml
+        uses: ./.github/workflows/android-apk-tag.yml
         secrets:
             ANDROID_SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
             ANDROID_SIGNING_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEYSTORE_PASSWORD }}
@@ -167,7 +172,7 @@ jobs:
             MESHCHATX_FRONTEND_PREBUILT: "1"
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -177,19 +182,19 @@ jobs:
                   persist-credentials: false
 
             - name: Set up Python and UV
-              uses: $/.github/actions/setup-python-uv
+              uses: ./.github/actions/setup-python-uv
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
 
             - name: Set up Node and pnpm
-              uses: $/.github/actions/setup-node-pnpm
+              uses: ./.github/actions/setup-node-pnpm
               with:
                   node-version: ${{ env.NODE_VERSION }}
                   pnpm-version: ${{ env.PNPM_VERSION }}
 
             - name: Cache Wails/Go packaging toolsets
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cache/wails
                   key: wails-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'package.json') }}
@@ -207,7 +212,7 @@ jobs:
             # visualiser WASM step requires TinyGo. Without it both formats
             # were silently skipped as best effort.
             - name: Set up Go (desktop packaging)
-              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
               env:
                   TMPDIR: ${{ runner.temp }}
               with:
@@ -221,7 +226,7 @@ jobs:
               run: sh scripts/ci/setup-tinygo.sh ${{ env.TINYGO_VERSION }}
 
             - name: Fetch frontend artifact
-              uses: $/.github/actions/fetch-frontend-artifact
+              uses: ./.github/actions/fetch-frontend-artifact
               with:
                   artifact-name: ${{ env.FRONTEND_ARTIFACT_NAME }}
 
@@ -244,7 +249,7 @@ jobs:
               run: bash scripts/ci/github-build-linux-release-assets.sh
 
             - name: Upload Linux release artifact (${{ matrix.arch }})
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: meshchatx-linux-release-${{ matrix.arch }}-${{ github.ref_name }}-${{ github.run_id }}
                   path: release-assets/
@@ -264,7 +269,7 @@ jobs:
             id-token: write
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -274,13 +279,13 @@ jobs:
                   persist-credentials: false
 
             - name: Download x64 artifacts
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: meshchatx-linux-release-x64-${{ github.ref_name }}-${{ github.run_id }}
                   path: release-assets
 
             - name: Download arm64 artifacts
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: meshchatx-linux-release-arm64-${{ github.ref_name }}-${{ github.run_id }}
                   path: release-assets
@@ -309,11 +314,11 @@ jobs:
                     exit 0
                   fi
                   sh scripts/ci/setup-cosign.sh "${COSIGN_VERSION}"
-                  printf '%s\n' "$COSIGN_PRIVATE_KEY" > ${RUNNER_TEMP}/cosign.key
-                  chmod 600 ${RUNNER_TEMP}/cosign.key
-                  export COSIGN_KEY_PATH=${RUNNER_TEMP}/cosign.key
+                  printf '%s\n' "$COSIGN_PRIVATE_KEY" > "${RUNNER_TEMP}/cosign.key"
+                  chmod 600 "${RUNNER_TEMP}/cosign.key"
+                  export COSIGN_KEY_PATH="${RUNNER_TEMP}/cosign.key"
                   sh scripts/ci/attest-release-assets.sh ./release-assets
-                  rm -f ${RUNNER_TEMP}/cosign.key
+                  rm -f "${RUNNER_TEMP}/cosign.key"
 
     flatpak:
         name: Flatpak (Wails shell)
@@ -327,7 +332,7 @@ jobs:
             MESHCHATX_FRONTEND_PREBUILT: "1"
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -360,7 +365,7 @@ jobs:
                   done
 
             - name: Cache Flatpak runtimes
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.local/share/flatpak
                   key: flatpak-runtimes-25.08-${{ runner.os }}
@@ -386,19 +391,19 @@ jobs:
                   done
 
             - name: Set up Python and UV
-              uses: $/.github/actions/setup-python-uv
+              uses: ./.github/actions/setup-python-uv
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
 
             - name: Set up Node and pnpm
-              uses: $/.github/actions/setup-node-pnpm
+              uses: ./.github/actions/setup-node-pnpm
               with:
                   node-version: ${{ env.NODE_VERSION }}
                   pnpm-version: ${{ env.PNPM_VERSION }}
 
             - name: Cache Wails/Go packaging toolsets
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cache/wails
                   key: wails-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'package.json') }}
@@ -410,7 +415,7 @@ jobs:
               run: bash scripts/ci/github-install-deps.sh
 
             - name: Download frontend artifact
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: ${{ env.FRONTEND_ARTIFACT_NAME }}
                   path: meshchatx/public
@@ -423,7 +428,7 @@ jobs:
                   test -d meshchatx/public/reticulum-docs-bundled/current
 
             - name: Set up Go (Wails shell)
-              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
               with:
                   go-version: "1.27.5"
                   cache: false
@@ -443,7 +448,7 @@ jobs:
                   find dist -maxdepth 3 -type f \( -name "*.flatpak" -o -name "*.flatpakref" \) -print
 
             - name: Upload flatpak artifact
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: meshchatx-linux-flatpak-${{ github.ref_name }}-${{ github.run_id }}
                   path: dist/*.flatpak
@@ -468,7 +473,7 @@ jobs:
             contents: write
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -508,14 +513,14 @@ jobs:
             - name: Import Flatpak GPG key
               id: gpg
               if: steps.creds.outputs.run_flatpak_pages == 'true'
-              uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb
+              uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb # v7.1.0
               with:
                   gpg_private_key: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
                   passphrase: ${{ secrets.FLATPAK_GPG_PASSPHRASE }}
 
             - name: Download Flatpak artifact
               if: steps.creds.outputs.run_flatpak_pages == 'true'
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: meshchatx-linux-flatpak-${{ github.ref_name }}-${{ github.run_id }}
                   path: dl/flatpak
@@ -582,19 +587,19 @@ jobs:
                   persist-credentials: false
 
             - name: Set up Python and UV
-              uses: $/.github/actions/setup-python-uv
+              uses: ./.github/actions/setup-python-uv
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
 
             - name: Set up Node and pnpm
-              uses: $/.github/actions/setup-node-pnpm
+              uses: ./.github/actions/setup-node-pnpm
               with:
                   node-version: ${{ env.NODE_VERSION }}
                   pnpm-version: ${{ env.PNPM_VERSION }}
 
             - name: Cache Wails CLI and Go module downloads
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: |
                       ~/.cache/wails
@@ -604,7 +609,7 @@ jobs:
 
             - name: Cache Cargo registry (macOS x64 rustc slices)
               if: matrix.label == 'macos-x64'
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: |
                       ~/.cargo/registry
@@ -616,7 +621,7 @@ jobs:
 
             - name: Cache macOS x64 Python env
               if: matrix.label == 'macos-x64'
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: |
                       .venv-x64
@@ -652,13 +657,13 @@ jobs:
             # for powershell under the hardened runner.
             - name: Set up Go (Wails shell)
               if: matrix.label != 'windows'
-              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
               with:
                   go-version: "1.27.5"
                   cache: false
 
             - name: Download frontend artifact
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: ${{ env.FRONTEND_ARTIFACT_NAME }}
                   path: meshchatx/public
@@ -674,7 +679,7 @@ jobs:
               run: bash "${{ matrix.build_script }}"
 
             - name: Upload dist artifacts
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: ${{ matrix.artifact_prefix }}-${{ github.ref_name }}-${{ github.run_id }}
                   path: dist/
@@ -694,7 +699,7 @@ jobs:
             hashes: ${{ steps.hash.outputs.hashes }}
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -705,14 +710,14 @@ jobs:
 
             - name: Download Windows dist
               continue-on-error: true
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: meshchatx-windows-${{ github.ref_name }}-${{ github.run_id }}
                   path: dl/win
 
             - name: Download macOS dist
               continue-on-error: true
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   pattern: meshchatx-macos*-${{ github.ref_name }}-${{ github.run_id }}
                   path: dl/mac
@@ -771,7 +776,7 @@ jobs:
             has_subjects: ${{ steps.hash.outputs.has_subjects }}
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -782,14 +787,14 @@ jobs:
 
             - name: Download Android APK bundle
               continue-on-error: true
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: meshchatx-android-apks-${{ github.ref_name }}-${{ github.run_id }}
                   path: dl/android
 
             - name: Download Flatpak artifact
               continue-on-error: true
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: meshchatx-linux-flatpak-${{ github.ref_name }}-${{ github.run_id }}
                   path: dl/flatpak
@@ -843,7 +848,7 @@ jobs:
             contents: write
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -853,34 +858,34 @@ jobs:
                   persist-credentials: false
 
             - name: Download Linux release assets (x64)
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: meshchatx-linux-release-x64-${{ github.ref_name }}-${{ github.run_id }}
                   path: upload
 
             - name: Download Linux release assets (arm64)
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: meshchatx-linux-release-arm64-${{ github.ref_name }}-${{ github.run_id }}
                   path: upload
 
             - name: Download Windows dist
               continue-on-error: true
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: meshchatx-windows-${{ github.ref_name }}-${{ github.run_id }}
                   path: upload/win
 
             - name: Download macOS dist
               continue-on-error: true
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   pattern: meshchatx-macos*-${{ github.ref_name }}-${{ github.run_id }}
                   path: upload/mac
 
             - name: Download Flatpak artifact
               continue-on-error: true
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: meshchatx-linux-flatpak-${{ github.ref_name }}-${{ github.run_id }}
                   path: upload/flatpak
@@ -890,27 +895,27 @@ jobs:
               # a debug APK that is not a release asset. Also fail loudly when
               # the Android job itself failed, since no APK bundle can exist.
               continue-on-error: ${{ needs.android-release.outputs.track != 'master' && needs.android-release.result == 'success' }}
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: meshchatx-android-apks-${{ github.ref_name }}-${{ github.run_id }}
                   path: upload/android
 
             - name: Download SLSA provenance (Linux)
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: ${{ needs.slsa-provenance-linux.outputs.provenance-name }}
                   path: upload
 
             - name: Download SLSA provenance (desktop)
               continue-on-error: true
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: ${{ needs.slsa-provenance-desktop.outputs.provenance-name }}
                   path: upload
 
             - name: Download SLSA provenance (Android + Flatpak)
               continue-on-error: true
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: meshchatx-android-flatpak-${{ github.ref_name }}.intoto.jsonl
                   path: upload
@@ -935,15 +940,15 @@ jobs:
                     exit 0
                   fi
                   sh scripts/ci/setup-cosign.sh "${COSIGN_VERSION}"
-                  printf '%s\n' "$COSIGN_PRIVATE_KEY" > ${RUNNER_TEMP}/cosign.key
-                  chmod 600 ${RUNNER_TEMP}/cosign.key
-                  export COSIGN_KEY_PATH=${RUNNER_TEMP}/cosign.key
+                  printf '%s\n' "$COSIGN_PRIVATE_KEY" > "${RUNNER_TEMP}/cosign.key"
+                  chmod 600 "${RUNNER_TEMP}/cosign.key"
+                  export COSIGN_KEY_PATH="${RUNNER_TEMP}/cosign.key"
                   for d in upload/win upload/mac; do
                     if [ -d "$d" ]; then
                       sh scripts/ci/attest-release-assets.sh "$d"
                     fi
                   done
-                  rm -f ${RUNNER_TEMP}/cosign.key
+                  rm -f "${RUNNER_TEMP}/cosign.key"
 
             - name: Build CDN webseed torrent
               run: |
@@ -982,7 +987,7 @@ jobs:
         timeout-minutes: 20
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}

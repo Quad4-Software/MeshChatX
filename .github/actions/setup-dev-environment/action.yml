@@ -13,7 +13,7 @@ inputs:
     uv-version:
         description: UV version installed from GitHub releases
         required: false
-        default: "0.13.15"
+        default: "0.14.0"
     node-version:
         description: Node.js version (used when install-node is true)
         required: false
@@ -21,7 +21,7 @@ inputs:
     pnpm-version:
         description: pnpm version installed globally via npm
         required: false
-        default: "12.29.0"
+        default: "12.30.1"
     task-version:
         description: go-task version installed from GitHub releases
         required: false
@@ -44,7 +44,7 @@ runs:
     steps:
         - name: Set up Python and UV
           if: inputs.install-python == 'true'
-          uses: $/.github/actions/setup-python-uv
+          uses: ./.github/actions/setup-python-uv
           with:
               python-version: ${{ inputs.python-version }}
               python-allow-prereleases: ${{ inputs.python-allow-prereleases }}
@@ -52,7 +52,7 @@ runs:
 
         - name: Set up Node and pnpm
           if: inputs.install-node == 'true'
-          uses: $/.github/actions/setup-node-pnpm
+          uses: ./.github/actions/setup-node-pnpm
           with:
               node-version: ${{ inputs.node-version }}
               pnpm-version: ${{ inputs.pnpm-version }}

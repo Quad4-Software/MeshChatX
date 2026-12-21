@@ -75,6 +75,7 @@ have_uv() {
 
 verify_all() {
 	local ok=1
+	have_go || { echo "bootstrap-toolchain: need Go >= $go_want on PATH" >&2; ok=0; }
 	have_uv || { echo "bootstrap-toolchain: need uv >= $uv_want on PATH" >&2; ok=0; }
 	have_node || { echo "bootstrap-toolchain: need Node >= $node_want on PATH" >&2; ok=0; }
 	have_pnpm || { echo "bootstrap-toolchain: need pnpm >= $pnpm_want on PATH" >&2; ok=0; }
@@ -103,7 +104,12 @@ node_linux_arch() {
 }
 
 fetch() {
-	local url="$1" dest="$2"
+	local url="$1" dest="$2" artifact="${3:-${1##*/}}" expected
+	expected="$(awk -v name="$artifact" '$2 == name { print $1 }' "$ROOT/scripts/ci/toolchain.sha256")"
+	if [[ ! $expected =~ ^[a-f0-9]{64}$ ]]; then
+		echo "bootstrap-toolchain: no unique checksum for $artifact" >&2
+		exit 1
+	fi
 	if command -v curl >/dev/null 2>&1; then
 		curl -fsSL --http1.1 --retry 8 --retry-all-errors \
 			--retry-delay 4 --retry-max-time 240 \
@@ -115,13 +121,17 @@ fetch() {
 		echo "bootstrap-toolchain: need curl or wget" >&2
 		exit 1
 	fi
+	if ! echo "$expected  $dest" | sha256sum -c -; then
+		rm -f "$dest"
+		exit 1
+	fi
 }
 
 install_uv() {
 	if have_uv; then
 		return 0
 	fi
-	local arch uv_tgz
+	local arch uv_arch uv_tgz tmp
 	arch="$(uname -m)"
 	case "$arch" in
 	x86_64) uv_arch=x86_64 ;;
@@ -131,7 +141,7 @@ install_uv() {
 	uv_tgz="uv-${uv_arch}-unknown-linux-gnu.tar.gz"
 	mkdir -p "$bindir"
 	tmp="$(mktemp "${TMPDIR:-/tmp}/uv-bootstrap.XXXXXX")"
-	fetch "https://github.com/astral-sh/uv/releases/download/${uv_want}/${uv_tgz}" "$tmp"
+	fetch "https://github.com/astral-sh/uv/releases/download/${uv_want}/${uv_tgz}" "$tmp" "${uv_want}/${uv_tgz}"
 	tar -xzf "$tmp" -C "$bindir" --strip-components=1
 	rm -f "$tmp"
 	export PATH="$bindir:$PATH"
@@ -141,7 +151,7 @@ install_go() {
 	if have_go; then
 		return 0
 	fi
-	local arch go_tgz
+	local arch go_tgz tmp
 	arch="$(linux_arch)"
 	go_tgz="go${go_want}.linux-${arch}.tar.gz"
 	mkdir -p "$toolchain"
@@ -158,7 +168,7 @@ install_node() {
 	if have_node && have_pnpm; then
 		return 0
 	fi
-	local arch node_tgz
+	local arch node_tgz tmp
 	arch="$(node_linux_arch)"
 	node_tgz="node-v${node_want}-linux-${arch}.tar.xz"
 	mkdir -p "$toolchain"
@@ -172,9 +182,8 @@ install_node() {
 	ln -sf "$toolchain/node/bin/npm" "$bindir/npm"
 	export PATH="$bindir:$PATH"
 	if ! have_pnpm; then
-		npm config set prefix "$toolchain/node"
-		npm install -g "pnpm@${pnpm_want}"
-		ln -sf "$toolchain/node/bin/pnpm" "$bindir/pnpm" 2>/dev/null || true
+		npm install -g --ignore-scripts --prefix "$toolchain/node" "pnpm@${pnpm_want}"
+		ln -sf "$toolchain/node/bin/pnpm" "$bindir/pnpm"
 	fi
 }
 
@@ -182,13 +191,7 @@ install_task() {
 	if have_task; then
 		return 0
 	fi
-	if have_go; then
-		GOFLAGS= GOBIN="$bindir" go install "github.com/go-task/task/v3/cmd/task@v${task_want}"
-		export PATH="$bindir:$PATH"
-		return 0
-	fi
-	install_go
-	GOFLAGS= GOBIN="$bindir" go install "github.com/go-task/task/v3/cmd/task@v${task_want}"
+	GOFLAGS='' GOBIN="$bindir" go install "github.com/go-task/task/v3/cmd/task@v${task_want}"
 	export PATH="$bindir:$PATH"
 }
 
@@ -199,7 +202,7 @@ install_python() {
 
 install_all() {
 	mkdir -p "$bindir" "$gopath" "$GOCACHE"
-	install_uv
+	install_go
 	install_python
 	install_node
 	install_task

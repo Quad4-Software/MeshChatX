@@ -12,7 +12,7 @@ inputs:
     pnpm-version:
         description: pnpm version installed globally via npm
         required: false
-        default: "12.29.0"
+        default: "12.30.1"
     cache-dependency-path:
         description: Lockfile path used for the pnpm cache key
         required: false
@@ -75,7 +75,7 @@ runs:
 
         - name: Set up Node.js
           if: runner.environment != 'self-hosted' || steps.nodecache.outputs.found != 'true'
-          uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+          uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
           with:
               node-version: ${{ inputs.node-version }}
 
@@ -86,7 +86,7 @@ runs:
           run: |
               set -euo pipefail
               for attempt in 1 2 3; do
-                  if npm install -g "pnpm@${PNPM_VERSION}"; then
+                  if npm install -g --ignore-scripts "pnpm@${PNPM_VERSION}"; then
                       exit 0
                   fi
                   echo "npm install -g pnpm failed (attempt $attempt of 3); retrying"
@@ -115,7 +115,7 @@ runs:
               } >> "${GITHUB_OUTPUT}"
 
         - name: Cache pnpm dependencies
-          uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+          uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
               path: ${{ steps.pnpmcache.outputs.path }}
               key: ${{ steps.pnpmcache.outputs.key }}

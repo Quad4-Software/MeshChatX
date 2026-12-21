@@ -2,7 +2,8 @@
 # backend tests, and a bounded mutation pass on the highest-risk modules.
 #
 # Pinned first-party actions:
-#   actions/checkout@v7.0.1                       3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1                cf430e030ddbb5b0abf93d22962f4752f3646cd9
+#   actions/checkout@v7.0.1  3d3c42e5aac5ba805825da76410c181273ba90b1
+#   actions/upload-artifact@v7.0.2  cf430e030ddbb5b0abf93d22962f4752f3646cd9
 
 name: QA endurance
 
@@ -89,8 +90,8 @@ env:
     FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     PYTHON_VERSION: "3.15"
     NODE_VERSION: "26"
-    UV_VERSION: "0.13.15"
-    PNPM_VERSION: "12.29.0"
+    UV_VERSION: "0.14.0"
+    PNPM_VERSION: "12.30.1"
 
 jobs:
     soak:
@@ -101,7 +102,7 @@ jobs:
             contents: read
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -111,7 +112,7 @@ jobs:
                   persist-credentials: false
 
             - name: Set up development environment
-              uses: $/.github/actions/setup-dev-environment
+              uses: ./.github/actions/setup-dev-environment
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
@@ -125,7 +126,7 @@ jobs:
 
             - name: Upload soak artifacts
               if: always()
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: soak-report
                   path: soak-out/
@@ -138,7 +139,7 @@ jobs:
             contents: read
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -148,7 +149,7 @@ jobs:
                   persist-credentials: false
 
             - name: Set up development environment
-              uses: $/.github/actions/setup-dev-environment
+              uses: ./.github/actions/setup-dev-environment
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
@@ -180,7 +181,7 @@ jobs:
             contents: read
         steps:
             - name: Harden runner
-              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
               with:
                   egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
                   allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
@@ -190,7 +191,7 @@ jobs:
                   persist-credentials: false
 
             - name: Set up development environment
-              uses: $/.github/actions/setup-dev-environment
+              uses: ./.github/actions/setup-dev-environment
               with:
                   python-version: ${{ env.PYTHON_VERSION }}
                   uv-version: ${{ env.UV_VERSION }}
@@ -205,7 +206,7 @@ jobs:
 
             - name: Upload mutation stats
               if: always()
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: mutmut-stats
                   path: mutmut-cicd-stats.json

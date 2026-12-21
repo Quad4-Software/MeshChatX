@@ -17,6 +17,7 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/ci-toolchain/python
 
 WORKDIR /src
 COPY scripts/ci/versions.env scripts/ci/versions.env
+COPY scripts/ci/toolchain.sha256 scripts/ci/toolchain.sha256
 COPY scripts/ci/env.sh scripts/ci/env.sh
 COPY scripts/ci/bootstrap-toolchain.sh scripts/ci/bootstrap-toolchain.sh
 

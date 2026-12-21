@@ -6,7 +6,7 @@ set -euo pipefail
 # shellcheck source=priv.sh disable=SC1091
 . "$(dirname "$0")/priv.sh"
 
-UV_VERSION="${UV_VERSION:-0.13.15}"
+UV_VERSION="${UV_VERSION:-0.14.0}"
 UV_INSTALL_DIR="${UV_INSTALL_DIR:-/usr/local/bin}"
 
 if command -v uv >/dev/null 2>&1; then
@@ -46,10 +46,12 @@ linux_libc() {
                 return
                 ;;
         esac
-        if ldd /bin/sh 2>&1 | head -n1 | grep -qi musl; then
-            echo musl
-            return
-        fi
+        case "$(ldd /bin/sh 2>&1 || true)" in
+            *[Mm]usl*)
+                echo musl
+                return
+                ;;
+        esac
     fi
     echo gnu
 }
