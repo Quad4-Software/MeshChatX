@@ -558,6 +558,9 @@ func (s *shellState) handleWindowClose() {
 		if !ok {
 			return // cancelled: keep window open
 		}
+		if partial := settings.RememberedCloseSettings(result, remember); partial != nil {
+			settings.SaveCloseSettings(s.storageDir, partial)
+		}
 		switch result {
 		case "quit":
 			s.quitApp()
@@ -570,10 +573,6 @@ func (s *shellState) handleWindowClose() {
 			} else {
 				win.Minimise()
 			}
-		}
-		if partial := settings.RememberedCloseSettings(result, remember); partial != nil {
-			settings.SaveCloseSettings(s.storageDir, partial)
-			s.syncTray()
 		}
 	}
 }
@@ -597,34 +596,18 @@ func (s *shellState) askCloseDialog(trayEnabled bool) (action string, remember b
 		Hidden:           false,
 		AlwaysOnTop:      true,
 	})
-	ch := s.bridge.RegisterPendingWindow(name, w)
-	defer s.bridge.UnregisterPendingWindow(name)
-	s.armBridgeToken(w)
-	s.mainWindow.AttachModal(w)
-	s.mu.Lock()
-	s.childWindows[name] = w
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		delete(s.childWindows, name)
-		s.mu.Unlock()
-		w.Close()
-	}()
-
-	select {
-	case raw := <-ch:
-		var res struct {
-			Action   string `json:"action"`
-			Remember bool   `json:"remember"`
-		}
-		if err := json.Unmarshal([]byte(raw), &res); err != nil {
-			return "", false, false
-		}
-		if res.Action == "cancel" || res.Action == "" {
-			return "", false, false
-		}
+	raw, ok := s.waitForDialog(name, w, 2*time.Minute)
+	var res struct {
+		Action   string `json:"action"`
+		Remember bool   `json:"remember"`
+	}
+	if !ok || json.Unmarshal([]byte(raw), &res) != nil {
+		return "", false, false
+	}
+	switch res.Action {
+	case "quit", "minimize", "background":
 		return res.Action, res.Remember, true
-	case <-time.After(2 * time.Minute):
+	default:
 		return "", false, false
 	}
 }
@@ -1128,31 +1111,14 @@ func (s *shellState) promptDialog(message, def string) (string, bool) {
 		DevToolsEnabled:  false,
 		AlwaysOnTop:      true,
 	})
-	ch := s.bridge.RegisterPendingWindow(name, w)
-	defer s.bridge.UnregisterPendingWindow(name)
-	s.armBridgeToken(w)
-	s.mainWindow.AttachModal(w)
-	s.mu.Lock()
-	s.childWindows[name] = w
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		delete(s.childWindows, name)
-		s.mu.Unlock()
-		w.Close()
-	}()
-	select {
-	case raw := <-ch:
-		var res struct {
-			Value *string `json:"value"`
-		}
-		if err := json.Unmarshal([]byte(raw), &res); err != nil || res.Value == nil {
-			return "", false
-		}
-		return *res.Value, true
-	case <-time.After(2 * time.Minute):
+	raw, ok := s.waitForDialog(name, w, 2*time.Minute)
+	var res struct {
+		Value *string `json:"value"`
+	}
+	if !ok || json.Unmarshal([]byte(raw), &res) != nil || res.Value == nil {
 		return "", false
 	}
+	return *res.Value, true
 }
 
 // pickSerialPort opens the serial-picker.html modal and resolves with the
@@ -1171,8 +1137,15 @@ func (s *shellState) pickSerialPort(filtersJSON string) (string, bool) {
 		DevToolsEnabled:  false,
 		AlwaysOnTop:      true,
 	})
+	return s.waitForDialog(name, w, 5*time.Minute)
+}
+
+func (s *shellState) waitForDialog(name string, w *application.WebviewWindow, timeout time.Duration) (string, bool) {
 	ch := s.bridge.RegisterPendingWindow(name, w)
 	defer s.bridge.UnregisterPendingWindow(name)
+	closed := make(chan struct{})
+	notifyClosed := sync.OnceFunc(func() { close(closed) })
+	w.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) { notifyClosed() })
 	s.armBridgeToken(w)
 	s.mainWindow.AttachModal(w)
 	s.mu.Lock()
@@ -1182,12 +1155,15 @@ func (s *shellState) pickSerialPort(filtersJSON string) (string, bool) {
 		s.mu.Lock()
 		delete(s.childWindows, name)
 		s.mu.Unlock()
-		w.Close()
 	}()
 	select {
 	case raw := <-ch:
+		w.Close()
 		return raw, true
-	case <-time.After(5 * time.Minute):
+	case <-closed:
+		return "", false
+	case <-time.After(timeout):
+		w.Close()
 		return "", false
 	}
 }

@@ -8,6 +8,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @source "../../loading.html";
+@source "../../close-dialog.html";
 @source "../../desktop-bridge.js";
 @source "../../loadingStatusNotice.js";
 @source "../../crash.html";
