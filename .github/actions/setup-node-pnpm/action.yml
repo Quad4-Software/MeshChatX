@@ -86,7 +86,7 @@ runs:
           run: |
               set -euo pipefail
               for attempt in 1 2 3; do
-                  if npm install -g --ignore-scripts "pnpm@${PNPM_VERSION}"; then
+                  if npm install -g "pnpm@${PNPM_VERSION}"; then
                       exit 0
                   fi
                   echo "npm install -g pnpm failed (attempt $attempt of 3); retrying"
@@ -100,6 +100,7 @@ runs:
               set -euo pipefail
               node -v
               pnpm -v
+              pnpm exec node -e "process.exit(0)"
               node -e "const major=Number(process.versions.node.split('.')[0]); if(major<24) process.exit(1)"
 
         - name: Resolve pnpm cache paths

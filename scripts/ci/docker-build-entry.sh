@@ -32,7 +32,7 @@ fi
 
 sh scripts/ci/setup-task.sh "${TASK_VERSION:-3.55.0}"
 
-npm install --global --ignore-scripts "pnpm@${PNPM_VERSION}"
+npm install --global "pnpm@${PNPM_VERSION}"
 
 bash scripts/ci/github-install-uv.sh
 

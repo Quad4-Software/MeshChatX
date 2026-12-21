@@ -34,7 +34,7 @@ RUN arch="$(dpkg --print-architecture)" \
     && echo "${node_sha}  /tmp/node.tar.xz" | sha256sum -c - \
     && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
     && rm /tmp/node.tar.xz \
-    && npm install -g --ignore-scripts "pnpm@${PNPM_VERSION}"
+    && npm install -g "pnpm@${PNPM_VERSION}"
 
 COPY scripts/ci/github-install-uv.sh scripts/ci/setup-task.sh scripts/ci/priv.sh /tmp/ci/
 RUN bash /tmp/ci/github-install-uv.sh && sh /tmp/ci/setup-task.sh "${TASK_VERSION}"

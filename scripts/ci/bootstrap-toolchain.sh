@@ -182,7 +182,7 @@ install_node() {
 	ln -sf "$toolchain/node/bin/npm" "$bindir/npm"
 	export PATH="$bindir:$PATH"
 	if ! have_pnpm; then
-		npm install -g --ignore-scripts --prefix "$toolchain/node" "pnpm@${pnpm_want}"
+		npm install -g --prefix "$toolchain/node" "pnpm@${pnpm_want}"
 		ln -sf "$toolchain/node/bin/pnpm" "$bindir/pnpm"
 	fi
 }

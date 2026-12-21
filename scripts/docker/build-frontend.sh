@@ -14,7 +14,7 @@ export GOTMPDIR="${GOTMPDIR:-/tmp/go-tmp}"
 DEFAULT_PNPM="$(node -p 'require("./package.json").packageManager.split("@").pop()' 2>/dev/null || true)"
 PNPM_VERSION="${MESHCHATX_PNPM_VERSION:-${DEFAULT_PNPM:-12.30.1}}"
 
-npm install -g --ignore-scripts "pnpm@${PNPM_VERSION}"
+npm install -g "pnpm@${PNPM_VERSION}"
 pnpm config set verify-store-integrity true
 pnpm install --frozen-lockfile
 node scripts/ensure-micron-parser-package.js
