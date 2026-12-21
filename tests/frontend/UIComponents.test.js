@@ -56,14 +56,17 @@ describe("DropDownMenuItem Component", () => {
         expect(wrapper.text()).toContain("Menu item text");
     });
 
-    it("has clickable styling class", () => {
-        const wrapper = mount(DropDownMenuItem);
-        expect(wrapper.classes()).toContain("cursor-pointer");
+    it("prevents disabled menu items from firing", () => {
+        const onClick = vi.fn();
+        const wrapper = mount(DropDownMenuItem, { attrs: { disabled: true, onClick } });
+        wrapper.element.click();
+        expect(onClick).not.toHaveBeenCalled();
     });
 
-    it("root is a div", () => {
+    it("uses a keyboard accessible button that does not submit forms", () => {
         const wrapper = mount(DropDownMenuItem, { slots: { default: "x" } });
-        expect(wrapper.element.tagName).toBe("DIV");
+        expect(wrapper.element.tagName).toBe("BUTTON");
+        expect(wrapper.attributes("type")).toBe("button");
     });
 });
 

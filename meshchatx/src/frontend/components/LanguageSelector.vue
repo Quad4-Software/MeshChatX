@@ -3,6 +3,7 @@
 <template>
     <div class="relative">
         <button
+            ref="languageButton"
             type="button"
             class="relative rounded-full p-1.5 text-sem-fg-muted hover:bg-sem-surface-muted transition-colors"
             :title="$t('app.language')"
@@ -36,14 +37,21 @@
                     </button>
                 </div>
             </div>
+            <div
+                v-if="isDropdownOpen && caretStyle"
+                class="dropdown-caret fixed z-9999 border-sem-border"
+                :class="opensUp ? 'border-b border-r' : 'border-t border-l'"
+                :style="caretStyle"
+                aria-hidden="true"
+            ></div>
         </Teleport>
     </div>
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance, nextTick, ref } from "vue";
+import { computed, getCurrentInstance, ref } from "vue";
 import MaterialDesignIcon from "./MaterialDesignIcon.vue";
-import { clampFloatingToViewport } from "../js/clampFloatingToViewport.js";
+import { useAnchoredDropdown } from "../js/clampFloatingToViewport.js";
 import { ensureLocaleMessages, getUiI18n, listLocaleOptions, setLocale } from "../js/localeLoader.js";
 
 const languageOptions = listLocaleOptions();
@@ -67,9 +75,7 @@ const vClickOutside = {
 };
 
 const isDropdownOpen = ref(false);
-const dropdownPosition = ref<{ top: number; left: number }>({ top: 0, left: 0 });
-const dropdownMaxHeight = ref<number | null>(null);
-
+const languageButton = ref<HTMLElement | null>(null);
 const languageDropdown = ref<HTMLElement | null>(null);
 
 const instance = getCurrentInstance();
@@ -90,43 +96,14 @@ const currentLanguage = computed(() => {
 
 const languages = computed(() => languageOptions);
 
-const dropdownStyle = computed(() => {
-    const style: Record<string, string> = {
-        top: `${dropdownPosition.value.top}px`,
-        left: `${dropdownPosition.value.left}px`,
-    };
-    if (dropdownMaxHeight.value != null) {
-        style.maxHeight = `${dropdownMaxHeight.value}px`;
-        style.overflowY = "auto";
-    } else {
-        style.overflow = "hidden";
-    }
-    return style;
-});
+const {
+    panelStyle: dropdownStyle,
+    caretStyle,
+    opensUp,
+} = useAnchoredDropdown(languageButton, languageDropdown, closeDropdown);
 
-function toggleDropdown(event: MouseEvent) {
+function toggleDropdown() {
     isDropdownOpen.value = !isDropdownOpen.value;
-    if (isDropdownOpen.value) {
-        updateDropdownPosition(event);
-    }
-}
-
-function updateDropdownPosition(event: MouseEvent) {
-    const button = event.currentTarget as HTMLElement;
-    const rect = button.getBoundingClientRect();
-    dropdownMaxHeight.value = null;
-    dropdownPosition.value = {
-        top: rect.bottom + 8,
-        left: Math.max(8, rect.right - 192),
-    };
-    nextTick(() => {
-        const panel = languageDropdown.value;
-        if (!panel) return;
-        const pr = panel.getBoundingClientRect();
-        const { left, top, maxHeight } = clampFloatingToViewport(pr.left, pr.top, pr.width, pr.height);
-        dropdownPosition.value = { left, top };
-        dropdownMaxHeight.value = maxHeight;
-    });
 }
 
 function closeDropdown() {

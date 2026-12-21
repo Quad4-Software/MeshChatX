@@ -1,4 +1,5 @@
 import { mount } from "@vue/test-utils";
+import { reactive } from "vue";
 import { describe, expect, it } from "vitest";
 import BotLxmfConfigFields from "@/components/tools/internal/BotLxmfConfigFields.vue";
 import { defaultLxmfConfigDraft } from "@/components/tools/internal/botLxmfConfigForm.js";
@@ -16,7 +17,7 @@ function mountFields(modelValue = defaultLxmfConfigDraft()) {
 
 describe("BotLxmfConfigFields.vue", () => {
     it("renders the lxmf fields and edits the draft", async () => {
-        const draft = defaultLxmfConfigDraft();
+        const draft = reactive(defaultLxmfConfigDraft());
         const wrapper = mountFields(draft);
         expect(wrapper.text()).toContain("bots.propagation_mode");
 

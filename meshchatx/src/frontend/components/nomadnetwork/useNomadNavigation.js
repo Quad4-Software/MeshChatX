@@ -788,7 +788,7 @@ export function useNomadNavigation(options = {}) {
         const viewerRect = viewer.getBoundingClientRect();
         const anchorRect = anchor.getBoundingClientRect();
         archiveDropdownStyle.value = {
-            top: `${anchorRect.bottom - viewerRect.top + 4}px`,
+            top: `${anchorRect.bottom - viewerRect.top + 8}px`,
             right: `${Math.max(8, viewerRect.right - anchorRect.right)}px`,
         };
     }
@@ -1003,10 +1003,15 @@ export function useNomadNavigation(options = {}) {
         );
     }
 
+    let pathRequest = 0;
+
     async function getNodePath(destinationHash) {
+        if (selectedNode.value?.destination_hash !== destinationHash) return;
+        const request = ++pathRequest;
         selectedNodePath.value = null;
         try {
             const response = await getDestinationPath(window.api, destinationHash, {});
+            if (request !== pathRequest || selectedNode.value?.destination_hash !== destinationHash) return;
             selectedNodePath.value = response.data.path;
         } catch (e) {
             console.log(e);

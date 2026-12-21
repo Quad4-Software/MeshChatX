@@ -59,6 +59,7 @@
                         </div>
                         <button
                             id="visualiser-engine-select"
+                            ref="engineButton"
                             type="button"
                             class="flex w-full min-w-0 items-center gap-1 bg-transparent text-left text-xs font-bold focus:outline-hidden focus-visible:ring-1 focus-visible:ring-sem-info/50 rounded"
                             :class="engineSelectClass"
@@ -106,6 +107,13 @@
                                     />
                                 </button>
                             </div>
+                            <div
+                                v-if="engineMenuOpen && caretStyle"
+                                class="dropdown-caret fixed z-200 border-sem-border"
+                                :class="opensUp ? 'border-b border-r' : 'border-t border-l'"
+                                :style="caretStyle"
+                                aria-hidden="true"
+                            ></div>
                         </Teleport>
                     </div>
                     <div
@@ -270,12 +278,12 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onBeforeUnmount, nextTick } from "vue";
+import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { useTranslateUi } from "../../../js/localeLoader.js";
 import Toggle from "../../forms/Toggle.vue";
 import MaterialDesignIcon from "../../MaterialDesignIcon.vue";
 import SearchInput from "../../SearchInput.vue";
-import { clampFloatingToViewport } from "../../../js/clampFloatingToViewport.js";
+import { useAnchoredDropdown } from "../../../js/clampFloatingToViewport.js";
 import { HOP_SLIDER_POS_ALL, hopSliderPosToMaxHops, hopMaxHopsToSliderPos } from "./hopMaxFilterSliderMap.js";
 
 defineOptions({ name: "NetworkVisualiserToolbar" });
@@ -336,7 +344,7 @@ const t = useTranslateUi();
 
 const hopMaxInputDraft = ref(null);
 const engineMenuOpen = ref(false);
-const engineMenuPosition = ref(null);
+const engineButton = ref(null);
 
 const engineMenuPanel = ref(null);
 
@@ -387,18 +395,11 @@ const fpsDisplay = computed(() => {
     return String(Math.round(n));
 });
 
-const engineMenuStyle = computed(() => {
-    if (!engineMenuPosition.value) return {};
-    const style = {
-        left: `${engineMenuPosition.value.left}px`,
-        top: `${engineMenuPosition.value.top}px`,
-    };
-    if (engineMenuPosition.value.maxHeight != null) {
-        style.maxHeight = `${engineMenuPosition.value.maxHeight}px`;
-        style.overflowY = "auto";
-    }
-    return style;
-});
+const {
+    panelStyle: engineMenuStyle,
+    caretStyle,
+    opensUp,
+} = useAnchoredDropdown(engineButton, engineMenuPanel, closeEngineMenu, "left");
 
 watch(
     () => props.isShowingControls,
@@ -421,30 +422,10 @@ function toggleEngineMenu() {
 
 function openEngineMenu() {
     engineMenuOpen.value = true;
-    nextTick(() => positionEngineMenu());
 }
 
 function closeEngineMenu() {
     engineMenuOpen.value = false;
-    engineMenuPosition.value = null;
-}
-
-function positionEngineMenu() {
-    const trigger = typeof document !== "undefined" ? document.getElementById("visualiser-engine-select") : null;
-    if (!trigger) return;
-    const rect = trigger.getBoundingClientRect();
-    engineMenuPosition.value = {
-        left: Math.max(8, rect.left),
-        top: rect.bottom + 6,
-        maxHeight: null,
-    };
-    nextTick(() => {
-        const panel = engineMenuPanel.value;
-        if (!panel) return;
-        const pr = panel.getBoundingClientRect();
-        const { left, top, maxHeight } = clampFloatingToViewport(pr.left, pr.top, pr.width, pr.height);
-        engineMenuPosition.value = { left, top, maxHeight };
-    });
 }
 
 function selectEngine(value) {
@@ -492,7 +473,6 @@ defineExpose({
     toggleEngineMenu,
     openEngineMenu,
     closeEngineMenu,
-    positionEngineMenu,
     selectEngine,
     onHopSliderInput,
     onHopMaxInputFocus,

@@ -16,6 +16,28 @@ function mountDropDown(slots = {}) {
 }
 
 describe("DropDownMenu UI", () => {
+    it("keeps an upward menu and its pointer anchored when the available height changes", async () => {
+        const wrapper = mountDropDown({ items: '<div class="upward-item">Item</div>' });
+        const trigger = wrapper.get("button").element.parentElement;
+        let top = window.innerHeight - 60;
+        trigger.getBoundingClientRect = () => ({ left: 300, right: 340, width: 40, top, bottom: top + 40 });
+        await wrapper.get("button").trigger("click");
+        const panel = document.querySelector(".upward-item").parentElement;
+        Object.defineProperties(panel, { offsetWidth: { value: 224 }, scrollHeight: { value: 1000 } });
+        for (const gap of [60, 100]) {
+            top = window.innerHeight - gap;
+            window.dispatchEvent(new Event("resize"));
+            await wrapper.vm.$nextTick();
+            const caret = panel.nextElementSibling;
+            expect(caret.classList.contains("border-b")).toBe(true);
+            expect(caret.style.left).toBe("315px");
+            expect(caret.style.top).toBe(`${top - 13}px`);
+            expect(panel.style.bottom).toBe(`${gap + 8}px`);
+            expect(panel.style.maxHeight).toBe(`${top - 16}px`);
+        }
+        wrapper.unmount();
+    });
+
     it("renders button slot", () => {
         const wrapper = mountDropDown();
         expect(wrapper.text()).toContain("Menu");

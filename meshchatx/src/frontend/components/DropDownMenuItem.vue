@@ -1,9 +1,12 @@
 <!-- SPDX-License-Identifier: 0BSD AND MIT -->
 
 <template>
-    <div class="cursor-pointer flex p-3 space-x-2 text-sm text-sem-fg hover:bg-sem-surface-muted">
+    <button
+        type="button"
+        class="flex w-full items-center p-3 gap-2 text-left text-sm text-sem-fg enabled:hover:bg-sem-surface-muted disabled:opacity-40 [&>svg]:shrink-0"
+    >
         <slot />
-    </div>
+    </button>
 </template>
 
 <script setup lang="ts">

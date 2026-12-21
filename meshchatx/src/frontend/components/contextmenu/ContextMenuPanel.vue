@@ -187,11 +187,20 @@ function repositionToViewport() {
         return;
     }
     const rect = el.getBoundingClientRect();
-    const { left, top, maxHeight } = clampFloatingToViewport(props.x, props.y, rect.width, rect.height);
+    const height = Math.max(rect.height, el.scrollHeight + 2);
+    const below = window.innerHeight - props.y - 16;
+    const above = props.y - 16;
+    const preferredTop = height <= below ? props.y + 8 : props.y - height - 8;
+    const { left, top, maxHeight } = clampFloatingToViewport(
+        props.x - 18,
+        Math.max(above, below) >= height ? preferredTop : props.y,
+        rect.width,
+        height
+    );
     adjustedLeft.value = left;
     adjustedTop.value = top;
     panelMaxHeight.value = maxHeight;
-    updateCaret(left, top, rect.width, rect.height);
+    updateCaret(left, top, rect.width, maxHeight ?? height);
 }
 
 function updateCaret(left: number, top: number, width: number, height: number) {

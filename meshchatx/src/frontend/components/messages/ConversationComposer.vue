@@ -213,7 +213,7 @@
                                 class="absolute left-0 bottom-full mb-2 z-50 min-w-[200px] rounded-xl border border-sem-border bg-sem-surface shadow-lg"
                             >
                                 <div
-                                    class="absolute -bottom-[5px] left-4 w-2.5 h-2.5 rotate-45 bg-sem-surface border-b border-r border-sem-border"
+                                    class="dropdown-caret absolute -bottom-[6px] left-[10px] border-b border-r border-sem-border"
                                     aria-hidden="true"
                                 ></div>
                                 <div class="overflow-hidden rounded-xl">

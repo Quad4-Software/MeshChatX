@@ -482,9 +482,15 @@ async function getCallModes() {
         console.log(e);
     }
 }
+let statusRequest = 0;
+let appliedStatus = 0;
+
 async function getStatus() {
+    const request = ++statusRequest;
     try {
         const response = await window.api.get(apiPath("/telephone/status"));
+        if (request <= appliedStatus) return;
+        appliedStatus = request;
         const oldCall = activeCall.value;
         const newCall = response.data.active_call;
 
@@ -526,10 +532,6 @@ async function getStatus() {
             unreadVoicemailsCount.value = response.data.voicemail.unread_count;
         }
 
-        if (response.data.web_audio) {
-            await ensureWebAudio(response.data.web_audio);
-        }
-
         hydrateContactVisuals();
 
         // If call just ended, refresh history and show ended state
@@ -541,6 +543,7 @@ async function getStatus() {
 
             if (endedTimeout.value) clearTimeout(endedTimeout.value);
             endedTimeout.value = setTimeout(() => {
+                endedTimeout.value = null;
                 isCallEnded.value = false;
                 lastCall.value = null;
 
@@ -556,12 +559,18 @@ async function getStatus() {
             wasVoicemail.value = false;
             lastCall.value = null;
             if (endedTimeout.value) clearTimeout(endedTimeout.value);
+            endedTimeout.value = null;
         } else if (!endedTimeout.value) {
             // If no call and no ended state timeout active, ensure everything is reset
             isCallEnded.value = false;
             wasDeclined.value = false;
             wasVoicemail.value = false;
             lastCall.value = null;
+        }
+        if (response.data.web_audio) {
+            await ensureWebAudio(response.data.web_audio);
+        } else if (oldCall && !newCall) {
+            stopWebAudio();
         }
     } catch (e) {
         console.log(e);
@@ -1226,6 +1235,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    appliedStatus = statusRequest;
     GlobalEmitter.off(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, getHistory);
     GlobalEmitter.off(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, getVoicemails);
     GlobalEmitter.off(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, getStatus);

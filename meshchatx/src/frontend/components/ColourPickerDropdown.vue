@@ -6,7 +6,7 @@
         class="cursor-default relative inline-block text-left"
     >
         <!-- menu button -->
-        <div ref="dropdown-button" @click.stop="toggleMenu">
+        <div ref="dropdown-button" class="cursor-pointer" @click.stop="toggleMenu">
             <slot>
                 <div
                     class="size-8 border border-sem-border rounded-sm shadow-sm cursor-pointer"
@@ -28,6 +28,10 @@
                 v-if="isShowingMenu"
                 class="absolute left-0 z-100 mt-2 rounded-xl border border-sem-border bg-sem-surface p-3 shadow-xl"
             >
+                <div
+                    class="dropdown-caret absolute -top-[6px] left-[10px] border-t border-l border-sem-border"
+                    aria-hidden="true"
+                ></div>
                 <input
                     :value="normalizedColour"
                     type="color"

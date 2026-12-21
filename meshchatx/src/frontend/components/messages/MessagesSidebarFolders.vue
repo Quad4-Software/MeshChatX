@@ -40,7 +40,7 @@
                         class="absolute right-0 top-full mt-1 z-60 animate-in fade-in zoom-in duration-100"
                     >
                         <div
-                            class="dropdown-caret pointer-events-none absolute -top-[4px] right-3 border-t border-l border-sem-border"
+                            class="dropdown-caret pointer-events-none absolute -top-[5px] right-3 border-t border-l border-sem-border"
                             aria-hidden="true"
                         ></div>
                         <div

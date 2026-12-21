@@ -59,16 +59,12 @@
         <Teleport to="body">
             <div
                 v-if="menu.show"
+                ref="menuPanel"
                 v-click-outside="{ handler: onOutsideClick, capture: true }"
                 class="fixed z-300 animate-in fade-in zoom-in duration-100"
                 :style="menuStyle"
                 @click.stop
             >
-                <div
-                    class="dropdown-caret pointer-events-none absolute -top-[4px] border-l border-t border-sem-border"
-                    :class="menu.right != null ? 'right-3' : 'left-3'"
-                    aria-hidden="true"
-                ></div>
                 <div class="dropdown-panel min-w-[180px] rounded-xl py-1 shadow-xl">
                     <button
                         v-for="def in defs"
@@ -100,6 +96,13 @@
                     </button>
                 </div>
             </div>
+            <div
+                v-if="menu.show && caretStyle"
+                class="dropdown-caret fixed z-300 border-sem-border"
+                :class="opensUp ? 'border-b border-r' : 'border-t border-l'"
+                :style="caretStyle"
+                aria-hidden="true"
+            ></div>
         </Teleport>
         <SidebarFilterEditModal
             :show="editModal.show"
@@ -113,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+import { useAnchoredDropdown } from "../../js/clampFloatingToViewport";
 import { computed, ref } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SidebarFilterEditModal from "./modals/SidebarFilterEditModal.vue";
@@ -140,7 +144,7 @@ const emit = defineEmits(["toggle", "layout-changed", "defs-changed"]);
 const layout = ref<Record<string, any>>(loadSidebarFilterLayout());
 const draggingId = ref<string | null>(null);
 const dropTargetId = ref<string | null>(null);
-const menu = ref<Record<string, any>>({ show: false, top: 0, right: null, left: null });
+const menu = ref<Record<string, any>>({ show: false });
 const editModal = ref({ show: false });
 const menuButton = ref<HTMLElement | null>(null);
 
@@ -154,37 +158,11 @@ const hiddenActiveCount = computed(() => {
     const visible = new Set(layout.value[props.context] || []);
     return props.active.filter((id) => !visible.has(id)).length;
 });
-const menuStyle = computed(() => {
-    const style: Record<string, string> = { top: `${menu.value.top}px` };
-    if (menu.value.right != null) {
-        style.right = `${menu.value.right}px`;
-    } else {
-        style.left = `${menu.value.left}px`;
-    }
-    return style;
-});
+const menuPanel = ref<HTMLElement | null>(null);
+const { panelStyle: menuStyle, caretStyle, opensUp } = useAnchoredDropdown(menuButton, menuPanel, closeMenu);
 
 function toggleMenu() {
-    if (menu.value.show) {
-        menu.value.show = false;
-        return;
-    }
-    // Fixed positioning escapes every ancestor stacking context and
-    // overflow clip, so the menu always renders above the sidebar.
-    const rect = menuButton.value.getBoundingClientRect();
-    menu.value.top = Math.round(rect.bottom + 4);
-    const minWidth = 180;
-    if (rect.right >= minWidth + 8) {
-        // Room to open left of the button: keep the right edge
-        // aligned as usual.
-        menu.value.right = Math.max(4, Math.round(window.innerWidth - rect.right));
-        menu.value.left = null;
-    } else {
-        // Collapsed sidebar: left-anchor so the panel stays on screen.
-        menu.value.left = Math.max(4, Math.round(rect.left));
-        menu.value.right = null;
-    }
-    menu.value.show = true;
+    menu.value.show = !menu.value.show;
 }
 
 function closeMenu() {

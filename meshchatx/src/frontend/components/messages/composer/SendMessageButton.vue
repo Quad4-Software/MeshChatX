@@ -107,10 +107,11 @@
             <div
                 v-if="isShowingMenu"
                 v-click-outside="{ handler: hideMenu, middleware: compactMenuOutsideMiddleware }"
-                class="absolute bottom-full right-0 mb-1 z-10 focus:outline-hidden"
+                class="absolute bottom-full right-0 mb-2 z-10 focus:outline-hidden"
             >
                 <div
-                    class="dropdown-caret pointer-events-none absolute -bottom-[4px] right-4 border-b border-r border-sem-border"
+                    class="dropdown-caret pointer-events-none absolute -bottom-[5px] border-b border-r border-sem-border"
+                    :class="compact ? 'right-4' : 'right-[13px]'"
                     aria-hidden="true"
                 ></div>
                 <div class="rounded-xl bg-sem-surface shadow-lg ring-1 ring-sem-border overflow-hidden min-w-[200px]">

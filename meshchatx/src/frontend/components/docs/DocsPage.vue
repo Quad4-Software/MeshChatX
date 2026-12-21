@@ -154,7 +154,7 @@
                             </button>
                             <div v-if="showLanguages" class="absolute left-0 top-full mt-1 z-20">
                                 <div
-                                    class="dropdown-caret pointer-events-none absolute -top-[4px] left-4 border-t border-l border-sem-border"
+                                    class="dropdown-caret pointer-events-none absolute -top-[5px] left-4 border-t border-l border-sem-border"
                                     aria-hidden="true"
                                 ></div>
                                 <div

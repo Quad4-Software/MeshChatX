@@ -3,9 +3,13 @@
 <template>
     <div
         v-if="isArchiveDropdownOpen"
-        class="absolute w-64 bg-sem-surface border border-sem-border rounded-lg shadow-lg z-50 overflow-hidden"
+        class="absolute w-64 bg-sem-surface border border-sem-border rounded-lg shadow-lg z-50"
         :style="archiveDropdownStyle"
     >
+        <div
+            class="dropdown-caret absolute -top-[6px] right-3 border-t border-l border-sem-border"
+            aria-hidden="true"
+        ></div>
         <div
             class="p-2 border-b border-sem-border font-semibold text-xs text-sem-fg-muted uppercase tracking-wider flex justify-between items-center"
         >
@@ -19,7 +23,7 @@
                 <MaterialDesignIcon icon-name="plus" class="size-5" />
             </button>
         </div>
-        <div class="max-h-64 overflow-y-auto">
+        <div class="max-h-64 overflow-y-auto rounded-b-lg">
             <div v-if="pageArchives.length === 0" class="p-3 text-sm text-sem-fg-muted text-center">
                 {{ $t("nomadnet.no_archives_for_this_page") }}
             </div>

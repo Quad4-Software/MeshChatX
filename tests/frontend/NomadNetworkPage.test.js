@@ -1827,7 +1827,7 @@ describe("NomadNetworkPage.vue", () => {
 
             const panel = document.body.querySelector(".dropdown-panel");
             expect(panel?.textContent).toContain("nomadnet.image_loading_policy_manual_short");
-            const items = [...panel.querySelectorAll("div")].filter((el) =>
+            const items = [...panel.querySelectorAll("button")].filter((el) =>
                 el.textContent.includes("nomadnet.image_loading_policy_manual_short")
             );
             expect(items.length).toBeGreaterThan(0);
@@ -1841,7 +1841,7 @@ describe("NomadNetworkPage.vue", () => {
             await wrapper.vm.$nextTick();
             const panel2 = document.body.querySelectorAll(".dropdown-panel");
             const lastPanel = panel2[panel2.length - 1];
-            const inheritItem = [...lastPanel.querySelectorAll("div")].filter((el) =>
+            const inheritItem = [...lastPanel.querySelectorAll("button")].filter((el) =>
                 el.textContent.includes("nomadnet.image_loading_policy_inherit")
             );
             inheritItem[inheritItem.length - 1].dispatchEvent(new MouseEvent("click", { bubbles: true }));

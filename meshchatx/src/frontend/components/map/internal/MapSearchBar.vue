@@ -57,7 +57,8 @@
             class="absolute top-full left-0 right-0 mt-2 z-40"
         >
             <div
-                class="dropdown-caret pointer-events-none absolute -top-[4px] right-9 border-t border-l border-sem-border"
+                class="dropdown-caret pointer-events-none absolute -top-[5px] border-t border-l border-sem-border"
+                :class="compact ? 'right-3' : 'right-4'"
                 aria-hidden="true"
             ></div>
             <div class="bg-sem-surface rounded-xl shadow-2xl border border-sem-border overflow-y-auto max-h-64">

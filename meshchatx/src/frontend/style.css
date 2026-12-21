@@ -809,7 +809,9 @@ a[aria-disabled="true"] {
 }
 
 .dropdown-caret {
-    @apply w-2.5 h-2.5 bg-sem-surface rotate-45;
+    @apply pointer-events-none bg-sem-surface rotate-45;
+    width: 10px;
+    height: 10px;
 }
 
 .modal-panel {

@@ -143,9 +143,13 @@
 
                     <div
                         v-if="isComposeInputFocused && composeSuggestions.length > 0"
-                        class="absolute z-50 left-0 right-0 bottom-full mb-2 bg-sem-surface border border-sem-border rounded-xl shadow-lg overflow-hidden"
+                        class="absolute z-50 left-0 right-0 bottom-full mb-2 bg-sem-surface border border-sem-border rounded-xl shadow-lg"
                     >
-                        <div class="p-1 space-y-0.5">
+                        <div
+                            class="dropdown-caret absolute -bottom-[6px] left-5 border-b border-r border-sem-border"
+                            aria-hidden="true"
+                        ></div>
+                        <div class="p-1 space-y-0.5 max-h-[50dvh] overflow-y-auto rounded-xl">
                             <div
                                 v-for="(suggestion, index) in composeSuggestions"
                                 :key="suggestion.hash"

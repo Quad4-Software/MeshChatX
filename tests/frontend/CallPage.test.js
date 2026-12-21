@@ -147,6 +147,22 @@ describe("CallPage.vue", () => {
     const countGetRequests = (fragment) =>
         axiosMock.get.mock.calls.filter(([url]) => String(url).includes(fragment)).length;
 
+    it("ignores a late active status after the next poll reports hangup", async () => {
+        const wrapper = mountCallPage();
+        await flushPromises();
+        const call = { hash: "current", status: 6, remote_identity_hash: "ab".repeat(16) };
+        wrapper.vm.activeCall = call;
+        const pending = Promise.withResolvers();
+        axiosMock.get.mockReturnValueOnce(pending.promise).mockResolvedValueOnce({ data: { active_call: null } });
+        const stale = wrapper.vm.getStatus();
+        await wrapper.vm.getStatus();
+        pending.resolve({ data: { active_call: call, web_audio: { enabled: true } } });
+        await stale;
+        expect(wrapper.vm.activeCall).toBeNull();
+        expect(wrapper.vm.isCallEnded).toBe(true);
+        expect(wrapper.vm.lastCall.hash).toBe(call.hash);
+    });
+
     it("respects tab query parameter on mount", async () => {
         const wrapper = mountCallPage({ tab: "voicemail" });
         await wrapper.vm.$nextTick();
