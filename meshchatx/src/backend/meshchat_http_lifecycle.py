@@ -67,6 +67,42 @@ class ReticulumMeshChatHttpLifecycleMixin:
         progress = shutdown_progress.get_progress()
         disarm = shutdown_progress.arm_watchdog(progress.deadline_s)
         try:
+            self.running = False
+            contexts = list(self.contexts.values())
+            if (
+                self.current_context is not None
+                and self.current_context not in contexts
+            ):
+                contexts.append(self.current_context)
+            for ctx in contexts:
+                if ctx is not None:
+                    ctx.running = False
+                    with contextlib.suppress(Exception):
+                        ctx.stop_periodic_tasks()
+
+            async def _cancel_requests():
+                loop = asyncio.get_running_loop()
+                tasks = list(getattr(self, "_propagation_node_request_tasks", ()))
+                tasks.extend(list(getattr(self, "_telemetry_request_tasks", ())))
+                for task in tasks:
+                    if task.done():
+                        continue
+                    owner = task.get_loop()
+                    if owner is loop:
+                        task.cancel()
+                    elif owner.is_running():
+                        with contextlib.suppress(RuntimeError):
+                            owner.call_soon_threadsafe(task.cancel)
+                while any(not task.done() for task in tasks):
+                    await asyncio.sleep(0.05)
+
+            await shutdown_progress.run_step_async(
+                progress,
+                "propagation-tasks",
+                _cancel_requests,
+                timeout=1.0,
+            )
+
             # Flush pending coalesced websocket updates before any teardown so
             # the last state changes are not dropped for connected clients.
             progress.report("websocket-flush")
@@ -117,6 +153,8 @@ class ReticulumMeshChatHttpLifecycleMixin:
                         stops.append(bh.stop_all)
                 if hasattr(self, "page_node_manager"):
                     stops.append(self.page_node_manager.teardown)
+                if getattr(self, "update_manager", None) is not None:
+                    stops.append(self.update_manager.stop)
                 if getattr(self, "_health_monitor", None) is not None:
                     stops.append(self._health_monitor.stop)
                 if self._mem_diag is not None:
@@ -134,48 +172,11 @@ class ReticulumMeshChatHttpLifecycleMixin:
                 timeout=4.0,
             )
 
-            # Cancel fire-and-forget propagation node request tasks before
-            # context teardown: an in-flight request would otherwise touch
-            # ctx.message_router after the context is gone. Tasks may live on
-            # per-identity background loops, so cross-loop cancellation goes
-            # through call_soon_threadsafe and the wait is bounded.
-            async def _cancel_prop_tasks():
-                prop_tasks = [
-                    task
-                    for task in self._propagation_node_request_tasks
-                    if not task.done()
-                ]
-                if not prop_tasks:
-                    return
-                current_loop = asyncio.get_running_loop()
-                for task in prop_tasks:
-                    try:
-                        task_loop = task.get_loop()
-                        if task_loop is current_loop:
-                            task.cancel()
-                        elif task_loop.is_running():
-                            task_loop.call_soon_threadsafe(task.cancel)
-                    except Exception:
-                        pass
-                deadline = time.monotonic() + 3.0
-                while time.monotonic() < deadline:
-                    if all(task.done() for task in prop_tasks):
-                        break
-                    await asyncio.sleep(0.05)
-                self._propagation_node_request_tasks.difference_update(prop_tasks)
-
-            await shutdown_progress.run_step_async(
-                progress,
-                "propagation-tasks",
-                _cancel_prop_tasks,
-                timeout=3.5,
-            )
-
             # Identity contexts tear down in parallel. Each owns its own
             # LXMF router and worker threads, so they do not depend on each
             # other. Teardown runs in threads because the steps block.
             async def _teardown_contexts():
-                ctxs = [c for c in list(self.contexts.values()) if c is not None]
+                ctxs = [c for c in contexts if c is not None]
                 if ctxs:
                     await asyncio.gather(
                         *(asyncio.to_thread(c.teardown) for c in ctxs),

@@ -128,6 +128,15 @@ def meshchat_signal_handler(signum: int, frame: FrameType | None) -> None:
         )
     except Exception:
         pass
+    # Avoid taking identity locks from an interrupted setup or teardown.
+    if _APP_REF is not None:
+        _APP_REF.running = False
+        for ctx in [
+            *getattr(_APP_REF, "contexts", {}).values(),
+            getattr(_APP_REF, "current_context", None),
+        ]:
+            if ctx is not None:
+                ctx.running = False
     with contextlib.suppress(Exception):
         durable_flush_all_databases()
     _detach_reticulum()

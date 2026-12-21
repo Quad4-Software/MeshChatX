@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: 0BSD
 
 import asyncio
+import threading
 import time
 import tracemalloc
 from unittest.mock import MagicMock, patch
@@ -98,15 +99,14 @@ async def test_initiate_deadline_waits_for_hangup_and_clears_status(telephone_ma
     destination_hash = bytes.fromhex("ef" * 16)
     clock = {"t": 1000.0}
     call_started = {"value": False}
-    hung_call = asyncio.Event()
+    hung_call = threading.Event()
 
-    async def fake_to_thread(fn, *args, **kwargs):
-        if fn is telephone_manager.telephone.call:
-            call_started["value"] = True
-            await hung_call.wait()
-            return None
-        return fn(*args, **kwargs)
+    def dial(*args):
+        call_started["value"] = True
+        hung_call.wait(5)
 
+    telephone_manager.telephone.call.side_effect = dial
+    telephone_manager.telephone.hangup.side_effect = hung_call.set
     telephone_manager.telephone.call_status = 2
 
     std_sleep = asyncio.sleep
@@ -138,12 +138,10 @@ async def test_initiate_deadline_waits_for_hangup_and_clears_status(telephone_ma
             "meshchatx.src.backend.telephone_manager.asyncio.sleep",
             side_effect=fast_sleep,
         ),
-        patch(
-            "meshchatx.src.backend.telephone_manager.asyncio.to_thread",
-            side_effect=fake_to_thread,
-        ),
     ):
-        result = await telephone_manager.initiate(destination_hash, timeout_seconds=1)
+        result = await asyncio.wait_for(
+            telephone_manager.initiate(destination_hash, timeout_seconds=1), timeout=3
+        )
 
     assert result is None
     assert telephone_manager.telephone.hangup.called
@@ -158,9 +156,13 @@ async def test_initiate_deadline_waits_for_hangup_and_clears_status(telephone_ma
 async def test_initiate_cancels_quickly_while_dialling(telephone_manager):
     destination_hash = bytes.fromhex("cc" * 16)
     telephone_manager.telephone.call_status = 2
+    started = threading.Event()
+    release = threading.Event()
+    phone = telephone_manager.telephone
 
     def blocking_call(_identity, *_a, **_k):
-        time.sleep(0.2)
+        started.set()
+        release.wait(5)
 
     telephone_manager.telephone.call.side_effect = blocking_call
 
@@ -177,20 +179,22 @@ async def test_initiate_cancels_quickly_while_dialling(telephone_manager):
         task = asyncio.create_task(
             telephone_manager.initiate(destination_hash, timeout_seconds=5),
         )
-        for _ in range(200):
-            if telephone_manager.initiation_status in (
-                "Establishing link...",
-                "Calling...",
-            ):
-                break
-            await asyncio.sleep(0)
-
+        assert await asyncio.to_thread(started.wait, 2)
         telephone_manager._update_initiation_status(None, None)
 
-        result = await asyncio.wait_for(task, timeout=2.0)
-
-    assert result is None
-    assert telephone_manager.telephone.hangup.called
+        try:
+            assert await asyncio.wait_for(task, timeout=2.0) is None
+            assert any(not t.done() for t in telephone_manager._background_tasks)
+            with pytest.raises(RuntimeError, match="already in use"):
+                await telephone_manager.initiate(destination_hash)
+            telephone_manager.teardown()
+            phone.hangup.assert_called()
+            phone.teardown.assert_not_called()
+        finally:
+            release.set()
+            await asyncio.gather(*telephone_manager._background_tasks)
+        phone.teardown.assert_called_once()
+        assert not telephone_manager._background_tasks
 
 
 @pytest.mark.asyncio
@@ -481,7 +485,7 @@ async def test_lxst_busy_and_rejected_end_without_stuck_status(telephone_manager
         telephone_manager._status_events.clear()
         telephone_manager.telephone.call_status = 3
         telephone_manager.telephone.call.side_effect = (
-            lambda _identity, state=terminal_state: setattr(
+            lambda _identity, *_args, state=terminal_state: setattr(
                 telephone_manager.telephone,
                 "call_status",
                 state,

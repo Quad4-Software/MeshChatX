@@ -289,6 +289,8 @@ class TelephoneManager:
         self._status_poll_interval_s = 0.1
         # Strong refs to fire-and-forget tasks so the loop cannot GC them.
         self._background_tasks: set[asyncio.Task] = set()
+        self._phone_lock = threading.Lock()
+        self._phone_workers = {}
         self.is_voicemail_session_active = False
         self.preferred_profile_id = None
         self.preferred_mode_id = None
@@ -580,10 +582,54 @@ class TelephoneManager:
         _link_closed._meshchatx_link_cleanup = True
         phone._Telephone__link_closed = _link_closed
 
+    def _release_phone(self, phone):
+        with self._phone_lock:
+            self._phone_workers[phone] -= 1
+            if self._phone_workers[phone]:
+                return
+            del self._phone_workers[phone]
+            detached = self.telephone is not phone
+        if detached:
+            phone.teardown()
+
+    def _start_phone_task(self, phone, operation, *args):
+        """Keep the native phone alive until the worker actually returns."""
+
+        def run():
+            with self._phone_lock:
+                if self.telephone is not phone:
+                    return
+                self._phone_workers[phone] = self._phone_workers.get(phone, 0) + 1
+            try:
+                operation(*args)
+            finally:
+                self._release_phone(phone)
+
+        def finished(task):
+            self._background_tasks.discard(task)
+            if not task.cancelled():
+                task.exception()
+
+        task = asyncio.create_task(asyncio.to_thread(run))
+        self._background_tasks.add(task)
+        task.add_done_callback(finished)
+        return task
+
     def teardown(self):
-        if self.telephone is not None:
-            self.telephone.teardown()
+        with self._phone_lock:
+            phone = self.telephone
             self.telephone = None
+            active = phone is not None and phone in self._phone_workers
+            if active:
+                self._phone_workers[phone] += 1
+        if active:
+            try:
+                with contextlib.suppress(Exception):
+                    phone.hangup()
+            finally:
+                self._release_phone(phone)
+        elif phone is not None:
+            phone.teardown()
         # Drop per-call state: otherwise a call that was in flight leaves
         # initiation_status set and every later initiate() reports busy, and
         # stale start/stats leak into the next session.
@@ -778,7 +824,11 @@ class TelephoneManager:
             msg = "Telephone is not initialized"
             raise RuntimeError(msg)
 
-        if self.telephone.busy or self.initiation_status:
+        if (
+            self.telephone.busy
+            or self.initiation_status
+            or any(not task.done() for task in self._background_tasks)
+        ):
             msg = "Telephone is already in use"
             raise RuntimeError(msg)
 
@@ -935,13 +985,13 @@ class TelephoneManager:
             # Use a thread for the blocking LXST call, but monitor status for early exit
             # if established elsewhere or timed out/hung up. Pass preferred profile and
             # duplex mode so Codec2/Opus and half-duplex actually apply on dial.
-            call_task = asyncio.create_task(
-                asyncio.to_thread(
-                    self.telephone.call,
-                    destination_identity,
-                    profile_id,
-                    mode_id,
-                ),
+            phone = self.telephone
+            call_task = self._start_phone_task(
+                phone,
+                phone.call,
+                destination_identity,
+                profile_id,
+                mode_id,
             )
 
             start_wait = time.time()
@@ -951,18 +1001,12 @@ class TelephoneManager:
             # breaks the wait so the phone cannot stay "Calling..." forever.
             call_deadline = start_wait + max(timeout_seconds, 5.0) + 30.0
             while not call_task.done():
+                if self.telephone is not phone:
+                    return None
                 if time.time() > call_deadline:
                     with contextlib.suppress(Exception):
-                        hangup_task = asyncio.create_task(
-                            asyncio.to_thread(self.telephone.hangup),
-                        )
-                        self._background_tasks.add(hangup_task)
-                        hangup_task.add_done_callback(
-                            self._background_tasks.discard,
-                        )
-                        await asyncio.wait_for(hangup_task, timeout=5.0)
-                    self._background_tasks.add(call_task)
-                    call_task.add_done_callback(self._background_tasks.discard)
+                        hangup_task = self._start_phone_task(phone, phone.hangup)
+                        await asyncio.wait_for(asyncio.shield(hangup_task), timeout=5.0)
                     self._update_initiation_status("Failed: Dial timed out")
                     await asyncio.sleep(3)
                     self._update_initiation_status(None, None)
@@ -994,16 +1038,15 @@ class TelephoneManager:
                     break
                 await asyncio.sleep(self._status_poll_interval_s)
 
+            if self.telephone is not phone:
+                return None
             if cancel_requested:
                 self._update_initiation_status(None, None)
-                with contextlib.suppress(Exception):
-                    # FIXME: Remove async hangup dispatch when LXST exposes cooperative cancellation.
-                    hangup_task = asyncio.create_task(
-                        asyncio.to_thread(self.telephone.hangup)
-                    )
-                    self._background_tasks.add(hangup_task)
-                    hangup_task.add_done_callback(self._background_tasks.discard)
+                hangup_task = self._start_phone_task(phone, phone.hangup)
+                await asyncio.wait({call_task, hangup_task}, timeout=0.2)
                 return None
+            if call_task.done():
+                call_task.result()
 
             # If the task finished but we're still ringing or connecting,
             # wait a bit more for establishment or definitive failure

@@ -4,9 +4,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import signal
 import sqlite3
+import threading
+from concurrent.futures import Future
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -44,6 +47,52 @@ def _reset_signal_shutdown_state(monkeypatch):
     if DatabaseProvider._instance is not None:
         DatabaseProvider._instance.close_all()
         DatabaseProvider._instance = None
+
+
+@pytest.mark.asyncio
+async def test_shutdown_stops_identity_work_before_database_flush(monkeypatch):
+    from meshchatx.src.backend import meshchat_http_lifecycle as lifecycle
+    from meshchatx.src.backend.identity_context import IdentityContext
+    from meshchatx.src.backend.lifecycle import shutdown_progress
+
+    app = lifecycle.ReticulumMeshChatHttpLifecycleMixin()
+    ctx = MagicMock()
+    periodic = Future()
+    ctx._deferred_setup_lock = threading.Lock()
+    ctx._periodic_futures = [periodic]
+    ctx.stop_periodic_tasks.side_effect = lambda: IdentityContext.stop_periodic_tasks(
+        ctx
+    )
+    app.running = ctx.running = True
+    app.contexts = {"identity": ctx}
+    app.current_context = ctx
+    app.websocket_clients = []
+    app._mem_diag = None
+    app.update_manager = MagicMock()
+    telemetry = asyncio.create_task(asyncio.sleep(60))
+    propagation = asyncio.create_task(asyncio.sleep(60))
+    app._telemetry_request_tasks = {telemetry}
+    app._propagation_node_request_tasks = {propagation}
+    observed = []
+
+    async def run_step(progress, name, fn, **kwargs):
+        if name == "databases":
+            observed.append(
+                (
+                    app.running,
+                    ctx.running,
+                    periodic.cancelled(),
+                    telemetry.cancelled(),
+                    propagation.cancelled(),
+                )
+            )
+
+    monkeypatch.setattr(shutdown_progress, "run_step", run_step)
+    monkeypatch.setattr(shutdown_progress, "get_progress", MagicMock())
+    await app.shutdown(None)
+    assert observed == [(False, False, True, True, True)]
+    app.update_manager.stop.assert_called_once()
+    ctx.teardown.assert_called_once()
 
 
 def test_durable_shutdown_checkpoints_wal_and_leaves_healthy_db(tmp_path: Path):

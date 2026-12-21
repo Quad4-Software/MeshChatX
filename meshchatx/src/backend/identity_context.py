@@ -144,6 +144,7 @@ class IdentityContext:
         self.running = False
         self._deferred_setup_done = False
         self._deferred_setup_lock = threading.Lock()
+        self._periodic_futures = []
         self._deferred_setup_in_progress = False
         self._deferred_setup_finished = threading.Event()
         self._deferred_setup_finished.set()
@@ -835,7 +836,12 @@ class IdentityContext:
 
         # All per-identity periodic loops share the meshchatx-async loop
         # instead of each running asyncio.run on a dedicated thread.
-        spawn = AsyncUtils.spawn_background
+        def spawn(coroutine):
+            with self._deferred_setup_lock:
+                if not self.running:
+                    coroutine.close()
+                    return
+                self._periodic_futures.append(AsyncUtils.spawn_background(coroutine))
 
         # auto announce loop
         spawn(self.app.announce_loop(self.session_id, context=self))
@@ -952,10 +958,19 @@ class IdentityContext:
             RNS.Transport.register_announce_handler(handler)
             self.announce_handlers.append(handler)
 
-    def teardown(self):
-        print(f"Tearing down Identity Context for {self.identity_hash}...")
+    def stop_periodic_tasks(self):
+        """Stop identity work before closing its database or managers."""
         with self._deferred_setup_lock:
             self.running = False
+            futures = getattr(self, "_periodic_futures", [])
+            self._periodic_futures = []
+        for future in futures:
+            if hasattr(future, "cancel"):
+                future.cancel()
+
+    def teardown(self):
+        print(f"Tearing down Identity Context for {self.identity_hash}...")
+        self.stop_periodic_tasks()
         # Let an in-flight deferred setup notice running=False and exit before
         # we null managers it may still be assigning.
         finished = getattr(self, "_deferred_setup_finished", None)
