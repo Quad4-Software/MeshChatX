@@ -83,7 +83,7 @@ echo "SHA256 verified: ${ACTUAL}"
 extract_task() {
     _dest="$1"
     case "${TARBALL}" in
-        *.zip) unzip -q -o "${TMPDIR:-/tmp}/task.tar.gz" -d "${_dest}" ;;
+        *.zip) extract_zip "${TMPDIR:-/tmp}/task.tar.gz" "${_dest}" ;;
         *)     tar -xzf "${TMPDIR:-/tmp}/task.tar.gz" -C "${_dest}" task ;;
     esac
 }
@@ -100,7 +100,16 @@ if [ ! -d "${TASK_DEST}" ] || { [ ! -w "${TASK_DEST}" ] && [ "$(id -u)" -ne 0 ] 
     export PATH="${TASK_DEST}:${PATH}"
 else
     case "${TARBALL}" in
-        *.zip) run_priv unzip -q -o "${TMPDIR:-/tmp}/task.tar.gz" -d /usr/local/bin ;;
+        *.zip)
+            _td="${TMPDIR:-/tmp}/task-extract"
+            mkdir -p "${_td}"
+            extract_zip "${TMPDIR:-/tmp}/task.tar.gz" "${_td}"
+            if [ -f "${_td}/task.exe" ]; then
+                run_priv install -m 0755 "${_td}/task.exe" /usr/local/bin/task.exe
+            else
+                run_priv install -m 0755 "${_td}/task" /usr/local/bin/task
+            fi
+            ;;
         *)     run_priv tar -xzf "${TMPDIR:-/tmp}/task.tar.gz" -C /usr/local/bin task ;;
     esac
 fi

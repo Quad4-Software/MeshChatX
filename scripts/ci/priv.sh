@@ -37,6 +37,21 @@ run_priv() {
     fi
 }
 
+# Usage: extract_zip <archive> <dest-dir>
+extract_zip() {
+    _archive="$1"
+    _dest="$2"
+    mkdir -p "${_dest}"
+    if command -v unzip >/dev/null 2>&1; then
+        unzip -q -o "${_archive}" -d "${_dest}"
+    elif command -v python3 >/dev/null 2>&1; then
+        python3 -m zipfile -e "${_archive}" "${_dest}/"
+    else
+        echo "extract_zip: unzip or python3 required for ${_archive}" >&2
+        return 1
+    fi
+}
+
 # Install a single binary onto PATH: /usr/local/bin when writable or
 # sudo-able, otherwise ${HOME}/.local/bin exported via GITHUB_PATH.
 # Usage: install_tool <src-file> <binary-name>
