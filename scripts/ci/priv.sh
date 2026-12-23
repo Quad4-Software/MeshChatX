@@ -37,19 +37,34 @@ run_priv() {
     fi
 }
 
+_ci_python() {
+    if command -v python3 >/dev/null 2>&1; then
+        echo python3
+        return 0
+    fi
+    if command -v python >/dev/null 2>&1; then
+        echo python
+        return 0
+    fi
+    return 1
+}
+
 # Usage: extract_zip <archive> <dest-dir>
 extract_zip() {
     _archive="$1"
     _dest="$2"
+    _py=""
     mkdir -p "${_dest}"
+    if _py="$(_ci_python 2>/dev/null)"; then
+        "${_py}" -m zipfile -e "${_archive}" "${_dest}/"
+        return 0
+    fi
     if command -v unzip >/dev/null 2>&1; then
         unzip -q -o "${_archive}" -d "${_dest}"
-    elif command -v python3 >/dev/null 2>&1; then
-        python3 -m zipfile -e "${_archive}" "${_dest}/"
-    else
-        echo "extract_zip: unzip or python3 required for ${_archive}" >&2
-        return 1
+        return 0
     fi
+    echo "extract_zip: python or unzip required for ${_archive}" >&2
+    return 1
 }
 
 # Install a single binary onto PATH: /usr/local/bin when writable or

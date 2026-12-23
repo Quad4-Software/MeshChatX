@@ -157,12 +157,14 @@ if [ "${GITHUB_OK}" = "1" ]; then
             tar -xzf "${TMPDIR_UV}/${ASSET}" -C "${EXTRACT_DIR}"
             ;;
         zip)
-            if command -v unzip >/dev/null 2>&1; then
-                unzip -q -o "${TMPDIR_UV}/${ASSET}" -d "${EXTRACT_DIR}"
-            elif command -v python3 >/dev/null 2>&1; then
+            if command -v python3 >/dev/null 2>&1; then
                 python3 -m zipfile -e "${TMPDIR_UV}/${ASSET}" "${EXTRACT_DIR}/"
+            elif command -v python >/dev/null 2>&1; then
+                python -m zipfile -e "${TMPDIR_UV}/${ASSET}" "${EXTRACT_DIR}/"
+            elif command -v unzip >/dev/null 2>&1; then
+                unzip -q -o "${TMPDIR_UV}/${ASSET}" -d "${EXTRACT_DIR}"
             else
-                echo "unzip or python3 is required to extract ${ASSET}" >&2
+                echo "python or unzip is required to extract ${ASSET}" >&2
                 exit 1
             fi
             ;;
