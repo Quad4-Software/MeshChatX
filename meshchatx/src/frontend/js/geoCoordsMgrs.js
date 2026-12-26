@@ -18,7 +18,7 @@ export const maxUTMnRowTiles = 95;
 export const utmNorthernShift = (maxUTMsRowTiles - minUTMnRowTiles) * mgrsTileSize;
 export const coordMultiply = 1000000;
 export const utmFalseEastM = utmeastingTiles * mgrsTileSize;
-export const utmSouthernFalseNorthM = utmNorthernShift;
+const utmSouthernFalseNorthM = utmNorthernShift;
 export const tileScaleMicro = coordMultiply * mgrsTileSize;
 
 export const pow10Int64 = [
@@ -34,7 +34,7 @@ export const minUPSSind = 8;
 export const minUPSNind = 13;
 export const upsEasting = 20;
 export const upsFalseEast = upsEasting * mgrsTileSize;
-export const upsFalseNorth = upsFalseEast;
+const upsFalseNorth = upsFalseEast;
 export const upsScaleK0 = 0.994;
 
 export const upsband = "ABYZ";

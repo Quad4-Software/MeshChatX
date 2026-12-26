@@ -8,8 +8,11 @@ import ipaddress
 import json
 import os
 import re
+import socket
 from typing import Any
 from urllib.parse import urlparse
+
+from aiohttp.abc import AbstractResolver
 
 KNOWN_HOOKS = frozenset(
     {
@@ -418,15 +421,13 @@ async def plugin_fetch_host_resolves_public(url: str) -> bool:
     return await plugin_fetch_public_addresses(url) is not None
 
 
-class PinnedPluginFetchResolver:
+class PinnedPluginFetchResolver(AbstractResolver):
     """aiohttp resolver that returns a previously checked address set."""
 
     def __init__(self, addresses: list[str]):
         self._addresses = list(addresses)
 
     async def resolve(self, host, port=0, family=0):
-        import socket
-
         results = []
         for address in self._addresses:
             addr_family = socket.AF_INET6 if ":" in address else socket.AF_INET

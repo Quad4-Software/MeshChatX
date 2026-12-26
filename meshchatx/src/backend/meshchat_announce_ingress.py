@@ -731,7 +731,7 @@ class ReticulumMeshChatAnnounceIngressMixin:
                     if prepared == "budget":
                         budget_skipped += 1
                         continue
-                    if not prepared:
+                    if not isinstance(prepared, dict):
                         continue
 
                     message_hash = prepared["message_hash"]
