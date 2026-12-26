@@ -205,17 +205,24 @@ class ReticulumMeshChatMaintenanceLoopsMixin:
         ctx.config.last_announced_at.set(int(now))
 
         # send announce for lxmf (ensuring name is updated before announcing)
-        ctx.local_lxmf_destination.display_name = ctx.config.display_name.get()
-        ctx.message_router.announce(destination_hash=ctx.local_lxmf_destination.hash)
+        def _emit_rns_announces():
+            ctx.local_lxmf_destination.display_name = ctx.config.display_name.get()
+            ctx.message_router.announce(
+                destination_hash=ctx.local_lxmf_destination.hash,
+            )
 
-        # send announce for local propagation node (if enabled)
-        if ctx.config.lxmf_local_propagation_node_enabled.get():
-            ctx.message_router.announce_propagation_node()
+            # send announce for local propagation node (if enabled)
+            if ctx.config.lxmf_local_propagation_node_enabled.get():
+                ctx.message_router.announce_propagation_node()
 
-        # send announce for telephone (can be disabled to reduce unsolicited
-        # incoming telephony link attempts from public lxst.telephony announces)
-        if ctx.config.telephone_announce_enabled.get():
-            ctx.telephone_manager.announce(display_name=ctx.config.display_name.get())
+            # send announce for telephone (can be disabled to reduce unsolicited
+            # incoming telephony link attempts from public lxst.telephony announces)
+            if ctx.config.telephone_announce_enabled.get():
+                ctx.telephone_manager.announce(
+                    display_name=ctx.config.display_name.get(),
+                )
+
+        await asyncio.to_thread(_emit_rns_announces)
 
         # tell websocket clients we just announced
         await self.send_announced_to_websocket_clients(context=ctx)

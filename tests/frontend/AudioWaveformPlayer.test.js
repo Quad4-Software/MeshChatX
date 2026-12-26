@@ -46,6 +46,7 @@ global.fetch = vi.fn(() =>
 // Mock Canvas
 HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
     scale: vi.fn(),
+    setTransform: vi.fn(),
     clearRect: vi.fn(),
     beginPath: vi.fn(),
     moveTo: vi.fn(),
@@ -211,6 +212,51 @@ describe("AudioWaveformPlayer.vue", () => {
         expect(wrapper.vm.formatTime(65)).toBe("1:05");
         expect(wrapper.vm.formatTime(10)).toBe("0:10");
         expect(wrapper.vm.formatTime(3600)).toBe("60:00");
+    });
+
+    it("does not reset canvas dimensions on every animation frame", async () => {
+        const wrapper = mount(AudioWaveformPlayer, {
+            props: { src: "test-audio.wav" },
+            global: { stubs: { MaterialDesignIcon: true } },
+        });
+        await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false));
+
+        const canvas = wrapper.find("canvas").element;
+        Object.defineProperty(canvas, "clientWidth", { configurable: true, get: () => 200 });
+        Object.defineProperty(canvas, "clientHeight", { configurable: true, get: () => 44 });
+
+        let widthSets = 0;
+        let heightSets = 0;
+        let widthValue = canvas.width;
+        let heightValue = canvas.height;
+        Object.defineProperty(canvas, "width", {
+            configurable: true,
+            get: () => widthValue,
+            set: (value) => {
+                widthSets += 1;
+                widthValue = value;
+            },
+        });
+        Object.defineProperty(canvas, "height", {
+            configurable: true,
+            get: () => heightValue,
+            set: (value) => {
+                heightSets += 1;
+                heightValue = value;
+            },
+        });
+
+        await wrapper.find("button").trigger("click");
+        await vi.waitFor(() => expect(wrapper.vm.isPlaying).toBe(true));
+        const widthAfterStart = widthSets;
+        const heightAfterStart = heightSets;
+
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+        expect(widthSets).toBe(widthAfterStart);
+        expect(heightSets).toBe(heightAfterStart);
+        wrapper.unmount();
     });
 });
 

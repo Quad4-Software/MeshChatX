@@ -88,9 +88,43 @@ const progressPercent = ref(0);
 const hoverPercent = ref(0);
 let animationFrame = null;
 let darkObserver = null;
+let resizeObserver = null;
 const waveform = ref(null);
 let unmounted = false;
 let loadGeneration = 0;
+let cachedWaveColor = "";
+let cachedCssWidth = 0;
+let cachedCssHeight = 0;
+let canvasSized = false;
+let conversationResizeHandler = null;
+
+function refreshWaveColor() {
+    const canvas = waveform.value;
+    cachedWaveColor = (canvas && getComputedStyle(canvas).color) || "#000";
+}
+
+function sizeCanvas() {
+    const canvas = waveform.value;
+    if (!canvas) {
+        return false;
+    }
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+    const dpr = window.devicePixelRatio || 1;
+    const nextW = Math.max(1, Math.round(width * dpr));
+    const nextH = Math.max(1, Math.round(height * dpr));
+    if (!canvasSized || canvas.width !== nextW || canvas.height !== nextH) {
+        canvas.width = nextW;
+        canvas.height = nextH;
+        canvasSized = true;
+    }
+    cachedCssWidth = width;
+    cachedCssHeight = height;
+    return true;
+}
 
 function teardownElementPlayback() {
     if (audioElement.value) {
@@ -115,14 +149,13 @@ function teardownElementPlayback() {
 function drawWaveform() {
     const canvas = waveform.value;
     if (!canvas || !audioBuffer.value) return;
+    if (!sizeCanvas()) return;
 
     const ctx = canvas.getContext("2d");
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
-
-    canvas.width = width * window.devicePixelRatio;
-    canvas.height = height * window.devicePixelRatio;
-    ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    const width = cachedCssWidth;
+    const height = cachedCssHeight;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const data = audioBuffer.value.getChannelData(0);
     const step = Math.ceil(data.length / width);
@@ -130,7 +163,10 @@ function drawWaveform() {
 
     ctx.clearRect(0, 0, width, height);
 
-    const waveFg = getComputedStyle(canvas).color || "#000";
+    if (!cachedWaveColor) {
+        refreshWaveColor();
+    }
+    const waveFg = cachedWaveColor || "#000";
 
     ctx.beginPath();
     ctx.globalAlpha = 0.25;
@@ -450,16 +486,41 @@ watch(
 );
 
 onMounted(() => {
-    window.addEventListener("resize", drawWaveform);
-    darkObserver = new MutationObserver(() => drawWaveform());
+    const onCanvasResize = () => {
+        canvasSized = false;
+        refreshWaveColor();
+        drawWaveform();
+    };
+    window.addEventListener("resize", onCanvasResize);
+    conversationResizeHandler = onCanvasResize;
+    if (typeof ResizeObserver !== "undefined" && waveform.value) {
+        resizeObserver = new ResizeObserver(() => onCanvasResize());
+        resizeObserver.observe(waveform.value);
+    }
+    darkObserver = new MutationObserver(() => {
+        refreshWaveColor();
+        drawWaveform();
+    });
     darkObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    nextTick(() => {
+        sizeCanvas();
+        refreshWaveColor();
+        drawWaveform();
+    });
 });
 
 onBeforeUnmount(() => {
     unmounted = true;
     loadGeneration += 1;
     stopPlayback();
-    window.removeEventListener("resize", drawWaveform);
+    if (conversationResizeHandler) {
+        window.removeEventListener("resize", conversationResizeHandler);
+        conversationResizeHandler = null;
+    }
+    if (resizeObserver) {
+        resizeObserver.disconnect();
+        resizeObserver = null;
+    }
     if (darkObserver) {
         darkObserver.disconnect();
         darkObserver = null;

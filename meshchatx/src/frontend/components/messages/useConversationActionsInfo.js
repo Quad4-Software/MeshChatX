@@ -1070,17 +1070,34 @@ export function useConversationActionsInfo(options = {}) {
             return;
         }
 
+        const identityKey = _draftIdentityKey();
+        const identityGeneration = conversationLive._identityGeneration || 0;
+
         // Optimistic UI update, and roll back if the server call fails.
         conversation.is_unread = false;
 
         try {
             await window.api.post(apiPath(`/lxmf/conversations/${conversation.destination_hash}/mark-as-read`));
+            if (
+                conversationLive._unmounted ||
+                (conversationLive._identityGeneration || 0) !== identityGeneration ||
+                _draftIdentityKey() !== identityKey
+            ) {
+                return;
+            }
             GlobalEmitter.emit(EMITTER_EVENTS.NOTIFICATIONS_CHANGED);
             NotificationUtils.clearMessageNotifications(conversation.destination_hash);
             if (wasUnread && useUnreadStore().unreadConversationsCount > 0) {
                 useUnreadStore().unreadConversationsCount -= 1;
             }
         } catch (e) {
+            if (
+                conversationLive._unmounted ||
+                (conversationLive._identityGeneration || 0) !== identityGeneration ||
+                _draftIdentityKey() !== identityKey
+            ) {
+                return;
+            }
             conversation.is_unread = wasUnread;
             console.log(e);
         }

@@ -41,6 +41,12 @@ DOC_ASSET_SUFFIXES = (
 
 MAX_DOCS_ZIP_BYTES = 256 * 1024 * 1024
 MAX_DOCS_ZIP_FILES = 50_000
+VERSION_MARKER_FILENAME = ".version"
+DOCS_UPLOAD_FAILED_MESSAGE = "Documentation upload failed"
+DOCS_STORAGE_FAILED_MESSAGE = "Documentation storage is unavailable"
+MAX_DOCS_SEARCH_QUERY_LEN = 200
+MAX_DOCS_SEARCH_RESULTS = 25
+MAX_DOCS_SEARCH_FILE_BYTES = 2 * 1024 * 1024
 
 
 def _docs_zip_member_is_safe(name: str) -> bool:
@@ -102,7 +108,7 @@ class DocsManager:
 
         except OSError as e:
             logger.exception("Failed to create documentation directories: %s", e)
-            self.last_error = str(e)
+            self.last_error = DOCS_STORAGE_FAILED_MESSAGE
 
         if populate:
             self.ensure_meshchatx_docs_populated()
@@ -153,6 +159,9 @@ class DocsManager:
             for d in os.listdir(self.versions_dir)
             if os.path.isdir(os.path.join(self.versions_dir, d))
             and not os.path.islink(os.path.join(self.versions_dir, d))
+            and os.path.isfile(
+                os.path.join(self.versions_dir, d, VERSION_MARKER_FILENAME),
+            )
         ]
         return sorted(versions)
 
@@ -757,11 +766,17 @@ class DocsManager:
 
         if os.path.exists(self.meshchatx_docs_dir):
             for root, _, files in os.walk(self.meshchatx_docs_dir):
+                if len(results) >= MAX_DOCS_SEARCH_RESULTS:
+                    break
                 for file in files:
+                    if len(results) >= MAX_DOCS_SEARCH_RESULTS:
+                        break
                     if not file.endswith(DOC_FILE_SUFFIXES):
                         continue
                     file_path = os.path.join(root, file)
                     try:
+                        if os.path.getsize(file_path) > MAX_DOCS_SEARCH_FILE_BYTES:
+                            continue
                         with open(
                             file_path,
                             encoding="utf-8",
@@ -825,7 +840,11 @@ class DocsManager:
                                     target_files.append(os.path.join(root, file))
 
                 for file_path in target_files:
+                    if len(results) >= MAX_DOCS_SEARCH_RESULTS:
+                        break
                     try:
+                        if os.path.getsize(file_path) > MAX_DOCS_SEARCH_FILE_BYTES:
+                            continue
                         with open(file_path, encoding="utf-8", errors="ignore") as f:
                             content = f.read()
 
@@ -864,7 +883,7 @@ class DocsManager:
                                     },
                                 )
 
-                                if len(results) >= 25:
+                                if len(results) >= MAX_DOCS_SEARCH_RESULTS:
                                     break
                     except Exception as e:
                         logger.exception("Error searching file %s: %s", file_path, e)
@@ -910,14 +929,26 @@ class DocsManager:
             return self.bundled_docs_dir
         return None
 
+    def _cleanup_docs_upload_artifacts(self, version, zip_path=None):
+        safe_version = os.path.basename(version)
+        if safe_version and safe_version not in (".", ".."):
+            version_dir = os.path.join(self.versions_dir, safe_version)
+            if os.path.exists(version_dir):
+                self._remove_tree_force_writable(version_dir)
+        temp_extract = os.path.join(self.docs_base_dir, "temp_extract")
+        if os.path.exists(temp_extract):
+            self._remove_tree_force_writable(temp_extract)
+        if zip_path and os.path.exists(zip_path):
+            os.remove(zip_path)
+
     def upload_zip(self, zip_bytes, version):
         """Extract a user-uploaded docs ZIP into a new version and switch to it."""
         self.upload_status = "extracting"
         self.upload_progress = 0
         self.last_error = None
 
+        zip_path = os.path.join(self.docs_base_dir, "uploaded.zip")
         try:
-            zip_path = os.path.join(self.docs_base_dir, "uploaded.zip")
             with open(zip_path, "wb") as f:
                 f.write(zip_bytes)
 
@@ -931,7 +962,8 @@ class DocsManager:
             self.switch_version(version)
             return True
         except Exception as e:
-            self.last_error = str(e)
+            self._cleanup_docs_upload_artifacts(version, zip_path)
+            self.last_error = DOCS_UPLOAD_FAILED_MESSAGE
             self.upload_status = "error"
             logger.exception("Failed to upload docs: %s", e)
             return False
@@ -956,78 +988,69 @@ class DocsManager:
         if os.path.exists(temp_extract):
             self._remove_tree_force_writable(temp_extract)
 
-        with zipfile.ZipFile(zip_path, "r") as zip_ref:
-            infos = zip_ref.infolist()
-            if not infos:
-                raise Exception("Zip file is empty")
+        try:
+            with zipfile.ZipFile(zip_path, "r") as zip_ref:
+                infos = zip_ref.infolist()
+                if not infos:
+                    raise Exception("Zip file is empty")
 
-            # Symlink entries must never land on disk: the version copy below
-            # would follow them out of the docs tree.
-            # Bounded extraction: declared sizes are metadata, so count real
-            # bytes per member as they are written.
-            total_written = [0]
+                # Symlink entries must never land on disk: the version copy below
+                # would follow them out of the docs tree.
+                # Bounded extraction: declared sizes are metadata, so count real
+                # bytes per member as they are written.
+                total_written = [0]
 
-            def _extract_capped(zip_ref_obj, info, dest_root):
-                name = info.filename
-                target = os.path.join(dest_root, name)
-                os.makedirs(os.path.dirname(target) or dest_root, exist_ok=True)
-                with zip_ref_obj.open(info) as src, open(target, "wb") as dst:
-                    while True:
-                        chunk = src.read(1 << 16)
-                        if not chunk:
-                            break
-                        total_written[0] += len(chunk)
-                        if total_written[0] > MAX_DOCS_ZIP_BYTES:
-                            raise ValueError("docs archive too large when extracted")
-                        dst.write(chunk)
+                def _extract_capped(zip_ref_obj, info, dest_root):
+                    name = info.filename
+                    target = os.path.join(dest_root, name)
+                    os.makedirs(os.path.dirname(target) or dest_root, exist_ok=True)
+                    with zip_ref_obj.open(info) as src, open(target, "wb") as dst:
+                        while True:
+                            chunk = src.read(1 << 16)
+                            if not chunk:
+                                break
+                            total_written[0] += len(chunk)
+                            if total_written[0] > MAX_DOCS_ZIP_BYTES:
+                                raise ValueError(
+                                    "docs archive too large when extracted",
+                                )
+                            dst.write(chunk)
 
-            symlink_members = {
-                info.filename
-                for info in infos
-                if stat.S_ISLNK(info.external_attr >> 16)
-            }
-            if len(infos) > MAX_DOCS_ZIP_FILES:
-                raise ValueError("docs archive has too many entries")
+                symlink_members = {
+                    info.filename
+                    for info in infos
+                    if stat.S_ISLNK(info.external_attr >> 16)
+                }
+                if len(infos) > MAX_DOCS_ZIP_FILES:
+                    raise ValueError("docs archive has too many entries")
 
-            namelist = zip_ref.namelist()
-            root_folder = namelist[0].split("/")[0]
+                namelist = zip_ref.namelist()
+                root_folder = namelist[0].split("/")[0]
+                if not root_folder or not is_safe_archive_member(root_folder):
+                    raise ValueError("Invalid documentation archive layout")
 
-            docs_prefix = f"{root_folder}/docs/"
-            has_docs_subfolder = any(m.startswith(docs_prefix) for m in namelist)
+                docs_prefix = f"{root_folder}/docs/"
+                has_docs_subfolder = any(m.startswith(docs_prefix) for m in namelist)
 
-            if has_docs_subfolder:
-                members_to_extract = [m for m in namelist if m.startswith(docs_prefix)]
-                for member in members_to_extract:
-                    if member in symlink_members:
-                        continue
-                    if not _docs_zip_member_is_safe(member):
-                        continue
-                    info = zip_ref.getinfo(member)
-                    if info.is_dir():
-                        continue
-                    _extract_capped(zip_ref, info, temp_extract)
+                if has_docs_subfolder:
+                    members_to_extract = [
+                        m for m in namelist if m.startswith(docs_prefix)
+                    ]
+                    for member in members_to_extract:
+                        if member in symlink_members:
+                            continue
+                        if not _docs_zip_member_is_safe(member):
+                            continue
+                        info = zip_ref.getinfo(member)
+                        if info.is_dir():
+                            continue
+                        _extract_capped(zip_ref, info, temp_extract)
 
-                src_path = os.path.join(temp_extract, root_folder, "docs")
-                for item in os.listdir(src_path):
-                    s = os.path.join(src_path, item)
-                    d = os.path.join(version_dir, item)
-                    if os.path.isdir(s):
-                        self._copy_tree_no_metadata(s, d)
-                    else:
-                        self._copy_file_no_metadata(s, d)
-            else:
-                safe_members = [
-                    m
-                    for m in namelist
-                    if _docs_zip_member_is_safe(m) and m not in symlink_members
-                ]
-                for member in safe_members:
-                    info = zip_ref.getinfo(member)
-                    if info.is_dir():
-                        continue
-                    _extract_capped(zip_ref, info, temp_extract)
-                src_path = os.path.join(temp_extract, root_folder)
-                if os.path.exists(src_path) and os.path.isdir(src_path):
+                    src_path = resolve_under_root(
+                        temp_extract,
+                        posixpath.join(root_folder, "docs"),
+                        must_exist=True,
+                    )
                     for item in os.listdir(src_path):
                         s = os.path.join(src_path, item)
                         d = os.path.join(version_dir, item)
@@ -1036,19 +1059,50 @@ class DocsManager:
                         else:
                             self._copy_file_no_metadata(s, d)
                 else:
-                    for item in os.listdir(temp_extract):
-                        s = os.path.join(temp_extract, item)
-                        d = os.path.join(version_dir, item)
-                        if os.path.isdir(s):
-                            self._copy_tree_no_metadata(s, d)
-                        else:
-                            self._copy_file_no_metadata(s, d)
+                    safe_members = [
+                        m
+                        for m in namelist
+                        if _docs_zip_member_is_safe(m) and m not in symlink_members
+                    ]
+                    for member in safe_members:
+                        info = zip_ref.getinfo(member)
+                        if info.is_dir():
+                            continue
+                        _extract_capped(zip_ref, info, temp_extract)
+                    try:
+                        src_path = resolve_under_root(
+                            temp_extract,
+                            root_folder,
+                            must_exist=True,
+                        )
+                    except PathJailError:
+                        src_path = None
+                    if src_path is not None and os.path.isdir(src_path):
+                        for item in os.listdir(src_path):
+                            s = os.path.join(src_path, item)
+                            d = os.path.join(version_dir, item)
+                            if os.path.isdir(s):
+                                self._copy_tree_no_metadata(s, d)
+                            else:
+                                self._copy_file_no_metadata(s, d)
+                    else:
+                        for item in os.listdir(temp_extract):
+                            s = os.path.join(temp_extract, item)
+                            d = os.path.join(version_dir, item)
+                            if os.path.isdir(s):
+                                self._copy_tree_no_metadata(s, d)
+                            else:
+                                self._copy_file_no_metadata(s, d)
 
-        with open(os.path.join(version_dir, ".version"), "w") as f:
-            f.write(version)
-
-        if os.path.exists(temp_extract):
-            self._remove_tree_force_writable(temp_extract)
+            with open(os.path.join(version_dir, VERSION_MARKER_FILENAME), "w") as f:
+                f.write(version)
+        except Exception:
+            if os.path.exists(version_dir):
+                self._remove_tree_force_writable(version_dir)
+            raise
+        finally:
+            if os.path.exists(temp_extract):
+                self._remove_tree_force_writable(temp_extract)
 
     def _ensure_dir_writable(self, path):
         if not os.path.isdir(path):

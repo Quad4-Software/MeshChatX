@@ -16,6 +16,7 @@ describe("useNomadNodesList", () => {
 
     afterEach(() => {
         delete window.api;
+        vi.clearAllTimers();
         vi.useRealTimers();
     });
 
@@ -209,6 +210,19 @@ describe("useNomadNodesList", () => {
         expect(list.nodes.value[hash].announce_count).toBe(9);
     });
 
+    it("caps live inserts at NOMAD_NODES_MAP_CAP", async () => {
+        const { NOMAD_NODES_MAP_CAP } = await import("../../meshchatx/src/frontend/js/nomadnet/useNomadNodesList.js");
+        const list = useNomadNodesList();
+        for (let i = 0; i < NOMAD_NODES_MAP_CAP + 3; i++) {
+            list.updateNodeFromAnnounce({
+                destination_hash: `${i}`.padStart(32, "0"),
+                updated_at: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
+            });
+        }
+        expect(Object.keys(list.nodes.value)).toHaveLength(NOMAD_NODES_MAP_CAP);
+        expect(list.nodes.value[`${0}`.padStart(32, "0")]).toBeUndefined();
+    });
+
     it("keeps the sort key frozen when a re-announce carries a newer timestamp", () => {
         // Regression: dropping _updated_at_ts re-sorted the row to the top of
         // the last_announced list on every live announce, so the announce
@@ -281,6 +295,7 @@ describe("useNomadNodesList", () => {
     });
 
     it("swallows cancel errors and logs other failures", async () => {
+        vi.useFakeTimers();
         const list = useNomadNodesList();
         api.isCancel.mockReturnValueOnce(true);
         api.get.mockRejectedValueOnce(new Error("cancelled"));

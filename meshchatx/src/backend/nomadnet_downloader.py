@@ -405,10 +405,13 @@ class NomadnetDownloader:
                 return
 
         if path_lookup_timeout is None:
-            path_lookup_timeout = path_response_window(
+            path_lookup_timeout = await asyncio.to_thread(
+                path_response_window,
                 self.destination_hash,
                 self._reticulum,
             )
+        if self.is_cancelled or self._outcome_delivered:
+            return
         timeout_after_seconds = time.time() + path_lookup_timeout
 
         # Prefer a live path over dropping on soft expiry. Announces can still
@@ -457,7 +460,9 @@ class NomadnetDownloader:
             return
 
         self._emit_phase("establishing_link")
-        identity = RNS.Identity.recall(self.destination_hash)
+        identity = await asyncio.to_thread(RNS.Identity.recall, self.destination_hash)
+        if self.is_cancelled or self._outcome_delivered:
+            return
         if identity is None:
             # Path table can list a dest before Identity.recall has the key.
             # Requesting the path again often recovers. Do not crash the task.
@@ -467,13 +472,16 @@ class NomadnetDownloader:
             )
             return
 
-        destination = RNS.Destination(
+        destination = await asyncio.to_thread(
+            RNS.Destination,
             identity,
             RNS.Destination.OUT,
             RNS.Destination.SINGLE,
             self.app_name,
             self.aspects,
         )
+        if self.is_cancelled or self._outcome_delivered:
+            return
 
         if not self.private:
             cached = get_cached_active_link(self.destination_hash)
@@ -485,11 +493,19 @@ class NomadnetDownloader:
                 return
 
         logger.debug("establishing new link for request")
-        link = RNS.Link(destination, established_callback=self.link_established)
+        link = await asyncio.to_thread(
+            RNS.Link,
+            destination,
+            established_callback=self.link_established,
+        )
         self.link = link
+        if self.is_cancelled or self._outcome_delivered:
+            self._maybe_teardown_abandoned_link()
+            return
 
         if link_establishment_timeout is None:
-            link_establishment_timeout = link_establishment_window(
+            link_establishment_timeout = await asyncio.to_thread(
+                link_establishment_window,
                 link,
                 self.destination_hash,
                 self._reticulum,
@@ -500,8 +516,13 @@ class NomadnetDownloader:
             link.status is not RNS.Link.ACTIVE and time.time() < timeout_after_seconds
         ):
             if self.is_cancelled or self._outcome_delivered:
+                self._maybe_teardown_abandoned_link()
                 return
             await asyncio.sleep(_POLL_INTERVAL_S)
+
+        if self.is_cancelled or self._outcome_delivered:
+            self._maybe_teardown_abandoned_link()
+            return
 
         if link.status is not RNS.Link.ACTIVE:
             self._deliver_failure("Could not establish link to destination.")

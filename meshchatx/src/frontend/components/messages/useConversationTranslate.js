@@ -32,6 +32,7 @@ import { apiPath, EMITTER_EVENTS, STORAGE_KEYS, WS_EVENTS } from "../../js/const
 
 export function useConversationTranslate(options = {}) {
     const {
+        conversationLive,
         _absorbOutboundSendResponse,
         _buildDisplayGroupsNewestFirst,
         _cancelOutboundByHash,
@@ -396,6 +397,7 @@ export function useConversationTranslate(options = {}) {
             return;
         }
         const list = Array.isArray(items) ? items : chatItems.value;
+        const pending = [];
         for (const item of list) {
             if (item.is_outbound || !canShowCachedBubbleTranslation(item)) {
                 continue;
@@ -408,25 +410,42 @@ export function useConversationTranslate(options = {}) {
             if (!plain) {
                 continue;
             }
-            const contentFp = contentFingerprint(plain);
-            const cached = await getCachedTranslation({
-                scope,
-                messageHash: hash,
-                pair,
-                contentFp,
-            });
-            if (!cached?.translatedText) {
-                continue;
+            pending.push({ hash, contentFp: contentFingerprint(plain) });
+        }
+        const batchSize = 24;
+        const pairNorm = String(pair).toLowerCase().slice(0, 4);
+        for (let i = 0; i < pending.length; i += batchSize) {
+            if (_messageTranslationCacheScope() !== scope) {
+                return;
             }
-            const pairNorm = String(pair).toLowerCase().slice(0, 4);
-            messageBubbleTranslation[hash] = {
-                loading: false,
-                showOriginal: false,
-                translatedText: cached.translatedText,
-                resolvedSourceLang: cached.resolvedSourceLang || pairNorm.slice(0, 2),
-                targetLang: cached.targetLang || pairNorm.slice(2, 4),
-                source: "",
-            };
+            const chunk = pending.slice(i, i + batchSize);
+            const results = await Promise.all(
+                chunk.map(async (row) => ({
+                    hash: row.hash,
+                    cached: await getCachedTranslation({
+                        scope,
+                        messageHash: row.hash,
+                        pair,
+                        contentFp: row.contentFp,
+                    }),
+                }))
+            );
+            if (_messageTranslationCacheScope() !== scope) {
+                return;
+            }
+            for (const { hash, cached } of results) {
+                if (!cached?.translatedText || messageBubbleTranslation[hash]) {
+                    continue;
+                }
+                messageBubbleTranslation[hash] = {
+                    loading: false,
+                    showOriginal: false,
+                    translatedText: cached.translatedText,
+                    resolvedSourceLang: cached.resolvedSourceLang || pairNorm.slice(0, 2),
+                    targetLang: cached.targetLang || pairNorm.slice(2, 4),
+                    source: "",
+                };
+            }
         }
     }
 
@@ -634,14 +653,27 @@ export function useConversationTranslate(options = {}) {
         const pair = String(targetPair).toLowerCase().slice(0, 4);
         const source = pair.slice(0, 2);
         const target = pair.slice(2, 4);
+        const peerHash = props.selectedPeer?.destination_hash || "";
+        const identityKey = _draftIdentityKey();
+        const identityGeneration = conversationLive?._identityGeneration || 0;
+        const sourceText = newMessageText.value;
         isTranslatingMessage.value = true;
         try {
             const TranslationService = await loadTranslationService();
             const result = await TranslationService.translate({
                 from: source,
                 to: target,
-                text: newMessageText.value,
+                text: sourceText,
             });
+            if (
+                conversationLive?._unmounted ||
+                (conversationLive?._identityGeneration || 0) !== identityGeneration ||
+                _draftIdentityKey() !== identityKey ||
+                (props.selectedPeer?.destination_hash || "") !== peerHash ||
+                newMessageText.value !== sourceText
+            ) {
+                return;
+            }
             if (result?.target?.text) {
                 newMessageText.value = result.target.text;
                 nextTick(() => {

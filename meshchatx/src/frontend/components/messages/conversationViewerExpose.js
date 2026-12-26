@@ -243,6 +243,8 @@ export function buildConversationViewerExpose(conversationBridge, extras) {
         lxmfMessageAudioAttachmentCache: extras.lxmfMessageAudioAttachmentCache,
         lxmfMessageAudioAttachmentOrder: extras.lxmfMessageAudioAttachmentOrder,
         lxmfMessagesRequestSequence: extras.lxmfMessagesRequestSequence,
+        lxmfMessagesResyncSequence: extras.lxmfMessagesResyncSequence,
+        initialLoadSequence: extras.initialLoadSequence,
         lxmfReactionEmojis: extras.lxmfReactionEmojis,
         markConversationAsRead: conversationBridge.markConversationAsRead,
         messageBodyCharCount: conversationBridge.messageBodyCharCount,

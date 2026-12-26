@@ -31,7 +31,7 @@ WASM backends run in a metered runtime. Python backends run inside MeshChatX and
 | Runtime        | Where it runs             | Trust level                                       |
 | -------------- | ------------------------- | ------------------------------------------------- |
 | Frontend JS    | Browser Web Worker        | Medium. Sandboxed worker, capability grants       |
-| Frontend WASM  | Browser Web Worker        | Medium. Same grants as frontend JS                  |
+| Frontend WASM  | Browser Web Worker        | Medium. Same grants as frontend JS                |
 | Backend WASM   | wasmtime on the server    | Medium. Fuel-metered, capability-gated host       |
 | Backend Python | In-process with MeshChatX | Full app-user privileges, explicit grant required |
 | Sideband *.py  | In-process, flat files    | Highest. Opt-in danger switch, full host access   |

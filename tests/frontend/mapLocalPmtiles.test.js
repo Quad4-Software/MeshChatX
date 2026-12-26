@@ -85,6 +85,26 @@ describe("buildLocalPmtilesBaseMapLayer raster branch", () => {
         expect(grid.getMaxZoom()).toBe(12);
     });
 
+    it("revokes the blob URL when a raster tile image fails to load", async () => {
+        const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+        const createSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test-tile");
+        currentHeader = headers.raster;
+        const { layer } = await buildLocalPmtilesBaseMapLayer("/api/v1/map/pmtiles/region.pmtiles");
+        const source = layer.getLayers().getArray()[0].getSource();
+        const img = {};
+        const tile = {
+            tileCoord: [3, 1, 2],
+            setState: vi.fn(),
+            getImage: () => img,
+        };
+        source.getTileLoadFunction()(tile);
+        await vi.waitFor(() => expect(img.src).toBe("blob:test-tile"));
+        img.onerror();
+        expect(revokeSpy).toHaveBeenCalledWith("blob:test-tile");
+        revokeSpy.mockRestore();
+        createSpy.mockRestore();
+    });
+
     it("clamps the layer extent to the archive bounds", async () => {
         currentHeader = headers.raster;
         const { layer } = await buildLocalPmtilesBaseMapLayer("/api/v1/map/pmtiles/region.pmtiles");

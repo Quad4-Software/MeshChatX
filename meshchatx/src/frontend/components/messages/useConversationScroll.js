@@ -60,6 +60,8 @@ import { findMapUriInContent, mapLinkKindFromMessage, parseMeshchatMapUri } from
 export function useConversationScroll(options = {}) {
     let _paintedFirstPageFromCache;
     let _chatHeadTrimQueued;
+    let _conversationsByHashSource = null;
+    let _conversationsByHash = null;
 
     const {
         conversationLive,
@@ -227,6 +229,8 @@ export function useConversationScroll(options = {}) {
         lxmfDeliveryDestinationHexFromContact,
         lxmfImageUrl,
         lxmfMessagesRequestSequence,
+        lxmfMessagesResyncSequence,
+        initialLoadSequence,
         markConversationAsRead,
         messageBodyCharCount,
         messageBubbleTranslation,
@@ -491,6 +495,24 @@ export function useConversationScroll(options = {}) {
             saveDraft(dest, previousKey);
         }
         lxmfMessagesRequestSequence.value += 1;
+        if (lxmfMessagesResyncSequence) {
+            lxmfMessagesResyncSequence.value += 1;
+        }
+        if (initialLoadSequence) {
+            initialLoadSequence.value += 1;
+        }
+        conversationLive._identityGeneration = (conversationLive._identityGeneration || 0) + 1;
+        conversationLive._audioEpoch = (conversationLive._audioEpoch || 0) + 1;
+        conversationLive._paperGeneratePending = false;
+        conversationLive._paperGenerateDestination = null;
+        isGeneratingPaperMessage.value = false;
+        isPaperMessageResultModalOpen.value = false;
+        generatedPaperMessageUri.value = null;
+        clearTimeout(paperGenerateTimeout.value);
+        if (conversationLive._deliveryMetricsTimer) {
+            clearTimeout(conversationLive._deliveryMetricsTimer);
+            conversationLive._deliveryMetricsTimer = null;
+        }
         // Queued sends were composed under the old identity. Dropping them
         // keeps a pending job from transmitting as the new identity.
         conversationLive._outboundQueue?.clear();
@@ -576,7 +598,19 @@ export function useConversationScroll(options = {}) {
         }
     }
 
+    function initialLoadIsStale(loadSeq, peerHash) {
+        if (conversationLive._unmounted) {
+            return true;
+        }
+        if (initialLoadSequence && loadSeq !== initialLoadSequence.value) {
+            return true;
+        }
+        return !_hexEqual(props.selectedPeer?.destination_hash, peerHash);
+    }
+
     async function initialLoad() {
+        const loadSeq = initialLoadSequence ? ++initialLoadSequence.value : 0;
+        const peerHash = props.selectedPeer?.destination_hash || "";
         initialLoadActive.value = true;
         messagesViewportReady.value = false;
         chatItems.value = [];
@@ -595,12 +629,17 @@ export function useConversationScroll(options = {}) {
         selectedPeerLxmfStampInfo.value = null;
         selectedPeerSignalMetrics.value = null;
         if (!props.selectedPeer) {
-            initialLoadActive.value = false;
-            messagesViewportReady.value = true;
+            if (!initialLoadIsStale(loadSeq, peerHash)) {
+                initialLoadActive.value = false;
+                messagesViewportReady.value = true;
+            }
             return;
         }
 
         await nextTick();
+        if (initialLoadIsStale(loadSeq, peerHash)) {
+            return;
+        }
         resetStaleConversationScrollSurface();
 
         refreshPeerPath({ warm: true });
@@ -612,6 +651,9 @@ export function useConversationScroll(options = {}) {
         markConversationAsRead(props.selectedPeer, { force: true });
 
         await loadPrevious();
+        if (initialLoadIsStale(loadSeq, peerHash)) {
+            return;
+        }
         reconcileOutboundPendingPlaceholders();
 
         // A stashed or hover-prefetched first page can be older than the
@@ -623,16 +665,28 @@ export function useConversationScroll(options = {}) {
         }
 
         await nextTick();
+        if (initialLoadIsStale(loadSeq, peerHash)) {
+            return;
+        }
         await nextTick();
+        if (initialLoadIsStale(loadSeq, peerHash)) {
+            return;
+        }
         await new Promise((resolve) => {
             requestAnimationFrame(() => resolve());
         });
+        if (initialLoadIsStale(loadSeq, peerHash)) {
+            return;
+        }
 
         initialLoadActive.value = false;
         scrollMessagesToBottom({ pinAfter: true });
 
         autoLoadAudioAttachments(chatItems.value);
         await hydrateBubbleTranslationsFromCache();
+        if (initialLoadIsStale(loadSeq, peerHash)) {
+            return;
+        }
         autoTranslateLoadedInbound();
     }
 
@@ -858,13 +912,19 @@ export function useConversationScroll(options = {}) {
                   }
                 : null;
 
-            // try to find enriched info from existing conversations/peers
-            const existing = props.conversations.find(
-                (c) =>
-                    c.destination_hash === contactHash ||
-                    c.destination_hash === lxmfAddress ||
-                    c.destination_hash === lxstAddress
-            );
+            if (_conversationsByHashSource !== props.conversations) {
+                _conversationsByHash = new Map();
+                for (const conversation of props.conversations || []) {
+                    if (conversation?.destination_hash) {
+                        _conversationsByHash.set(conversation.destination_hash, conversation);
+                    }
+                }
+                _conversationsByHashSource = props.conversations;
+            }
+            const existing =
+                _conversationsByHash.get(contactHash) ||
+                _conversationsByHash.get(lxmfAddress) ||
+                _conversationsByHash.get(lxstAddress);
 
             items.contact = {
                 name: contactMatch[1],
@@ -956,15 +1016,20 @@ export function useConversationScroll(options = {}) {
         if (!canGeneratePaperMessage.value) return;
 
         isGeneratingPaperMessage.value = true;
+        const destinationHash = props.selectedPeer.destination_hash;
+        conversationLive._paperGeneratePending = true;
+        conversationLive._paperGenerateDestination = destinationHash;
         const sent = WebSocketConnection.send(
             JSON.stringify({
                 type: "lxm.generate_paper_uri",
-                destination_hash: props.selectedPeer.destination_hash,
+                destination_hash: destinationHash,
                 content: newMessageText.value,
             })
         );
         if (!sent) {
             isGeneratingPaperMessage.value = false;
+            conversationLive._paperGeneratePending = false;
+            conversationLive._paperGenerateDestination = null;
             ToastUtils.error(t("messages.failed_generate_paper_uri"));
             return;
         }
@@ -973,6 +1038,8 @@ export function useConversationScroll(options = {}) {
         clearTimeout(paperGenerateTimeout.value);
         paperGenerateTimeout.value = setTimeout(() => {
             isGeneratingPaperMessage.value = false;
+            conversationLive._paperGeneratePending = false;
+            conversationLive._paperGenerateDestination = null;
         }, 30000);
     }
 
@@ -1001,7 +1068,9 @@ export function useConversationScroll(options = {}) {
             return;
         }
         try {
-            const seq = ++lxmfMessagesRequestSequence.value;
+            const seq = lxmfMessagesResyncSequence
+                ? ++lxmfMessagesResyncSequence.value
+                : ++lxmfMessagesRequestSequence.value;
             const pageSize = CONVERSATION_MESSAGES_PAGE_SIZE;
             const tip = selectedPeerChatItems.value.reduce((latest, item) => {
                 const id = item.lxmf_message?.id;
@@ -1015,7 +1084,9 @@ export function useConversationScroll(options = {}) {
                 if (afterId != null) params.after_id = afterId;
                 const { data } = await lxmfMessagesApi.getConversation(peerHash, { params });
                 if (
-                    seq !== lxmfMessagesRequestSequence.value ||
+                    (lxmfMessagesResyncSequence
+                        ? seq !== lxmfMessagesResyncSequence.value
+                        : seq !== lxmfMessagesRequestSequence.value) ||
                     !_hexEqual(props.selectedPeer?.destination_hash, peerHash)
                 ) {
                     return;
@@ -1074,18 +1145,44 @@ export function useConversationScroll(options = {}) {
         }
     }
 
+    function scheduleDeliveryPathAndMetricsRefresh({ metrics = true } = {}) {
+        const peerHash = props.selectedPeer?.destination_hash;
+        if (!peerHash) {
+            return;
+        }
+        conversationLive._deliveryMetricsPeer = peerHash;
+        conversationLive._deliveryMetricsWanted = conversationLive._deliveryMetricsWanted || metrics;
+        if (conversationLive._deliveryMetricsTimer) {
+            clearTimeout(conversationLive._deliveryMetricsTimer);
+        }
+        conversationLive._deliveryMetricsTimer = setTimeout(() => {
+            conversationLive._deliveryMetricsTimer = null;
+            const wantedMetrics = conversationLive._deliveryMetricsWanted;
+            conversationLive._deliveryMetricsWanted = false;
+            if (
+                conversationLive._unmounted ||
+                !_hexEqual(props.selectedPeer?.destination_hash, conversationLive._deliveryMetricsPeer)
+            ) {
+                return;
+            }
+            refreshPeerPath({ warm: false });
+            if (wantedMetrics) {
+                getPeerSignalMetrics();
+            }
+        }, 500);
+    }
+
     async function onLxmfDeliveryEvent(json) {
         onLxmfMessageReceived(json.lxmf_message);
         if (documentIsHidden()) {
             return;
         }
-        await refreshPeerPath({ warm: false });
-        await getPeerSignalMetrics();
+        scheduleDeliveryPathAndMetricsRefresh({ metrics: true });
     }
 
     async function onLxmfMessageCreatedEvent(json) {
         onLxmfMessageCreated(json.lxmf_message);
-        await refreshPeerPath({ warm: false });
+        scheduleDeliveryPathAndMetricsRefresh({ metrics: false });
     }
 
     function onLxmfMessageStateUpdatedEvent(json) {
@@ -1099,6 +1196,19 @@ export function useConversationScroll(options = {}) {
     function onGeneratePaperUriResultEvent(json) {
         isGeneratingPaperMessage.value = false;
         clearTimeout(paperGenerateTimeout.value);
+        const pendingDest = conversationLive._paperGenerateDestination;
+        const hadPending = conversationLive._paperGeneratePending === true;
+        conversationLive._paperGeneratePending = false;
+        conversationLive._paperGenerateDestination = null;
+        if (!hadPending || !pendingDest) {
+            return;
+        }
+        if (!_hexEqual(props.selectedPeer?.destination_hash, pendingDest)) {
+            return;
+        }
+        if (json?.destination_hash && !_hexEqual(json.destination_hash, pendingDest)) {
+            return;
+        }
         if (json.status === "success") {
             generatedPaperMessageUri.value = json.uri;
             isPaperMessageResultModalOpen.value = true;
@@ -1172,7 +1282,9 @@ export function useConversationScroll(options = {}) {
 
     function onComposeInputBlur() {
         // Delay blur to allow mousedown on suggestions
-        setTimeout(() => {
+        clearTimeout(conversationLive._composeBlurTimeout);
+        conversationLive._composeBlurTimeout = setTimeout(() => {
+            conversationLive._composeBlurTimeout = null;
             isComposeInputFocused.value = false;
             selectedComposeSuggestionIndex.value = -1;
         }, 200);

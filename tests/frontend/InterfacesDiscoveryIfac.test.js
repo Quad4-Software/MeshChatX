@@ -3,6 +3,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import InterfacesPage from "../../meshchatx/src/frontend/components/interfaces/InterfacesPage.vue";
 import AddInterfacePage from "../../meshchatx/src/frontend/components/interfaces/AddInterfacePage.vue";
 import ToastUtils from "../../meshchatx/src/frontend/js/ToastUtils";
+import GlobalEmitter from "../../meshchatx/src/frontend/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "../../meshchatx/src/frontend/js/constants";
+import {
+    consumeDiscoveredInterfacePrefill,
+    setDiscoveredInterfacePrefill,
+} from "../../meshchatx/src/frontend/js/interfaces/discoveredInterfacePrefill.js";
 
 const routerMock = vi.hoisted(() => ({ push: vi.fn() }));
 const routeState = vi.hoisted(() => ({ name: "interfaces", query: {} }));
@@ -117,6 +123,7 @@ describe("InterfacesPage discovered IFAC display", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         routerMock.push.mockReset();
+        consumeDiscoveredInterfacePrefill();
         if (typeof sessionStorage !== "undefined") {
             sessionStorage.clear();
         }
@@ -208,24 +215,99 @@ describe("InterfacesPage discovered IFAC display", () => {
         expect(ToastUtils.error).toHaveBeenCalled();
     });
 
-    it("useDiscoveredInterface stores prefill in sessionStorage and navigates", async () => {
+    it("useDiscoveredInterface keeps prefill in memory only and navigates", async () => {
         const wrapper = mountInterfacesPage();
+        const ifaceNoCfg = { ...ifaceWithIfac, config_entry: null };
 
-        wrapper.vm.useDiscoveredInterface(ifaceWithIfac);
+        wrapper.vm.useDiscoveredInterface(ifaceNoCfg);
 
-        const stored = JSON.parse(sessionStorage.getItem("meshchatx.discoveredInterfacePrefill"));
-        expect(stored.name).toBe("kin.earth");
-        expect(stored.type).toBe("BackboneInterface");
-        expect(stored.target_host).toBe("rns.kin.earth");
-        expect(stored.target_port).toBe(4242);
-        expect(stored.network_name).toBe("kin.earth");
-        expect(stored.passphrase).toBe("asty8vT8spXNQdCnPVMATbCKkwUxuzG9");
-        expect(stored.config_entry).toContain("[[kin.earth]]");
+        expect(sessionStorage.getItem("meshchatx.discoveredInterfacePrefill")).toBeNull();
+        expect(JSON.stringify(sessionStorage)).not.toContain("asty8vT8spXNQdCnPVMATbCKkwUxuzG9");
+
+        Object.assign(routeState, { name: "interfaces.add", query: { from_discovered: "1" } });
+        const addWrapper = mount(AddInterfacePage, {
+            global: {
+                mocks: { $t: (msg) => msg },
+                stubs: ["RouterLink", "MaterialDesignIcon", "Toggle", "ExpandingSection", "FormLabel", "FormSubLabel"],
+            },
+        });
+        await addWrapper.vm.$nextTick();
+
+        expect(addWrapper.vm.newInterfaceName).toBe("kin.earth");
+        expect(addWrapper.vm.sharedInterfaceSettings.passphrase).toBe("asty8vT8spXNQdCnPVMATbCKkwUxuzG9");
+        addWrapper.unmount();
 
         expect(routerMock.push).toHaveBeenCalledWith({
             name: "interfaces.add",
             query: { from_discovered: "1" },
         });
+    });
+
+    it("clears discovered interfaces on identity switch", async () => {
+        const wrapper = mountInterfacesPage();
+        await wrapper.setData({
+            discoveredInterfaces: [{ name: "identity-a-only", discovery_hash: "a-only" }],
+            discoveredActive: [{ transport_id: "transport-a" }],
+        });
+
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED);
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.vm.discoveredInterfaces).toEqual([]);
+        expect(wrapper.vm.discoveredActive).toEqual([]);
+    });
+
+    it("ignores a stale interfaces list response after identity switch", async () => {
+        let interfacesCall = 0;
+        mockAxios.get.mockImplementation((url) => {
+            if (url.includes("/api/v1/reticulum/interfaces") && !url.includes("discovered")) {
+                interfacesCall += 1;
+                if (interfacesCall === 1) {
+                    return new Promise((resolve) => {
+                        setTimeout(
+                            () =>
+                                resolve({
+                                    data: { interfaces: { staleFromA: { type: "BackboneInterface" } } },
+                                }),
+                            30
+                        );
+                    });
+                }
+                return Promise.resolve({
+                    data: { interfaces: { identityB: { type: "BackboneInterface" } } },
+                });
+            }
+            if (url.includes("/api/v1/app/info")) {
+                return Promise.resolve({ data: { app_info: { is_reticulum_running: true } } });
+            }
+            if (url.includes("/api/v1/interface-stats")) {
+                return Promise.resolve({ data: { interface_stats: { interfaces: [] } } });
+            }
+            if (url.includes("/api/v1/reticulum/discovery")) {
+                return Promise.resolve({
+                    data: {
+                        discovery: {
+                            discover_interfaces: true,
+                            interface_discovery_whitelist: "",
+                            interface_discovery_blacklist: "",
+                        },
+                    },
+                });
+            }
+            if (url.includes("/api/v1/reticulum/discovered-interfaces")) {
+                return Promise.resolve({ data: { interfaces: [], active: [] } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+
+        const wrapper = mountInterfacesPage();
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED);
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.vm.interfaces).not.toHaveProperty("staleFromA");
+        expect(wrapper.vm.interfaces).toHaveProperty("identityB");
+        mockAxios.get.mockReset();
     });
 
     it("Use this interface menu item appears for every discovered card", async () => {
@@ -245,6 +327,7 @@ describe("AddInterfacePage discovered prefill", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         routerMock.push.mockReset();
+        consumeDiscoveredInterfacePrefill();
         if (typeof sessionStorage !== "undefined") {
             sessionStorage.clear();
         }
@@ -265,18 +348,15 @@ describe("AddInterfacePage discovered prefill", () => {
     };
 
     it("applies a discovered prefill payload to the form on mount", async () => {
-        sessionStorage.setItem(
-            "meshchatx.discoveredInterfacePrefill",
-            JSON.stringify({
-                name: "kin.earth",
-                type: "BackboneInterface",
-                target_host: "rns.kin.earth",
-                target_port: 4242,
-                transport_identity: "eea3d09f02143e157b3dae83060ee843",
-                network_name: "kin.earth",
-                passphrase: "asty8vT8spXNQdCnPVMATbCKkwUxuzG9",
-            })
-        );
+        setDiscoveredInterfacePrefill({
+            name: "kin.earth",
+            type: "BackboneInterface",
+            target_host: "rns.kin.earth",
+            target_port: 4242,
+            transport_identity: "eea3d09f02143e157b3dae83060ee843",
+            network_name: "kin.earth",
+            passphrase: "asty8vT8spXNQdCnPVMATbCKkwUxuzG9",
+        });
 
         const wrapper = mountAdd();
         await wrapper.vm.$nextTick();
@@ -287,17 +367,13 @@ describe("AddInterfacePage discovered prefill", () => {
         expect(wrapper.vm.newInterfaceTargetPort).toBe(4242);
         expect(wrapper.vm.sharedInterfaceSettings.network_name).toBe("kin.earth");
         expect(wrapper.vm.sharedInterfaceSettings.passphrase).toBe("asty8vT8spXNQdCnPVMATbCKkwUxuzG9");
-        expect(sessionStorage.getItem("meshchatx.discoveredInterfacePrefill")).toBeNull();
     });
 
     it("uses config_entry directly when provided", async () => {
-        sessionStorage.setItem(
-            "meshchatx.discoveredInterfacePrefill",
-            JSON.stringify({
-                config_entry:
-                    "[[Quick Backbone]]\ntype = BackboneInterface\nremote = node.example\ntarget_port = 4242\nnetwork_name = quick.net\npassphrase = quickpass",
-            })
-        );
+        setDiscoveredInterfacePrefill({
+            config_entry:
+                "[[Quick Backbone]]\ntype = BackboneInterface\nremote = node.example\ntarget_port = 4242\nnetwork_name = quick.net\npassphrase = quickpass",
+        });
 
         const wrapper = mountAdd();
         await wrapper.vm.$nextTick();

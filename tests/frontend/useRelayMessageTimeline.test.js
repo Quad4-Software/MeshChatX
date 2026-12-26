@@ -185,10 +185,14 @@ describe("useRelayMessageTimeline", () => {
 
     it("timelineEntryKey formats divider, presence group, and message keys", () => {
         const tl = makeTimeline();
+        expect(tl.timelineEntryKey({ type: "dateDivider", dayKey: "2026-01-02" }, 3)).toBe("date-2026-01-02");
+        expect(tl.timelineEntryKey({ type: "presenceGroup", id: "pg1" }, 0)).toBe("presence-pg1");
+        expect(tl.timelineEntryKey({ type: "message", msg: msg(7) }, 2)).toBe("seq-7");
+        expect(tl.timelineEntryKey({ type: "message", msg: null }, 4)).toBe("idx-4");
+        tl.messages.value = Array.from({ length: 150 }, (_, i) => msg(i + 1));
         expect(tl.timelineEntryKey({ type: "dateDivider", dayKey: "2026-01-02" }, 3)).toBe("date-2026-01-02-3");
         expect(tl.timelineEntryKey({ type: "presenceGroup", id: "pg1" }, 0)).toBe("presence-pg1-0");
         expect(tl.timelineEntryKey({ type: "message", msg: msg(7) }, 2)).toBe("seq-7-2");
-        expect(tl.timelineEntryKey({ type: "message", msg: null }, 4)).toBe("idx-4");
     });
 
     it("pushLiveMessage dedupes by message key", () => {

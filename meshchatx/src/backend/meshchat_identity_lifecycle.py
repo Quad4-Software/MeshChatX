@@ -19,8 +19,35 @@ from meshchatx.src.backend.meshchat_utils import normalize_identity_storage_hash
 from meshchatx.src.backend.persistent_log_handler import memory_log_handler
 from meshchatx.src.backend.recovery import HealthMonitor
 
+# Live identity contexts kept after keep_alive switches. The active
+# context is never evicted. Oldest unused contexts are torn down first.
+MAX_KEEP_ALIVE_CONTEXTS = 4
+
 
 class ReticulumMeshChatIdentityLifecycleMixin:
+    def _touch_identity_context(self, identity_hash: str) -> None:
+        ctx = self.contexts.pop(identity_hash, None)
+        if ctx is not None:
+            self.contexts[identity_hash] = ctx
+
+    def _evict_excess_keep_alive_contexts(self) -> None:
+        while len(self.contexts) > MAX_KEEP_ALIVE_CONTEXTS:
+            victim_hash = None
+            for identity_hash, ctx in self.contexts.items():
+                if ctx is self.current_context:
+                    continue
+                victim_hash = identity_hash
+                break
+            if victim_hash is None:
+                return
+            victim = self.contexts.pop(victim_hash)
+            with contextlib.suppress(Exception):
+                victim.teardown()
+            metrics = getattr(self, "_propagation_sync_metrics", None)
+            if isinstance(metrics, dict):
+                metrics.pop(victim_hash, None)
+            self._drop_auto_resend_locks(victim_hash)
+
     def setup_identity(self, identity: RNS.Identity):
         IdentityContext = sys.modules["meshchatx.meshchat"].IdentityContext
         identity_hash = identity.hash.hex()
@@ -39,6 +66,7 @@ class ReticulumMeshChatIdentityLifecycleMixin:
                 with contextlib.suppress(Exception):
                     stale.teardown()
             else:
+                self._touch_identity_context(identity_hash)
                 self.current_context = self.contexts[identity_hash]
                 if not self.current_context.running:
                     self.current_context.setup()
@@ -58,6 +86,7 @@ class ReticulumMeshChatIdentityLifecycleMixin:
                 if self._network_ready:
                     self._finish_deferred_startup_services()
                 self._apply_demo_mode_runtime()
+                self._evict_excess_keep_alive_contexts()
                 return
 
         # Initialize Reticulum if not already done
@@ -111,6 +140,7 @@ class ReticulumMeshChatIdentityLifecycleMixin:
             self._finish_deferred_startup_services()
 
         self._apply_demo_mode_runtime()
+        self._evict_excess_keep_alive_contexts()
 
     def _apply_demo_mode_runtime(self) -> None:
         if not self.demo_mode:

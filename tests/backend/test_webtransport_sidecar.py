@@ -17,12 +17,14 @@ from meshchatx.src.backend.webtransport_sidecar import (
     CLOSED_REASONS,
     WT_PATH,
     WT_REASON_AIOQUIC_MISSING,
+    WT_REASON_AUTH_REQUIRED,
     WT_REASON_DISABLED,
     WT_REASON_HTTP_ONLY,
     WT_REASON_LANDLOCK_UDP,
     WT_REASON_LISTENER_PENDING,
     WtClientAdapter,
     _wt_feed_inbound_chunk,
+    _WtLiveSession,
     aioquic_webtransport_server_capable,
     build_webtransport_status,
     try_start_webtransport_sidecar,
@@ -265,3 +267,84 @@ async def test_try_start_landlock_bind_failure(tmp_path, monkeypatch):
     await asyncio.sleep(0.05)
     assert app.webtransport_state.server_available is False
     assert app.webtransport_state.reason == WT_REASON_LANDLOCK_UDP
+
+
+@pytest.mark.asyncio
+async def test_try_start_refuses_when_auth_enabled(tmp_path, monkeypatch):
+    import meshchatx.src.backend.webtransport_sidecar as wt_mod
+
+    monkeypatch.setattr(wt_mod, "aioquic_available", lambda: True)
+    monkeypatch.setattr(wt_mod, "aioquic_webtransport_server_capable", lambda: True)
+
+    app = SimpleNamespace(
+        use_https=True,
+        landlock_active=False,
+        storage_path=str(tmp_path),
+        listen_host="127.0.0.1",
+        listen_port=9446,
+        auth_enabled=True,
+        config=SimpleNamespace(
+            webtransport_sidecar_enabled=SimpleNamespace(get=lambda: True),
+        ),
+        current_context=None,
+        websocket_clients=[],
+        webtransport_state=None,
+    )
+    state = await try_start_webtransport_sidecar(app)
+    assert state.server_available is False
+    assert state.reason == WT_REASON_AUTH_REQUIRED
+    assert state.reason in CLOSED_REASONS
+    assert app.websocket_clients == []
+
+
+@pytest.mark.asyncio
+async def test_register_client_rejects_unauthenticated_when_auth_enabled():
+    app = SimpleNamespace(
+        auth_enabled=True,
+        max_websocket_clients=64,
+        websocket_clients=[],
+        send_config_to_websocket_clients=AsyncMock(),
+        send_active_sessions_to_websocket_clients=AsyncMock(),
+        on_websocket_data_received=AsyncMock(),
+    )
+    session = _WtLiveSession(
+        app=app,
+        connection=MagicMock(),
+        connect_stream_id=1,
+        transmit=lambda: None,
+    )
+    adapter = WtClientAdapter()
+    registered = await session._register_client(adapter)
+    assert registered is False
+    assert adapter not in app.websocket_clients
+    app.send_config_to_websocket_clients.assert_not_awaited()
+    app.send_active_sessions_to_websocket_clients.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_stream_does_not_broadcast_config_when_auth_enabled():
+    app = SimpleNamespace(
+        auth_enabled=True,
+        max_websocket_clients=64,
+        websocket_clients=[],
+        send_config_to_websocket_clients=AsyncMock(),
+        send_active_sessions_to_websocket_clients=AsyncMock(),
+        on_websocket_data_received=AsyncMock(),
+        websocket_broadcast=MagicMock(),
+    )
+    session = _WtLiveSession(
+        app=app,
+        connection=MagicMock(),
+        connect_stream_id=1,
+        transmit=lambda: None,
+    )
+    event = SimpleNamespace(
+        stream_id=4,
+        data=b'{"type":"lxmf.delivery"}\n',
+        stream_ended=False,
+    )
+    await session._handle_stream_data(event)
+    assert app.websocket_clients == []
+    app.send_config_to_websocket_clients.assert_not_awaited()
+    app.on_websocket_data_received.assert_not_awaited()
+    app.websocket_broadcast.assert_not_called()

@@ -209,7 +209,11 @@ function escapeXmlText(value) {
 }
 
 function looksLikeHtml(value) {
-    return /<[a-z][\s\S]*>/i.test(value);
+    const s = String(value || "");
+    if (/<[a-z][\s\S]*>/i.test(s)) {
+        return true;
+    }
+    return /&lt;[a-z]/i.test(s);
 }
 
 function stripDescriptionHtml(text) {

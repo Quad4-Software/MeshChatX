@@ -126,9 +126,9 @@ describe("App.vue deep link protocol handling (security-oriented)", () => {
         wrapper.unmount();
     });
 
-    it("routes rns:// only when hash segment is exactly 32 chars", async () => {
+    it("routes rns:// only when hash segment is exactly 32 hex chars", async () => {
         const { wrapper, push } = await mountAppShell();
-        const h = "a".repeat(32);
+        const h = "eea3d09f02143e157b3dae83060ee843";
         dispatchAppProtocolLink(`rns://${h}`);
         expect(push).toHaveBeenCalledWith({
             name: "messages",
@@ -136,6 +136,8 @@ describe("App.vue deep link protocol handling (security-oriented)", () => {
         });
         push.mockClear();
         dispatchAppProtocolLink(`rns://${"b".repeat(31)}`);
+        expect(push).not.toHaveBeenCalled();
+        dispatchAppProtocolLink(`rns://${"z".repeat(32)}`);
         expect(push).not.toHaveBeenCalled();
         wrapper.unmount();
     });

@@ -115,20 +115,31 @@ def purge_messages_before_cutoff(
     Attachments live in message row fields, so deleting the row removes them.
     Does not contact peers.
     """
-    hashes = messages.list_message_hashes_with_timestamp_before(float(cutoff))
-    if not hashes:
-        return 0
-    if cancel_outbound is not None:
-        for h in hashes:
-            if not h or len(h) % 2 != 0:
-                continue
-            try:
-                cancel_outbound(bytes.fromhex(h))
-            except Exception as exc:
-                log.debug("purge_messages_before_cutoff cancel_outbound: %s", exc)
-    messages.delete_lxmf_messages_by_hashes(hashes)
-    messages.prune_conversation_metadata_for_peers_with_no_messages()
-    return len(hashes)
+    cutoff_ts = float(cutoff)
+    deleted = 0
+    chunk_size = 500
+    while True:
+        hashes = messages.list_message_hashes_with_timestamp_before(
+            cutoff_ts,
+            limit=chunk_size,
+        )
+        if not hashes:
+            break
+        if cancel_outbound is not None:
+            for h in hashes:
+                if not h or len(h) % 2 != 0:
+                    continue
+                try:
+                    cancel_outbound(bytes.fromhex(h))
+                except Exception as exc:
+                    log.debug("purge_messages_before_cutoff cancel_outbound: %s", exc)
+        messages.delete_lxmf_messages_by_hashes(hashes)
+        deleted += len(hashes)
+        if len(hashes) < chunk_size:
+            break
+    if deleted:
+        messages.prune_conversation_metadata_for_peers_with_no_messages()
+    return deleted
 
 
 def apply_local_message_retention(

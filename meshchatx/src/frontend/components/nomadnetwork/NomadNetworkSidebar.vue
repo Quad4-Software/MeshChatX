@@ -552,11 +552,27 @@ const sidebarRootClass = computed(() => {
 
 const blockedDestinations = computed(() => useIdentityStore().blockedDestinations);
 
+function nodeUpdatedAtTs(node) {
+    if (typeof node?._updated_at_ts === "number" && Number.isFinite(node._updated_at_ts)) {
+        return node._updated_at_ts;
+    }
+    const ts = new Date(node?.updated_at).getTime();
+    return Number.isFinite(ts) ? ts : 0;
+}
+
+function nodeCreatedAtTs(node) {
+    if (typeof node?._created_at_ts === "number" && Number.isFinite(node._created_at_ts)) {
+        return node._created_at_ts;
+    }
+    const ts = new Date(node?.created_at || node?.updated_at).getTime();
+    return Number.isFinite(ts) ? ts : 0;
+}
+
 const nodesOrderedByLatestAnnounce = computed(() => {
     const nodes = Object.values(props.nodes);
     const timedNodes = nodes.map((node) => ({
         node,
-        t: node._updated_at_ts || (node._updated_at_ts = new Date(node.updated_at).getTime()),
+        t: nodeUpdatedAtTs(node),
     }));
     timedNodes.sort((a, b) => b.t - a.t);
     return timedNodes.map((entry) => entry.node);
@@ -567,26 +583,25 @@ const nodesOrderedByAnnounceSort = computed(() => {
         return nodesOrderedByLatestAnnounce.value;
     }
     const nodes = Object.values(props.nodes);
-    const keyed = nodes.map((node) => {
-        if (node._created_at_ts === undefined) {
-            const ts = new Date(node.created_at || node.updated_at).getTime();
-            node._created_at_ts = Number.isFinite(ts) ? ts : 0;
-        }
-        return node;
-    });
+    const keyed = nodes.map((node) => ({
+        node,
+        created: nodeCreatedAtTs(node),
+    }));
     if (announcesSort.value === "name") {
         keyed.sort((a, b) =>
-            (a.custom_display_name || a.display_name || "").localeCompare(b.custom_display_name || b.display_name || "")
+            (a.node.custom_display_name || a.node.display_name || "").localeCompare(
+                b.node.custom_display_name || b.node.display_name || ""
+            )
         );
     } else if (announcesSort.value === "most_announced") {
         keyed.sort(
             (a, b) =>
-                (Number(b.announce_count) || 0) - (Number(a.announce_count) || 0) || b._created_at_ts - a._created_at_ts
+                (Number(b.node.announce_count) || 0) - (Number(a.node.announce_count) || 0) || b.created - a.created
         );
     } else {
-        keyed.sort((a, b) => b._created_at_ts - a._created_at_ts);
+        keyed.sort((a, b) => b.created - a.created);
     }
-    return keyed;
+    return keyed.map((entry) => entry.node);
 });
 
 const searchedNodes = computed(() => {

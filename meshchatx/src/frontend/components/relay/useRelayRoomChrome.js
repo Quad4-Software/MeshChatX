@@ -495,6 +495,9 @@ export function useRelayRoomChrome(options = {}) {
         // response cannot merge old-identity messages, POST a read receipt
         // as the new identity, or overwrite the saved layout.
         roomSelectSequence.value += 1;
+        relayChatInternal._hubsFetchSeq += 1;
+        relayChatInternal._serversFetchSeq += 1;
+        relayChatInternal._discoveredFetchSeq += 1;
         (exposedSetupState?.saveCurrentRoomDraft ?? saveCurrentRoomDraft)();
         lastDraftIdentityKey.value =
             typeof json?.identity_hash === "string" && json.identity_hash

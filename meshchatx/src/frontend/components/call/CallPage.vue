@@ -232,6 +232,8 @@ const {
 let statusInterval = null;
 let historyInterval = null;
 let _liveTransportReadyWatch = null;
+let callDataGeneration = 0;
+let callDialGeneration = 0;
 
 const playingRingtoneId = ref(null);
 
@@ -344,6 +346,24 @@ const webAudioBridgeEnabled = computed(() => {
     return Boolean(webAudioBridgeRequired.value || config.value?.telephone_web_audio_enabled);
 });
 
+function startHistoryPollInterval() {
+    if (historyInterval) {
+        clearInterval(historyInterval);
+        historyInterval = null;
+    }
+    const historyMs = callNeedsFastPolling.value ? 10000 : 30000;
+    historyInterval = setInterval(() => {
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+            return;
+        }
+        getHistory();
+        getVoicemails();
+        getRecordings();
+        getContacts();
+        getDiscovery();
+    }, historyMs);
+}
+
 function startStatusPollInterval() {
     if (statusInterval) {
         clearInterval(statusInterval);
@@ -376,6 +396,10 @@ async function getConfig() {
 function onIdentitySwitched() {
     // Config, contacts, and call history are per-identity. The
     // mount-time copies belong to the previous identity.
+    callDataGeneration += 1;
+    activeCall.value = null;
+    initiationStatus.value = null;
+    getStatus();
     getConfig();
     getContacts();
     getHistory();
@@ -593,6 +617,7 @@ function openMessageFromHistory(entry) {
     resolveRouter().push({ name: "messages", params: { destinationHash: hash } });
 }
 async function getHistory(loadMore = false) {
+    const generation = callDataGeneration;
     try {
         if (!loadMore) {
             callHistoryOffset.value = 0;
@@ -605,6 +630,10 @@ async function getHistory(loadMore = false) {
                 }`
             )
         );
+
+        if (generation !== callDataGeneration) {
+            return;
+        }
 
         const newItems = response.data.call_history || [];
         if (loadMore) {
@@ -787,12 +816,27 @@ async function call(identityHash) {
     isCallEnded.value = false;
     wasDeclined.value = false;
 
+    const dialGeneration = ++callDialGeneration;
     try {
         if (webAudioBridgeEnabled.value) {
             await requestAudioPermission();
+            if (dialGeneration !== callDialGeneration) {
+                initiationStatus.value = null;
+                return;
+            }
+        }
+        if (dialGeneration !== callDialGeneration) {
+            initiationStatus.value = null;
+            return;
         }
         await window.api.post(apiPath(`/telephone/call/${hashToCall}`));
+        if (dialGeneration !== callDialGeneration) {
+            return;
+        }
     } catch (e) {
+        if (dialGeneration !== callDialGeneration) {
+            return;
+        }
         initiationStatus.value = null;
         ToastUtils.error(e.response?.data?.message || t("call.failed_to_initiate_call"));
     }
@@ -878,6 +922,7 @@ const {
     callHistory,
     activeCall,
     lastCall,
+    getCallDataGeneration: () => callDataGeneration,
 });
 
 function handleCallInputUp() {
@@ -930,6 +975,8 @@ async function answerCall() {
     }
 }
 async function hangupCall() {
+    callDialGeneration += 1;
+    initiationStatus.value = null;
     try {
         if (activeCall.value && activeCall.value.is_incoming && activeCall.value.status === 4) {
             wasDeclined.value = true;
@@ -1173,6 +1220,7 @@ watch(activeCall, () => {
 });
 watch(callNeedsFastPolling, () => {
     startStatusPollInterval();
+    startHistoryPollInterval();
 });
 
 onMounted(() => {
@@ -1202,17 +1250,7 @@ onMounted(() => {
         }
     );
 
-    // poll for history/voicemails less frequently
-    historyInterval = setInterval(() => {
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-            return;
-        }
-        getHistory();
-        getVoicemails();
-        getRecordings();
-        getContacts();
-        getDiscovery();
-    }, 10000);
+    startHistoryPollInterval();
 
     // update elapsed time every second
     elapsedTimeInterval.value = setInterval(() => {

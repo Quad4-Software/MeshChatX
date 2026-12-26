@@ -312,7 +312,6 @@ import {
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import { shouldOpenCustomContextMenu } from "../../js/contextMenuUtils.js";
 import MapViewport from "./MapViewport.vue";
-import DOMPurify from "dompurify";
 import ToastUtils from "../../js/ToastUtils";
 import DialogUtils from "../../js/DialogUtils";
 import TileCache from "../../js/TileCache";
@@ -362,6 +361,7 @@ import {
     applyFeatureMetadataEdits,
     getDrawFeatureMetadataPayload,
     getFeatureAnchorCoordinate,
+    purifyMapFeatureDescription,
     splitTextWithLinks,
 } from "../../js/mapExchange/metadataUtils.js";
 import { styleFromMcxProperties } from "../../js/mapExchange/styleFromProperties.js";
@@ -1100,10 +1100,7 @@ const drawFeatureDescriptionSanitized = computed(() => {
     if (!p || !p.description?.trim() || !p.descriptionIsHtml) {
         return "";
     }
-    return DOMPurify.sanitize(p.description, {
-        USE_PROFILES: { html: true },
-        FORBID_ATTR: ["style"],
-    });
+    return purifyMapFeatureDescription(p.description);
 });
 
 const canEditSelectedDrawFeature = computed(() => {

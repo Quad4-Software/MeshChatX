@@ -355,7 +355,9 @@ export function relayMessageTimelineSignature(messages) {
                 textLen * 7 +
                 (msg?.highlighted ? 1 : 0) +
                 (msg?.localMention ? 2 : 0) +
-                (msg?.event ? 4 : 0)) |
+                (msg?.event ? 4 : 0) +
+                (typeof msg?.delivery === "string" ? msg.delivery.length : 0) +
+                (Number(msg?.dup_count) || 0)) |
             0;
         if (typeof msg?.seq !== "number") {
             continue;

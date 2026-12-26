@@ -69,6 +69,18 @@
 - UI: dropdown menus across messages, calls, settings, and Nomad Network point at their buttons more consistently.
 - Nomad Network: opening a different node while a path check is still running no longer applies that result to the wrong page.
 - Shutdown: the database is flushed after identity background work and in-flight API tasks stop, so a late write is less likely to be lost when you exit or send a shutdown signal.
+- Windows: release builds extract the uv and Task zip archives with Python zipfile when unzip is not installed.
+- Android: Gradle startup creates android/.gradle/tmp before the JVM starts.
+- Docs: a ZIP upload rejects an unsafe root folder name and removes leftover files if extract fails. Version switching waits until the extract marker is written. A malformed upload returns 400. Search refuses a query longer than 200 characters, returns at most 25 hits, and skips files larger than 2 MiB. Upload and search errors do not include filesystem paths. FileSync and page-node upload errors do the same.
+- Database: two writers no longer race while rebuilding a conversation summary. Message retention deletes expired rows in chunks, using a created_at index and UTC timestamps. Contact lookups use indexes. Config cache reads release the lock before the database fetch. Import refreshes conversation summaries in a batch. The crawl picker loads pending and failed tasks separately, then merges them. Duplicate message cleanup uses a window query.
+- Runtime: identity hotswap setup, crawler sweeps, outbound call identity lookup, announces, garbage collection, and Nomad download setup run off the event loop. A keep-alive identity switch keeps at most four live contexts.
+- Messages: an outbound send is cancelled before the POST if the identity changes during pathfinding. Identity switches drop stale replies on Messages, Relay, Relay bots, Call, Interfaces, Settings, and the shell unread badges. Reconnect resync no longer cancels an older-page load. Announce maps keep at most 1,000 Messages peers. Delivery path and signal refreshes are debounced.
+- Calls: hangup cancels a dial that is still setting up. Call history polls every 30 seconds while idle.
+- Nomad Network: the node map keeps at most 800 entries, and ingest pauses while the page is inactive.
+- Audio: blob URLs are revoked after unmount or a peer switch. The waveform player does not reset the canvas on every frame.
+- Map: a PMTiles tile blob URL is revoked if the image fails to load. The network visualiser cache saves with structuredClone.
+- Translation: the cache hydrates in batches and indexes rows by updatedAt.
+- Frontend: deep watchers on chat items, conversations, and the relay timeline were replaced with cheaper watches.
 
 ### Changed
 
@@ -82,7 +94,7 @@
 - Power: a hidden window, or a page you are not looking at, stops the status polls and the network visualiser animation that only update the screen. An active call still checks call status on its normal interval. Opening the page again refreshes once. Battery saver is separate and still slows those timers further when it is on. The desktop window heartbeat is 15 seconds.
 - Frontend: page components now use Vue script setup. The screens and controls are the same.
 - App structure: Messages, the map, calls, settings, Nomad Network, relay chat, interfaces, about, the micron editor, and the network visualiser were split into smaller pieces. The sidebar and header moved out of the main window shell. Backend startup, delivery, config, and pages were split the same way. The screens work as before.
-- Dependencies and toolchains: frontend packages are Vite 8.4.4, Vue 3.5.47, Vue Router 5.7.1, vue-i18n 11.5.0, Vitest 5.1.2, ESLint 10.17.0, Prettier 3.10.3, MapLibre GL 6.22.0, DOMPurify 3.5.1, ol-mapbox-style 13.11.0, and pnpm 12.30.1. Python packages include cryptography 51.0.1, bcrypt 5.1.0, bleak 3.1.0, wasmtime 51.0.0, aiohttp 3.14.5, aioquic 1.10.0, LXST 0.6.2, and miniaudio 1.73. Go is 1.27.5 and TinyGo is 0.45.0. Android uses Gradle 9.9.4, AGP 9.5.3, Chaquopy 17.2.0, compileSdk 37, and AndroidX core 1.20.0, with Chaquopy HTTP wheels pinned separately where vendor builds require it. CI uses Node 26.15.1, uv 0.14.0, and Task 3.55.0. Container images use Python 3.15.3 and Node 26.15.1 with refreshed base image digests. GitHub Actions security pins include Cosign 3.1.7 and Trivy 0.77.0. Compose and Ansible defaults pin the published stable container image digest when you use the stock image name.
+- Dependencies and toolchains: frontend packages are Vite 8.4.4, Vue 3.5.48, Vue Router 5.7.6, vue-i18n 11.5.2, Vitest 5.1.2, ESLint 10.17.0, Prettier 3.10.3, MapLibre GL 6.23.0, DOMPurify 3.5.1, ol-mapbox-style 13.11.0, and pnpm 12.30.1. The lockfile overrides postcss-selector-parser to >= 7.1.8 (resolved 7.2.1) for CVE-2026-144684. Python packages include cryptography 51.0.1, bcrypt 5.1.0, bleak 3.1.0, wasmtime 51.0.0, aiohttp 3.14.5, aioquic 1.10.0, LXST 0.6.2, and miniaudio 1.73. Go is 1.27.5 and TinyGo is 0.45.0. Android uses Gradle 9.9.4, AGP 9.5.3, Chaquopy 17.2.0, compileSdk 37, and AndroidX core 1.20.0, with Chaquopy HTTP wheels pinned separately where vendor builds require it. CI uses Node 26.15.1, uv 0.14.0, and Task 3.55.0. Container images use Python 3.15.3 and Node 26.15.1 with refreshed base image digests. GitHub Actions security pins include Cosign 3.1.7 and Trivy 0.77.0. Compose and Ansible defaults pin the published stable container image digest when you use the stock image name.
 - CI: the global pnpm install runs its postinstall so Task steps that call pnpm exec work on hosted runners.
 - Relay chat: Translate message asks for the language pair, the same way a direct message does. The composer can translate a draft before you send it, and a room can keep translating new messages.
 - Map: place search uses the MeshChatX geocoder at geocoder.quad4.io. Results are biased toward the map you are looking at. A blank address or the old Nominatim default uses that geocoder, and any other saved address stays a custom server. The map credits OpenStreetMap contributors.
@@ -92,6 +104,17 @@
 - Reticulum: non-transport instances now drop announces for destination types MeshChatX does not use. This is the Reticulum 1.6 required-announces option, turned on when it is unset and transport is off. Messages, propagation, calls, NomadNet, map data, update peers, file copy and remote management are still received. An explicit No in the config is kept. Transport nodes stay unfiltered unless you turn the option on, so they can still forward other applications' announces. The packets still arrive on the interface. This only skips checking and storing the ones that are not used.
 - CI: the portable image in `scripts/ci/Dockerfile.ci` is now Ubuntu 26.04 LTS, pinned by the multi-arch manifest digest. Python is installed under the toolchain directory so the `ci` user can run the virtualenv, and the project plus its vendored packages are installed before the rest of the tree is copied in.
 - Android: the app version code now uses `major * 100000 + minor * 1000 + patch`. The old formula would have given 5.0.0 a lower code than 4.13.0, and Android refuses to install an update with a lower version code.
+
+### Security
+
+- Relay chat: a hub applies a global ban when the peer identity arrives on the first packet. Pings are rate-limited and ping bodies are capped at 256 bytes. Chat bodies that are not text are rejected. A hub keeps at most 256 registered rooms, a founder at most 16, and /list returns at most 256 rooms.
+- Live connection: the WebTransport sidecar does not start, and does not join the live event bus, while authentication is enabled.
+- Messages: a telemetry stream delivery processes at most 64 entries.
+- HTTP: announce and propagation-node list endpoints clamp the limit query.
+- Map: entity-encoded descriptions are flattened to plain text, and popups forbid form tags.
+- Interfaces: a discovered IFAC passphrase stays in memory and is not written to sessionStorage.
+- Links: rns:// and lxmf:// handlers require a 32-character hex hash.
+- Desktop: zoom postMessage handling checks the sender frame.
 
 ## [4.13.0] - 2026-12-06 [released]
 

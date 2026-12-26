@@ -405,17 +405,39 @@ class MiscDAO:
 
     def get_prioritized_crawl_tasks(self, max_retries, max_concurrent):
         now = datetime.now(UTC).isoformat()
-        return self.provider.fetchall(
+        limit = max(0, int(max_concurrent))
+        if limit == 0:
+            return []
+        pending = self.provider.fetchall(
             """
             SELECT * FROM crawl_tasks
-            WHERE status IN ('pending', 'failed')
+            WHERE status = ?
               AND retry_count < ?
               AND (next_retry_at IS NULL OR next_retry_at <= ?)
             ORDER BY priority ASC, created_at ASC
             LIMIT ?
             """,
-            (max_retries, now, max_concurrent),
+            ("pending", max_retries, now, limit),
         )
+        failed = self.provider.fetchall(
+            """
+            SELECT * FROM crawl_tasks
+            WHERE status = ?
+              AND retry_count < ?
+              AND (next_retry_at IS NULL OR next_retry_at <= ?)
+            ORDER BY priority ASC, created_at ASC
+            LIMIT ?
+            """,
+            ("failed", max_retries, now, limit),
+        )
+        merged = list(pending) + list(failed)
+        merged.sort(
+            key=lambda row: (
+                row.get("priority") if row.get("priority") is not None else 0,
+                str(row.get("created_at") or ""),
+            ),
+        )
+        return merged[:limit]
 
     def cancel_crawl_tasks_for_destination(self, destination_hash):
         now = datetime.now(UTC)

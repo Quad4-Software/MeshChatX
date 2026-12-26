@@ -301,6 +301,10 @@ export function useRelayTranslation(options = {}) {
         const source = pairNorm.slice(0, 2);
         const target = pairNorm.slice(2, 4);
         const list = onlyMessages || messages.value;
+        const seq = roomSelectSequence.value;
+        const identityHash = useConfigStore().config?.identity_hash || "";
+        const hub = selectedHubHash.value;
+        const room = selectedRoom.value;
         for (const msg of list) {
             if (!msg || msg.kind !== "msg" || !msg.text) {
                 continue;
@@ -316,6 +320,14 @@ export function useRelayTranslation(options = {}) {
                 pair: pairNorm,
                 contentFp,
             });
+            if (
+                seq !== roomSelectSequence.value ||
+                (useConfigStore().config?.identity_hash || "") !== identityHash ||
+                selectedHubHash.value !== hub ||
+                selectedRoom.value !== room
+            ) {
+                return;
+            }
             if (!cached?.translatedText) {
                 continue;
             }
@@ -453,14 +465,26 @@ export function useRelayTranslation(options = {}) {
             return;
         }
         isTranslatingComposer.value = true;
+        const sourceText = composer.value;
+        const hub = selectedHubHash.value;
+        const room = selectedRoom.value;
+        const identityHash = useConfigStore().config?.identity_hash || "";
+        const seq = roomSelectSequence.value;
         try {
             const TranslationService = await loadTranslationService();
             const result = await TranslationService.translate({
                 from: pair.slice(0, 2),
                 to: pair.slice(2, 4),
-                text: composer.value,
+                text: sourceText,
             });
-            if (result?.target?.text) {
+            if (
+                result?.target?.text &&
+                composer.value === sourceText &&
+                selectedHubHash.value === hub &&
+                selectedRoom.value === room &&
+                (useConfigStore().config?.identity_hash || "") === identityHash &&
+                seq === roomSelectSequence.value
+            ) {
                 composer.value = result.target.text;
             }
         } catch (e) {
@@ -991,8 +1015,17 @@ export function useRelayTranslation(options = {}) {
         relayChatInternal._readMarkTimers.set(key, timer);
     }
     async function fetchHubs() {
+        const seq = ++relayChatInternal._hubsFetchSeq;
+        const identityHash = useConfigStore().config?.identity_hash || "";
         try {
             const response = await window.api.get(apiPath("/rrc/hubs"));
+            if (seq !== relayChatInternal._hubsFetchSeq) {
+                return;
+            }
+            const currentIdentity = useConfigStore().config?.identity_hash || "";
+            if (identityHash && currentIdentity && identityHash !== currentIdentity) {
+                return;
+            }
             hubs.value = response.data?.hubs || [];
             hubsLoaded.value = true;
             // Tombstones only bridge the in-flight delete window. Once a

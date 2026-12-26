@@ -6,15 +6,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from typing import TYPE_CHECKING, cast
 
 from aiohttp import (
     WSMsgType,
     web,
 )
-
-if TYPE_CHECKING:
-    from aiohttp import WSMessage
 from aiohttp_session import get_session
 
 from meshchatx.src.backend.app_security_settings import get_trusted_proxy_cidrs
@@ -160,11 +156,8 @@ def register_websocket_upgrade_routes(routes, app):
 
             while True:
                 try:
-                    message = cast(
-                        "WSMessage",
-                        await websocket_response.receive(
-                            timeout=WS_IDLE_TIMEOUT_SEC,
-                        ),
+                    message = await websocket_response.receive(
+                        timeout=WS_IDLE_TIMEOUT_SEC,
                     )
                 except TimeoutError:
                     # No inbound frame within the idle window. Close only when
@@ -370,11 +363,8 @@ def register_websocket_upgrade_routes(routes, app):
         try:
             while True:
                 try:
-                    message = cast(
-                        "WSMessage",
-                        await websocket_response.receive(
-                            timeout=WS_IDLE_TIMEOUT_SEC,
-                        ),
+                    message = await websocket_response.receive(
+                        timeout=WS_IDLE_TIMEOUT_SEC,
                     )
                 except TimeoutError:
                     if not client_is_idle(websocket_response):

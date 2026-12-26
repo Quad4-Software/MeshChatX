@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 
 from aiohttp import web
 
@@ -22,6 +23,8 @@ from meshchatx.src.backend.http.uploads import (
     read_json_limited,
 )
 from meshchatx.src.backend.meshchat_utils import json_bool
+
+logger = logging.getLogger(__name__)
 
 
 def _json_bool(value, default=False):
@@ -262,7 +265,8 @@ def register_page_nodes_routes(routes, app):
         try:
             reader = await request.multipart()
         except Exception as e:
-            return http_bad_request(f"Invalid upload request: {e}")
+            logger.exception("page node upload multipart failed: %s", e)
+            return http_bad_request("Invalid upload request")
         filename = None
         file_data = None
         try:
@@ -286,7 +290,8 @@ def register_page_nodes_routes(routes, app):
         except PayloadTooLargeError:
             return http_payload_too_large()
         except Exception as e:
-            return http_bad_request(f"Failed to read upload: {e}")
+            logger.exception("page node upload read failed: %s", e)
+            return http_bad_request("Invalid upload request")
         if file_data is None:
             return http_bad_request("No file uploaded")
         try:

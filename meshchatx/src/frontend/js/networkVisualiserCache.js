@@ -6,6 +6,7 @@
  * and only fetch announces for newly seen destination hashes.
  */
 
+import { toRaw } from "vue";
 import { openIndexedDb } from "./idbOpen.js";
 
 const DB_NAME = "meshchatx_visualiser_cache";
@@ -36,7 +37,15 @@ function openDb() {
 }
 
 function clonePlain(value) {
-    return JSON.parse(JSON.stringify(value));
+    const raw = toRaw(value);
+    try {
+        return structuredClone(raw);
+    } catch (err) {
+        if (err?.name === "DataCloneError") {
+            return JSON.parse(JSON.stringify(raw));
+        }
+        throw err;
+    }
 }
 
 /**

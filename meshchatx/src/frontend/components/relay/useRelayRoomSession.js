@@ -415,6 +415,7 @@ export function useRelayRoomSession(options = {}) {
         sending.value = true;
         const sentRoom = selectedRoom.value;
         const sentHub = selectedHubHash.value;
+        const sentIdentity = useConfigStore().config?.identity_hash || "";
         // Clear before the await so text typed while the request is in
         // flight is not wiped when it resolves. Restore on failure.
         composer.value = "";
@@ -429,7 +430,11 @@ export function useRelayRoomSession(options = {}) {
             );
             saveDraft((exposedSetupState?._relayDraftKey ?? _relayDraftKey)(sentHub, sentRoom));
         } catch (e) {
-            if (!composer.value) {
+            const sameSession =
+                selectedHubHash.value === sentHub &&
+                selectedRoom.value === sentRoom &&
+                (useConfigStore().config?.identity_hash || "") === sentIdentity;
+            if (sameSession && !composer.value) {
                 composer.value = text;
                 if (reply && !replyTarget.value) {
                     replyTarget.value = reply;
@@ -778,6 +783,8 @@ export function useRelayRoomSession(options = {}) {
         return (exposedSetupState?.formatHash ?? formatHash)(node.destination_hash);
     }
     async function fetchDiscovered() {
+        const seq = ++relayChatInternal._discoveredFetchSeq;
+        const identityHash = useConfigStore().config?.identity_hash || "";
         try {
             const response = await announcesApi.listAnnounces({
                 params: {
@@ -786,8 +793,22 @@ export function useRelayRoomSession(options = {}) {
                     search: discoverySearch.value || undefined,
                 },
             });
+            if (seq !== relayChatInternal._discoveredFetchSeq) {
+                return;
+            }
+            const currentIdentity = useConfigStore().config?.identity_hash || "";
+            if (identityHash && currentIdentity && identityHash !== currentIdentity) {
+                return;
+            }
             discovered.value = response.data?.announces || [];
         } catch {
+            if (seq !== relayChatInternal._discoveredFetchSeq) {
+                return;
+            }
+            const currentIdentity = useConfigStore().config?.identity_hash || "";
+            if (identityHash && currentIdentity && identityHash !== currentIdentity) {
+                return;
+            }
             discovered.value = [];
         }
     }
@@ -847,8 +868,17 @@ export function useRelayRoomSession(options = {}) {
         (exposedSetupState?.fetchServers ?? fetchServers)();
     }
     async function fetchServers() {
+        const seq = ++relayChatInternal._serversFetchSeq;
+        const identityHash = useConfigStore().config?.identity_hash || "";
         try {
             const response = await window.api.get(apiPath("/rrc/servers"));
+            if (seq !== relayChatInternal._serversFetchSeq) {
+                return;
+            }
+            const currentIdentity = useConfigStore().config?.identity_hash || "";
+            if (identityHash && currentIdentity && identityHash !== currentIdentity) {
+                return;
+            }
             const hubs = response.data?.hubs || [];
             for (const hub of hubs) {
                 if (!roomForms.value[hub.id]) {

@@ -511,3 +511,23 @@ def test_plugin_command_requires_strict_signature(delivery_app):
     msg.signature_validated = MagicMock()
     delivery_app.on_lxmf_delivery(msg)
     delivery_app.sideband_plugin_loader.handle_plugin_command.assert_not_called()
+
+
+def test_signed_telemetry_stream_caps_processed_entries(delivery_app):
+    from meshchatx.src.backend.meshchat_lxmf_send import TELEMETRY_STREAM_ENTRY_CAP
+    from meshchatx.src.backend.telemetry_utils import Telemeter
+
+    sender = os.urandom(16)
+    packed = Telemeter.pack(location={"latitude": 1.0, "longitude": 2.0})
+    now = int(time.time())
+    entries = [
+        (sender, now + i, packed) for i in range(TELEMETRY_STREAM_ENTRY_CAP + 12)
+    ]
+    msg = _base_msg(fields={LXMF.FIELD_TELEMETRY_STREAM: entries})
+    msg.source_hash = sender
+    delivery_app.process_incoming_telemetry = MagicMock()
+    delivery_app.database.contacts.get_contact_by_identity_hash.return_value = None
+    delivery_app.on_lxmf_delivery(msg)
+    assert (
+        delivery_app.process_incoming_telemetry.call_count == TELEMETRY_STREAM_ENTRY_CAP
+    )

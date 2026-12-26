@@ -3,6 +3,30 @@ import { NOMAD_CRASH_TAB_CHANNEL } from "./nomadCrashTabShell.js";
 export const DESKTOP_ZOOM_MESSAGE_TYPE = "desktop-zoom";
 export const DESKTOP_ZOOM_ACTIONS = ["in", "out", "reset"];
 
+/** @type {Window|null} */
+let nomadCrashTabZoomSource = null;
+
+/**
+ * @param {Window|null} contentWindow
+ */
+export function registerNomadCrashTabZoomSource(contentWindow) {
+    nomadCrashTabZoomSource = contentWindow && typeof contentWindow.postMessage === "function" ? contentWindow : null;
+}
+
+function resolveNomadCrashTabZoomSource() {
+    if (nomadCrashTabZoomSource) {
+        return nomadCrashTabZoomSource;
+    }
+    if (typeof document === "undefined") {
+        return null;
+    }
+    const frame = document.querySelector('iframe[name="nomad-page-renderer"]');
+    if (!frame || !frame.contentWindow) {
+        return null;
+    }
+    return frame.contentWindow;
+}
+
 export function desktopZoomKeyAction(event) {
     if (!event || event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey) {
         return null;
@@ -104,6 +128,10 @@ export function installDesktopZoom(win) {
         if (event.origin !== "null") {
             return;
         }
+        const expectedSource = resolveNomadCrashTabZoomSource();
+        if (!expectedSource || event.source !== expectedSource) {
+            return;
+        }
         if (DESKTOP_ZOOM_ACTIONS.indexOf(data.action) < 0) {
             return;
         }
@@ -117,5 +145,6 @@ export function installDesktopZoom(win) {
         target.removeEventListener("wheel", onWheel);
         target.removeEventListener("message", onMessage);
         target.__desktopZoomInstalled = false;
+        registerNomadCrashTabZoomSource(null);
     };
 }

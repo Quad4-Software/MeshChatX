@@ -25,6 +25,10 @@ from meshchatx.src.backend.nomadnet_downloader import (
     nomad_link_identity_kwargs,
 )
 
+# Bound each crawler announce sweep so a large announce table cannot
+# stall the shared identity loop with unbounded SQLite work.
+CRAWLER_ANNOUNCE_SWEEP_LIMIT = 256
+
 
 class ReticulumMeshChatBackgroundLoopsMixin:
     async def announce_loop(self, session_id, context=None):
@@ -82,9 +86,9 @@ class ReticulumMeshChatBackgroundLoopsMixin:
                     # Python 3.14+ incremental GC: with threshold[2]==0 full gen2
                     # collections are never scheduled automatically, so force one.
                     if sys.version_info >= (3, 14) and gc.get_threshold()[2] == 0:
-                        gc.collect(2)
+                        await asyncio.to_thread(gc.collect, 2)
                     else:
-                        gc.collect()
+                        await asyncio.to_thread(gc.collect)
             except Exception as exc:
                 print(f"Error in announce loop for {ctx.identity_hash}: {exc}")
 
@@ -193,49 +197,53 @@ class ReticulumMeshChatBackgroundLoopsMixin:
                     homepage = (
                         ctx.config.nomad_default_page_path.get() or "/page/index.mu"
                     )
-                    # Sweep announced nodes. Policy decides whether to queue.
-                    known_nodes = await asyncio.to_thread(
-                        ctx.database.announces.get_announces,
-                        aspect="nomadnetwork.node",
-                    )
-                    for node in known_nodes:
-                        if (
-                            not self.running
-                            or not ctx.running
-                            or ctx.session_id != session_id
-                        ):
-                            break
-                        dest = node["destination_hash"]
-                        if crawler:
-                            crawler.queue_if_allowed(
-                                dest,
-                                homepage,
-                                depth=0,
-                                announced_recently=True,
-                            )
-                        else:
-                            self.queue_crawler_task(dest, homepage, context=ctx)
-
                     max_retries = ctx.config.crawler_max_retries.get()
                     max_concurrent = max(
                         1,
                         min(2, int(ctx.config.crawler_max_concurrent.get() or 1)),
                     )
-                    await asyncio.to_thread(
-                        ctx.database.misc.reset_stale_crawl_tasks,
-                        180,
-                    )
-                    if crawler:
-                        tasks = crawler.select_next_tasks(
+
+                    def _sweep_crawler_db(
+                        crawler=crawler,
+                        homepage=homepage,
+                        max_retries=max_retries,
+                        max_concurrent=max_concurrent,
+                    ):
+                        # Sweep announced nodes. Policy decides whether to queue.
+                        known_nodes = ctx.database.announces.get_announces(
+                            aspect="nomadnetwork.node",
+                            limit=CRAWLER_ANNOUNCE_SWEEP_LIMIT,
+                        )
+                        for node in known_nodes:
+                            if (
+                                not self.running
+                                or not ctx.running
+                                or ctx.session_id != session_id
+                            ):
+                                break
+                            dest = node["destination_hash"]
+                            if crawler:
+                                crawler.queue_if_allowed(
+                                    dest,
+                                    homepage,
+                                    depth=0,
+                                    announced_recently=True,
+                                )
+                            else:
+                                self.queue_crawler_task(dest, homepage, context=ctx)
+
+                        ctx.database.misc.reset_stale_crawl_tasks(180)
+                        if crawler:
+                            return crawler.select_next_tasks(
+                                max_retries=max_retries,
+                                max_concurrent=max_concurrent,
+                            )
+                        return ctx.database.misc.get_pending_or_failed_crawl_tasks(
                             max_retries=max_retries,
                             max_concurrent=max_concurrent,
                         )
-                    else:
-                        tasks = await asyncio.to_thread(
-                            ctx.database.misc.get_pending_or_failed_crawl_tasks,
-                            max_retries=max_retries,
-                            max_concurrent=max_concurrent,
-                        )
+
+                    tasks = await asyncio.to_thread(_sweep_crawler_db)
 
                     if tasks and self.running and ctx.running:
                         await asyncio.gather(
@@ -261,7 +269,10 @@ class ReticulumMeshChatBackgroundLoopsMixin:
         except BaseException:
             if ctx and isinstance(task, dict) and task.get("id") is not None:
                 with contextlib.suppress(Exception):
-                    ctx.database.misc.fail_crawl_task_if_crawling(task["id"])
+                    await asyncio.to_thread(
+                        ctx.database.misc.fail_crawl_task_if_crawling,
+                        task["id"],
+                    )
             raise
 
     async def _process_crawler_task(self, task, context=None):
@@ -280,24 +291,30 @@ class ReticulumMeshChatBackgroundLoopsMixin:
         depth = int(task.get("depth") or 0)
 
         if crawler and destination_hash in crawler.own_destination_hashes:
-            ctx.database.misc.update_crawl_task(
+            await asyncio.to_thread(
+                ctx.database.misc.update_crawl_task,
                 task_id,
                 status="cancelled",
                 updated_at=datetime.now(UTC),
             )
             return
 
-        if crawler and crawler.is_opted_out(destination_hash):
-            ctx.database.misc.update_crawl_task(
+        if crawler and await asyncio.to_thread(crawler.is_opted_out, destination_hash):
+            await asyncio.to_thread(
+                ctx.database.misc.update_crawl_task,
                 task_id,
                 status="cancelled",
                 updated_at=datetime.now(UTC),
             )
             return
 
-        if crawler and not crawler.node_may_request_today(destination_hash):
+        if crawler and not await asyncio.to_thread(
+            crawler.node_may_request_today,
+            destination_hash,
+        ):
             # Defer until the daily slot opens.
-            ctx.database.misc.update_crawl_task(
+            await asyncio.to_thread(
+                ctx.database.misc.update_crawl_task,
                 task_id,
                 status="pending",
                 next_retry_at=datetime.now(UTC) + timedelta(hours=6),
@@ -309,19 +326,22 @@ class ReticulumMeshChatBackgroundLoopsMixin:
             ok, reason, hops = crawler.path_ready_for_crawl(destination_hash)
             if not ok:
                 if reason == "no_path":
-                    ctx.database.misc.update_crawl_task(
+                    await asyncio.to_thread(
+                        ctx.database.misc.update_crawl_task,
                         task_id,
                         status="pending",
                         next_retry_at=datetime.now(UTC) + timedelta(minutes=15),
                         updated_at=datetime.now(UTC),
                     )
                     return
-                crawler.mark_node_requested(
+                await asyncio.to_thread(
+                    crawler.mark_node_requested,
                     destination_hash,
                     hops=hops if hops < 64 else None,
                     skipped_reason=reason,
                 )
-                ctx.database.misc.update_crawl_task(
+                await asyncio.to_thread(
+                    ctx.database.misc.update_crawl_task,
                     task_id,
                     status="skipped",
                     updated_at=datetime.now(UTC),
@@ -330,7 +350,8 @@ class ReticulumMeshChatBackgroundLoopsMixin:
         else:
             hops = 0
 
-        ctx.database.misc.update_crawl_task(
+        await asyncio.to_thread(
+            ctx.database.misc.update_crawl_task,
             task_id,
             status="crawling",
             last_retry_at=datetime.now(UTC),
@@ -410,7 +431,8 @@ class ReticulumMeshChatBackgroundLoopsMixin:
             rtt_ms = elapsed_ms
 
         if crawler:
-            crawler.mark_node_requested(
+            await asyncio.to_thread(
+                crawler.mark_node_requested,
                 destination_hash,
                 rtt_ms=rtt_ms,
                 hops=hops if isinstance(hops, int) else None,
@@ -420,13 +442,15 @@ class ReticulumMeshChatBackgroundLoopsMixin:
             print(
                 f"Crawler: Skipping {destination_hash} (RTT {rtt_ms:.0f}ms above limit)",
             )
-            crawler.mark_node_requested(
+            await asyncio.to_thread(
+                crawler.mark_node_requested,
                 destination_hash,
                 rtt_ms=rtt_ms,
                 hops=hops if isinstance(hops, int) else None,
                 skipped_reason="rtt",
             )
-            ctx.database.misc.update_crawl_task(
+            await asyncio.to_thread(
+                ctx.database.misc.update_crawl_task,
                 task_id,
                 status="skipped",
                 updated_at=datetime.now(UTC),
@@ -440,12 +464,14 @@ class ReticulumMeshChatBackgroundLoopsMixin:
             if content_signals_nocrawl(content):
                 print(f"Crawler: Node {destination_hash} signalled nocrawl")
                 if crawler:
-                    crawler.record_opt_out(
+                    await asyncio.to_thread(
+                        crawler.record_opt_out,
                         destination_hash,
                         reason="page_signal",
                         source="signal",
                     )
-                ctx.database.misc.update_crawl_task(
+                await asyncio.to_thread(
+                    ctx.database.misc.update_crawl_task,
                     task_id,
                     status="cancelled",
                     updated_at=datetime.now(UTC),
@@ -453,14 +479,16 @@ class ReticulumMeshChatBackgroundLoopsMixin:
                 return
 
             print(f"Crawler: Successfully archived {destination_hash}:{page_path}")
-            self.archive_page(
+            await asyncio.to_thread(
+                self.archive_page,
                 destination_hash,
                 page_path,
                 content,
                 is_manual=False,
                 context=ctx,
             )
-            ctx.database.misc.update_crawl_task(
+            await asyncio.to_thread(
+                ctx.database.misc.update_crawl_task,
                 task_id,
                 status="completed",
                 updated_at=datetime.now(UTC),
@@ -468,23 +496,26 @@ class ReticulumMeshChatBackgroundLoopsMixin:
             if crawler:
                 # A successful crawl clears the previous skipped_reason so the
                 # node is not reported as skipped after it worked.
-                crawler.database.misc.upsert_crawl_node_stats(
-                    destination_hash,
-                    pages_indexed=crawler.pages_indexed_for_node(destination_hash),
-                    clear_skipped_reason=True,
-                )
-                for child in crawler.discover_child_paths(
-                    destination_hash,
-                    content,
-                    parent_depth=depth,
-                    parent_path=page_path,
-                ):
-                    crawler.queue_if_allowed(
+                def _record_success_and_queue_children():
+                    crawler.database.misc.upsert_crawl_node_stats(
                         destination_hash,
-                        child,
-                        depth=depth + 1,
-                        announced_recently=True,
+                        pages_indexed=crawler.pages_indexed_for_node(destination_hash),
+                        clear_skipped_reason=True,
                     )
+                    for child in crawler.discover_child_paths(
+                        destination_hash,
+                        content,
+                        parent_depth=depth,
+                        parent_path=page_path,
+                    ):
+                        crawler.queue_if_allowed(
+                            destination_hash,
+                            child,
+                            depth=depth + 1,
+                            announced_recently=True,
+                        )
+
+                await asyncio.to_thread(_record_success_and_queue_children)
         else:
             print(
                 f"Crawler: Failed to archive {destination_hash}:{page_path} - {failure_reason[0]}",
@@ -493,7 +524,8 @@ class ReticulumMeshChatBackgroundLoopsMixin:
             retry_delay = ctx.config.crawler_retry_delay_seconds.get()
             backoff_delay = retry_delay * (2 ** (retry_count - 1))
             next_retry_at = datetime.now(UTC) + timedelta(seconds=backoff_delay)
-            ctx.database.misc.update_crawl_task(
+            await asyncio.to_thread(
+                ctx.database.misc.update_crawl_task,
                 task_id,
                 status="failed",
                 retry_count=retry_count,

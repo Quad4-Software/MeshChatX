@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: 0BSD
 
-import { watch, nextTick } from "vue";
+import { watch, nextTick, computed } from "vue";
 import MarkdownRenderer from "../../js/MarkdownRenderer";
 import { isMessageBodyTooLargeForDisplay } from "./conversationMessageHelpers.js";
 import { normalizeSidebandCommandKey as normalizeSidebandCommandKeyHelper } from "./lxmf/normalize.js";
@@ -115,6 +115,10 @@ export function registerConversationPeerWatches(options) {
         disconnectOpenConversationScrollObserver,
         scrollBottomGen,
         lxmfMessagesRequestSequence,
+        lxmfMessagesResyncSequence,
+        initialLoadSequence,
+        conversationLive,
+        clearAudioAttachmentCache,
         autoScrollOnNewMessage,
         messagesViewportReady,
         peerHeaderCompact,
@@ -147,6 +151,18 @@ export function registerConversationPeerWatches(options) {
             // Invalidate in-flight page fetches for the old peer so a late
             // response cannot merge or stash under the new peer's hash.
             lxmfMessagesRequestSequence.value += 1;
+            if (lxmfMessagesResyncSequence) {
+                lxmfMessagesResyncSequence.value += 1;
+            }
+            if (initialLoadSequence) {
+                initialLoadSequence.value += 1;
+            }
+            if (conversationLive) {
+                conversationLive._audioEpoch = (conversationLive._audioEpoch || 0) + 1;
+            }
+            if (typeof clearAudioAttachmentCache === "function") {
+                clearAudioAttachmentCache();
+            }
             autoScrollOnNewMessage.value = true;
             messagesViewportReady.value = false;
             if (!newPeer) {
@@ -216,21 +232,22 @@ export function registerConversationTailWatches(options) {
         },
         { deep: true }
     );
-    watch(
-        selectedPeerChatItems,
-        async (items) => {
-            const signature = _displayGroupsCacheSignature(items);
-            const changed = displayGroupsNewestFirst.value === null || displayGroupsCacheSignature.value !== signature;
-            if (changed) {
-                displayGroupsNewestFirst.value = _buildDisplayGroupsNewestFirst(items);
-                displayGroupsCacheSignature.value = signature;
-                displayGroupsCachePeerItemCount.value = items.length;
-                await processAudioForSelectedPeerChatItems();
-            }
-            nextTick(() => _scheduleOutboundSendStatusTick());
-        },
-        { deep: true }
-    );
+    const selectedPeerChatItemsWatchKey = computed(() => {
+        const items = selectedPeerChatItems.value || [];
+        return `${items.length}\u241e${_displayGroupsCacheSignature(items)}`;
+    });
+    watch(selectedPeerChatItemsWatchKey, async () => {
+        const items = selectedPeerChatItems.value || [];
+        const signature = _displayGroupsCacheSignature(items);
+        const changed = displayGroupsNewestFirst.value === null || displayGroupsCacheSignature.value !== signature;
+        if (changed) {
+            displayGroupsNewestFirst.value = _buildDisplayGroupsNewestFirst(items);
+            displayGroupsCacheSignature.value = signature;
+            displayGroupsCachePeerItemCount.value = items.length;
+            await processAudioForSelectedPeerChatItems();
+        }
+        nextTick(() => _scheduleOutboundSendStatusTick());
+    });
 }
 
 export function installConversationFlowWatch(options) {

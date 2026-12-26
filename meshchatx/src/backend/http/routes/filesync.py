@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import os
 
 from aiohttp import web
@@ -25,6 +26,8 @@ from meshchatx.src.backend.http.uploads import (
     write_field_to_path,
 )
 from meshchatx.src.backend.rns_filesync_handler import MANAGER_UPLOAD_MAX_BYTES
+
+logger = logging.getLogger(__name__)
 
 
 def register_filesync_routes(routes, app):
@@ -176,7 +179,8 @@ def register_filesync_routes(routes, app):
             if tmp_path is not None:
                 with contextlib.suppress(OSError):
                     os.unlink(tmp_path)
-            return http_bad_request(f"Invalid upload request: {e}")
+            logger.exception("filesync upload read failed: %s", e)
+            return http_bad_request("Invalid upload request")
         if tmp_path is None:
             return http_bad_request("No file uploaded")
         try:

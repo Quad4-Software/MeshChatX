@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: 0BSD
 
+import DOMPurify from "dompurify";
 import { getCenter } from "ol/extent";
 import {
     MCX_FILL_COLOR,
@@ -19,6 +20,24 @@ import {
     isNullishMapValue,
 } from "./descriptionFlatten.js";
 import { isAllowedDataImageHref, isRemoteHref } from "./kmlSanitize.js";
+
+export const MAP_FEATURE_DESCRIPTION_PURIFY = {
+    USE_PROFILES: { html: true },
+    FORBID_ATTR: ["style"],
+    FORBID_TAGS: ["form", "input", "button", "textarea", "select"],
+};
+
+/**
+ * @param {string} html
+ * @returns {string}
+ */
+export function purifyMapFeatureDescription(html) {
+    const s = String(html || "").trim();
+    if (!s) {
+        return "";
+    }
+    return DOMPurify.sanitize(s, MAP_FEATURE_DESCRIPTION_PURIFY);
+}
 
 const SKIP_EXTENDED = new Set([
     "geometry",
@@ -215,8 +234,10 @@ export function getDrawFeatureMetadataPayload(feature) {
     const name = String(props.name ?? "").trim();
     const rawDesc = props.description;
     let description = rawDesc == null ? "" : typeof rawDesc === "string" ? rawDesc : String(rawDesc);
+    let descriptionFlattened = false;
     if (description.trim() && descriptionNeedsFlatten(description)) {
         description = flattenHtmlDescription(description);
+        descriptionFlattened = true;
     }
     const iconSrc = safeFeatureIconSrc(props[MCX_ICON_DATA_URL] || props[MCX_ICON_HREF] || null);
     const extended = [];
@@ -270,7 +291,7 @@ export function getDrawFeatureMetadataPayload(feature) {
     return {
         name,
         description,
-        descriptionIsHtml: Boolean(description.trim() && looksLikeHtml(description)),
+        descriptionIsHtml: Boolean(!descriptionFlattened && description.trim() && looksLikeHtml(description)),
         iconSrc,
         extended,
     };

@@ -48,7 +48,7 @@ IdentityContext in meshchatx/src/backend/identity_context.py encapsulates everyt
 - LXMF router state and propagation directories
 - Manager instances for messages, announces, docs, maps, forwarding, bots, RRC, Nomad page nodes, and more
 
-Switching identities tears down the old context and loads another. Global mutable state that could leak between identities is avoided by design.
+Switching identities can keep the previous context alive. At most four live contexts stay loaded. The oldest unused context is torn down when that cap is reached. Global mutable state that could leak between identities is avoided by design.
 
 ## Destination aspects
 

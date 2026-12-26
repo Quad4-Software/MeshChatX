@@ -1034,7 +1034,16 @@ export function useConversationActions(options = {}) {
         if (!_audioDecodeInFlight) {
             _audioDecodeInFlight = new Set();
         }
+        const peerHash = props.selectedPeer?.destination_hash;
+        const audioEpoch = conversationLive._audioEpoch || 0;
         for (const chatItem of selectedPeerChatItems.value) {
+            if (
+                conversationLive._unmounted ||
+                (conversationLive._audioEpoch || 0) !== audioEpoch ||
+                !_hexEqual(props.selectedPeer?.destination_hash, peerHash)
+            ) {
+                return;
+            }
             const hash = chatItem.lxmf_message?.hash;
             // skip if no audio, or if audio bytes are missing (must be downloaded manually)
             if (!chatItem.lxmf_message?.fields?.audio || !chatItem.lxmf_message.fields.audio.audio_bytes) {
@@ -1050,6 +1059,20 @@ export function useConversationActions(options = {}) {
             _audioDecodeInFlight.add(hash);
             try {
                 const objectUrl = await decodeLxmfAudioFieldToBlobUrl(chatItem.lxmf_message.fields.audio);
+                if (
+                    conversationLive._unmounted ||
+                    (conversationLive._audioEpoch || 0) !== audioEpoch ||
+                    !_hexEqual(props.selectedPeer?.destination_hash, peerHash)
+                ) {
+                    if (typeof objectUrl === "string" && objectUrl.startsWith("blob:")) {
+                        try {
+                            URL.revokeObjectURL(objectUrl);
+                        } catch {
+                            /* ignore */
+                        }
+                    }
+                    return;
+                }
                 if (!objectUrl) {
                     continue;
                 }

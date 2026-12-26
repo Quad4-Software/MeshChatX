@@ -74,9 +74,9 @@ The **Documentation** page has two tabs.
 
 **MeshChatX** shows the guides in this bundle. They are markdown files synced from the docs/ directory in the repository and rendered offline inside the app.
 
-**Reticulum** shows the upstream Reticulum manual as pre-built HTML. It is bundled at build time. You can upload a newer manual ZIP if you need a different version.
+**Reticulum** shows the upstream Reticulum manual as pre-built HTML. It is bundled at build time. You can upload a newer manual ZIP if you need a different version. An upload with an unsafe root folder name is rejected. A failed extract is cleaned up, and a version is listed only after extract finishes.
 
-Use the search bar to query both sets at once. MeshChatX guide text is currently available in English. The Reticulum manual body is English. Localized landing pages exist for several languages on the Reticulum tab.
+Use the search bar to query both sets at once. A search query longer than 200 characters is refused. Results stop at 25 hits, and files larger than 2 MiB are skipped. MeshChatX guide text is currently available in English. The Reticulum manual body is English. Localized landing pages exist for several languages on the Reticulum tab.
 
 ## Storage locations
 

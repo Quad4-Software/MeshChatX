@@ -720,6 +720,8 @@ export function useConversationActionsSend(options = {}) {
                 return;
             }
 
+            const outboundJobAborted = () => job.cancelled || job.dropped || conversationLive._unmounted;
+
             // Warm a stale/missing path before the blocking backend path wait.
             // Propagated delivery needs the preferred propagation node path.
             if (job.deliveryMethod === "propagated") {
@@ -730,14 +732,31 @@ export function useConversationActionsSend(options = {}) {
                     } catch (pathError) {
                         console.error(pathError);
                     }
+                    if (outboundJobAborted()) {
+                        removePendingOutboundPlaceholder(job.pendingHash);
+                        return;
+                    }
                 }
             } else {
                 try {
                     await warmPathIfNeeded(window.api, job.destinationHash, peerPathSnapshot.value);
+                    if (outboundJobAborted()) {
+                        removePendingOutboundPlaceholder(job.pendingHash);
+                        return;
+                    }
                     await refreshPeerPath({ warm: false });
                 } catch (pathError) {
                     console.error(pathError);
                 }
+                if (outboundJobAborted()) {
+                    removePendingOutboundPlaceholder(job.pendingHash);
+                    return;
+                }
+            }
+
+            if (outboundJobAborted()) {
+                removePendingOutboundPlaceholder(job.pendingHash);
+                return;
             }
 
             if (job.images.length === 0) {
@@ -795,7 +814,7 @@ export function useConversationActionsSend(options = {}) {
                 _absorbOutboundSendResponse(job, response.data.lxmf_message);
 
                 for (let i = 1; i < job.images.length; i++) {
-                    if (job.cancelled || job.dropped) {
+                    if (job.cancelled || job.dropped || conversationLive._unmounted) {
                         break;
                     }
                     const image = job.images[i];

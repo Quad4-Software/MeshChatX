@@ -11,6 +11,7 @@ import {
     isDedicatedFormInterfaceType,
     parseBool,
 } from "../../js/interfaces/addInterfaceParseUtils.js";
+import { consumeDiscoveredInterfacePrefill } from "../../js/interfaces/discoveredInterfacePrefill.js";
 
 export function useInterfaceSaveLoad(options = {}) {
     const {
@@ -570,18 +571,7 @@ export function useInterfaceSaveLoad(options = {}) {
     }
 
     function applyDiscoveredInterfacePrefill() {
-        let prefill = null;
-        try {
-            if (typeof sessionStorage !== "undefined") {
-                const raw = sessionStorage.getItem("meshchatx.discoveredInterfacePrefill");
-                if (raw) {
-                    prefill = JSON.parse(raw);
-                    sessionStorage.removeItem("meshchatx.discoveredInterfacePrefill");
-                }
-            }
-        } catch (e) {
-            console.log(e);
-        }
+        const prefill = consumeDiscoveredInterfacePrefill();
         if (!prefill) return;
 
         if (prefill.config_entry) {

@@ -218,9 +218,14 @@ export function registerConversationLifecycle(options) {
         disconnectOpenConversationScrollObserver();
         cancelAutoLoadAudioAttachments();
         conversationLive._markReadTarget = null;
+        conversationLive._unmounted = true;
+        conversationLive._audioEpoch = (conversationLive._audioEpoch || 0) + 1;
+        clearTimeout(conversationLive._composeBlurTimeout);
+        conversationLive._composeBlurTimeout = null;
+        clearTimeout(conversationLive._deliveryMetricsTimer);
+        conversationLive._deliveryMetricsTimer = null;
         callSpiable("clearAudioAttachmentCache", clearAudioAttachmentCache);
         revokeNewMessageAudioPreview();
-        conversationLive._unmounted = true;
         if (conversationLive._outboundJobsByPendingHash) {
             conversationLive._outboundJobsByPendingHash.clear();
         }

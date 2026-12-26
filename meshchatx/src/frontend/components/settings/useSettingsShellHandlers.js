@@ -89,11 +89,13 @@ export function useSettingsShellHandlers(options = {}) {
     } = options;
 
     const saveTimeouts = reactive({});
+    let configLoadSeq = 0;
 
     function onIdentitySwitched() {
         // Debounced saves read config at fire time. Letting them
         // run now would PATCH the new identity with the old one's
         // values.
+        configLoadSeq += 1;
         cancelPendingConfigSaves();
         getConfig();
         getServerSecurity();
@@ -541,8 +543,17 @@ export function useSettingsShellHandlers(options = {}) {
     }
 
     async function getConfig() {
+        const seq = ++configLoadSeq;
+        const identityHash = typeof config?.identity_hash === "string" ? config.identity_hash : "";
         try {
             const merged = await fetchMergedConfig(window.api, config);
+            if (seq !== configLoadSeq) {
+                return;
+            }
+            const currentIdentity = typeof config?.identity_hash === "string" ? config.identity_hash : "";
+            if (identityHash && currentIdentity && identityHash !== currentIdentity) {
+                return;
+            }
             if (merged) {
                 replaceConfigState(configPreservingPendingSaves(merged));
                 normalizeConfigColors(config);

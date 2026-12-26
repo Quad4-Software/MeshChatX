@@ -239,7 +239,22 @@ describe("CallPage.vue", () => {
         await vi.advanceTimersByTimeAsync(5000);
         expect(countGetRequests("/api/v1/telephone/status")).toBe(statusBaseline + 1);
         expect(countGetRequests("/api/v1/telephone/history")).toBe(historyBaseline);
-        await vi.advanceTimersByTimeAsync(5000);
+        await vi.advanceTimersByTimeAsync(25000);
+        expect(countGetRequests("/api/v1/telephone/history")).toBe(historyBaseline + 1);
+    });
+
+    it("polls history every 10s while a call is active", async () => {
+        vi.useFakeTimers();
+        const wrapper = mountCallPage();
+        await vi.advanceTimersByTimeAsync(0);
+        const active = { status: 6, remote_identity_hash: "ab".repeat(16) };
+        telephoneStatusActiveCall = active;
+        wrapper.vm.activeCall = active;
+        await wrapper.vm.$nextTick();
+        const historyBaseline = countGetRequests("/api/v1/telephone/history");
+        await vi.advanceTimersByTimeAsync(9999);
+        expect(countGetRequests("/api/v1/telephone/history")).toBe(historyBaseline);
+        await vi.advanceTimersByTimeAsync(1);
         expect(countGetRequests("/api/v1/telephone/history")).toBe(historyBaseline + 1);
     });
 

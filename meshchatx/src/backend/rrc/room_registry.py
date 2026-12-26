@@ -78,7 +78,57 @@ class RoomRegistry:
         st = self.ensure_state(room)
         st["last_used_ts"] = float(time.time())
 
+    def registered_room_names(self):
+        names = set()
+        for name, st in self._registry.items():
+            if st.get("registered"):
+                names.add(name)
+        for name, st in self._state.items():
+            if st.get("registered"):
+                names.add(name)
+        return names
+
+    def registered_room_count(self):
+        return len(self.registered_room_names())
+
+    def registered_count_for_founder(self, founder):
+        if not isinstance(founder, (bytes, bytearray)):
+            return 0
+        founder_b = bytes(founder)
+        count = 0
+        for name in self.registered_room_names():
+            st = self._state.get(name) or self._registry.get(name) or {}
+            room_founder = st.get("founder")
+            if (
+                isinstance(room_founder, (bytes, bytearray))
+                and bytes(room_founder) == founder_b
+            ):
+                count += 1
+        return count
+
+    def registration_cap_error(self, room, founder=None):
+        st = self.get_state(room)
+        already = bool(st and st.get("registered")) or bool(
+            (self._registry.get(room) or {}).get("registered"),
+        )
+        if already:
+            return None
+        hub_cap = max(1, int(getattr(self.hub, "max_registered_rooms", 256)))
+        if self.registered_room_count() >= hub_cap:
+            return "too many registered rooms"
+        if isinstance(founder, (bytes, bytearray)):
+            founder_cap = max(
+                1,
+                int(getattr(self.hub, "max_registered_rooms_per_founder", 16)),
+            )
+            if self.registered_count_for_founder(founder) >= founder_cap:
+                return "too many registered rooms for founder"
+        return None
+
     def register_room(self, room, **kwargs):
+        cap_error = self.registration_cap_error(room, founder=kwargs.get("founder"))
+        if cap_error is not None:
+            raise ValueError(cap_error)
         st = self.ensure_state(room, founder=kwargs.get("founder"))
         st["registered"] = True
         if "topic" in kwargs:

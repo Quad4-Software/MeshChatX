@@ -26,6 +26,7 @@ WT_REASON_BIND_FAILED = "bind_failed"
 WT_REASON_LANDLOCK_UDP = "landlock_udp"
 WT_REASON_UNSUPPORTED = "unsupported_platform"
 WT_REASON_LISTENER_PENDING = "listener_pending"
+WT_REASON_AUTH_REQUIRED = "auth_required"
 
 CLOSED_REASONS = frozenset(
     {
@@ -36,6 +37,7 @@ CLOSED_REASONS = frozenset(
         WT_REASON_LANDLOCK_UDP,
         WT_REASON_UNSUPPORTED,
         WT_REASON_LISTENER_PENDING,
+        WT_REASON_AUTH_REQUIRED,
     },
 )
 
@@ -305,6 +307,10 @@ class _WtLiveSession:
         )
         from meshchatx.src.backend.websocket_runtime import init_client_runtime
 
+        if bool(getattr(self._app, "auth_enabled", False)):
+            # HTTP/3 CONNECT on the sidecar cannot run aiohttp_session cookie
+            # verification, so an authenticated live bus must not accept WT.
+            return False
         max_clients = int(getattr(self._app, "max_websocket_clients", 64) or 64)
         async with _ws_upgrade_lock:
             if len(self._app.websocket_clients) >= max_clients:
@@ -457,6 +463,9 @@ def _meshchat_wt_protocol_type():
                 if method == "CONNECT" and protocol == "webtransport":
                     if path != WT_PATH:
                         self._reject_connect(event.stream_id)
+                        return
+                    if bool(getattr(self._app, "auth_enabled", False)):
+                        self._reject_connect(event.stream_id, status=b"401")
                         return
                     session = _WtLiveSession(
                         app=self._app,
@@ -615,6 +624,16 @@ async def try_start_webtransport_sidecar(app) -> WebTransportSidecarState:
     if not https_enabled:
         state.server_available = False
         state.reason = WT_REASON_HTTP_ONLY
+        return state
+    if bool(getattr(app, "auth_enabled", False)):
+        # Session cookies are verified on the aiohttp /ws upgrade. The QUIC
+        # sidecar has no equivalent request object, so refuse to join the
+        # live bus while password or OIDC auth is enabled.
+        state.server_available = False
+        state.reason = WT_REASON_AUTH_REQUIRED
+        logger.warning(
+            "WebTransport sidecar refused because authentication is enabled",
+        )
         return state
     if not aioquic_available():
         state.server_available = False

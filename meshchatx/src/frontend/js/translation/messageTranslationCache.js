@@ -2,8 +2,9 @@
 import { isIndexedDbAccessError, openIndexedDb } from "../idbOpen.js";
 
 const DB_NAME = "meshchatx-message-translations";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = "translations";
+const UPDATED_AT_INDEX = "updatedAt";
 
 /** @type {number} */
 let translationCacheCap = 2000;
@@ -59,9 +60,21 @@ function openDb() {
         return dbPromise;
     }
     dbPromise = openIndexedDb(DB_NAME, DB_VERSION, {
-        onUpgrade: (db) => {
+        onUpgrade: (db, event) => {
+            let store;
             if (!db.objectStoreNames.contains(STORE_NAME)) {
-                db.createObjectStore(STORE_NAME);
+                store = db.createObjectStore(STORE_NAME);
+            } else if (event?.target?.transaction) {
+                store = event.target.transaction.objectStore(STORE_NAME);
+            }
+            if (store && typeof store.createIndex === "function") {
+                const hasIndex =
+                    store.indexNames && typeof store.indexNames.contains === "function"
+                        ? store.indexNames.contains(UPDATED_AT_INDEX)
+                        : false;
+                if (!hasIndex) {
+                    store.createIndex(UPDATED_AT_INDEX, "updatedAt", { unique: false });
+                }
             }
         },
     }).catch((err) => {
@@ -135,19 +148,55 @@ function idbGetAllKeys(db) {
 
 /**
  * @param {IDBDatabase} db
- * @returns {Promise<{ key: string, updatedAt: number }[]>}
+ * @returns {Promise<number>}
  */
-async function idbGetAllMeta(db) {
-    const keys = await idbGetAllKeys(db);
-    const meta = [];
-    for (const key of keys) {
-        const row = await idbGet(db, key);
-        meta.push({
-            key,
-            updatedAt: row && typeof row.updatedAt === "number" ? row.updatedAt : 0,
-        });
-    }
-    return meta;
+function idbCount(db) {
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const store = tx.objectStore(STORE_NAME);
+        if (typeof store.count === "function") {
+            const req = store.count();
+            req.onsuccess = () => resolve(Number(req.result) || 0);
+            req.onerror = () => reject(req.error);
+            return;
+        }
+        idbGetAllKeys(db).then((keys) => resolve(keys.length), reject);
+    });
+}
+
+/**
+ * @param {IDBDatabase} db
+ * @param {number} limit
+ * @param {string} skipKey
+ * @returns {Promise<string[]>}
+ */
+function idbOldestKeys(db, limit, skipKey) {
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const store = tx.objectStore(STORE_NAME);
+        const source =
+            store.indexNames &&
+            typeof store.indexNames.contains === "function" &&
+            store.indexNames.contains(UPDATED_AT_INDEX) &&
+            typeof store.index === "function"
+                ? store.index(UPDATED_AT_INDEX)
+                : store;
+        const req = source.openCursor();
+        const keys = [];
+        req.onsuccess = () => {
+            const cursor = req.result;
+            if (!cursor || keys.length >= limit) {
+                resolve(keys);
+                return;
+            }
+            const key = String(cursor.primaryKey ?? cursor.key);
+            if (key !== skipKey) {
+                keys.push(key);
+            }
+            cursor.continue();
+        };
+        req.onerror = () => reject(req.error);
+    });
 }
 
 /**
@@ -180,24 +229,20 @@ async function enforceCap(db, skipKey) {
     if (!cap || cap < 1) {
         return;
     }
-    const meta = await idbGetAllMeta(db);
-    if (meta.length <= cap) {
+    const count = await idbCount(db);
+    if (count <= cap) {
         return;
     }
-    meta.sort((a, b) => a.updatedAt - b.updatedAt);
-    const excess = meta.length - cap;
-    const toDelete = [];
-    for (let i = 0; i < excess; i++) {
-        const row = meta[i];
-        if (row.key !== skipKey) {
-            toDelete.push(row.key);
-        }
-    }
+    const excess = count - cap;
+    const toDelete = await idbOldestKeys(db, excess, skipKey);
     if (toDelete.length < excess) {
-        for (let i = 0; i < meta.length && toDelete.length < excess; i++) {
-            const row = meta[i];
-            if (row.key !== skipKey && !toDelete.includes(row.key)) {
-                toDelete.push(row.key);
+        const keys = await idbGetAllKeys(db);
+        for (const key of keys) {
+            if (toDelete.length >= excess) {
+                break;
+            }
+            if (key !== skipKey && !toDelete.includes(key)) {
+                toDelete.push(key);
             }
         }
     }

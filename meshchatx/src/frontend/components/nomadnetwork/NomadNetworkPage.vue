@@ -248,7 +248,19 @@ import { useNomadNavigation } from "./useNomadNavigation.js";
 import { useNomadPageComputeds } from "./useNomadPageComputeds.js";
 import { buildNomadNetworkPageExpose } from "./nomadNetworkPageExpose.js";
 import { useTranslateUi } from "../../js/localeLoader.js";
-import { getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, ref, toRefs, watch, watchEffect } from "vue";
+import {
+    getCurrentInstance,
+    inject,
+    nextTick,
+    onActivated,
+    onBeforeUnmount,
+    onDeactivated,
+    onMounted,
+    ref,
+    toRefs,
+    watch,
+    watchEffect,
+} from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 
 defineOptions({
@@ -274,6 +286,7 @@ const uiI18nRef = {
 const configStore = useConfigStore();
 
 let exposedSetupState = null;
+const isRouteActive = ref(true);
 let _liveTransportReadyWatch = null;
 let _nomadVis = { hidden: false };
 let _nomadResume = { last: null };
@@ -560,6 +573,7 @@ const nomadComposableCtx = {
     emit,
     t,
     exposedSetupState,
+    isRouteActive,
     configStore,
     currentRoute,
     currentRouter,
@@ -918,6 +932,13 @@ function beforeRouteLeave(_to, _from, next) {
 }
 
 onBeforeRouteLeave(beforeRouteLeave);
+
+onActivated(() => {
+    isRouteActive.value = true;
+});
+onDeactivated(() => {
+    isRouteActive.value = false;
+});
 
 onMounted(() => {
     exposedSetupState = getCurrentInstance()?.setupState ?? null;

@@ -42,6 +42,7 @@ export function useNomadDownloads(options = {}) {
         props,
         emit,
         t,
+        isRouteActive,
         currentRouter,
         nomadPageRoot,
         crashTab,
@@ -356,7 +357,20 @@ export function useNomadDownloads(options = {}) {
         });
     }
 
+    function nomadAnnounceIngestionActive() {
+        if (props?.isActive === false) {
+            return false;
+        }
+        if (isRouteActive && isRouteActive.value === false) {
+            return false;
+        }
+        return true;
+    }
+
     function onNomadAnnounceEvent(json) {
+        if (!nomadAnnounceIngestionActive()) {
+            return;
+        }
         if (json?.announce?.aspect === "nomadnetwork.node") {
             (exposedSetupState?.updateNodeFromAnnounce ?? updateNodeFromAnnounce)(json.announce);
         }
@@ -406,6 +420,9 @@ export function useNomadDownloads(options = {}) {
     async function _handleNomadWsPayload(json) {
         switch (json.type) {
             case "announce": {
+                if (!nomadAnnounceIngestionActive()) {
+                    break;
+                }
                 const aspect = json?.announce?.aspect;
                 if (aspect === "nomadnetwork.node") {
                     (exposedSetupState?.updateNodeFromAnnounce ?? updateNodeFromAnnounce)(json.announce);
@@ -751,7 +768,6 @@ export function useNomadDownloads(options = {}) {
                 );
                 const nomadnetFileDownloadCallback = nomadnetFileDownloadCallbacks.value[fileCallbackKey];
                 if (!nomadnetFileDownloadCallback) {
-                    console.log("did not find nomadnet file download callback for key: " + fileCallbackKey);
                     return;
                 }
 

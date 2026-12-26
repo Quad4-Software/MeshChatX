@@ -118,6 +118,22 @@ describe("networkVisualiserCache", () => {
         expect(await loadVisualiserCache("gone")).toBeNull();
     });
 
+    it("clones Vue reactive snapshots with structuredClone", async () => {
+        const { reactive } = await import("vue");
+        const cloneSpy = vi.spyOn(global, "structuredClone");
+        const ok = await saveVisualiserCache({
+            identityHash: "proxy-id",
+            pathTable: reactive([{ hash: "n1", hops: 2 }]),
+            announces: reactive({ n1: { destination_hash: "n1" } }),
+            positions: reactive({ n1: { x: 3, y: 4 } }),
+        });
+        expect(ok).toBe(true);
+        expect(cloneSpy).toHaveBeenCalled();
+        const loaded = await loadVisualiserCache("proxy-id");
+        expect(loaded.pathTable[0]).toEqual({ hash: "n1", hops: 2 });
+        cloneSpy.mockRestore();
+    });
+
     it("returns null when IndexedDB is unavailable", async () => {
         resetVisualiserCacheDbHandle();
         vi.stubGlobal("indexedDB", undefined);

@@ -9,7 +9,12 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from meshchatx.src.backend.docs_manager import DocsManager
+from meshchatx.src.backend.docs_manager import (
+    DOCS_STORAGE_FAILED_MESSAGE,
+    DOCS_UPLOAD_FAILED_MESSAGE,
+    MAX_DOCS_SEARCH_RESULTS,
+    DocsManager,
+)
 
 
 @pytest.fixture
@@ -122,11 +127,7 @@ def test_docs_manager_readonly_public_dir_handling(tmp_path):
 
     with patch("os.makedirs", side_effect=OSError("Read-only file system")):
         dm = DocsManager(config, str(public_dir))
-        assert dm.last_error is not None
-        assert (
-            "Read-only file system" in dm.last_error
-            or "Permission denied" in dm.last_error
-        )
+        assert dm.last_error == DOCS_STORAGE_FAILED_MESSAGE
 
     os.chmod(public_dir, 0o755)
 
@@ -618,3 +619,106 @@ def test_standalone_html_shell_has_no_browser_tailwind_runtime():
     assert "<script src=" not in html
     assert "max-width: 56rem" in html
     assert "<p>hi</p>" in html
+
+
+def test_upload_zip_rejects_unsafe_root_folder(docs_manager, temp_dirs):
+    storage_root, _ = temp_dirs
+    evil_name = "evil-traversal-outside.txt"
+    outside = os.path.join(os.path.dirname(storage_root), evil_name)
+    buf = _make_docs_zip(
+        files={
+            "../x/docs/index.html": "<html>nope</html>",
+        },
+    )
+    assert docs_manager.upload_zip(buf, "v-evil-root") is False
+    assert docs_manager.last_error == DOCS_UPLOAD_FAILED_MESSAGE
+    assert "v-evil-root" not in docs_manager.get_available_versions()
+    assert not os.path.exists(os.path.join(docs_manager.versions_dir, "v-evil-root"))
+    assert not os.path.exists(os.path.join(docs_manager.docs_base_dir, "temp_extract"))
+    assert not os.path.exists(os.path.join(docs_manager.docs_base_dir, "uploaded.zip"))
+    assert not os.path.isfile(outside)
+
+
+def test_switch_version_rejects_version_without_extract_marker(docs_manager):
+    incomplete = os.path.join(docs_manager.versions_dir, "partial-only")
+    os.makedirs(incomplete, exist_ok=True)
+    with open(os.path.join(incomplete, "index.html"), "w") as handle:
+        handle.write("<html>partial</html>")
+    assert "partial-only" not in docs_manager.get_available_versions()
+    assert docs_manager.switch_version("partial-only") is False
+
+
+def test_upload_status_last_error_omits_absolute_paths_on_failure(docs_manager):
+    assert docs_manager.upload_zip(b"not-a-zip", "v-bad-bytes") is False
+    assert docs_manager.last_error == DOCS_UPLOAD_FAILED_MESSAGE
+    assert "/" not in docs_manager.last_error
+    assert "\\" not in docs_manager.last_error
+
+
+def test_docs_search_result_count_bounded(tmp_path):
+    public_dir = tmp_path / "public"
+    public_dir.mkdir()
+    mesh_root = public_dir / "meshchatx-docs"
+    for i in range(40):
+        path = mesh_root / f"hit-{i}.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("shared-search-token\n")
+
+    config = MagicMock()
+    dm = DocsManager(config, str(public_dir))
+    results = dm.search("shared-search-token", "en")
+    assert len(results) <= MAX_DOCS_SEARCH_RESULTS
+
+
+@pytest.mark.asyncio
+async def test_meshchatx_docs_http_traversal_returns_404(tmp_path):
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from meshchatx.src.path_utils import PathJailError, resolve_under_root
+
+    docs_root = tmp_path / "meshchatx-docs"
+    en = docs_root / "en"
+    en.mkdir(parents=True)
+    (en / "guide.md").write_text("# guide")
+
+    outside = tmp_path / "outside-secret.txt"
+    outside.write_text("secret")
+
+    async def meshchatx_docs_handler(request):
+        filename = request.match_info.get("filename", "")
+        if not filename:
+            return web.json_response({"error": "Not found"}, status=404)
+        try:
+            resolved = resolve_under_root(
+                str(docs_root),
+                filename,
+                strict=True,
+                must_be_file=True,
+            )
+        except PathJailError:
+            return web.json_response({"error": "Not found"}, status=404)
+        return web.FileResponse(resolved)
+
+    app = web.Application()
+    app.router.add_get("/meshchatx-docs/{filename:.*}", meshchatx_docs_handler)
+
+    async with TestClient(TestServer(app)) as client:
+        ok = await client.get("/meshchatx-docs/en/guide.md")
+        assert ok.status == 200
+
+        for path in (
+            "../outside-secret.txt",
+            "..%2foutside-secret.txt",
+            "%2e%2e/outside-secret.txt",
+        ):
+            blocked = await client.get(f"/meshchatx-docs/{path}")
+            assert blocked.status == 404
+
+        if os.name != "nt":
+            link = en / "escape.md"
+            if link.exists():
+                link.unlink()
+            os.symlink(outside, link)
+            escaped = await client.get("/meshchatx-docs/en/escape.md")
+            assert escaped.status == 404

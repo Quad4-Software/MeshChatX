@@ -536,3 +536,43 @@ def test_private_room_excluded_from_list_output():
 def test_hub_status_constants_stable():
     assert RRCHub.STATUS_DISCONNECTED == 0
     assert RRCHub.STATUS_CONNECTED == 2
+
+
+def test_non_string_chat_bodies_are_rejected_and_not_fanned_out():
+    server = make_server()
+    link_a = FakeLink(FakeIdentity(b"\xaa" * 16))
+    sess_a = add_session(server, link_a, link_a._identity.hash, nick="alice")
+    link_b = FakeLink(FakeIdentity(b"\xbb" * 16))
+    sess_b = add_session(server, link_b, link_b._identity.hash, nick="bob")
+    route(
+        server,
+        link_a,
+        sess_a,
+        proto.make_envelope(proto.T_JOIN, src=sess_a.peer, room="lobby"),
+    )
+    route(
+        server,
+        link_b,
+        sess_b,
+        proto.make_envelope(proto.T_JOIN, src=sess_b.peer, room="lobby"),
+    )
+
+    for msg_type in (proto.T_MSG, proto.T_ACTION, proto.T_NOTICE):
+        out = route(
+            server,
+            link_a,
+            sess_a,
+            proto.make_envelope(
+                msg_type,
+                src=sess_a.peer,
+                room="lobby",
+                body={"not": "text"},
+            ),
+        )
+        errors = [
+            e for lnk, e in out if lnk is link_a and e.get(proto.K_T) == proto.T_ERROR
+        ]
+        assert errors
+        assert errors[0][proto.K_BODY] == "message body must be text"
+        fanout = [e for lnk, e in out if lnk is link_b and e.get(proto.K_T) == msg_type]
+        assert fanout == []

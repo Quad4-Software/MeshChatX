@@ -500,6 +500,30 @@ class DatabaseSchemaInitialMixin:
                 self._safe_execute(
                     "CREATE INDEX IF NOT EXISTS idx_lxmf_messages_reply_to_hash ON lxmf_messages(reply_to_hash)",
                 )
+                self._safe_execute(
+                    "CREATE INDEX IF NOT EXISTS idx_lxmf_messages_created_at ON lxmf_messages(created_at)",
+                )
+            elif table_name == "crawl_tasks":
+                self._safe_execute(
+                    "CREATE INDEX IF NOT EXISTS idx_crawl_tasks_status_priority_created "
+                    "ON crawl_tasks(status, priority, created_at)",
+                )
+            elif table_name == "contacts":
+                self._safe_execute(
+                    "CREATE INDEX IF NOT EXISTS idx_contacts_name ON contacts(name)",
+                )
+                self._safe_execute(
+                    "CREATE INDEX IF NOT EXISTS idx_contacts_remote_identity_hash "
+                    "ON contacts(remote_identity_hash)",
+                )
+                self._safe_execute(
+                    "CREATE INDEX IF NOT EXISTS idx_contacts_lxmf_address "
+                    "ON contacts(lxmf_address)",
+                )
+                self._safe_execute(
+                    "CREATE INDEX IF NOT EXISTS idx_contacts_lxst_address "
+                    "ON contacts(lxst_address)",
+                )
             elif table_name == "blocked_destinations":
                 self._safe_execute(
                     "CREATE INDEX IF NOT EXISTS idx_blocked_destinations_hash ON blocked_destinations(destination_hash)",

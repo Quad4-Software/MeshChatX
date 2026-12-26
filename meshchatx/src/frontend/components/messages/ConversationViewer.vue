@@ -447,6 +447,8 @@ const selectedPeerLxmfStampInfo = ref(null);
 const selectedPeerSignalMetrics = ref(null);
 const pathfinderInProgress = ref(false);
 const lxmfMessagesRequestSequence = ref(0);
+const lxmfMessagesResyncSequence = ref(0);
+const initialLoadSequence = ref(0);
 const chatItems = ref([]);
 const displayGroupsNewestFirst = ref(null);
 const displayGroupsCachePeerItemCount = ref(-1);
@@ -981,6 +983,8 @@ Object.assign(
         loadDraft,
         loadPreviousInFlight,
         lxmfMessagesRequestSequence,
+        lxmfMessagesResyncSequence,
+        initialLoadSequence,
         oldestMessageId,
         paperGenerateTimeout,
         pendingPaperIngestMessageHash,
@@ -1194,6 +1198,10 @@ registerConversationPeerWatches({
     disconnectOpenConversationScrollObserver,
     scrollBottomGen,
     lxmfMessagesRequestSequence,
+    lxmfMessagesResyncSequence,
+    initialLoadSequence,
+    conversationLive,
+    clearAudioAttachmentCache,
     autoScrollOnNewMessage,
     messagesViewportReady,
     peerHeaderCompact,
@@ -1395,6 +1403,8 @@ defineExpose(
         lxmfMessageAudioAttachmentCache,
         lxmfMessageAudioAttachmentOrder,
         lxmfMessagesRequestSequence,
+        lxmfMessagesResyncSequence,
+        initialLoadSequence,
         lxmfReactionEmojis,
         messageBubbleTranslation,
         messageContextMenu,

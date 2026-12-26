@@ -42,6 +42,14 @@ function mockIndexedDb() {
                     queueMicrotask(() => req.onsuccess?.());
                     return req;
                 },
+                count() {
+                    const req = {};
+                    queueMicrotask(() => {
+                        req.result = data.size;
+                        req.onsuccess?.();
+                    });
+                    return req;
+                },
                 getAllKeys() {
                     const req = {};
                     queueMicrotask(() => {

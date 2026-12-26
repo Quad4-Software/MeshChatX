@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from aiohttp import web
 
 from meshchatx.src.backend.constants import API_V1_PREFIX
+from meshchatx.src.backend.docs_manager import MAX_DOCS_SEARCH_QUERY_LEN
 from meshchatx.src.backend.http.errors import (
     http_bad_request,
     http_error_from_exception,
@@ -38,8 +39,11 @@ def register_docs_routes(routes, app):
     async def docs_upload(request):
         try:
             reader = await request.multipart()
+        except Exception:
+            return http_bad_request("Expected multipart file upload")
+        try:
             field = await reader.next()
-            if field.name != "file":
+            if field is None or field.name != "file":
                 return http_bad_request(
                     "No file field in multipart request",
                 )
@@ -54,8 +58,8 @@ def register_docs_routes(routes, app):
             return web.json_response({"success": success, "version": version})
         except PayloadTooLargeError:
             return http_payload_too_large()
-        except Exception as e:
-            return http_error_from_exception(e, fallback_status=500)
+        except Exception:
+            return http_bad_request("Invalid documentation upload request")
 
     # switch docs version
 
@@ -107,6 +111,8 @@ def register_docs_routes(routes, app):
     @routes.get(API_V1_PREFIX + "/docs/search")
     async def docs_search(request):
         query = request.query.get("q", "")
+        if len(query) > MAX_DOCS_SEARCH_QUERY_LEN:
+            return http_bad_request("Search query too long")
         lang = request.query.get("lang", "en")
         results = app.docs_manager.search(query, lang)
         return web.json_response({"results": results})

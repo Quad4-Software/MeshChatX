@@ -432,6 +432,7 @@ async def handle_lxm_generate_paper_uri(app, client, data):
                     {
                         "type": "lxm.generate_paper_uri.result",
                         "status": "success",
+                        "destination_hash": destination_hash,
                         "uri": uri,
                     },
                 ),
@@ -445,6 +446,7 @@ async def handle_lxm_generate_paper_uri(app, client, data):
                     {
                         "type": "lxm.generate_paper_uri.result",
                         "status": "error",
+                        "destination_hash": destination_hash,
                         "message": f"Error generating paper message: {detail}",
                     },
                 ),

@@ -100,8 +100,23 @@ function dropScriptAndStyle(html) {
  * @param {string} cellHtml
  * @returns {string}
  */
+function stripTagsAndEntitiesToPlain(text) {
+    let s = String(text || "");
+    if (!s.trim()) {
+        return "";
+    }
+    let prev;
+    do {
+        prev = s;
+        s = decodeBasicEntities(s);
+        s = s.replace(BR_RE, "\n").replace(BLOCK_BREAK_RE, "\n");
+        s = s.replace(TAG_RE, " ");
+    } while (s !== prev);
+    return s;
+}
+
 function cellPlain(cellHtml) {
-    return decodeBasicEntities(String(cellHtml).replace(TAG_RE, " ").replace(WS_RE, " ").trim());
+    return decodeBasicEntities(String(cellHtml).replace(TAG_RE, " ").replace(WS_RE, " ")).trim();
 }
 
 /**
@@ -218,8 +233,7 @@ export function flattenHtmlDescription(html) {
             return dropScriptLikePlainText(fontRows.join("\n"));
         }
     }
-    s = s.replace(BR_RE, "\n").replace(BLOCK_BREAK_RE, "\n");
-    s = decodeBasicEntities(s.replace(TAG_RE, " "));
+    s = stripTagsAndEntitiesToPlain(s);
     s = unmashKeyedDescription(s);
     s = dropScriptLikePlainText(
         s

@@ -67,6 +67,12 @@ MAX_ANNOUNCE_INTERVAL_SECONDS = constants.MAX_ANNOUNCE_INTERVAL_SECONDS
 # enforces on inbound chat envelopes.
 MIN_RATE_LIMIT_MSGS_PER_MINUTE = 1
 MAX_RATE_LIMIT_MSGS_PER_MINUTE = 10000
+DEFAULT_PING_RATE_PER_MINUTE = 60
+MAX_PING_BODY_BYTES = 256
+DEFAULT_MAX_REGISTERED_ROOMS = 256
+DEFAULT_MAX_REGISTERED_ROOMS_PER_FOUNDER = 16
+DEFAULT_MAX_LIST_ROOMS = 256
+MAX_LIST_NOTICE_BYTES = 64 * 1024
 
 
 def normalize_announce_interval_seconds(
@@ -162,6 +168,12 @@ class RRCHubServer:
             rate_limit_msgs_per_minute,
         )
         self.control_rate_per_minute = proto.DEFAULT_CONTROL_RATE_PER_MINUTE
+        self.ping_rate_per_minute = DEFAULT_PING_RATE_PER_MINUTE
+        self.max_ping_body_bytes = MAX_PING_BODY_BYTES
+        self.max_registered_rooms = DEFAULT_MAX_REGISTERED_ROOMS
+        self.max_registered_rooms_per_founder = DEFAULT_MAX_REGISTERED_ROOMS_PER_FOUNDER
+        self.max_list_rooms = DEFAULT_MAX_LIST_ROOMS
+        self.max_list_notice_bytes = MAX_LIST_NOTICE_BYTES
         self.max_sessions = DEFAULT_MAX_SESSIONS
         self.max_sessions_per_peer = DEFAULT_MAX_SESSIONS_PER_PEER
 
@@ -499,6 +511,36 @@ class RRCHubServer:
         sess.ctrl_tokens -= cost
         return True
 
+    def _refill_ping_and_take(self, sess, cost=1.0):
+        now = time.monotonic()
+        per_min = float(max(1, int(self.ping_rate_per_minute)))
+        ping_tokens = getattr(sess, "ping_tokens", None)
+        ping_last_refill = getattr(sess, "ping_last_refill", now)
+        if ping_tokens is None:
+            ping_tokens = per_min
+            ping_last_refill = now
+        elapsed = max(0.0, now - ping_last_refill)
+        ping_tokens = min(per_min, ping_tokens + elapsed * (per_min / 60.0))
+        sess.ping_last_refill = now
+        if ping_tokens < cost:
+            sess.ping_tokens = ping_tokens
+            return False
+        sess.ping_tokens = ping_tokens - cost
+        return True
+
+    def _ping_body_too_large(self, body):
+        limit = max(1, int(self.max_ping_body_bytes))
+        if body is None:
+            return False
+        if isinstance(body, str):
+            return len(body.encode("utf-8", errors="replace")) > limit
+        if isinstance(body, (bytes, bytearray)):
+            return len(body) > limit
+        try:
+            return len(proto.encode(body)) > limit
+        except Exception:
+            return True
+
     def _bump(self, key, n=1):
         self._stats[key] = self._stats.get(key, 0) + n
 
@@ -576,11 +618,13 @@ class RRCHubServer:
             return
         if not isinstance(env, dict):
             return
+        banned_peer = None
+        extras = []
+        outgoing = []
         with self._lock:
             sess = self._sessions.get(link)
             if sess is None:
                 return
-            extras = []
             # Un-welcomed sessions have a finite lifetime: a peer that links
             # up but never sends HELLO would otherwise pin a slot forever.
             now = time.monotonic()
@@ -604,8 +648,9 @@ class RRCHubServer:
                 # The identified callback may never fire for this link, so
                 # enforce the per-peer session cap on first packet too.
                 extras.extend(self._peer_cap_extras(ri.hash))
-            outgoing = []
-            if link not in extras:
+                if self.policy.is_banned(sess.peer):
+                    banned_peer = bytes(sess.peer)
+            if banned_peer is None and link not in extras:
                 if self.replay_log:
                     self._record_replay(env)
                 # A malformed envelope can raise inside a handler. contain
@@ -614,6 +659,27 @@ class RRCHubServer:
                     self._route(link, sess, env, outgoing)
                 except Exception as e:
                     self._log("packet route failed: " + str(e), RNS.LOG_DEBUG)
+        if banned_peer is not None:
+            self._log(
+                "Disconnecting banned peer " + banned_peer.hex()[:12],
+                RNS.LOG_WARNING,
+            )
+            ban_out = []
+            self._disconnect_banned(banned_peer, ban_out, "banned")
+            for out_link, payload in ban_out:
+                self._send_payload(out_link, payload)
+            with contextlib.suppress(Exception):
+                if hasattr(link, "teardown"):
+                    link.teardown()
+            if link in self._sessions:
+                self._on_close(link)
+            for lnk in extras:
+                if lnk is link:
+                    continue
+                with contextlib.suppress(Exception):
+                    if hasattr(lnk, "teardown"):
+                        lnk.teardown()
+            return
         for lnk in extras:
             with contextlib.suppress(Exception):
                 if hasattr(lnk, "teardown"):
@@ -644,6 +710,15 @@ class RRCHubServer:
         if t == proto.T_PONG:
             return
         if t == proto.T_PING:
+            if not self._refill_ping_and_take(sess):
+                self._bump("control_drops")
+                self._note_rate_limited(sess)
+                self._queue_error(outgoing, link, "rate limited")
+                return
+            ping_body = env.get(proto.K_BODY)
+            if self._ping_body_too_large(ping_body):
+                self._queue_error(outgoing, link, "ping too large")
+                return
             outgoing.append(
                 (
                     link,
@@ -651,7 +726,7 @@ class RRCHubServer:
                         proto.make_envelope(
                             proto.T_PONG,
                             src=self.identity.hash,
-                            body=env.get(proto.K_BODY),
+                            body=ping_body,
                         ),
                     ),
                 ),
@@ -943,6 +1018,15 @@ class RRCHubServer:
         room = env.get(proto.K_ROOM)
         body = env.get(proto.K_BODY)
 
+        if not isinstance(body, str):
+            self._queue_error(
+                outgoing,
+                link,
+                "message body must be text",
+                room=room if isinstance(room, str) else None,
+            )
+            return
+
         if t in (proto.T_MSG, proto.T_NOTICE) and isinstance(body, str):
             if body.strip().startswith("/"):
                 if self._commands.handle(self, link, sess, room, body, outgoing):
@@ -953,10 +1037,7 @@ class RRCHubServer:
         if not isinstance(room, str) or not room:
             self._queue_error(outgoing, link, "message requires room name")
             return
-        if (
-            isinstance(body, str)
-            and len(body.encode("utf-8", errors="replace")) > self.max_msg_body_bytes
-        ):
+        if len(body.encode("utf-8", errors="replace")) > self.max_msg_body_bytes:
             self._queue_error(outgoing, link, "message too large")
             return
         try:
@@ -1164,6 +1245,9 @@ class RRCHubServer:
     ):
         r = self._norm_room(name)
         with self._lock:
+            cap_error = self.rooms.registration_cap_error(r, founder=founder)
+            if cap_error is not None:
+                raise ValueError(cap_error)
             self.rooms.register_room(
                 r,
                 topic=topic,

@@ -901,8 +901,15 @@ class TelephoneManager:
 
                 return None
 
-            # Find destination identity
-            destination_identity = resolve_identity(destination_hash_hex)
+            # Find destination identity. Recall and announce-table lookups
+            # are synchronous, so keep them off the HTTP loop. Path waits
+            # stay async so a hangup can cancel the dial promptly.
+            destination_identity = await asyncio.to_thread(
+                resolve_identity,
+                destination_hash_hex,
+            )
+            if self._is_initiation_cancelled():
+                return None
 
             if destination_identity is None:
                 self._update_initiation_status("Discovering path/identity...")
@@ -925,7 +932,12 @@ class TelephoneManager:
                             reticulum_pathfinding.nudge_path_request(destination_hash)
                         next_request_at = now + self._path_retry_interval_s
 
-                    destination_identity = resolve_identity(destination_hash_hex)
+                    destination_identity = await asyncio.to_thread(
+                        resolve_identity,
+                        destination_hash_hex,
+                    )
+                    if self._is_initiation_cancelled():
+                        return None
                     if destination_identity:
                         break
                     await asyncio.sleep(self._path_poll_interval_s)

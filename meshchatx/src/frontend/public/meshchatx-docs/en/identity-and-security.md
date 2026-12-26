@@ -10,7 +10,7 @@ Each identity is a Reticulum key pair with its own:
 - Settings in the config table via ConfigManager
 - Storage path under `storage/identities/<identity_hash>/`
 
-Create, import, or switch identities from **Identities**. Only one identity is active in the UI at a time. Switching runs a teardown path so routers and managers do not leak state.
+Create, import, or switch identities from **Identities**. Only one identity is active in the UI at a time. A switch can keep the previous context loaded so a later return is faster. At most four live contexts stay in memory. Older unused contexts are torn down so routers and managers do not leak state.
 
 Shared resources include the Reticulum process and interface configuration in ~/.reticulum unless you override paths.
 
@@ -80,6 +80,7 @@ MESHCHAT_AUTH_BYPASS=1 skips session auth for local testing only. Do not use it 
 - Use --no-https only on trusted loopback setups.
 - WebSocket upgrades require a same-authority Origin when the browser sends one. Missing Origin is allowed on loopback binds (and when password auth is enabled) so local non-browser tools keep working. On a non-loopback bind without password auth, a missing Origin is rejected.
 - /ws inbound messages are rate-limited per connection. Nomad file downloads over WS are capped (default 10 MiB) and large transfers use chunked frames. Debug counters are at GET /api/v1/debug/websocket.
+- The experimental WebTransport live channel does not start, and does not join the live event bus, while password or OIDC authentication is enabled.
 
 The desktop shell loads the UI from the local HTTPS origin served by the embedded backend.
 

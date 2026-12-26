@@ -1269,12 +1269,22 @@ export function useConversationCompose(options = {}) {
                 return;
             }
             reactionSendInFlight.value = flightKey;
+            const identityKey = _draftIdentityKey();
+            const identityGeneration = conversationLive._identityGeneration || 0;
             try {
                 const response = await window.api.post(apiPath("/lxmf-messages/reactions"), {
                     destination_hash: destinationHash,
                     target_message_hash: hash,
                     emoji,
                 });
+                if (
+                    conversationLive._unmounted ||
+                    (conversationLive._identityGeneration || 0) !== identityGeneration ||
+                    _draftIdentityKey() !== identityKey ||
+                    !_hexEqual(props.selectedPeer?.destination_hash, destinationHash)
+                ) {
+                    return;
+                }
                 const sender = props.myLxmfAddressHash || "";
                 if (!Array.isArray(chatItem.lxmf_message.reactions)) {
                     chatItem.lxmf_message.reactions = [];

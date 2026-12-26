@@ -119,15 +119,28 @@ class HubCommandHandler:
         if not public:
             server._queue_notice(outgoing, link, None, "No public rooms registered")
             return True
+        max_rooms = max(1, int(getattr(server, "max_list_rooms", 256)))
+        max_bytes = max(64, int(getattr(server, "max_list_notice_bytes", 64 * 1024)))
         lines = ["Registered public rooms:"]
+        used = len(lines[0].encode("utf-8"))
+        listed = 0
         for name, topic, has_key in sorted(public, key=lambda x: x[0]):
+            if listed >= max_rooms:
+                break
             line = "  " + name
             if has_key:
                 line += " [+k]"
             topic_txt = topic.strip() if isinstance(topic, str) else ""
             if topic_txt:
+                if len(topic_txt) > 1024:
+                    topic_txt = topic_txt[:1024]
                 line += " - " + topic_txt
+            encoded = len(line.encode("utf-8", errors="replace")) + 1
+            if used + encoded > max_bytes:
+                break
             lines.append(line)
+            used += encoded
+            listed += 1
         server._queue_notice(outgoing, link, None, "\n".join(lines))
         return True
 
@@ -407,6 +420,11 @@ class HubCommandHandler:
                     "registered room has no founder; only hub operators can claim it",
                     room=r,
                 )
+                return True
+        if not st.get("registered"):
+            cap_error = server.rooms.registration_cap_error(r, founder=peer)
+            if cap_error is not None:
+                server._queue_error(outgoing, link, cap_error, room=r)
                 return True
         st["registered"] = True
         if st.get("founder") is None and peer is not None:

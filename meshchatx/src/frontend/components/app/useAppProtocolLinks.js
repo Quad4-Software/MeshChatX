@@ -96,7 +96,7 @@ export function useAppProtocolLinks(options = {}) {
                 .replace(/^lxmf:\/\//i, "")
                 .replace(/^rns:\/\//i, "");
             const hash = cleanUrl.split(":")[0].split("/")[0].replace("/", "");
-            if (hash && hash.length === 32) {
+            if (hash && /^[a-fA-F0-9]{32}$/.test(hash)) {
                 router.push({
                     name: "messages",
                     params: {

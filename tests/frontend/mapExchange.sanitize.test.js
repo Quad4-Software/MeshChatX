@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: 0BSD
 
 import { describe, it, expect } from "vitest";
+import { mount } from "@vue/test-utils";
 import JSZip from "jszip";
+import Feature from "ol/Feature";
+import Point from "ol/geom/Point";
 import {
     isAllowedDataImageHref,
     isRemoteHref,
@@ -11,7 +14,9 @@ import {
 } from "@/js/mapExchange/kmlSanitize.js";
 import { readKmlToFeatures } from "@/js/mapExchange/kmlCodec.js";
 import { readKmzToFeatures } from "@/js/mapExchange/kmzCodec.js";
-import { getDrawFeatureMetadataPayload } from "@/js/mapExchange/metadataUtils.js";
+import { getDrawFeatureMetadataPayload, purifyMapFeatureDescription } from "@/js/mapExchange/metadataUtils.js";
+import { flattenHtmlDescription } from "@/js/mapExchange/descriptionFlatten.js";
+import MapFeatureInfoPopup from "@/components/map/MapFeatureInfoPopup.vue";
 
 const TINY_PNG =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
@@ -225,5 +230,53 @@ describe("kmlSanitize reference", () => {
         const features = await readKmzToFeatures(buf, "EPSG:3857");
         expect(features.length).toBeGreaterThanOrEqual(1);
         expect(String(features[0].get("name") || "")).toContain("ArcGIS");
+    });
+});
+
+describe("map feature description entity-encoded HTML", () => {
+    const entityForm = '&lt;form action="https://evil.example"&gt;&lt;input name="q"&gt;&lt;/form&gt;';
+
+    it("flattens entity-encoded markup to plain text without live tags", () => {
+        const flat = flattenHtmlDescription(entityForm);
+        expect(flat.toLowerCase()).not.toContain("<form");
+        expect(flat.toLowerCase()).not.toContain("<input");
+        expect(flat).not.toMatch(/&lt;form/i);
+
+        const feature = new Feature(new Point([0, 0]));
+        feature.set("description", entityForm);
+        const payload = getDrawFeatureMetadataPayload(feature);
+        expect(payload.descriptionIsHtml).toBe(false);
+        expect(payload.description.toLowerCase()).not.toContain("<form");
+    });
+
+    it("popup html path forbids form and input even when marked html", () => {
+        const sanitized = purifyMapFeatureDescription('<form action="https://evil.example"><input name="q"></form>');
+        const noop = () => {};
+        const wrapper = mount(MapFeatureInfoPopup, {
+            props: {
+                drawFeatureInfoPayload: {
+                    name: "Probe",
+                    description: "ignored",
+                    descriptionIsHtml: true,
+                    extended: [],
+                    iconSrc: null,
+                },
+                drawFeatureInfoEditing: false,
+                canEditSelectedDrawFeature: false,
+                drawFeatureDescriptionSanitized: sanitized,
+                splitTextWithLinks: (text) => [{ kind: "text", text }],
+                startDrawFeatureInfoEdit: noop,
+                clearDrawFeatureSelection: noop,
+                cancelDrawFeatureInfoEdit: noop,
+                saveDrawFeatureInfoEdit: noop,
+            },
+            global: {
+                stubs: { MaterialDesignIcon: true },
+                mocks: { $t: (key) => key },
+            },
+        });
+        const html = wrapper.html().toLowerCase();
+        expect(html).not.toContain("<form");
+        expect(html).not.toContain("<input");
     });
 });

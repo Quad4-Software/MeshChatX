@@ -38,6 +38,7 @@ from meshchatx.src.backend.sideband_commands import SidebandCommands
 from meshchatx.src.backend.telemetry_utils import _valid_number
 
 logger = logging.getLogger("meshchatx")
+TELEMETRY_STREAM_ENTRY_CAP = 64
 
 
 class ReticulumMeshChatLxmfSendMixin:
@@ -776,6 +777,15 @@ class ReticulumMeshChatLxmfSendMixin:
                     ):
                         stream = message_fields[LXMF.FIELD_TELEMETRY_STREAM]
                         if isinstance(stream, (list, tuple)):
+                            if len(stream) > TELEMETRY_STREAM_ENTRY_CAP:
+                                logger.warning(
+                                    "Truncating LXMF telemetry stream from %s "
+                                    "(%s entries) to %s",
+                                    source_hash,
+                                    len(stream),
+                                    TELEMETRY_STREAM_ENTRY_CAP,
+                                )
+                                stream = stream[:TELEMETRY_STREAM_ENTRY_CAP]
                             sender_trusted = False
                             contact = (
                                 ctx.database.contacts.get_contact_by_identity_hash(

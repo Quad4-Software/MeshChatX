@@ -58,9 +58,9 @@ Bot templates include echo, note, and reminder starters. They use the bundled lx
 
 ## Hardware and translation
 
-| Tool          | Purpose                                              |
-| ------------- | ---------------------------------------------------- |
-| RNode flasher | Flash or update RNode firmware                       |
+| Tool          | Purpose                                                    |
+| ------------- | ---------------------------------------------------------- |
+| RNode flasher | Flash or update RNode firmware                             |
 | Translator    | Translate text on this device with Bergamot language packs |
 
 Pack downloads stop while privacy mode is on. Translating text you already have packs for stays on this device.
@@ -73,7 +73,7 @@ Pack downloads stop while privacy mode is on. Translating text you already have 
 
 ## Relay chat server
 
-When rrc_enabled is on, you can run a local RRC hub from relay chat server settings. Hubs announce aspect rrc.hub. Client UI lives under **Relay chat** in the main navigation.
+When rrc_enabled is on, you can run a local RRC hub from relay chat server settings. Hubs announce aspect rrc.hub. Client UI lives under **Relay chat** in the main navigation. A hub keeps at most 256 registered rooms, a founder at most 16, and /list returns at most 256 rooms. Chat bodies must be text. Pings are rate-limited and ping bodies are capped at 256 bytes.
 
 ## Plugins
 

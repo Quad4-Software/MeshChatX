@@ -206,7 +206,14 @@ export async function buildLocalPmtilesBaseMapLayer(sourceUrl) {
                     const blob = new Blob([result.data], { type: mime });
                     const img = tile.getImage();
                     const url = URL.createObjectURL(blob);
-                    img.onload = () => URL.revokeObjectURL(url);
+                    const revokeBlobUrl = () => {
+                        URL.revokeObjectURL(url);
+                    };
+                    img.onload = revokeBlobUrl;
+                    img.onerror = () => {
+                        revokeBlobUrl();
+                        img.onerror = null;
+                    };
                     img.src = url;
                 })
                 .catch(() => tile.setState(TileState.ERROR));

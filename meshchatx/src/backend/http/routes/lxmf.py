@@ -67,6 +67,7 @@ from meshchatx.src.backend.meshchat_utils import (
     parse_nomadnetwork_node_display_name,
     prefer_known_lxmf_display_name,
 )
+from meshchatx.src.backend.message_handler import MessageHandler
 from meshchatx.src.backend.sticker_utils import detect_image_format_from_magic
 
 logger = logging.getLogger(__name__)
@@ -288,9 +289,10 @@ def register_lxmf_routes(routes, app):
         limit_int = None
         if limit is not None:
             try:
-                limit_int = max(0, int(limit))
+                limit_int = int(limit)
             except (ValueError, TypeError):
                 limit_int = None
+        limit_int = MessageHandler.clamp_conversations_limit(limit_int)
         results = database.announces.get_announces(
             aspect="lxmf.propagation",
             limit=limit_int,

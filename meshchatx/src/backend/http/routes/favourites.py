@@ -39,6 +39,8 @@ from meshchatx.src.backend.nomadnet_downloader import (
 
 logger = logging.getLogger(__name__)
 
+ANNOUNCE_HTTP_MAX_LIMIT = 100_000
+
 
 def register_favourites_routes(routes, app):
     # announce
@@ -91,6 +93,9 @@ def register_favourites_routes(routes, app):
 
         if not search_query and limit is None:
             limit = app._default_announce_fetch_limit(aspect)
+
+        if limit is not None:
+            limit = max(1, min(int(limit), ANNOUNCE_HTTP_MAX_LIMIT))
 
         search_max = 2000
         if app.current_context and app.current_context.config:

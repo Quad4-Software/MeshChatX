@@ -11,6 +11,7 @@ import {
     getDesktopZoom,
     installDesktopZoom,
     isDesktopZoomAvailable,
+    registerNomadCrashTabZoomSource,
     requestDesktopZoom,
 } from "../../meshchatx/src/frontend/js/desktopZoom.js";
 
@@ -99,6 +100,7 @@ describe("installDesktopZoom", () => {
         }
         delete window.desktop;
         delete window.__desktopZoomInstalled;
+        registerNomadCrashTabZoomSource(null);
         vi.restoreAllMocks();
     });
 
@@ -131,23 +133,35 @@ describe("installDesktopZoom", () => {
         expect(zoom).toHaveBeenCalledTimes(2);
     });
 
-    it("handles nomad iframe zoom messages only from opaque origins", () => {
+    it("handles nomad iframe zoom messages only from opaque origins and registered source", () => {
         const zoom = vi.fn(() => Promise.resolve({ zoom: 1.0 }));
         window.desktop = { zoom };
         uninstall = installDesktopZoom(window);
+        const trustedSource = { postMessage: vi.fn() };
+        registerNomadCrashTabZoomSource(trustedSource);
 
         window.dispatchEvent(
             new MessageEvent("message", {
                 data: { channel: "nomad-crash-tab", type: DESKTOP_ZOOM_MESSAGE_TYPE, action: "reset" },
                 origin: "null",
+                source: trustedSource,
             })
         );
         expect(zoom).toHaveBeenCalledWith("reset");
 
         window.dispatchEvent(
             new MessageEvent("message", {
+                data: { channel: "nomad-crash-tab", type: DESKTOP_ZOOM_MESSAGE_TYPE, action: "in" },
+                origin: "null",
+                source: { postMessage: vi.fn() },
+            })
+        );
+
+        window.dispatchEvent(
+            new MessageEvent("message", {
                 data: { channel: "nomad-crash-tab", type: DESKTOP_ZOOM_MESSAGE_TYPE, action: "reset" },
                 origin: "https://evil.example.com",
+                source: trustedSource,
             })
         );
         window.dispatchEvent(

@@ -179,7 +179,8 @@ import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import Toggle from "../forms/Toggle.vue";
 import DialogUtils from "../../js/DialogUtils";
 import ToastUtils from "../../js/ToastUtils";
-import { apiPath } from "../../js/constants";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
 import { useTranslateUi } from "../../js/localeLoader.js";
 import { documentIsHidden, noteVisibilityEdge, takeVisibleResume } from "../../js/idlePower.js";
 
@@ -223,12 +224,20 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 let _botsVis = { hidden: false };
 let _botsResume = { last: null };
 let _botsVisibilityHandler: (() => void) | null = null;
+let botsFetchSeq = 0;
+
+function onIdentitySwitched() {
+    botsFetchSeq += 1;
+    bots.value = [];
+    fetchBots();
+}
 
 const rrcBots = computed(() => bots.value.filter((b) => (b.template_id || b.template) === "rrc"));
 const effectiveHubHash = computed(() => form.hubPick || form.hubCustom);
 
 onMounted(() => {
     fetchBots();
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     pollTimer = setInterval(() => {
         if (documentIsHidden()) {
             return;
@@ -254,6 +263,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     if (pollTimer) clearInterval(pollTimer);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     if (_botsVisibilityHandler && typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", _botsVisibilityHandler);
     }
@@ -272,14 +282,23 @@ function parseRooms(csv) {
 }
 
 async function fetchBots({ quiet = false } = {}) {
+    const seq = ++botsFetchSeq;
     if (!quiet) botsLoading.value = true;
     try {
         const res = await window.api.get(apiPath("/bots/status"));
+        if (seq !== botsFetchSeq) {
+            return;
+        }
         bots.value = res?.data?.status?.bots || [];
     } catch {
+        if (seq !== botsFetchSeq) {
+            return;
+        }
         if (!quiet) bots.value = [];
     } finally {
-        botsLoading.value = false;
+        if (seq === botsFetchSeq) {
+            botsLoading.value = false;
+        }
     }
 }
 

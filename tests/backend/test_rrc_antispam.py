@@ -456,3 +456,65 @@ def test_admin_kick_tolerates_session_close_race():
     # Must not raise. The kick proceeds on the session captured under lock.
     assert server.admin_kick_from_room(peer_v.hex(), "lobby") is True
     assert server._stats["kicks"] == 1
+
+
+def test_banned_peer_lazy_identify_torn_down_on_first_packet():
+    server = make_server()
+    peer = b"\xbb" * 16
+    server.policy.add_ban(peer)
+    link = FakeLink(FakeIdentity(peer))
+    server._on_link(link)
+    sess = server._sessions[link]
+    assert sess.peer is None
+
+    server._on_packet(
+        link,
+        proto.encode(
+            proto.make_envelope(proto.T_JOIN, src=peer, room="lobby"),
+        ),
+    )
+
+    assert link.torn_down is True
+    assert link not in server._sessions
+    assert "lobby" not in server._room_members
+    assert server._stats["banned_disconnects"] >= 1
+
+
+def test_ping_flood_stays_within_budget_including_pre_hello():
+    server = make_server()
+    server.ping_rate_per_minute = 3
+    link, sess = add_session(server, b"\xaa" * 16, welcomed=False)
+    pongs = 0
+    limited = 0
+    for _ in range(8):
+        out = route(
+            server,
+            link,
+            sess,
+            proto.make_envelope(proto.T_PING, src=sess.peer, body=7),
+        )
+        types = [e.get(proto.K_T) for _, e in out]
+        if proto.T_PONG in types:
+            pongs += 1
+        if any(
+            e.get(proto.K_T) == proto.T_ERROR and e.get(proto.K_BODY) == "rate limited"
+            for _, e in out
+        ):
+            limited += 1
+    assert pongs <= 3
+    assert limited >= 1
+    assert sess.welcomed is False
+
+
+def test_oversized_ping_body_is_rejected():
+    server = make_server()
+    link, sess = add_session(server, b"\xaa" * 16, welcomed=False)
+    out = route(
+        server,
+        link,
+        sess,
+        proto.make_envelope(proto.T_PING, src=sess.peer, body="x" * 300),
+    )
+    assert out[0][1][proto.K_T] == proto.T_ERROR
+    assert out[0][1][proto.K_BODY] == "ping too large"
+    assert not any(e.get(proto.K_T) == proto.T_PONG for _, e in out)

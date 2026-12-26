@@ -480,7 +480,6 @@ export function useMapTiles(options = {}) {
                 })
             );
             await TileCache.setMapState(mapStateKey.value, state);
-            console.log("Map state persisted to cache, drawings size:", drawings ? drawings.length : 0);
         } catch (e) {
             console.error("Failed to save map state", e);
         }

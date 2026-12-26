@@ -1,14 +1,9 @@
 /** @type {import("knip").KnipConfig} */
 export default {
-    entry: [
-        "meshchatx/src/frontend/index.html",
-        "meshchatx/src/frontend/public/service-worker.js",
-        "scripts/**/*.{js,mjs,cjs}",
-        "tests/**/*.{js,cjs,mjs}",
-    ],
-    project: ["meshchatx/src/frontend/**/*.{js,vue}", "scripts/**/*.{js,mjs,cjs}", "tests/**/*.{js,cjs,mjs}"],
+    entry: ["meshchatx/src/frontend/public/service-worker.js", "scripts/**/*.{js,mjs,cjs}", "tests/**/*.{js,cjs,mjs}"],
+    project: ["meshchatx/src/frontend/**/*.{js,vue,css}", "scripts/**/*.{js,mjs,cjs}", "tests/**/*.{js,cjs,mjs}"],
     ignore: ["meshchatx/src/frontend/public/**", "**/*.worklet.js"],
-    ignoreDependencies: ["@tailwindcss/forms", "puppeteer-core"],
+    ignoreDependencies: ["puppeteer-core"],
     ignoreIssues: {
         "meshchatx/src/frontend/js/reticulumPathfinding.js": ["unlisted"],
     },

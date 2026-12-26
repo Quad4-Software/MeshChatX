@@ -207,7 +207,7 @@ import { CONVERSATION_MESSAGES_PAGE_SIZE } from "./conversationDisplayGroups.js"
 import { extractComposeAddressFromScan } from "./messagesComposeScan.js";
 import { getHashPopoutValue } from "./messagesPopout.js";
 import { useMessagePanes } from "../../js/messages/useMessagePanes.js";
-import { useMessageListData } from "../../js/messages/useMessageListData.js";
+import { capMessagesPeersMap, useMessageListData } from "../../js/messages/useMessageListData.js";
 import {
     sameDestinationHash,
     preferKnownDisplayName,
@@ -255,6 +255,7 @@ const conversationRefreshTimeout = ref(null);
 const peersRefreshTimeout = ref(null);
 const conversationsAbortController = ref(null);
 const announcesAbortController = ref(null);
+const messagesFetchGeneration = ref(0);
 const config = ref(snapshotGlobalConfig());
 const hasLoadedConversations = ref(false);
 const messagesListSidebarCollapsed = ref(loadFeatureSidebarCollapsed("messages") ?? false);
@@ -383,7 +384,10 @@ function syncUnreadCount() {
 }
 
 function onIdentitySwitched() {
+    const shouldRefetchAnnounces = announcesLoaded.value;
+    messagesFetchGeneration.value += 1;
     conversationsAbortController.value?.abort();
+    announcesAbortController.value?.abort();
     // Nearby peers and any scanned address belong to the previous
     // identity's announce view; close the composer outright.
     isMobileComposeModalOpen.value = false;
@@ -394,8 +398,10 @@ function onIdentitySwitched() {
     hasMoreConversations.value = true;
     hasLoadedConversations.value = false;
     lxmfDeliveryAnnounces.value = [];
+    peers.value = {};
     announcesLoaded.value = false;
     folders.value = [];
+    pinnedPeerHashes.value = [];
     selectedFolderId.value = null;
     markSkipSelectedFolderRestore();
     for (const pane of panes.value || []) {
@@ -408,6 +414,9 @@ function onIdentitySwitched() {
     getConversations();
     getFolders();
     loadConversationPins();
+    if (shouldRefetchAnnounces) {
+        onAnnouncesTabActivated();
+    }
 }
 
 function onAnnouncesTabActivated() {
@@ -473,14 +482,21 @@ async function onComposeNewMessage(destinationHash) {
 }
 
 async function getConfig() {
+    const generation = messagesFetchGeneration.value;
     try {
         const response = await window.api.get(apiPath("/config"));
+        if (generation !== messagesFetchGeneration.value) {
+            return;
+        }
         const next = response.data?.config;
         if (next && typeof next === "object") {
             useConfigStore().mergeConfig(next);
             config.value = next;
         }
     } catch (e) {
+        if (generation !== messagesFetchGeneration.value) {
+            return;
+        }
         console.log(e);
         config.value = snapshotGlobalConfig();
     }
@@ -636,6 +652,7 @@ function updatePeerFromAnnounce(announce) {
         merged.display_name = existing.display_name;
     }
     peers.value[announce.destination_hash] = merged;
+    capMessagesPeersMap(peers.value);
     applyAnnouncedNameToOpenSurfaces(announce.destination_hash, merged.display_name);
 }
 
@@ -1160,6 +1177,7 @@ const {
     syncOpenPaneIdentity,
     requestConversationsRefresh,
     t,
+    getMessagesFetchGeneration: () => messagesFetchGeneration.value,
 });
 
 function initMessagesPageCreated() {
@@ -1181,11 +1199,13 @@ watch(isMobileComposeModalOpen, (open) => {
 });
 
 watch(
-    conversations,
+    () =>
+        (conversations.value || [])
+            .map((conversation) => `${conversation?.destination_hash || ""}:${conversation?.is_unread ? "1" : "0"}`)
+            .join("\u241e"),
     () => {
         messagesStaticMethodsBridge.syncUnreadCount();
-    },
-    { deep: true }
+    }
 );
 
 watch(
@@ -1334,6 +1354,7 @@ messagesMethodImplBridge.getConversations = getConversations;
 defineExpose({
     config,
     conversations,
+    folders,
     peers,
     selectedPeer,
     focusedPane,
@@ -1355,6 +1376,7 @@ defineExpose({
     getLxmfDeliveryAnnounces,
     onAnnouncesTabActivated,
     onComposeNewMessage,
+    onIdentitySwitched,
     onWebsocketMessage,
     dismissUnreadForOpenDestination,
     dismissUnreadForVisiblePanes,

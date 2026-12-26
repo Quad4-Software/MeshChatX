@@ -97,9 +97,9 @@
                 </div>
                 <!-- eslint-disable vue/no-v-html -- sanitized via drawFeatureDescriptionSanitized -->
                 <div
-                    v-else-if="drawFeatureDescriptionSanitized"
+                    v-else-if="drawFeatureDescriptionSafeHtml"
                     class="min-w-0 text-[11px] text-sem-fg-muted prose prose-sm dark:prose-invert max-w-none leading-snug wrap-break-word [&_*]:bg-transparent! [&_*]:text-inherit!"
-                    v-html="drawFeatureDescriptionSanitized"
+                    v-html="drawFeatureDescriptionSafeHtml"
                 ></div>
                 <!-- eslint-enable vue/no-v-html -->
                 <dl
@@ -135,7 +135,9 @@
 <script setup>
 // SPDX-License-Identifier: 0BSD
 
+import { computed } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
+import { purifyMapFeatureDescription } from "../../js/mapExchange/metadataUtils.js";
 
 const drawFeatureEditName = defineModel("drawFeatureEditName", {
     type: String,
@@ -147,7 +149,7 @@ const drawFeatureEditDescription = defineModel("drawFeatureEditDescription", {
     required: true,
 });
 
-defineProps({
+const props = defineProps({
     drawFeatureInfoPayload: {
         default: null,
         validator: (value) => value == null || (typeof value === "object" && !Array.isArray(value)),
@@ -185,4 +187,8 @@ defineProps({
         required: true,
     },
 });
+
+const drawFeatureDescriptionSafeHtml = computed(() =>
+    purifyMapFeatureDescription(props.drawFeatureDescriptionSanitized)
+);
 </script>

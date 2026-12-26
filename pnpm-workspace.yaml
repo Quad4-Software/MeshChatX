@@ -20,14 +20,9 @@ overrides:
     "lighthouse>puppeteer-core": "25.9.0"
     "@opentelemetry/api": "1.9.1"
     eslint>ajv: "6.14.0"
-    "@eslint/eslintrc>ajv": "6.14.0"
-    app-builder-lib>ajv: ^8.18.0
-    "@commitlint/config-validator>ajv": ">=8.18.0"
-    "@opentelemetry/core": ">=2.8.0"
     ansi-regex: ">=6.0.1"
     strip-ansi: "6.0.1"
     "strip-ansi>ansi-regex": "5.0.1"
-    braces: ">=3.0.3"
     brace-expansion: ">=5.0.9"
     browserslist: ">=4.16.5"
     cross-spawn: ">=7.1.1"
@@ -36,45 +31,28 @@ overrides:
     "@babel/core": ">=7.29.6 <8"
     "@babel/traverse": ">=7.29.6 <8"
     dompurify: ">=3.5.1"
-    form-data: ">=4.0.6"
-    socks: ">=2.8.0"
     source-map-js: ">=1.2.2"
-    ejs: ">=3.1.10"
     glob: ">=14.0.6"
-    "minimatch@3.1.4>brace-expansion": "1.1.21"
-    got: ">=11.8.6"
-    hosted-git-info: ">=2.8.9"
-    http-cache-semantics: ">=4.1.1"
     ini: ">=1.3.6"
-    js-yaml: ">=5.2.2"
-    lodash: ">=4.17.24"
-    micromatch: ">=4.0.8"
     minimatch: "^11.0.13"
     minimist: ">=1.2.8"
-    fast-uri: ">=4.2.3"
     fflate: ">=0.8.3"
-    "@xmldom/xmldom": ">=0.9.12"
     "ws@>=8": ">=8.23.0"
     ms: ">=2.0.0"
     picomatch: ">=4.0.4"
-    plist: "3.1.1"
     protocol-buffers-schema: ">=3.6.1"
     semver: ">=7.5.2"
-    serialize-javascript: ">=7.0.3"
     flatted: ">=3.4.2"
-    tar: ">=7.5.16"
-    tmp: ">=0.2.7"
     undici: "7.30.1"
     "chromium-bidi>zod": "4.6.7"
     nanoid: ">=3.3.18 <4.0.0"
     postcss: ">=8.5.23"
     postcss-selector-parser: ">=7.1.8"
-    ip-address: ">=10.3.1"
     webpack: ">=5.104.0"
     y18n: ">=5.0.5"
     yargs-parser: "21.1.1"
-    "@isaacs/brace-expansion": ">=5.0.9"
-    "@tootallnate/once": ">=3.0.1"
+    "vis-data>uuid:peer": ">=14.0.0"
+    "vis-network>uuid:peer": ">=14.0.0"
 
 minimumReleaseAgeExclude:
     - fast-uri@4.1.3 || 4.1.4
@@ -118,10 +96,6 @@ minimumReleaseAgeExclude:
     - "@pnpm/exe.win32-x64@12.30.1"
     - pnpm@12.30.1
 
-peerDependencyRules:
-    allowedVersions:
-        vis-data>uuid: ">=14.0.0"
-        vis-network>uuid: ">=14.0.0"
 patchedDependencies:
     "@maplibre/maplibre-gl-style-spec@26.7.0": patches/@maplibre__maplibre-gl-style-spec@26.7.0.patch
     ol-mapbox-style@13.11.0: patches/ol-mapbox-style@13.11.0.patch

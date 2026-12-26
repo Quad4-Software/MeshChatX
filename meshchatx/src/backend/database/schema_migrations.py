@@ -1077,3 +1077,26 @@ class DatabaseSchemaMigrationsMixin:
                 "announce_count",
                 "INTEGER NOT NULL DEFAULT 1",
             )
+
+        # Idempotent indexes for existing databases already at LATEST_VERSION.
+        # CREATE INDEX IF NOT EXISTS is safe to re-run on every migrate().
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_lxmf_messages_created_at "
+            "ON lxmf_messages(created_at)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_crawl_tasks_status_priority_created "
+            "ON crawl_tasks(status, priority, created_at)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_contacts_remote_identity_hash "
+            "ON contacts(remote_identity_hash)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_contacts_lxmf_address "
+            "ON contacts(lxmf_address)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_contacts_lxst_address "
+            "ON contacts(lxst_address)",
+        )

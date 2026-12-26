@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -42,6 +43,11 @@ def _make_request(match_info=None, query=None, method="POST"):
     request.query = query or {}
     request.method = method
     return request
+
+
+def _close_scheduled_coro(coro):
+    if asyncio.iscoroutine(coro):
+        coro.close()
 
 
 def test_lxmf_delivery_hash_bytes_for_path_resolves_identity():
@@ -109,7 +115,10 @@ async def test_post_path_waits_on_lxmf_delivery_when_identity_passed(mock_app):
         ),
         patch("meshchatx.meshchat.RNS.Transport.hops_to", return_value=2),
         patch("meshchatx.meshchat.asyncio.sleep", new_callable=AsyncMock),
-        patch("meshchatx.meshchat.AsyncUtils.run_async"),
+        patch(
+            "meshchatx.meshchat.AsyncUtils.run_async",
+            side_effect=_close_scheduled_coro,
+        ),
     ):
         response = await handler(req)
 
@@ -165,7 +174,10 @@ async def test_ping_waits_on_lxmf_delivery_when_identity_passed(mock_app):
         patch("meshchatx.meshchat.RNS.Destination"),
         patch("meshchatx.meshchat.RNS.Packet", return_value=packet),
         patch("meshchatx.meshchat.asyncio.sleep", new_callable=AsyncMock),
-        patch("meshchatx.meshchat.AsyncUtils.run_async"),
+        patch(
+            "meshchatx.meshchat.AsyncUtils.run_async",
+            side_effect=_close_scheduled_coro,
+        ),
     ):
         response = await handler(
             _make_request(

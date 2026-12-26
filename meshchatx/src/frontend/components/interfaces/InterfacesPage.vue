@@ -256,6 +256,7 @@ import {
     discoveryPatternToken,
     copyToClipboard,
 } from "../../js/interfaces/interfaceDiscoveryFormat.js";
+import { setDiscoveredInterfacePrefill } from "../../js/interfaces/discoveredInterfacePrefill.js";
 
 const DEFAULT_DISCOVERED_INTERFACES_CAP = 500;
 
@@ -268,6 +269,8 @@ const interfaces = ref({});
 const interfacesLoaded = ref(false);
 const interfaceStats = ref({});
 let reloadInterval = null;
+let loadInterfacesSeq = 0;
+let loadDiscoveredInterfacesSeq = 0;
 const reloadingRns = ref(false);
 const isReticulumRunning = ref(true);
 const discoveryConfig = ref({
@@ -440,6 +443,8 @@ const discoveryAutoconnectMetadataPresent = computed(() => {
 });
 
 function onIdentitySwitched() {
+    discoveredInterfaces.value = [];
+    discoveredActive.value = [];
     loadInterfaces();
     updateInterfaceStats();
     loadDiscoveryConfig();
@@ -518,17 +523,26 @@ function untrackInterfaceChange(interfaceName) {
 }
 
 async function loadInterfaces() {
+    const seq = ++loadInterfacesSeq;
     try {
         const response = await window.api.get(apiPath("/reticulum/interfaces"));
+        if (seq !== loadInterfacesSeq) {
+            return;
+        }
         interfaces.value = response.data.interfaces;
 
         // also check app info for running state
         const appInfoResponse = await window.api.get(apiPath("/app/info"));
+        if (seq !== loadInterfacesSeq) {
+            return;
+        }
         isReticulumRunning.value = appInfoResponse.data.app_info.is_reticulum_running;
     } catch {
         // do nothing if failed to load interfaces
     } finally {
-        interfacesLoaded.value = true;
+        if (seq === loadInterfacesSeq) {
+            interfacesLoaded.value = true;
+        }
     }
 }
 
@@ -703,8 +717,12 @@ function onImportInterfacesModalDismissed(imported = false, appliedLive = false)
 }
 
 async function loadDiscoveredInterfaces() {
+    const seq = ++loadDiscoveredInterfacesSeq;
     try {
         const response = await window.api.get(apiPath("/reticulum/discovered-interfaces"));
+        if (seq !== loadDiscoveredInterfacesSeq) {
+            return false;
+        }
         const incoming = response.data?.interfaces ?? [];
         const active = response.data?.active ?? [];
 
@@ -734,6 +752,9 @@ async function loadDiscoveredInterfaces() {
         if (mergedList.length > cap) {
             mergedList.sort((a, b) => (b.last_heard ?? 0) - (a.last_heard ?? 0));
             mergedList.length = cap;
+        }
+        if (seq !== loadDiscoveredInterfacesSeq) {
+            return false;
         }
         discoveredInterfaces.value = mergedList;
         discoveredActive.value = active;
@@ -1140,13 +1161,7 @@ function useDiscoveredInterface(iface) {
         longitude: iface.longitude ?? null,
         height: iface.height ?? null,
     };
-    try {
-        if (typeof sessionStorage !== "undefined") {
-            sessionStorage.setItem("meshchatx.discoveredInterfacePrefill", JSON.stringify(prefill));
-        }
-    } catch (e) {
-        console.log(e);
-    }
+    setDiscoveredInterfacePrefill(prefill);
     router.push({
         name: "interfaces.add",
         query: { from_discovered: "1" },

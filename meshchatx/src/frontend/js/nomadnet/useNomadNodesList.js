@@ -14,6 +14,30 @@ import * as announcesApi from "../api/announces.js";
 const NODES_LOAD_MAX_RETRIES = 8;
 const NODES_LOAD_RETRY_BASE_MS = 1000;
 const NODES_LOAD_RETRY_CAP_MS = 30000;
+/** Matches the NomadNet sidebar load-time fixture of 800 nodes. */
+export const NOMAD_NODES_MAP_CAP = 800;
+
+function nodeAnnounceTs(node) {
+    if (typeof node?._updated_at_ts === "number" && Number.isFinite(node._updated_at_ts)) {
+        return node._updated_at_ts;
+    }
+    const ts = new Date(node?.updated_at).getTime();
+    return Number.isFinite(ts) ? ts : 0;
+}
+
+function stampNodeSortKeys(node) {
+    if (!node || typeof node !== "object") {
+        return node;
+    }
+    if (typeof node._updated_at_ts !== "number") {
+        node._updated_at_ts = nodeAnnounceTs(node);
+    }
+    if (node._created_at_ts === undefined) {
+        const ts = new Date(node.created_at || node.updated_at).getTime();
+        node._created_at_ts = Number.isFinite(ts) ? ts : 0;
+    }
+    return node;
+}
 
 export function useNomadNodesList() {
     const nodes = ref({});
@@ -32,10 +56,25 @@ export function useNomadNodesList() {
     const nodesLoadRetryCount = ref(0);
     let disposed = false;
 
+    function capNodesMap() {
+        const entries = Object.entries(nodes.value);
+        if (entries.length <= NOMAD_NODES_MAP_CAP) {
+            return;
+        }
+        entries.sort((a, b) => nodeAnnounceTs(a[1]) - nodeAnnounceTs(b[1]));
+        const next = { ...nodes.value };
+        const drop = entries.length - NOMAD_NODES_MAP_CAP;
+        for (let i = 0; i < drop; i++) {
+            delete next[entries[i][0]];
+        }
+        nodes.value = next;
+    }
+
     function updateNodeFromAnnounce(announce) {
         const existing = nodes.value[announce.destination_hash];
         if (!existing) {
-            nodes.value[announce.destination_hash] = announce;
+            nodes.value[announce.destination_hash] = stampNodeSortKeys({ ...announce });
+            capNodesMap();
             return;
         }
         // Live announce broadcasts are slim: keep the stored first-seen
@@ -69,7 +108,7 @@ export function useNomadNodesList() {
         } else {
             delete merged._created_at_ts;
         }
-        nodes.value[announce.destination_hash] = merged;
+        nodes.value[announce.destination_hash] = stampNodeSortKeys(merged);
     }
 
     async function getNomadnetworkNodeAnnounces(append = false) {
@@ -112,6 +151,7 @@ export function useNomadNodesList() {
             for (const nodeAnnounce of nodeAnnounces) {
                 updateNodeFromAnnounce(nodeAnnounce);
             }
+            capNodesMap();
 
             nodesLoadRetryCount.value = 0;
             hasMoreNodes.value = nodeAnnounces.length === pageSize.value;

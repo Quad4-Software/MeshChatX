@@ -10,6 +10,9 @@ export const relayChatInternal = {
     _hubRefreshTimer: null,
     _readMarkTimers: null,
     _composerOverlayObserver: null,
+    _hubsFetchSeq: 0,
+    _serversFetchSeq: 0,
+    _discoveredFetchSeq: 0,
 };
 
 export function setRelayChatExposedSetupState(state) {

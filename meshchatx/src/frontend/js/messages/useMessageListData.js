@@ -19,6 +19,54 @@ import {
     messagesPageMethodImpl as messagesMethodImplBridge,
 } from "./messagesPageBridge.js";
 
+export const MESSAGES_PEERS_MAP_CAP = 1000;
+const STATE_BY_MESSAGE_HASH_CAP = 200;
+
+function peerAnnounceTime(peer) {
+    const raw = peer?.updated_at ?? peer?.last_heard ?? 0;
+    if (typeof raw === "number" && Number.isFinite(raw)) {
+        return raw;
+    }
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function capMessagesPeersMap(peersMap, cap = MESSAGES_PEERS_MAP_CAP) {
+    if (!peersMap || typeof peersMap !== "object") {
+        return;
+    }
+    const keys = Object.keys(peersMap);
+    if (keys.length <= cap) {
+        return;
+    }
+    const ranked = keys.map((hash) => ({ hash, t: peerAnnounceTime(peersMap[hash]) }));
+    ranked.sort((a, b) => a.t - b.t);
+    const excess = keys.length - cap;
+    for (let i = 0; i < excess; i++) {
+        delete peersMap[ranked[i].hash];
+    }
+}
+
+function pruneStateByMessageHash(conversations) {
+    if (!Array.isArray(conversations)) {
+        return;
+    }
+    for (const conv of conversations) {
+        const map = conv?._stateByMessageHash;
+        if (!map || typeof map !== "object") {
+            continue;
+        }
+        const keys = Object.keys(map);
+        if (keys.length <= STATE_BY_MESSAGE_HASH_CAP) {
+            continue;
+        }
+        const drop = keys.length - STATE_BY_MESSAGE_HASH_CAP;
+        for (let i = 0; i < drop; i++) {
+            delete map[keys[i]];
+        }
+    }
+}
+
 export function useMessageListData(options = {}) {
     const {
         announcesLoaded,
@@ -49,7 +97,12 @@ export function useMessageListData(options = {}) {
         syncOpenPaneIdentity,
         requestConversationsRefresh,
         t,
+        getMessagesFetchGeneration,
     } = options;
+
+    function fetchGeneration() {
+        return typeof getMessagesFetchGeneration === "function" ? getMessagesFetchGeneration() : 0;
+    }
 
     let _announcesSilentRefreshInFlight = false;
     let _skipSelectedFolderRestore = false;
@@ -100,6 +153,7 @@ export function useMessageListData(options = {}) {
             for (const ann of newAnnounces) {
                 updatePeerFromAnnounce(ann);
             }
+            capMessagesPeersMap(peers.value);
 
             hasMoreAnnounces.value = newAnnounces.length === pageSize.value;
         } catch (e) {
@@ -150,6 +204,7 @@ export function useMessageListData(options = {}) {
             for (const ann of response.data.announces || []) {
                 updatePeerFromAnnounce(ann);
             }
+            capMessagesPeersMap(peers.value);
         } catch (e) {
             console.log(e);
         } finally {
@@ -178,6 +233,7 @@ export function useMessageListData(options = {}) {
             for (const lxmfDeliveryAnnounce of lxmfDeliveryAnnounces) {
                 updatePeerFromAnnounce(lxmfDeliveryAnnounce);
             }
+            capMessagesPeersMap(peers.value);
         } catch (e) {
             // do nothing if failed to load announce
             console.log(e);
@@ -240,6 +296,7 @@ export function useMessageListData(options = {}) {
                 const nextSignature = buildConversationListSignature(newConversations);
                 if (nextSignature === conversationListSignature.value) {
                     hasLoadedConversations.value = true;
+                    pruneStateByMessageHash(conversations.value);
                     // Open panes can still be unread if mark-as-read raced an earlier fetch.
                     messagesStaticMethodsBridge.dismissUnreadForVisiblePanes();
                     syncOpenPaneIdentity();
@@ -284,6 +341,8 @@ export function useMessageListData(options = {}) {
                     live.display_name = displayName;
                 }
             }
+            capMessagesPeersMap(peers.value);
+            pruneStateByMessageHash(conversations.value);
             syncOpenPaneIdentity();
 
             hasLoadedConversations.value = true;
@@ -302,8 +361,12 @@ export function useMessageListData(options = {}) {
     }
 
     async function loadConversationPins() {
+        const generation = fetchGeneration();
         try {
             const response = await window.api.get(apiPath("/lxmf/conversation-pins"));
+            if (generation !== fetchGeneration()) {
+                return;
+            }
             pinnedPeerHashes.value = response.data.peer_hashes || [];
         } catch (e) {
             console.log(e);
@@ -415,6 +478,7 @@ export function useMessageListData(options = {}) {
         const oldState = conv._stateByMessageHash[msgKey];
         const newState = msg.state;
         conv._stateByMessageHash[msgKey] = newState;
+        pruneStateByMessageHash([conv]);
 
         if (newState === "failed" && oldState !== "failed") {
             conv.failed_messages_count = (conv.failed_messages_count || 0) + 1;
@@ -510,8 +574,12 @@ export function useMessageListData(options = {}) {
     }
 
     async function getFolders() {
+        const generation = fetchGeneration();
         try {
             const response = await window.api.get(apiPath("/lxmf/folders"));
+            if (generation !== fetchGeneration()) {
+                return;
+            }
             folders.value = response.data;
             if (_skipSelectedFolderRestore) {
                 _skipSelectedFolderRestore = false;

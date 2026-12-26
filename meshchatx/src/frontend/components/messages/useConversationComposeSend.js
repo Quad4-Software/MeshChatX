@@ -346,15 +346,38 @@ export function useConversationComposeSend(options = {}) {
         warmPathToPeer,
     } = options;
 
+    function audioAttachmentWorkIsStale(peerHash, audioEpoch) {
+        return (
+            conversationLive._unmounted ||
+            (conversationLive._audioEpoch || 0) !== audioEpoch ||
+            !_hexEqual(props.selectedPeer?.destination_hash, peerHash)
+        );
+    }
+
+    function revokeStaleAudioUrl(objectUrl) {
+        if (typeof objectUrl === "string" && objectUrl.startsWith("blob:")) {
+            try {
+                URL.revokeObjectURL(objectUrl);
+            } catch {
+                /* ignore */
+            }
+        }
+    }
+
     async function downloadAndDecodeAudio(chatItem) {
         if (isDownloadingAudio[chatItem.lxmf_message.hash]) return;
 
+        const peerHash = props.selectedPeer?.destination_hash;
+        const audioEpoch = conversationLive._audioEpoch || 0;
         isDownloadingAudio[chatItem.lxmf_message.hash] = true;
         try {
             // fetch audio bytes from api
             const response = await lxmfMessagesApi.getAttachmentAudio(chatItem.lxmf_message.hash, {
                 responseType: "arraybuffer",
             });
+            if (audioAttachmentWorkIsStale(peerHash, audioEpoch)) {
+                return;
+            }
             const audioBytes = response.data; // this will be an ArrayBuffer
 
             // ensure we have the bytes
@@ -370,10 +393,17 @@ export function useConversationComposeSend(options = {}) {
             };
 
             const objectUrl = await decodeLxmfAudioFieldToBlobUrl(audioField);
+            if (audioAttachmentWorkIsStale(peerHash, audioEpoch)) {
+                revokeStaleAudioUrl(objectUrl);
+                return;
+            }
             if (objectUrl) {
                 rememberAudioAttachment(chatItem.lxmf_message.hash, objectUrl);
             }
         } catch (e) {
+            if (audioAttachmentWorkIsStale(peerHash, audioEpoch)) {
+                return;
+            }
             console.error("Failed to download or decode audio:", e);
             DialogUtils.alert(t("messages.failed_load_audio"));
         } finally {

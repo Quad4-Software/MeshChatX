@@ -251,6 +251,58 @@ def test_register_and_unregister_room(tmp_path):
     assert server.rooms.ensure_state("newroom").get("registered") is False
 
 
+def test_register_stops_at_hub_and_founder_caps(tmp_path):
+    server = make_server(tmp_path)
+    server.max_registered_rooms = 3
+    server.max_registered_rooms_per_founder = 2
+    alice_link = FakeLink(FakeIdentity(ALICE))
+    alice = add_session(server, alice_link, ALICE, nick="alice")
+    bob_link = FakeLink(FakeIdentity(BOB))
+    bob = add_session(server, bob_link, BOB, nick="bob")
+
+    for name in ("a1", "a2"):
+        join(server, alice_link, alice, name)
+        out = msg(server, alice_link, alice, name, "/register " + name)
+        assert server.rooms.get_state(name).get("registered") is True
+        assert not [e for _, e in out if e[proto.K_T] == proto.T_ERROR]
+
+    join(server, alice_link, alice, "a3")
+    denied_founder = msg(server, alice_link, alice, "a3", "/register a3")
+    assert server.rooms.get_state("a3").get("registered") is False
+    assert any(
+        e[proto.K_T] == proto.T_ERROR
+        and e[proto.K_BODY] == "too many registered rooms for founder"
+        for _, e in denied_founder
+    )
+
+    join(server, bob_link, bob, "b1")
+    msg(server, bob_link, bob, "b1", "/register b1")
+    assert server.rooms.get_state("b1").get("registered") is True
+
+    join(server, bob_link, bob, "b2")
+    denied_hub = msg(server, bob_link, bob, "b2", "/register b2")
+    assert server.rooms.get_state("b2").get("registered") is False
+    assert any(
+        e[proto.K_T] == proto.T_ERROR and e[proto.K_BODY] == "too many registered rooms"
+        for _, e in denied_hub
+    )
+
+
+def test_list_output_stays_bounded(tmp_path):
+    server = make_server(tmp_path)
+    server.max_list_rooms = 4
+    for i in range(10):
+        server.register_room("room" + str(i), topic="topic-" + str(i))
+    link = FakeLink(FakeIdentity(ALICE))
+    sess = add_session(server, link, ALICE, nick="alice")
+    out = msg(server, link, sess, None, "/list")
+    text = out[0][1][proto.K_BODY]
+    rooms = proto.parse_room_list_notice_details(text)
+    assert rooms is not None
+    assert len(rooms) <= 4
+    assert text.count("\n") <= 4
+
+
 def test_create_hub_auto_trusts_owner_identity(tmp_path):
     manager = RRCServerManager(
         storage_dir=str(tmp_path),

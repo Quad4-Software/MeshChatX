@@ -127,6 +127,7 @@ export function useAppShellLifecycle(options = {}) {
     let _shellVisibilityHandler;
     let _unreadCountTimeout;
     let _relayUnreadCountTimeout;
+    let _identitySwitchingTimeout;
 
     function startShellAuthWatch() {
         if (typeof _shellAuthWatchStop === "function") {
@@ -420,6 +421,18 @@ export function useAppShellLifecycle(options = {}) {
         appInfoInterval.value = null;
         clearInterval(unreadCountInterval.value);
         unreadCountInterval.value = null;
+        if (_unreadCountTimeout) {
+            clearTimeout(_unreadCountTimeout);
+            _unreadCountTimeout = null;
+        }
+        if (_relayUnreadCountTimeout) {
+            clearTimeout(_relayUnreadCountTimeout);
+            _relayUnreadCountTimeout = null;
+        }
+        if (_identitySwitchingTimeout) {
+            clearTimeout(_identitySwitchingTimeout);
+            _identitySwitchingTimeout = null;
+        }
         GlobalEmitter.off(BATTERY_SAVER_CHANGED_EVENT, onBatterySaverPrefsChangedShell);
         LiveTransport.off("disconnected", onWsShellDisconnected);
         LiveTransport.off("connected", onWsShellConnected);
@@ -618,7 +631,11 @@ export function useAppShellLifecycle(options = {}) {
 
     function onIdentitySwitchingStartShell() {
         isSwitchingIdentity.value = true;
-        setTimeout(() => {
+        if (_identitySwitchingTimeout) {
+            clearTimeout(_identitySwitchingTimeout);
+        }
+        _identitySwitchingTimeout = setTimeout(() => {
+            _identitySwitchingTimeout = null;
             if (isSwitchingIdentity.value) {
                 isSwitchingIdentity.value = false;
             }
@@ -761,11 +778,21 @@ export function useAppShellLifecycle(options = {}) {
         // prompt handles restart when user copies to external storage
     }
 
+    function currentShellIdentityHash() {
+        const hash = useConfigStore().config?.identity_hash;
+        return typeof hash === "string" ? hash : "";
+    }
+
     function updateUnreadConversationsCount() {
         if (_unreadCountTimeout) {
             clearTimeout(_unreadCountTimeout);
         }
+        const identityAtSchedule = currentShellIdentityHash();
         _unreadCountTimeout = setTimeout(async () => {
+            const identityAtFetch = currentShellIdentityHash();
+            if (identityAtFetch !== identityAtSchedule) {
+                return;
+            }
             try {
                 const response = await notificationsApi.listNotifications({
                     params: {
@@ -773,6 +800,9 @@ export function useAppShellLifecycle(options = {}) {
                         limit: 1,
                     },
                 });
+                if (currentShellIdentityHash() !== identityAtFetch) {
+                    return;
+                }
                 useUnreadStore().unreadConversationsCount = response.data?.lxmf_total_unread_count ?? 0;
             } catch (e) {
                 if (!isRetryableHttpError(e)) {

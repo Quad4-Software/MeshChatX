@@ -104,9 +104,21 @@ export function useRelayMessageTimeline(options = {}) {
         return minSeq;
     });
 
+    const messagesRevision = ref(0);
+
+    function bumpMessagesRevision() {
+        messagesRevision.value += 1;
+    }
+
     watch(
-        messages,
-        (msgs) => {
+        () => [
+            messages.value,
+            messages.value.length,
+            messagesRevision.value,
+            relayMessageTimelineSignature(messages.value),
+        ],
+        () => {
+            const msgs = messages.value;
             if (msgs.length === 0) {
                 tailTrimmed.value = false;
                 oldestFetchedSeq.value = null;
@@ -117,7 +129,7 @@ export function useRelayMessageTimeline(options = {}) {
                 messageTimelineCacheSignature.value = sig;
             }
         },
-        { deep: true, immediate: true }
+        { immediate: true }
     );
 
     async function loadPreviousMessages() {
@@ -172,6 +184,7 @@ export function useRelayMessageTimeline(options = {}) {
             const prevScrollHeight = scrollEl ? scrollEl.scrollHeight : 0;
             const prevScrollTop = scrollEl ? scrollEl.scrollTop : 0;
             messages.value = [...visibleOlder, ...messages.value];
+            bumpMessagesRevision();
             prependTimelineCache?.(visibleOlder);
             onOlderPage?.(visibleOlder);
             // Trim after the anchor is restored: removed tail entries sit below
@@ -218,10 +231,12 @@ export function useRelayMessageTimeline(options = {}) {
                 if (Number.isFinite(nextCount) && nextCount > 1 && existing.dup_count !== nextCount) {
                     existing.dup_count = nextCount;
                 }
+                bumpMessagesRevision();
             }
             return false;
         }
         messages.value.push(msg);
+        bumpMessagesRevision();
         if (messages.value.length <= MAX_RELAY_MESSAGES || headTrimQueued) {
             return true;
         }
@@ -238,11 +253,13 @@ export function useRelayMessageTimeline(options = {}) {
             }
             if (!scrollEl) {
                 messages.value.splice(0, drop);
+                bumpMessagesRevision();
                 return;
             }
             const prevScrollHeight = scrollEl.scrollHeight;
             const prevScrollTop = scrollEl.scrollTop;
             messages.value.splice(0, drop);
+            bumpMessagesRevision();
             nextTick(() => {
                 scrollEl.scrollTop = Math.max(0, prevScrollTop - (prevScrollHeight - scrollEl.scrollHeight));
             });
@@ -285,14 +302,18 @@ export function useRelayMessageTimeline(options = {}) {
     }
 
     function timelineEntryKey(entry, index = 0) {
+        const stable = messages.value.length < 150;
         if (entry.type === "dateDivider") {
-            return `date-${entry.dayKey}-${index}`;
+            return stable ? `date-${entry.dayKey}` : `date-${entry.dayKey}-${index}`;
         }
         if (entry.type === "presenceGroup") {
-            return `presence-${entry.id}-${index}`;
+            return stable ? `presence-${entry.id}` : `presence-${entry.id}-${index}`;
         }
         const msgKey = relayMessageKey(entry.msg);
-        return msgKey ? `${msgKey}-${index}` : `idx-${index}`;
+        if (!msgKey) {
+            return `idx-${index}`;
+        }
+        return stable ? msgKey : `${msgKey}-${index}`;
     }
 
     function isPresenceGroupExpanded(groupId) {

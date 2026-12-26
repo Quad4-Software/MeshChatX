@@ -348,8 +348,11 @@ class ReticulumMeshChatHotReloadMixin:
 
             # 4. setup new identity
             self.running = True
-            # setup_identity initializes context if needed and sets it as current
-            self.setup_identity(new_identity)
+            # setup_identity initializes context if needed and sets it as current.
+            # Context setup, SQLite, and RNS registration are synchronous, so
+            # keep them off the HTTP loop. IdentityContext.start_background_threads
+            # schedules periodic loops through AsyncUtils, which is thread-safe.
+            await asyncio.to_thread(self.setup_identity, new_identity)
 
             # 5. broadcast update to clients
             await self.websocket_broadcast(
@@ -383,7 +386,7 @@ class ReticulumMeshChatHotReloadMixin:
 
                 self.running = True
                 if old_identity:
-                    self.setup_identity(old_identity)
+                    await asyncio.to_thread(self.setup_identity, old_identity)
             except Exception as recovery_err:
                 print(f"Recovery failed: {recovery_err}")
                 traceback.print_exc()
@@ -413,7 +416,7 @@ class ReticulumMeshChatHotReloadMixin:
                             emergency_identity_file, main_identity_file
                         )
                         self.running = True
-                        self.setup_identity(emergency_id)
+                        await asyncio.to_thread(self.setup_identity, emergency_id)
                         print(f"Emergency identity created and loaded: {new_id_hash}")
                     else:
                         raise RuntimeError(

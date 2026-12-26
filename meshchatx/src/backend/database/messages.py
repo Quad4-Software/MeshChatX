@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: 0BSD
 
 import json
+from contextlib import contextmanager
 from datetime import UTC, datetime
 
 from .provider import DatabaseProvider
@@ -64,6 +65,8 @@ _LXMF_ATTACHMENT_FLAG_KEYS = (
     "has_reaction",
     "has_telemetry",
 )
+_LXMF_CANONICAL_CREATED_AT_FMT = "%Y-%m-%dT%H:%M:%S.%f+00:00"
+_LXMF_RETENTION_CHUNK = 500
 
 
 def _lxmf_created_at_epoch(raw) -> float | None:
@@ -84,9 +87,24 @@ def _lxmf_created_at_epoch(raw) -> float | None:
     return dt.timestamp()
 
 
+def _lxmf_canonical_created_at(raw=None, *, fallback=None) -> str:
+    """Return created_at as UTC ISO-8601 with microseconds and +00:00."""
+    epoch = _lxmf_created_at_epoch(raw) if raw not in (None, "") else None
+    if epoch is None:
+        dt = fallback if isinstance(fallback, datetime) else datetime.now(UTC)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=UTC)
+        else:
+            dt = dt.astimezone(UTC)
+        return dt.strftime(_LXMF_CANONICAL_CREATED_AT_FMT)
+    return datetime.fromtimestamp(epoch, UTC).strftime(_LXMF_CANONICAL_CREATED_AT_FMT)
+
+
 def _lxmf_created_at_cutoff_iso(cutoff_ts: float) -> str:
     try:
-        return datetime.fromtimestamp(float(cutoff_ts), UTC).isoformat()
+        return datetime.fromtimestamp(float(cutoff_ts), UTC).strftime(
+            _LXMF_CANONICAL_CREATED_AT_FMT,
+        )
     except (OverflowError, OSError, ValueError, TypeError):
         if isinstance(cutoff_ts, (int, float)) and cutoff_ts > 0:
             return "9999-12-31T23:59:59.999999+00:00"
@@ -98,6 +116,26 @@ class MessageDAO:
         self.provider = provider
         self._lxmf_columns_cache = None
         self._lxmf_upsert_fields_cache = None
+        self._conversation_page_columns_cache = None
+
+    def _provider_in_transaction(self) -> bool:
+        try:
+            return self.provider.connection.in_transaction is True
+        except Exception:
+            return False
+
+    @contextmanager
+    def _write_transaction(self):
+        """Hold BEGIN IMMEDIATE unless this thread is already in a transaction.
+
+        Provider.__exit__ always commits or rolls back, so a nested
+        with self.provider block would finish the outer unit of work early.
+        """
+        if self._provider_in_transaction():
+            yield
+            return
+        with self.provider:
+            yield
 
     def _lxmf_table_columns(self):
         if self._lxmf_columns_cache is None:
@@ -211,28 +249,34 @@ class MessageDAO:
         if not isinstance(messages, list):
             raise ValueError("messages must be an array")
 
-        for index, message in enumerate(messages):
-            try:
-                # Normalization must also be inside the guard: a row that
-                # raises there used to kill the whole import.
-                normalized = self.normalize_lxmf_message_for_import(message)
-            except Exception as exc:
-                errors.append({"index": index, "hash": None, "error": str(exc)})
-                continue
-            if normalized is None:
-                skipped += 1
-                continue
-            try:
-                self.upsert_lxmf_message(normalized)
-                imported += 1
-            except Exception as exc:
-                errors.append(
-                    {
-                        "index": index,
-                        "hash": normalized.get("hash"),
-                        "error": str(exc),
-                    },
-                )
+        affected_peers = []
+        with self._write_transaction():
+            for index, message in enumerate(messages):
+                try:
+                    # Normalization must also be inside the guard: a row that
+                    # raises there used to kill the whole import.
+                    normalized = self.normalize_lxmf_message_for_import(message)
+                except Exception as exc:
+                    errors.append({"index": index, "hash": None, "error": str(exc)})
+                    continue
+                if normalized is None:
+                    skipped += 1
+                    continue
+                try:
+                    self.upsert_lxmf_message(normalized, refresh_summary=False)
+                    imported += 1
+                    peer_hash = normalized.get("peer_hash")
+                    if isinstance(peer_hash, str) and peer_hash.strip():
+                        affected_peers.append(peer_hash.strip())
+                except Exception as exc:
+                    errors.append(
+                        {
+                            "index": index,
+                            "hash": normalized.get("hash"),
+                            "error": str(exc),
+                        },
+                    )
+            self.refresh_conversation_summaries_for_peers(affected_peers)
 
         return {
             "imported": imported,
@@ -240,7 +284,7 @@ class MessageDAO:
             "errors": errors,
         }
 
-    def upsert_lxmf_message(self, data):
+    def upsert_lxmf_message(self, data, *, refresh_summary=True):
         # Ensure data is a dict if it's a sqlite3.Row
         if not isinstance(data, dict):
             data = dict(data)
@@ -281,20 +325,24 @@ class MessageDAO:
                 val = json.dumps(val)
             params.append(val)
 
-        now = datetime.now(UTC).isoformat()
+        now_dt = datetime.now(UTC)
+        now = now_dt.isoformat()
         created_at = data.get("created_at")
         updated_at = data.get("updated_at")
         if not isinstance(created_at, str) or not created_at.strip():
-            created_at = now
+            created_at = _lxmf_canonical_created_at(fallback=now_dt)
+        else:
+            created_at = _lxmf_canonical_created_at(created_at, fallback=now_dt)
         if not isinstance(updated_at, str) or not updated_at.strip():
             updated_at = now
         params.append(created_at)
         params.append(updated_at)
 
-        self.provider.execute(query, params)
-        peer_hash = data.get("peer_hash")
-        if isinstance(peer_hash, str) and peer_hash.strip():
-            self.refresh_conversation_summary(peer_hash.strip())
+        with self._write_transaction():
+            self.provider.execute(query, params)
+            peer_hash = data.get("peer_hash")
+            if refresh_summary and isinstance(peer_hash, str) and peer_hash.strip():
+                self.refresh_conversation_summary(peer_hash.strip())
 
     @staticmethod
     def _lxmf_upsert_update_expr(field: str) -> str:
@@ -423,6 +471,12 @@ class MessageDAO:
                 has_reaction = EXCLUDED.has_reaction,
                 has_telemetry = EXCLUDED.has_telemetry,
                 failed_count = EXCLUDED.failed_count
+            WHERE EXCLUDED.latest_message_id
+                >= lxmf_conversation_summaries.latest_message_id
+               OR NOT EXISTS (
+                    SELECT 1 FROM lxmf_messages
+                    WHERE id = lxmf_conversation_summaries.latest_message_id
+               )
             """,
             (
                 peer_hash,
@@ -517,61 +571,62 @@ class MessageDAO:
         data) which the heavy upsert_lxmf_message path does.
         """
         now = datetime.now(UTC).isoformat()
-        existing = self.provider.fetchone(
-            "SELECT state FROM lxmf_messages WHERE hash = ?",
-            (message_hash,),
-        )
-        if (
-            existing
-            and existing.get("state") in self._LXMF_TERMINAL_STATES
-            and state in self._LXMF_PROGRESS_STATES
-        ):
-            # Keep the terminal state but still accept fresh progress,
-            # delivery-attempt, and radio telemetry fields.
-            state = existing["state"]
-        if method is None:
-            self.provider.execute(
-                "UPDATE lxmf_messages SET state = ?, progress = ?, "
-                "delivery_attempts = ?, next_delivery_attempt_at = ?, "
-                "rssi = ?, snr = ?, quality = ?, updated_at = ? "
-                "WHERE hash = ?",
-                (
-                    state,
-                    progress,
-                    delivery_attempts,
-                    next_delivery_attempt_at,
-                    rssi,
-                    snr,
-                    quality,
-                    now,
-                    message_hash,
-                ),
+        with self._write_transaction():
+            existing = self.provider.fetchone(
+                "SELECT state FROM lxmf_messages WHERE hash = ?",
+                (message_hash,),
             )
-        else:
-            self.provider.execute(
-                "UPDATE lxmf_messages SET state = ?, progress = ?, "
-                "delivery_attempts = ?, next_delivery_attempt_at = ?, "
-                "rssi = ?, snr = ?, quality = ?, method = ?, updated_at = ? "
-                "WHERE hash = ?",
-                (
-                    state,
-                    progress,
-                    delivery_attempts,
-                    next_delivery_attempt_at,
-                    rssi,
-                    snr,
-                    quality,
-                    method,
-                    now,
-                    message_hash,
-                ),
+            if (
+                existing
+                and existing.get("state") in self._LXMF_TERMINAL_STATES
+                and state in self._LXMF_PROGRESS_STATES
+            ):
+                # Keep the terminal state but still accept fresh progress,
+                # delivery-attempt, and radio telemetry fields.
+                state = existing["state"]
+            if method is None:
+                self.provider.execute(
+                    "UPDATE lxmf_messages SET state = ?, progress = ?, "
+                    "delivery_attempts = ?, next_delivery_attempt_at = ?, "
+                    "rssi = ?, snr = ?, quality = ?, updated_at = ? "
+                    "WHERE hash = ?",
+                    (
+                        state,
+                        progress,
+                        delivery_attempts,
+                        next_delivery_attempt_at,
+                        rssi,
+                        snr,
+                        quality,
+                        now,
+                        message_hash,
+                    ),
+                )
+            else:
+                self.provider.execute(
+                    "UPDATE lxmf_messages SET state = ?, progress = ?, "
+                    "delivery_attempts = ?, next_delivery_attempt_at = ?, "
+                    "rssi = ?, snr = ?, quality = ?, method = ?, updated_at = ? "
+                    "WHERE hash = ?",
+                    (
+                        state,
+                        progress,
+                        delivery_attempts,
+                        next_delivery_attempt_at,
+                        rssi,
+                        snr,
+                        quality,
+                        method,
+                        now,
+                        message_hash,
+                    ),
+                )
+            row = self.provider.fetchone(
+                "SELECT peer_hash FROM lxmf_messages WHERE hash = ?",
+                (message_hash,),
             )
-        row = self.provider.fetchone(
-            "SELECT peer_hash FROM lxmf_messages WHERE hash = ?",
-            (message_hash,),
-        )
-        if row and row.get("peer_hash"):
-            self.refresh_conversation_summary(row["peer_hash"])
+            if row and row.get("peer_hash"):
+                self.refresh_conversation_summary(row["peer_hash"])
 
     def get_lxmf_message_by_hash(self, message_hash):
         # stored hashes are lowercase hex. Normalize mixed-case lookups
@@ -634,36 +689,88 @@ class MessageDAO:
         )
         return [r["hash"] for r in rows if r.get("hash")]
 
-    def list_message_hashes_with_timestamp_before(self, cutoff_ts: float) -> list[str]:
+    def _iter_expired_created_at_rows(self, cutoff_ts: float, *, batch_size: int):
         cutoff_iso = _lxmf_created_at_cutoff_iso(cutoff_ts)
         if not cutoff_iso:
-            return []
-        rows = self.provider.fetchall(
-            "SELECT hash, created_at FROM lxmf_messages "
-            "WHERE created_at IS NOT NULL AND created_at < ?",
-            (cutoff_iso,),
-        )
-        return [
-            r["hash"]
-            for r in rows
-            if r.get("hash")
-            and (ts := _lxmf_created_at_epoch(r.get("created_at"))) is not None
-            and ts < cutoff_ts
-        ]
+            return
+        last_created_at = ""
+        last_id = 0
+        while True:
+            rows = self.provider.fetchall(
+                "SELECT id, hash, created_at FROM lxmf_messages "
+                "WHERE created_at IS NOT NULL AND created_at < ? "
+                "AND (created_at > ? OR (created_at = ? AND id > ?)) "
+                "ORDER BY created_at ASC, id ASC LIMIT ?",
+                (cutoff_iso, last_created_at, last_created_at, last_id, batch_size),
+            )
+            if not rows:
+                break
+            last_created_at = rows[-1]["created_at"]
+            last_id = int(rows[-1]["id"])
+            yield from rows
+            if len(rows) < batch_size:
+                break
+        after_id = 0
+        while True:
+            rows = self.provider.fetchall(
+                "SELECT id, hash, created_at FROM lxmf_messages "
+                "WHERE created_at IS NOT NULL AND id > ? "
+                "AND (instr(created_at, 'T') = 0 OR created_at NOT LIKE '%+00:00') "
+                "ORDER BY id LIMIT ?",
+                (after_id, batch_size),
+            )
+            if not rows:
+                break
+            after_id = int(rows[-1]["id"])
+            yield from rows
+            if len(rows) < batch_size:
+                break
+
+    def list_message_hashes_with_timestamp_before(
+        self,
+        cutoff_ts: float,
+        *,
+        limit: int | None = None,
+    ) -> list[str]:
+        """Hashes of rows whose created_at is strictly before cutoff_ts."""
+        hashes: list[str] = []
+        seen: set[str] = set()
+        page_limit = None if limit is None else max(1, int(limit))
+        batch_size = _LXMF_RETENTION_CHUNK if page_limit is None else page_limit
+        for row in self._iter_expired_created_at_rows(
+            cutoff_ts,
+            batch_size=max(batch_size, 1),
+        ):
+            message_hash = row.get("hash")
+            ts = _lxmf_created_at_epoch(row.get("created_at"))
+            if (
+                message_hash
+                and message_hash not in seen
+                and ts is not None
+                and ts < cutoff_ts
+            ):
+                seen.add(message_hash)
+                hashes.append(message_hash)
+                if page_limit is not None and len(hashes) >= page_limit:
+                    break
+        return hashes
 
     def count_lxmf_messages_with_timestamp_before(self, cutoff_ts: float) -> int:
-        cutoff_iso = _lxmf_created_at_cutoff_iso(cutoff_ts)
-        if not cutoff_iso:
-            return 0
-        rows = self.provider.fetchall(
-            "SELECT created_at FROM lxmf_messages "
-            "WHERE created_at IS NOT NULL AND created_at < ?",
-            (cutoff_iso,),
-        )
         total = 0
-        for r in rows:
-            ts = _lxmf_created_at_epoch(r.get("created_at"))
-            if ts is not None and ts < cutoff_ts:
+        seen: set[str] = set()
+        for row in self._iter_expired_created_at_rows(
+            cutoff_ts,
+            batch_size=_LXMF_RETENTION_CHUNK,
+        ):
+            message_hash = row.get("hash")
+            ts = _lxmf_created_at_epoch(row.get("created_at"))
+            if (
+                message_hash
+                and message_hash not in seen
+                and ts is not None
+                and ts < cutoff_ts
+            ):
+                seen.add(message_hash)
                 total += 1
         return total
 
@@ -678,18 +785,20 @@ class MessageDAO:
             return []
         out = []
         skipped = 0
-        sql_offset = 0
+        after_id = 0
         while len(out) < limit:
             batch = max(limit - len(out), 500)
             rows = self.provider.fetchall(
                 "SELECT * FROM lxmf_messages "
-                "WHERE created_at IS NOT NULL AND created_at < ? "
-                "ORDER BY id LIMIT ? OFFSET ?",
-                (cutoff_iso, batch, sql_offset),
+                "WHERE created_at IS NOT NULL AND id > ? "
+                "AND (created_at < ? OR instr(created_at, 'T') = 0 "
+                "OR created_at NOT LIKE '%+00:00') "
+                "ORDER BY id LIMIT ?",
+                (after_id, cutoff_iso, batch),
             )
             if not rows:
                 break
-            sql_offset += len(rows)
+            after_id = int(rows[-1]["id"])
             for r in rows:
                 if len(out) >= limit:
                     break
@@ -736,35 +845,37 @@ class MessageDAO:
         # Chunk under SQLite's bound-parameter ceiling for large batches.
         chunk_size = 500
         peer_hashes = set()
-        for i in range(0, len(message_hashes), chunk_size):
-            chunk = message_hashes[i : i + chunk_size]
-            placeholders = ", ".join(["?"] * len(chunk))
-            peers = self.provider.fetchall(
-                f"SELECT DISTINCT peer_hash FROM lxmf_messages WHERE hash IN ({placeholders})",  # nosec: BAN-B608
-                tuple(chunk),
-            )
-            self.provider.execute(
-                f"DELETE FROM lxmf_messages WHERE hash IN ({placeholders})",  # nosec: BAN-B608
-                tuple(chunk),
-            )
-            peer_hashes.update(
-                row["peer_hash"] for row in peers if row and row.get("peer_hash")
-            )
-        self.refresh_conversation_summaries_for_peers(sorted(peer_hashes))
+        with self._write_transaction():
+            for i in range(0, len(message_hashes), chunk_size):
+                chunk = message_hashes[i : i + chunk_size]
+                placeholders = ", ".join(["?"] * len(chunk))
+                peers = self.provider.fetchall(
+                    f"SELECT DISTINCT peer_hash FROM lxmf_messages WHERE hash IN ({placeholders})",  # nosec: BAN-B608
+                    tuple(chunk),
+                )
+                self.provider.execute(
+                    f"DELETE FROM lxmf_messages WHERE hash IN ({placeholders})",  # nosec: BAN-B608
+                    tuple(chunk),
+                )
+                peer_hashes.update(
+                    row["peer_hash"] for row in peers if row and row.get("peer_hash")
+                )
+            self.refresh_conversation_summaries_for_peers(sorted(peer_hashes))
 
     def delete_lxmf_message_by_hash(self, message_hash):
         if isinstance(message_hash, str):
             message_hash = message_hash.lower()
-        row = self.provider.fetchone(
-            "SELECT peer_hash FROM lxmf_messages WHERE hash = ?",
-            (message_hash,),
-        )
-        self.provider.execute(
-            "DELETE FROM lxmf_messages WHERE hash = ?",
-            (message_hash,),
-        )
-        if row and row.get("peer_hash"):
-            self.refresh_conversation_summary(row["peer_hash"])
+        with self._write_transaction():
+            row = self.provider.fetchone(
+                "SELECT peer_hash FROM lxmf_messages WHERE hash = ?",
+                (message_hash,),
+            )
+            self.provider.execute(
+                "DELETE FROM lxmf_messages WHERE hash = ?",
+                (message_hash,),
+            )
+            if row and row.get("peer_hash"):
+                self.refresh_conversation_summary(row["peer_hash"])
 
     def delete_all_lxmf_messages(self):
         with self.provider:
@@ -792,9 +903,28 @@ class MessageDAO:
         )
         return row["count"] if row and row["count"] is not None else 0
 
-    def get_conversation_messages(self, destination_hash, limit=100, offset=0):
+    def _conversation_page_columns(self, include_fields: bool) -> str:
+        if include_fields:
+            return "*"
+        if self._conversation_page_columns_cache is None:
+            names = [
+                row["name"]
+                for row in self.provider.fetchall("PRAGMA table_info(lxmf_messages)")
+            ]
+            slim = [name for name in names if name != "fields"]
+            self._conversation_page_columns_cache = ", ".join(slim) if slim else "*"
+        return self._conversation_page_columns_cache
+
+    def get_conversation_messages(
+        self,
+        destination_hash,
+        limit=100,
+        offset=0,
+        include_fields=False,
+    ):
+        columns = self._conversation_page_columns(include_fields)
         return self.provider.fetchall(
-            "SELECT * FROM lxmf_messages WHERE peer_hash = ? ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?",
+            f"SELECT {columns} FROM lxmf_messages WHERE peer_hash = ? ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?",  # nosec: BAN-B608
             (destination_hash, limit, offset),
         )
 
@@ -1052,34 +1182,25 @@ class MessageDAO:
         Empty or whitespace-only content is ignored so attachment-only or blank
         rows are not collapsed together. Oldest is by timestamp then id.
         """
-        groups = self.provider.fetchall(
+        rows = self.provider.fetchall(
             """
-            SELECT peer_hash, is_incoming, content
-            FROM lxmf_messages
-            WHERE content IS NOT NULL AND TRIM(content) != ''
-            GROUP BY peer_hash, is_incoming, content
-            HAVING COUNT(*) > 1
+            SELECT hash FROM (
+                SELECT
+                    hash,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY peer_hash, is_incoming, content
+                        ORDER BY
+                            CASE WHEN timestamp IS NULL THEN 1 ELSE 0 END,
+                            timestamp ASC,
+                            id ASC
+                    ) AS rn
+                FROM lxmf_messages
+                WHERE content IS NOT NULL AND TRIM(content) != ''
+            )
+            WHERE rn > 1
             """,
         )
-        to_delete: list[str] = []
-        for group in groups:
-            rows = self.provider.fetchall(
-                """
-                SELECT hash
-                FROM lxmf_messages
-                WHERE peer_hash = ?
-                  AND is_incoming = ?
-                  AND content = ?
-                ORDER BY
-                    CASE WHEN timestamp IS NULL THEN 1 ELSE 0 END,
-                    timestamp ASC,
-                    id ASC
-                """,
-                (group["peer_hash"], group["is_incoming"], group["content"]),
-            )
-            # Keep the first (oldest). Delete the rest.
-            to_delete.extend(row["hash"] for row in rows[1:] if row.get("hash"))
-        return to_delete
+        return [row["hash"] for row in rows if row.get("hash")]
 
     def count_duplicate_lxmf_messages_by_content(self) -> int:
         return len(self.list_duplicate_lxmf_message_hashes_by_content())
@@ -1184,17 +1305,53 @@ class MessageDAO:
         Commands, reaction, and telemetry fields are the observed
         evidence that the peer can parse feature-only payloads.
         """
+        flagged = self.provider.fetchone(
+            """
+            SELECT 1 AS ok FROM lxmf_messages
+            WHERE peer_hash = ?
+              AND is_incoming = 1
+              AND (
+                  COALESCE(has_reaction, 0) = 1
+                  OR COALESCE(has_telemetry, 0) = 1
+              )
+            LIMIT 1
+            """,
+            (peer_hash,),
+        )
+        if flagged:
+            return True
         row = self.provider.fetchone(
             """
             SELECT 1 AS ok FROM lxmf_messages
             WHERE peer_hash = ?
               AND is_incoming = 1
-              AND fields IS NOT NULL
               AND (
-                  instr(fields, '"reaction"') > 0 OR instr(fields, '"0x40"') > 0
-               OR instr(fields, '"commands"') > 0 OR instr(fields, '"0x09"') > 0
-               OR instr(fields, '"telemetry"') > 0 OR instr(fields, '"0x02"') > 0
-               OR instr(fields, '"0x03"') > 0
+                  (
+                      fields_meta IS NOT NULL AND fields_meta != ''
+                      AND (
+                          instr(fields_meta, '"reaction"') > 0
+                          OR instr(fields_meta, '"0x40"') > 0
+                          OR instr(fields_meta, '"commands"') > 0
+                          OR instr(fields_meta, '"0x09"') > 0
+                          OR instr(fields_meta, '"telemetry"') > 0
+                          OR instr(fields_meta, '"0x02"') > 0
+                          OR instr(fields_meta, '"0x03"') > 0
+                      )
+                  )
+                  OR (
+                      (fields_meta IS NULL OR fields_meta = ''
+                       OR has_reaction IS NULL OR has_telemetry IS NULL)
+                      AND fields IS NOT NULL
+                      AND (
+                          instr(fields, '"reaction"') > 0
+                          OR instr(fields, '"0x40"') > 0
+                          OR instr(fields, '"commands"') > 0
+                          OR instr(fields, '"0x09"') > 0
+                          OR instr(fields, '"telemetry"') > 0
+                          OR instr(fields, '"0x02"') > 0
+                          OR instr(fields, '"0x03"') > 0
+                      )
+                  )
               )
             LIMIT 1
             """,

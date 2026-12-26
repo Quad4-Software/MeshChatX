@@ -46,7 +46,12 @@ export function useCallMediaLibrary(options = {}) {
         callHistory,
         activeCall,
         lastCall,
+        getCallDataGeneration,
     } = options;
+
+    function callDataGeneration() {
+        return typeof getCallDataGeneration === "function" ? getCallDataGeneration() : 0;
+    }
 
     async function getVoicemailStatus() {
         try {
@@ -182,10 +187,14 @@ export function useCallMediaLibrary(options = {}) {
         getRingtoneStatus();
     }
     async function getVoicemails() {
+        const generation = callDataGeneration();
         try {
             const response = await telephoneApi.listVoicemails({
                 params: { search: voicemailSearch.value },
             });
+            if (generation !== callDataGeneration()) {
+                return;
+            }
             voicemails.value = response.data.voicemails || [];
             unreadVoicemailsCount.value = response.data.unread_count || 0;
         } catch (e) {
@@ -214,10 +223,14 @@ export function useCallMediaLibrary(options = {}) {
         return contacts.value.find((c) => c.remote_identity_hash === hash);
     }
     async function getContacts() {
+        const generation = callDataGeneration();
         try {
             const response = await telephoneApi.listContacts({
                 params: { search: contactsSearch.value },
             });
+            if (generation !== callDataGeneration()) {
+                return;
+            }
             contacts.value = response.data.contacts || (Array.isArray(response.data) ? response.data : []);
             hydrateContactVisuals();
         } catch (e) {

@@ -3,6 +3,13 @@
 from .provider import DatabaseProvider
 
 
+def _normalize_contact_hash(value):
+    if not isinstance(value, str):
+        return value
+    stripped = value.strip()
+    return stripped.lower() if stripped else stripped
+
+
 class ContactsDAO:
     def __init__(self, provider: DatabaseProvider):
         self.provider = provider
@@ -30,6 +37,9 @@ class ContactsDAO:
                 kept = existing["name"]
                 if isinstance(kept, str) and not is_placeholder_lxmf_display_name(kept):
                     name = kept
+        remote_identity_hash = _normalize_contact_hash(remote_identity_hash)
+        lxmf_address = _normalize_contact_hash(lxmf_address)
+        lxst_address = _normalize_contact_hash(lxst_address)
         self.provider.execute(
             """
             INSERT INTO contacts (name, remote_identity_hash, lxmf_address, lxst_address, preferred_ringtone_id, custom_image, is_telemetry_trusted)
@@ -115,13 +125,13 @@ class ContactsDAO:
             params.append(name)
         if remote_identity_hash is not None:
             updates.append("remote_identity_hash = ?")
-            params.append(remote_identity_hash)
+            params.append(_normalize_contact_hash(remote_identity_hash))
         if lxmf_address is not None:
             updates.append("lxmf_address = ?")
-            params.append(lxmf_address)
+            params.append(_normalize_contact_hash(lxmf_address))
         if lxst_address is not None:
             updates.append("lxst_address = ?")
-            params.append(lxst_address)
+            params.append(_normalize_contact_hash(lxst_address))
         if preferred_ringtone_id is not None:
             updates.append("preferred_ringtone_id = ?")
             params.append(preferred_ringtone_id)
@@ -171,12 +181,28 @@ class ContactsDAO:
             return None
 
         placeholders = ", ".join("?" for _ in candidates)
+        params = tuple(candidates)
+        row = self.provider.fetchone(
+            f"""
+            SELECT * FROM contacts WHERE remote_identity_hash IN ({placeholders})
+            UNION
+            SELECT * FROM contacts WHERE lxmf_address IN ({placeholders})
+            UNION
+            SELECT * FROM contacts WHERE lxst_address IN ({placeholders})
+            LIMIT 1
+            """,
+            params * 3,
+        )
+        if row:
+            return row
+        # Legacy mixed-case rows still match until a later write normalizes them.
         return self.provider.fetchone(
             f"""
             SELECT * FROM contacts
             WHERE lower(remote_identity_hash) IN ({placeholders})
                OR lower(lxmf_address) IN ({placeholders})
                OR lower(lxst_address) IN ({placeholders})
+            LIMIT 1
             """,
-            tuple(candidates) * 3,
+            params * 3,
         )

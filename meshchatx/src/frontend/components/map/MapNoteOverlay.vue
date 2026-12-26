@@ -136,9 +136,9 @@
                     </div>
                     <!-- eslint-disable vue/no-v-html -- sanitized via drawFeatureDescriptionSanitized -->
                     <div
-                        v-else-if="drawFeatureDescriptionSanitized"
+                        v-else-if="drawFeatureDescriptionSafeHtml"
                         class="min-w-0 text-[11px] text-sem-fg-muted prose prose-sm dark:prose-invert max-w-none leading-snug wrap-break-word [&_*]:bg-transparent! [&_*]:text-inherit!"
-                        v-html="drawFeatureDescriptionSanitized"
+                        v-html="drawFeatureDescriptionSafeHtml"
                     ></div>
                     <!-- eslint-enable vue/no-v-html -->
                     <dl
@@ -175,8 +175,9 @@
 <script setup>
 // SPDX-License-Identifier: 0BSD
 
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
+import { purifyMapFeatureDescription } from "../../js/mapExchange/metadataUtils.js";
 
 const noteText = defineModel("noteText", {
     default: "",
@@ -190,7 +191,7 @@ const drawFeatureEditDescription = defineModel("drawFeatureEditDescription", {
     default: "",
 });
 
-defineProps({
+const props = defineProps({
     editingFeature: {
         validator: (value) => value == null || typeof value === "object",
     },
@@ -234,6 +235,10 @@ defineProps({
         validator: (value) => typeof value === "function",
     },
 });
+
+const drawFeatureDescriptionSafeHtml = computed(() =>
+    purifyMapFeatureDescription(props.drawFeatureDescriptionSanitized)
+);
 
 const noteOverlayElement = ref(null);
 const drawFeatureInfoElement = ref(null);
