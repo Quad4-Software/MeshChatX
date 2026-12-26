@@ -202,15 +202,22 @@ describe("NomadCrashTab.vue", () => {
     });
 
     it("polls the host rect during geometry transitions", async () => {
-        const wrapper = mountCrashTab();
-        const host = wrapper.vm.$refs.hostEl;
-        host.getBoundingClientRect = () => ({ left: 50, top: 5, width: 100, height: 50 });
+        vi.useFakeTimers();
+        let wrapper;
+        try {
+            wrapper = mountCrashTab();
+            const host = wrapper.vm.$refs.hostEl;
+            host.getBoundingClientRect = () => ({ left: 50, top: 5, width: 100, height: 50 });
 
-        wrapper.vm.onGeometryTransition({ propertyName: "transform" });
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            wrapper.vm.onGeometryTransition({ propertyName: "transform" });
+            await vi.advanceTimersByTimeAsync(40);
 
-        expect(wrapper.vm.frameRect.left).toBe(50);
-        expect(wrapper.vm.$refs.frame.style.visibility).toBe("visible");
+            expect(wrapper.vm.frameRect.left).toBe(50);
+            expect(wrapper.vm.$refs.frame.style.visibility).toBe("visible");
+        } finally {
+            wrapper?.unmount();
+            vi.useRealTimers();
+        }
     });
 
     it("ignores paint-only transitions", async () => {
