@@ -107,6 +107,38 @@ async def test_csrf_required_for_config_patch(mock_app, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("require_loopback_tcp")
+async def test_csrf_required_for_identity_switch_and_restore(mock_app, monkeypatch):
+    monkeypatch.delenv("MESHCHAT_DISABLE_CSRF", raising=False)
+    aio_app = _make_aio_app(mock_app, use_https=False)
+
+    async with TestClient(TestServer(aio_app)) as client:
+        blocked_switch = await client.post(
+            "/api/v1/identities/switch",
+            json={"identity_hash": "ab" * 16, "keep_alive": False},
+        )
+        assert blocked_switch.status == 403
+        blocked_restore = await client.post(
+            "/api/v1/identity/restore",
+            json={"display_name": "n"},
+        )
+        assert blocked_restore.status == 403
+        headers = await fetch_api_csrf_headers(client)
+        switch = await client.post(
+            "/api/v1/identities/switch",
+            json={"identity_hash": "not-a-hash", "keep_alive": False},
+            headers=headers,
+        )
+        assert switch.status == 400
+        restore = await client.post(
+            "/api/v1/identity/restore",
+            json={},
+            headers=headers,
+        )
+        assert restore.status == 400
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("require_loopback_tcp")
 async def test_login_requires_csrf(mock_app, monkeypatch):
     monkeypatch.delenv("MESHCHAT_DISABLE_CSRF", raising=False)
     mock_app.config.auth_enabled.set(True)

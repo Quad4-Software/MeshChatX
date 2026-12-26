@@ -31,7 +31,11 @@ if [ ! -f "$DATADIR/tunnels.conf" ]; then
 		port="${I2P_SITE_PORT:-8000}"
 		ssl="${I2P_SITE_SSL:-}"
 		if [ -z "$ssl" ]; then
-			ssl="false"
+			if [ "${MESHCHAT_NO_HTTPS:-0}" = "1" ]; then
+				ssl="false"
+			else
+				ssl="true"
+			fi
 		fi
 		cat >"$DATADIR/tunnels.conf" <<EOF
 [meshchatx]

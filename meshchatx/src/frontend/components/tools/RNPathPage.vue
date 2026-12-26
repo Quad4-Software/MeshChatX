@@ -356,7 +356,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
@@ -364,7 +364,8 @@ import DialogUtils from "../../js/DialogUtils";
 import Utils from "../../js/Utils";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
 import ManagementIdentityPicker from "./ManagementIdentityPicker.vue";
-import { apiPath } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import * as rnpathApi from "../../js/api/rnpath.js";
 
 defineOptions({ name: "RNPathPage" });
@@ -390,6 +391,9 @@ const remoteHash = ref("");
 const identityPath = ref("");
 const remoteTimeout = ref(15);
 const activeRemoteHash = ref("");
+let isUnmounted = false;
+let tableSeq = 0;
+let searchDebounce = null;
 
 const totalPages = computed(() => Math.ceil(totalItems.value / itemsPerPage.value));
 
@@ -415,10 +419,14 @@ function clearRemote() {
 }
 
 async function refreshAll() {
+    const seq = ++tableSeq;
     isLoading.value = true;
     try {
         const remoteParams = remoteQueryParams();
         if (remoteParams.remote && !remoteParams.identity_path) {
+            if (isUnmounted || seq !== tableSeq) {
+                return;
+            }
             activeRemoteHash.value = remoteParams.remote;
             pathTable.value = [];
             totalItems.value = 0;
@@ -433,12 +441,15 @@ async function refreshAll() {
             window.api.get(apiPath("/reticulum/interfaces")),
             window.api.get(apiPath("/reticulum/discovered-interfaces")).catch(() => ({ data: {} })),
         ]);
-        pathTable.value = pathRes.table;
+        if (isUnmounted || seq !== tableSeq) {
+            return;
+        }
+        pathTable.value = Array.isArray(pathRes.table) ? pathRes.table : [];
         totalItems.value = pathRes.total;
         responsiveItems.value = pathRes.responsive;
         unresponsiveItems.value = pathRes.unresponsive;
         activeRemoteHash.value = pathRes.remote || rateRes.data?.remote || "";
-        rateTable.value = rateRes.data.rates;
+        rateTable.value = Array.isArray(rateRes.data?.rates) ? rateRes.data.rates : [];
         const nameSet = new Set(Object.keys(ifaceRes.data?.interfaces || {}));
         for (const row of discRes.data?.active || []) {
             if (row?.name) {
@@ -452,29 +463,43 @@ async function refreshAll() {
         }
         interfaces.value = Array.from(nameSet).sort();
     } catch (e) {
+        if (isUnmounted || seq !== tableSeq) {
+            return;
+        }
         console.error(e);
         const detail = e?.response?.data?.message || e?.message || "";
         ToastUtils.error(detail ? `${t("tools.rnpath.failed_fetch")}: ${detail}` : t("tools.rnpath.failed_fetch"));
     } finally {
-        isLoading.value = false;
+        if (!isUnmounted && seq === tableSeq) {
+            isLoading.value = false;
+        }
     }
 }
 
 async function refreshTable() {
+    const seq = ++tableSeq;
     isLoading.value = true;
     try {
         const res = await fetchPathTable();
-        pathTable.value = res.table;
+        if (isUnmounted || seq !== tableSeq) {
+            return;
+        }
+        pathTable.value = Array.isArray(res.table) ? res.table : [];
         totalItems.value = res.total;
         responsiveItems.value = res.responsive;
         unresponsiveItems.value = res.unresponsive;
         activeRemoteHash.value = res.remote || "";
     } catch (e) {
+        if (isUnmounted || seq !== tableSeq) {
+            return;
+        }
         console.error(e);
         const detail = e?.response?.data?.message || e?.message || "";
         ToastUtils.error(detail ? `${t("tools.rnpath.failed_fetch")}: ${detail}` : t("tools.rnpath.failed_fetch"));
     } finally {
-        isLoading.value = false;
+        if (!isUnmounted && seq === tableSeq) {
+            isLoading.value = false;
+        }
     }
 }
 
@@ -596,7 +621,13 @@ function formatTimeAgo(ts) {
 
 watch(searchQuery, () => {
     currentPage.value = 1;
-    refreshTable();
+    if (searchDebounce) {
+        clearTimeout(searchDebounce);
+    }
+    searchDebounce = setTimeout(() => {
+        searchDebounce = null;
+        void refreshTable();
+    }, 250);
 });
 
 watch(filterInterface, () => {
@@ -619,8 +650,30 @@ watch(itemsPerPage, () => {
 });
 
 onMounted(() => {
+    isUnmounted = false;
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     refreshAll();
 });
+
+onBeforeUnmount(() => {
+    isUnmounted = true;
+    tableSeq += 1;
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+    if (searchDebounce) {
+        clearTimeout(searchDebounce);
+        searchDebounce = null;
+    }
+});
+
+function onIdentitySwitched() {
+    pathTable.value = [];
+    rateTable.value = [];
+    interfaces.value = [];
+    totalItems.value = 0;
+    responsiveItems.value = 0;
+    unresponsiveItems.value = 0;
+    void refreshAll();
+}
 
 defineExpose({
     tab,

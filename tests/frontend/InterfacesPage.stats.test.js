@@ -1,5 +1,5 @@
 import { mount, flushPromises } from "@vue/test-utils";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import InterfacesPage from "../../meshchatx/src/frontend/components/interfaces/InterfacesPage.vue";
 
 vi.mock("../../meshchatx/src/frontend/js/Utils", () => ({
@@ -26,8 +26,10 @@ vi.mock("../../meshchatx/src/frontend/js/DesktopUtils", () => ({
     },
 }));
 
+const mountedWrappers = [];
+
 function mountInterfacesPage() {
-    return mount(InterfacesPage, {
+    const wrapper = mount(InterfacesPage, {
         global: {
             stubs: {
                 RouterLink: true,
@@ -43,9 +45,17 @@ function mountInterfacesPage() {
             },
         },
     });
+    mountedWrappers.push(wrapper);
+    return wrapper;
 }
 
 describe("InterfacesPage interface-stats merge", () => {
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
+    });
+
     beforeEach(() => {
         vi.clearAllMocks();
         window.api = {

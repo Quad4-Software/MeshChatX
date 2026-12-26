@@ -221,4 +221,32 @@ describe("MicrophoneRecorder", () => {
             restoreMedia();
         }
     });
+
+    it("stops a microphone stream that resolves after cleanup during start", async () => {
+        let resolveStream;
+        const stopTrack = vi.fn();
+        const pending = new Promise((resolve) => {
+            resolveStream = resolve;
+        });
+        const getUserMedia = vi.fn(() => pending);
+        const restoreMedia = installMediaDevices(getUserMedia);
+        const audio = installFakeAudioContext({ sampleRate: 48000 });
+
+        try {
+            const recorder = new MicrophoneRecorder();
+            const starting = recorder.start();
+            await Promise.resolve();
+            recorder.cleanupMediaStream();
+            recorder.teardownAudioGraph();
+            resolveStream({
+                getTracks: () => [{ stop: stopTrack }],
+            });
+            await starting;
+            expect(stopTrack).toHaveBeenCalled();
+            expect(recorder.microphoneMediaStream).toBeNull();
+        } finally {
+            audio.restore();
+            restoreMedia();
+        }
+    });
 });

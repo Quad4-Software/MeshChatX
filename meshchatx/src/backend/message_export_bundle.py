@@ -12,7 +12,7 @@ MESSAGE_EXPORT_FORMAT = "meshchatx/messages/v2"
 
 
 def _contacts_for_export(database) -> list[dict]:
-    rows = database.contacts.get_contacts(limit=10000, offset=0)
+    rows = database.contacts.get_all_contacts()
     hashes = [r["remote_identity_hash"] for r in rows if r.get("remote_identity_hash")]
     icons = {}
     if hashes:

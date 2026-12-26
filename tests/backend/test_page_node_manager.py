@@ -476,3 +476,38 @@ class TestPageNodeManagerTeardown:
         mgr.start_all()
         mgr.teardown()
         assert len(mgr.nodes) == 0
+
+
+class TestPageNodeManagerLock:
+    def test_concurrent_create_list_delete_does_not_corrupt_map(
+        self,
+        storage_dir,
+        mock_rns,
+    ):
+        import threading
+
+        mgr = _make_manager(storage_dir)
+        errors = []
+
+        def worker(prefix):
+            try:
+                for index in range(12):
+                    node = mgr.create_node(
+                        f"{prefix}-{index}",
+                        node_id=f"{prefix}-{index}",
+                    )
+                    mgr.list_nodes()
+                    mgr.snapshot_nodes()
+                    mgr.get_node(node.node_id)
+                    mgr.delete_node(node.node_id)
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker, args=(f"t{n}",)) for n in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+            assert not thread.is_alive()
+        assert errors == []
+        assert mgr.nodes == {}

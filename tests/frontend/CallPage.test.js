@@ -1158,4 +1158,43 @@ describe("CallPage.vue", () => {
             expect(wrapper.vm.webAudioBridgeEnabled).toBe(true);
         });
     });
+
+    it("stops a microphone stream that resolves after CallPage unmounts", async () => {
+        const wrapper = mountCallPage();
+        await flushPromises();
+        wrapper.vm.config = { telephone_web_audio_enabled: true };
+        wrapper.vm.activeCall = { status: 6 };
+        let resolveStream;
+        const stop = vi.fn();
+        const pending = new Promise((resolve) => {
+            resolveStream = resolve;
+        });
+        const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+        Object.defineProperty(navigator, "mediaDevices", {
+            configurable: true,
+            value: {
+                getUserMedia: vi.fn(() => pending),
+                enumerateDevices: vi.fn().mockResolvedValue([]),
+            },
+        });
+        try {
+            const starting = wrapper.vm.startWebAudio();
+            await flushPromises();
+            const idx = mountedWrappers.indexOf(wrapper);
+            if (idx >= 0) {
+                mountedWrappers.splice(idx, 1);
+            }
+            wrapper.unmount();
+            resolveStream({ getTracks: () => [{ stop }] });
+            await starting;
+            await flushPromises();
+            expect(stop).toHaveBeenCalled();
+        } finally {
+            if (originalMediaDevices) {
+                Object.defineProperty(navigator, "mediaDevices", originalMediaDevices);
+            } else {
+                Reflect.deleteProperty(navigator, "mediaDevices");
+            }
+        }
+    });
 });

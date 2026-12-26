@@ -71,6 +71,20 @@ async function openAllDropdowns(page, label) {
         await page.mouse.click(5, 5).catch(() => {});
         await page.waitForTimeout(250);
     }
+    const visibleTriggers = [];
+    for (let i = 0; i < count; i++) {
+        if (
+            await triggers
+                .nth(i)
+                .isVisible()
+                .catch(() => false)
+        ) {
+            visibleTriggers.push(i);
+        }
+    }
+    if (visibleTriggers.length > 0) {
+        expect(results.length, `${label}: no dropdown panel opened`).toBeGreaterThan(0);
+    }
     const bad = results.filter((r) => r.clipped || r.caretClipped);
     expect(bad, `${label}: clipped dropdown panels ${JSON.stringify(bad)}`).toEqual([]);
 }
@@ -96,8 +110,8 @@ test.describe("popup containment", () => {
             await page.goto("/#/map", { waitUntil: "domcontentloaded" });
             await page.waitForTimeout(3000);
             const gear = page.locator(`button[title*="etting"], button[aria-label*="etting"]`).first();
-            if (!(await gear.count())) return;
-            await gear.click({ force: true }).catch(() => {});
+            await expect(gear).toBeVisible();
+            await gear.click({ force: true });
             await page.waitForTimeout(600);
             const rect = await page.evaluate(() => {
                 const panels = [...document.querySelectorAll("div")].filter(
@@ -114,11 +128,9 @@ test.describe("popup containment", () => {
                 const r = el.getBoundingClientRect();
                 return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, vw: innerWidth, vh: innerHeight };
             });
-            if (rect) {
-                const clipped =
-                    rect.left < -1 || rect.top < -1 || rect.right > rect.vw + 1 || rect.bottom > rect.vh + 1;
-                expect(clipped, `map settings ${w}px clipped ${JSON.stringify(rect)}`).toBe(false);
-            }
+            expect(rect, `map settings panel missing at ${w}px`).not.toBeNull();
+            const clipped = rect.left < -1 || rect.top < -1 || rect.right > rect.vw + 1 || rect.bottom > rect.vh + 1;
+            expect(clipped, `map settings ${w}px clipped ${JSON.stringify(rect)}`).toBe(false);
         });
     }
 });

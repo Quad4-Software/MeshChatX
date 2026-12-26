@@ -163,13 +163,6 @@ def _set_class_var(name: str, value: Any) -> None:
     setattr(cls, _RET + name, value)
 
 
-def _class_var(name: str, default: Any = None) -> Any:
-    cls = _reticulum_cls()
-    if cls is None:
-        return default
-    return getattr(cls, _RET + name, default)
-
-
 def _as_bool(value: Any) -> bool:
     if isinstance(value, bool):
         return value

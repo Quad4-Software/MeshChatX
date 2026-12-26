@@ -1,7 +1,9 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import TrafficPage from "@/components/tools/TrafficPage.vue";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 import { mountToolsPageGlobals } from "./testI18n.js";
 
 function makePayload(overrides = {}) {
@@ -202,6 +204,37 @@ describe("TrafficPage.vue", () => {
         await waitForData(wrapper);
         expect(wrapper.vm.hints[0].severity).toBe("warning");
         expect(wrapper.text()).toContain("RRC hubs");
+        wrapper.unmount();
+    });
+
+    it("reloads traffic after an identity switch", async () => {
+        const wrapper = mountPage();
+        await waitForData(wrapper);
+        expect(wrapper.vm.data.interfaces[0].name).toBe("TCP Client");
+
+        window.api.get = vi.fn(async () => ({
+            data: makePayload({
+                interfaces: [
+                    {
+                        name: "Identity B Interface",
+                        short_name: "Identity B Interface",
+                        type: "TCPClientInterface",
+                        txb: 1,
+                        rxb: 1,
+                        tx_bps: 1,
+                        rx_bps: 1,
+                        announce_tx_bps: 0,
+                        announce_rx_bps: 0,
+                        propagated_tx_bps: 0,
+                        propagated_rx_bps: 0,
+                    },
+                ],
+            }),
+        }));
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        expect(wrapper.vm.data).toBeNull();
+        await flushPromises();
+        await vi.waitFor(() => expect(wrapper.vm.data?.interfaces[0]?.name).toBe("Identity B Interface"));
         wrapper.unmount();
     });
 });

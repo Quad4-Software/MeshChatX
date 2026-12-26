@@ -149,11 +149,13 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import DialogUtils from "../../js/DialogUtils";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
 import * as rnprobeApi from "../../js/api/rnprobe.js";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { EMITTER_EVENTS } from "../../js/constants";
 import { useTranslateUi } from "../../js/localeLoader.js";
 
 defineOptions({ name: "RNProbePage" });
@@ -232,9 +234,21 @@ function clearResults() {
     summary.value = null;
 }
 
+onMounted(() => {
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+});
+
 onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     stopProbe();
 });
+
+function onIdentitySwitched() {
+    stopProbe();
+    destinationHash.value = null;
+    results.value = [];
+    summary.value = null;
+}
 
 defineExpose({
     isRunning,

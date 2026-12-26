@@ -22,6 +22,8 @@ import { useConfigStore } from "../../js/stores/configStore";
 
 import PluginSlotRenderer from "./PluginSlotRenderer.vue";
 import { pluginHost } from "../../js/plugins/PluginHost.js";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { EMITTER_EVENTS } from "../../js/constants";
 import { resolveEffectiveTheme, shellCanvasBackgroundStyle } from "../../theme/themeEngine.js";
 
 const props = defineProps<{
@@ -73,10 +75,12 @@ onMounted(() => {
     };
     window.addEventListener("meshchatx-plugin-ui", uiListener);
     window.addEventListener("meshchatx-plugin-ui-error", errorListener);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     pluginHost.requestUiRefresh(props.pluginId);
 });
 
 onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     if (uiListener) {
         window.removeEventListener("meshchatx-plugin-ui", uiListener);
     }
@@ -84,6 +88,12 @@ onBeforeUnmount(() => {
         window.removeEventListener("meshchatx-plugin-ui-error", errorListener);
     }
 });
+
+function onIdentitySwitched() {
+    descriptor.value = null;
+    uiError.value = "";
+    pluginHost.requestUiRefresh(props.pluginId);
+}
 
 function onAction(actionId: string) {
     pluginHost.postAction(props.pluginId, actionId);

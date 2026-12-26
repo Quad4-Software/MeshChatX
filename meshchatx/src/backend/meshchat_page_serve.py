@@ -6,12 +6,13 @@ import secrets
 import time
 
 from meshchatx.src.backend.async_utils import AsyncUtils
+from meshchatx.src.backend.page_node_manager import snapshot_page_nodes
 
 
 class ReticulumMeshChatPageServeMixin:
     def _has_running_local_page_node(self, destination_hash) -> bool:
         """Return whether the hash belongs to a running local page node."""
-        for node in self.page_node_manager.nodes.values():
+        for node in snapshot_page_nodes(self.page_node_manager):
             if not node.running or not node.destination:
                 continue
             if node.destination.hash == destination_hash:
@@ -30,7 +31,7 @@ class ReticulumMeshChatPageServeMixin:
 
         Returns the page content string, or None.
         """
-        for node in self.page_node_manager.nodes.values():
+        for node in snapshot_page_nodes(self.page_node_manager):
             if not node.running or not node.destination:
                 continue
             if node.destination.hash == destination_hash:
@@ -196,7 +197,7 @@ class ReticulumMeshChatPageServeMixin:
             ):
                 return None
 
-        for node in self.page_node_manager.nodes.values():
+        for node in snapshot_page_nodes(self.page_node_manager):
             if not node.running or not node.destination:
                 continue
             if node.destination.hash == destination_hash:

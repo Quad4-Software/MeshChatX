@@ -1,5 +1,7 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 
 // Mock vis-network
 vi.mock("vis-network", () => {
@@ -154,14 +156,27 @@ describe("NetworkVisualiser.vue", () => {
         global.URL.revokeObjectURL = vi.fn();
     });
 
-    afterEach(() => {
+    afterEach(async () => {
         delete window.api;
         globalThis.__MESHCHATX_TEST_VISUALISER_WASM_BUNDLED__ = false;
         vi.clearAllMocks();
         // Several tests spyOn(wrapper.vm, "init") on mounted instances. clearAllMocks
-        // does not undo that, so without restoreAllMocks the no-op init leaks into
-        // later mounts in shuffled order. localStorage holds the persisted hop filter across tests.
+        // does not undo that, so restore spies without wiping the vis-network mock.
         vi.restoreAllMocks();
+        const { Network } = await import("vis-network");
+        Network.mockImplementation(function () {
+            return {
+                on: vi.fn(),
+                off: vi.fn(),
+                destroy: vi.fn(),
+                setOptions: vi.fn(),
+                setData: vi.fn(),
+                getPositions: vi.fn(),
+                storePositions: vi.fn(),
+                fit: vi.fn(),
+                focus: vi.fn(),
+            };
+        });
         localStorage.clear();
     });
 
@@ -198,11 +213,7 @@ describe("NetworkVisualiser.vue", () => {
 
     it("renders the component and loads initial data", async () => {
         const wrapper = mountVisualiser();
-        await wrapper.vm.$nextTick();
-
-        // Wait for all async data loading to finish
-        // We might need several nextTicks or a wait
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await vi.waitFor(() => expect(wrapper.vm.nodes.length).toBeGreaterThan(0));
 
         expect(wrapper.text()).toContain("Reticulum Mesh");
         expect(wrapper.text()).toContain("Nodes");
@@ -211,7 +222,7 @@ describe("NetworkVisualiser.vue", () => {
 
     it("toggles control panel when the header strip is clicked", async () => {
         const wrapper = mountVisualiser();
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Reticulum Mesh"));
 
         const before = wrapper.vm.isShowingControls;
         const headerRow = wrapper
@@ -240,7 +251,7 @@ describe("NetworkVisualiser.vue", () => {
 
     it("cancel button on loading overlay stops the in-flight update", async () => {
         const wrapper = mountVisualiser();
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await vi.waitFor(() => expect(wrapper.vm.nodes.length).toBeGreaterThan(0));
 
         wrapper.vm.isLoading = true;
         wrapper.vm.isUpdating = true;
@@ -263,11 +274,11 @@ describe("NetworkVisualiser.vue", () => {
 
     it("stopLoading freezes vis-network physics instead of leaving it paused mid-settle", async () => {
         const wrapper = mountVisualiser();
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await vi.waitFor(() => expect(wrapper.vm.nodes.length).toBeGreaterThan(0));
 
         const stopSimulation = vi.fn();
         const setOptions = vi.fn();
-        wrapper.vm.network = { stopSimulation, setOptions };
+        wrapper.vm.network = { stopSimulation, setOptions, destroy: vi.fn() };
         wrapper.vm.isLoading = true;
         wrapper.vm.isUpdating = true;
 
@@ -314,12 +325,12 @@ describe("NetworkVisualiser.vue", () => {
         expect(wrapper.vm.isLoading).toBe(true);
 
         resolveStale(); // stale run exits. Its finally must not touch flags
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await flushPromises();
         expect(wrapper.vm.isLoading).toBe(true);
         expect(wrapper.vm.isUpdating).toBe(true);
 
         resolveNew(); // new run finishes and clears its own flags
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await flushPromises();
         expect(wrapper.vm.isLoading).toBe(false);
         expect(wrapper.vm.isUpdating).toBe(false);
         vi.restoreAllMocks();
@@ -331,17 +342,19 @@ describe("NetworkVisualiser.vue", () => {
         // Poll until the graph exists instead of a fixed sleep.
         await vi.waitFor(() => expect(wrapper.vm.nodes.length).toBeGreaterThan(0), { timeout: 5000 });
 
-        const searchInput = wrapper.find('input[type="text"]');
+        const searchInput = wrapper.find("input.search-input-compact");
+        expect(searchInput.exists()).toBe(true);
         await searchInput.setValue("Remote Node");
+        expect(wrapper.vm.searchQuery).toBe("Remote Node");
 
-        // searchQuery watcher debounces processVisualization
-        await vi.waitFor(() => expect(wrapper.vm.nodes.length).toBeGreaterThan(0), { timeout: 5000 });
-        await wrapper.vm.$nextTick();
-
-        // The number of nodes in the DataSet should match the search
-        // In our mock initial data, we have 'me', 'eth0', and 'node1' (Remote Node)
-        // If we search for 'Remote Node', 'me' and 'eth0' might be filtered out depending on their labels
-        expect(wrapper.vm.nodes.length).toBeGreaterThan(0);
+        await vi.waitFor(() => {
+            expect(wrapper.vm.nodes.get("node1")).toBeTruthy();
+            expect(wrapper.vm.nodes.get("me")).toBeFalsy();
+            expect(wrapper.vm.nodes.get("eth0")).toBeFalsy();
+        });
+        expect(wrapper.vm.nodes.get("node1").label || wrapper.vm.nodes.get("node1").title || "").toMatch(
+            /Remote Node/i
+        );
     });
 
     it("fuzzing: handles large and messy network data without crashing", async () => {
@@ -969,7 +982,7 @@ describe("NetworkVisualiser.vue", () => {
         wrapper.vm.announces = { oldpeer: { destination_hash: "oldpeer" } };
         wrapper.vm.config = { identity_hash: "aaaa" };
         wrapper.vm.webglEngine = { setGraph: vi.fn(), destroy: vi.fn() };
-        wrapper.vm.onIdentitySwitched();
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
         expect(wrapper.vm.cachedPositions).toEqual({});
         expect(wrapper.vm.pathTable).toEqual([]);
         expect(wrapper.vm.announces).toEqual({});
@@ -977,5 +990,30 @@ describe("NetworkVisualiser.vue", () => {
         expect(wrapper.vm.webglEngine.setGraph).toHaveBeenCalledWith([], []);
         expect(updateSpy).toHaveBeenCalledWith({ silent: false });
         wrapper.unmount();
+    });
+
+    it("destroys the vis network and webgl engine on unmount", async () => {
+        const wrapper = mountVisualiser();
+        vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
+        await wrapper.vm.$nextTick();
+        const destroyNetwork = vi.fn();
+        const destroyEngine = vi.fn();
+        wrapper.vm.network = { destroy: destroyNetwork };
+        wrapper.vm.webglEngine = { destroy: destroyEngine };
+
+        wrapper.unmount();
+
+        expect(destroyNetwork).toHaveBeenCalledTimes(1);
+        expect(destroyEngine).toHaveBeenCalledTimes(1);
+    });
+
+    it("destroys the live vis network created during init", async () => {
+        const wrapper = mountVisualiser();
+        await vi.waitFor(() => expect(wrapper.vm.network).toBeTruthy());
+        const destroyNetwork = wrapper.vm.network.destroy;
+
+        wrapper.unmount();
+
+        expect(destroyNetwork).toHaveBeenCalled();
     });
 });

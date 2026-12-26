@@ -46,6 +46,7 @@ def _expected_pagination(raw_limit, raw_offset, default_limit=100):
         ("1", "0"),
         ("9999", "0"),
         ("0", "0"),
+        ("-1", "0"),
         ("50", "-3"),
         ("abc", "0"),
         ("10", "x"),

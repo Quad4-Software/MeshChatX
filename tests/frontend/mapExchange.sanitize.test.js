@@ -16,7 +16,7 @@ import { readKmlToFeatures } from "@/js/mapExchange/kmlCodec.js";
 import { readKmzToFeatures } from "@/js/mapExchange/kmzCodec.js";
 import { getDrawFeatureMetadataPayload, purifyMapFeatureDescription } from "@/js/mapExchange/metadataUtils.js";
 import { flattenHtmlDescription } from "@/js/mapExchange/descriptionFlatten.js";
-import MapFeatureInfoPopup from "@/components/map/MapFeatureInfoPopup.vue";
+import MapNoteOverlay from "@/components/map/MapNoteOverlay.vue";
 
 const TINY_PNG =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
@@ -205,6 +205,10 @@ describe("kmlSanitize reference", () => {
         const buf = await zip.generateAsync({ type: "arraybuffer" });
         const features = await readKmzToFeatures(buf, "EPSG:3857");
         expect(features.length).toBeGreaterThanOrEqual(1);
+        expect(String(features[0].get("name") || "")).toContain("Keep");
+        const icon = features[0].get("iconSrc") || features[0].get("icon") || "";
+        expect(String(icon).toLowerCase()).not.toContain("svg");
+        expect(String(icon).toLowerCase()).not.toContain("data:image/svg");
     });
 
     it("imports ArcGIS-style kmz with unused xsl sidecar", async () => {
@@ -250,10 +254,14 @@ describe("map feature description entity-encoded HTML", () => {
     });
 
     it("popup html path forbids form and input even when marked html", () => {
-        const sanitized = purifyMapFeatureDescription('<form action="https://evil.example"><input name="q"></form>');
         const noop = () => {};
-        const wrapper = mount(MapFeatureInfoPopup, {
+        const wrapper = mount(MapNoteOverlay, {
             props: {
+                editingFeature: null,
+                isMobileScreen: false,
+                closeNoteEditor: noop,
+                deleteNote: noop,
+                saveNote: noop,
                 drawFeatureInfoPayload: {
                     name: "Probe",
                     description: "ignored",
@@ -263,7 +271,8 @@ describe("map feature description entity-encoded HTML", () => {
                 },
                 drawFeatureInfoEditing: false,
                 canEditSelectedDrawFeature: false,
-                drawFeatureDescriptionSanitized: sanitized,
+                drawFeatureDescriptionSanitized:
+                    '<form action="https://evil.example"><input name="q"></form><img src=x onerror=alert(1)>',
                 splitTextWithLinks: (text) => [{ kind: "text", text }],
                 startDrawFeatureInfoEdit: noop,
                 clearDrawFeatureSelection: noop,
@@ -278,5 +287,7 @@ describe("map feature description entity-encoded HTML", () => {
         const html = wrapper.html().toLowerCase();
         expect(html).not.toContain("<form");
         expect(html).not.toContain("<input");
+        expect(html).not.toContain("onerror");
+        wrapper.unmount();
     });
 });

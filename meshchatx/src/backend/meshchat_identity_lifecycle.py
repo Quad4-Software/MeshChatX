@@ -16,6 +16,7 @@ from meshchatx.src.backend.meshchat_rns_bootstrap import (
     _restore_rns_console_logging_after_reticulum_init,
 )
 from meshchatx.src.backend.meshchat_utils import normalize_identity_storage_hash
+from meshchatx.src.backend.page_node_manager import snapshot_page_nodes
 from meshchatx.src.backend.persistent_log_handler import memory_log_handler
 from meshchatx.src.backend.recovery import HealthMonitor
 
@@ -116,7 +117,7 @@ class ReticulumMeshChatIdentityLifecycleMixin:
             force_enabled=self.web_audio_required(),
         )
 
-        for node in self.page_node_manager.nodes.values():
+        for node in snapshot_page_nodes(self.page_node_manager):
             if node.running and node.destination:
                 self._register_local_page_node_announce(node)
 
@@ -181,7 +182,7 @@ class ReticulumMeshChatIdentityLifecycleMixin:
         # would leave a mid-run failure permanently unretried.
         try:
             self.page_node_manager.start_all()
-            for node in self.page_node_manager.nodes.values():
+            for node in snapshot_page_nodes(self.page_node_manager):
                 if node.running and node.destination:
                     self._register_local_page_node_announce(node)
         except Exception as exc:

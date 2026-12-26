@@ -390,7 +390,8 @@ import { useI18n } from "vue-i18n";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
 import Utils from "../../js/Utils";
-import { apiPath } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 
 const POLL_MS = 3000;
 
@@ -663,6 +664,7 @@ function hintText(hint) {
 
 onMounted(async () => {
     isUnmounted = false;
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     await refresh();
     if (isUnmounted) {
         return;
@@ -681,11 +683,19 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     isUnmounted = true;
     trafficLoadSeq += 1;
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     if (pollTimer.value) {
         clearInterval(pollTimer.value);
         pollTimer.value = null;
     }
 });
+
+function onIdentitySwitched() {
+    data.value = null;
+    error.value = null;
+    isLoading.value = false;
+    void refresh();
+}
 
 defineExpose({
     data,

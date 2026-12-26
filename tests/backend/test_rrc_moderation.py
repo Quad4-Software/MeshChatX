@@ -17,11 +17,16 @@ class FakeIdentity:
 
 
 class FakeLink:
-    def __init__(self, identity):
+    def __init__(self, identity, server=None):
         self._identity = identity
+        self._server = server
 
     def get_remote_identity(self):
         return self._identity
+
+    def teardown(self):
+        if self._server is not None:
+            self._server._on_close(self)
 
 
 class FakeManager:
@@ -96,13 +101,13 @@ def test_kline_bans_and_persists(tmp_path):
     _trusted, banned = load_hub_policy(os.path.join(str(tmp_path / "hub"), "hub.toml"))
     assert BOB in banned
 
-    bob_link = FakeLink(FakeIdentity(BOB))
+    bob_link = FakeLink(FakeIdentity(BOB), server=server)
+    add_session(server, bob_link, BOB, nick="bob", welcomed=True)
     server._on_remote_identified(bob_link, bob_link._identity)
-    assert (
-        bob_link not in server._sessions
-        or server._sessions.get(bob_link) is None
-        or True
-    )
+    assert bob_link not in server._sessions
+    assert server.client_count() == 1
+    member_hashes = [member["hash"] for member in server.members_dict()]
+    assert BOB.hex() not in member_hashes
 
 
 def test_room_ban_blocks_join(tmp_path):

@@ -536,7 +536,17 @@ class PluginManager(
                     tampered=False,
                 )
             except Exception:
-                return True
+                record.enabled = False
+                record.tampered = True
+                record.auto_disabled_reason = INTEGRITY_TAMPER_MESSAGE
+                self._write_plugin_state(
+                    record.id,
+                    False,
+                    INTEGRITY_TAMPER_MESSAGE,
+                    integrity_hash=record.integrity_hash,
+                    tampered=True,
+                )
+                return False
             return True
         ok, _current = verify_dir_integrity(record.install_path, record.integrity_hash)
         if ok:

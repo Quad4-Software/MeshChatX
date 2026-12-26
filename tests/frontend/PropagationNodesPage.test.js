@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import PropagationNodesPage from "../../meshchatx/src/frontend/components/propagation-nodes/PropagationNodesPage.vue";
 import ToastUtils from "../../meshchatx/src/frontend/js/ToastUtils";
+import GlobalEmitter from "../../meshchatx/src/frontend/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "../../meshchatx/src/frontend/js/constants";
 import { mountToolsPageGlobals } from "./testI18n.js";
 
 vi.mock("../../meshchatx/src/frontend/js/WebSocketConnection", () => ({
@@ -472,6 +474,34 @@ describe("PropagationNodesPage", () => {
 
         await wrapper.find("[data-testid=prop-nodes-hosted-toggle]").trigger("click");
         expect(wrapper.find("[data-testid=prop-nodes-hosted-expanded]").exists()).toBe(true);
+        wrapper.unmount();
+    });
+
+    it("reloads config and nodes after an identity switch", async () => {
+        let displayName = "Identity A";
+        let nodeHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/config" || String(url).includes("/config")) {
+                return Promise.resolve({ data: { config: { ...defaultConfig, display_name: displayName } } });
+            }
+            if (String(url).includes("propagation-nodes")) {
+                return Promise.resolve({
+                    data: { lxmf_propagation_nodes: [{ destination_hash: nodeHash, is_local_node: false }] },
+                });
+            }
+            return Promise.resolve({ data: { path: null } });
+        });
+        const wrapper = mountPropagationPage();
+        await flushPromises();
+        expect(wrapper.vm.config.display_name).toBe("Identity A");
+        expect(wrapper.vm.propagationNodes[0].destination_hash).toBe(nodeHash);
+
+        displayName = "Identity B";
+        nodeHash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await flushPromises();
+        expect(wrapper.vm.config.display_name).toBe("Identity B");
+        expect(wrapper.vm.propagationNodes[0].destination_hash).toBe(nodeHash);
         wrapper.unmount();
     });
 });

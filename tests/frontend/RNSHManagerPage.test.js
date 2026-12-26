@@ -1,7 +1,9 @@
-import { mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import RNSHManagerPage from "@/components/tools/RNSHManagerPage.vue";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 import { mountToolsPageGlobals } from "./testI18n.js";
 
 vi.mock("@/js/ToastUtils", () => ({
@@ -40,6 +42,8 @@ function makeSession(overrides = {}) {
 }
 
 describe("RNSHManagerPage.vue", () => {
+    const mountedWrappers = [];
+
     beforeEach(() => {
         window.api = {
             get: vi.fn(async (url) => {
@@ -53,8 +57,21 @@ describe("RNSHManagerPage.vue", () => {
         };
     });
 
-    it("loads sessions and selects the first one", async () => {
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
+        delete window.api;
+    });
+
+    const mountPage = () => {
         const wrapper = mount(RNSHManagerPage, { global: mountToolsPageGlobals() });
+        mountedWrappers.push(wrapper);
+        return wrapper;
+    };
+
+    it("loads sessions and selects the first one", async () => {
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
         expect(wrapper.vm.selectedSessionId).toBe(SESSION_ID);
         expect(wrapper.text()).toContain("Ops");
@@ -65,7 +82,7 @@ describe("RNSHManagerPage.vue", () => {
             data: { session: makeSession({ id: "session-2", name: "Created" }) },
         });
 
-        const wrapper = mount(RNSHManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         wrapper.vm.connectForm.name = "Created";
@@ -84,7 +101,7 @@ describe("RNSHManagerPage.vue", () => {
     });
 
     it("sends command input to selected session", async () => {
-        const wrapper = mount(RNSHManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
         wrapper.vm.commandInput = "ls -la";
         await wrapper.vm.sendCommand();
@@ -95,7 +112,7 @@ describe("RNSHManagerPage.vue", () => {
     });
 
     it("appends websocket output chunks", async () => {
-        const wrapper = mount(RNSHManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         wrapper.vm.onWebsocketMessage({
@@ -110,7 +127,7 @@ describe("RNSHManagerPage.vue", () => {
     });
 
     it("toggles session fullscreen and closes mobile sessions drawer on narrow screens", async () => {
-        const wrapper = mount(RNSHManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         wrapper.vm.isNarrowScreen = true;
@@ -124,7 +141,7 @@ describe("RNSHManagerPage.vue", () => {
     });
 
     it("selectSession closes mobile sessions list on narrow screens", async () => {
-        const wrapper = mount(RNSHManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         wrapper.vm.isNarrowScreen = true;
@@ -138,7 +155,7 @@ describe("RNSHManagerPage.vue", () => {
             data: { session: makeSession({ id: "listen-1", mode: "listen", name: "Listener" }) },
         });
 
-        const wrapper = mount(RNSHManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         expect(wrapper.vm.listenForm.no_auth).toBe(false);
@@ -157,7 +174,7 @@ describe("RNSHManagerPage.vue", () => {
     });
 
     it("keeps longer live output when session reload returns a truncated chunk tail", async () => {
-        const wrapper = mount(RNSHManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         const live = "LINE_0000\n".repeat(50) + "LINE_TAIL\n";
@@ -174,7 +191,7 @@ describe("RNSHManagerPage.vue", () => {
     });
 
     it("prefers longer output_text over short output_chunks on ingest", async () => {
-        const wrapper = mount(RNSHManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         const longText = "full history\n".repeat(20);
@@ -186,5 +203,25 @@ describe("RNSHManagerPage.vue", () => {
         );
 
         expect(wrapper.vm.outputsBySession[SESSION_ID]).toBe(longText);
+    });
+
+    it("reloads sessions after an identity switch", async () => {
+        let sessions = [makeSession({ name: "OldOps" })];
+        window.api.get = vi.fn(async (url) => {
+            if (url === "/api/v1/rnsh/sessions") {
+                return { data: { sessions } };
+            }
+            return { data: {} };
+        });
+        const wrapper = mountPage();
+        await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
+        expect(wrapper.text()).toContain("OldOps");
+
+        sessions = [makeSession({ id: "session-2", name: "NewOps" })];
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await flushPromises();
+        await vi.waitFor(() => expect(wrapper.text()).toContain("NewOps"));
+        expect(wrapper.text()).not.toContain("OldOps");
+        expect(wrapper.vm.outputsBySession[SESSION_ID]).toBeUndefined();
     });
 });

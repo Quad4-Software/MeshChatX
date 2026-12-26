@@ -960,11 +960,16 @@ onBeforeUnmount(() => {
     }
     stopFpsMeter();
     if (webglEngine.value) {
-        webglEngine.value.destroy();
+        if (typeof webglEngine.value.destroy === "function") {
+            webglEngine.value.destroy();
+        }
         webglEngine.value = null;
     }
     if (network.value) {
-        network.value.destroy();
+        if (typeof network.value.destroy === "function") {
+            network.value.destroy();
+        }
+        network.value = null;
     }
     // Clear icon cache to free memory
     const revokedUrls = new Set();

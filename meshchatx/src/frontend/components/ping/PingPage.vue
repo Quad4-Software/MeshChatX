@@ -155,7 +155,8 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import DialogUtils from "../../js/DialogUtils";
-import { apiPath } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import * as pingApi from "../../js/api/ping.js";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
@@ -176,10 +177,12 @@ const lastPingSummary = ref<any>(null);
 const currentSessionId = ref(0);
 
 onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     stop();
 });
 
 onMounted(() => {
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     if (route.query.hash) {
         destinationHash.value = route.query.hash as string;
         if (route.query.autostart === "1" || route.query.autostart === "true") {
@@ -223,6 +226,14 @@ async function stop() {
     if (abortController.value) {
         abortController.value.abort();
     }
+}
+
+function onIdentitySwitched() {
+    void stop();
+    destinationHash.value = null;
+    pingResults.value = [];
+    lastPingSummary.value = null;
+    seq.value = 0;
 }
 
 async function clear() {

@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import PingPage from "@/components/ping/PingPage.vue";
 import DialogUtils from "@/js/DialogUtils";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 
 vi.mock("@/js/DialogUtils", () => ({
     default: {
@@ -146,5 +148,16 @@ describe("PingPage.vue", () => {
         await vi.waitFor(() => expect(axiosMock.post).toHaveBeenCalled());
         await wrapper.vm.stop();
         expect(wrapper.find("input[type='text']").element.value).toBe("b".repeat(32));
+    });
+
+    it("stops pinging and clears results after an identity switch", async () => {
+        axiosMock.post.mockResolvedValue(pingResponse);
+        const wrapper = await mountPingPage({ hash: "b".repeat(32), autostart: "1" });
+        await vi.waitFor(() => expect(wrapper.vm.pingResults.length).toBeGreaterThan(0));
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        expect(wrapper.vm.isRunning).toBe(false);
+        expect(wrapper.vm.destinationHash).toBeNull();
+        expect(wrapper.vm.pingResults).toEqual([]);
+        expect(wrapper.vm.lastPingSummary).toBeNull();
     });
 });

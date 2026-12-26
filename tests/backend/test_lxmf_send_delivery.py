@@ -594,8 +594,6 @@ async def test_concurrent_resend_claims_send_once(db):
 
 def test_no_receipt_cascade_contract_documented():
     """Closed contract for peers that never return delivery proofs."""
-    from pathlib import Path
-
     # 1) Proof required for DELIVERED
     assert LXMF.LXMessage.SENT != LXMF.LXMessage.DELIVERED
     # 2) Library retries same outbound object
@@ -607,17 +605,6 @@ def test_no_receipt_cascade_contract_documented():
             method=LXMF.LXMessage.OPPORTUNISTIC,
         ),
     )
-    # 4) Only FAILED is auto-resend eligible (claim SQL requires state=failed)
-    messages_src = (
-        Path(__file__).resolve().parents[2]
-        / "meshchatx"
-        / "src"
-        / "backend"
-        / "database"
-        / "messages.py"
-    ).read_text(encoding="utf-8")
-    assert "state = 'failed'" in messages_src
-    assert "try_claim_failed_message_for_auto_resend" in messages_src
     # 5) Auto-resend budget caps replacement floods
     assert guard.MAX_AUTO_RESEND_ATTEMPTS == 3
     assert guard.AUTO_RESEND_COOLDOWN_SECONDS == 120

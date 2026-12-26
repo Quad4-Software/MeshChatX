@@ -107,46 +107,17 @@ describe("bughunt: mapExchange malformed inputs", () => {
         expect(resolveHrefToZipPath("a/doc.kml", "data:image/png;base64,xx")).toBeNull();
     });
 
-    it("sanitizeKmlText: DTD hidden behind >4096-char comment prefix is NOT rejected", () => {
-        // looksLikeDtd only scans the first 4096 code points. A legal XML
-        // comment may precede the DOCTYPE, so padding pushes it out of the
-        // window and the explicit dtd_forbidden guarantee is bypassed.
+    it("sanitizeKmlText rejects a DTD hidden behind a long comment prefix", () => {
         const kml = "<!--" + "x".repeat(5000) + "--><!DOCTYPE kml [<!ENTITY a 'b'>]><kml><Document/></kml>";
-        let threw = false;
-        try {
-            sanitizeKmlText(kml);
-        } catch (e) {
-            threw = true;
-        }
-        // BUG: should throw KmlSanitizeError("dtd_forbidden") like the
-        // in-window control does.
-        expect(threw, "DTD after 5KB comment prefix was not rejected").toBe(true);
+        expect(() => sanitizeKmlText(kml)).toThrow(/dtd_forbidden/);
     });
 
-    it("end-to-end: padded DTD reaches the KML parser and expands entities", () => {
+    it("end-to-end: padded DTD is rejected before entity expansion", () => {
         const pad = "<!--" + "x".repeat(5000) + "-->";
         const kml =
             pad +
             "<!DOCTYPE kml [<!ENTITY a 'EXPANDED-TEXT'>]><kml xmlns='http://www.opengis.net/kml/2.2'><Document>" +
             "<Placemark><name>&a;</name><Point><coordinates>1,2</coordinates></Point></Placemark></Document></kml>";
-        // sanitizeKmlText lets it through; whether the XML parser then expands
-        // the entity is up to the DOMParser — the sanitizer's explicit
-        // dtd_forbidden contract is already broken before that.
-        const r = throwsOrFeatures(() => readKmlToFeatures(kml, PROJ));
-        if (r.ok) {
-            const name = r.features[0] && r.features[0].get("name");
-            console.log("parsed feature name:", JSON.stringify(name));
-        } else {
-            console.log("parser threw:", r.error && r.error.message);
-        }
-        // Document the outcome; the sanitizeKmlText-level assertion above is
-        // the hard failure. This assert can fail: either the parser rejects
-        // the input, or the entity must actually expand in the parsed output.
-        if (r.ok) {
-            const name = r.features[0] && r.features[0].get("name");
-            expect(name).toBe("EXPANDED-TEXT");
-        } else {
-            expect(r.error).toBeTruthy();
-        }
+        expect(() => readKmlToFeatures(kml, PROJ)).toThrow();
     });
 });

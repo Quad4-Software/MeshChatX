@@ -15,6 +15,11 @@ import {
     sanitizeNomadHtmlFragment,
 } from "@/js/NomadPageRenderer.js";
 import { sanitizeKmlText } from "@/js/mapExchange/kmlSanitize.js";
+import { purifyMapFeatureDescription } from "@/js/mapExchange/metadataUtils.js";
+import { sanitizeTrustedHtml } from "@/js/sanitizeTrustedHtml.js";
+import { assertNoScriptableHtml } from "./helpers/assertNoScriptableHtml.js";
+
+export { assertNoScriptableHtml };
 
 export const XSS_PAYLOADS = [
     { name: "javascript href", input: '<a href="javascript:alert(1)">x</a>' },
@@ -38,40 +43,18 @@ export const XSS_PAYLOADS = [
     { name: "iframe", input: '<iframe src="javascript:alert(1)"></iframe><p>ok</p>' },
     { name: "micron js link", input: "`[click`javascript:alert(1)]`" },
     { name: "entity javascript href", input: '<a href="&#106;avascript:alert(1)">x</a>' },
+    { name: "tab javascript href", input: '<a href="java\tscript:alert(1)">x</a>' },
+    { name: "c0 javascript href", input: '<a href="java\u0000script:alert(1)">x</a>' },
+    { name: "leading c0 javascript href", input: '<a href="\u0001javascript:alert(1)">x</a>' },
+    { name: "leading newline javascript href", input: '<a href="\njavascript:alert(1)">x</a>' },
+    { name: "leading cr javascript href", input: '<a href="\rjavascript:alert(1)">x</a>' },
+    { name: "newline javascript href", input: '<a href="java\nscript:alert(1)">x</a>' },
+    { name: "cr javascript href", input: '<a href="java\rscript:alert(1)">x</a>' },
+    { name: "vt javascript href", input: '<a href="java\u000bscript:alert(1)">x</a>' },
+    { name: "ff javascript href", input: '<a href="java\u000cscript:alert(1)">x</a>' },
+    { name: "leading space javascript href", input: '<a href=" javascript:alert(1)">x</a>' },
+    { name: "mixed control javascript href", input: '<a href="\u0000java\t\nscript:alert(1)">x</a>' },
 ];
-
-export function assertNoScriptableHtml(html, payloadName) {
-    expect(typeof html, payloadName).toBe("string");
-    const doc = new DOMParser().parseFromString(`<div id="xss-root">${html}</div>`, "text/html");
-    const root = doc.getElementById("xss-root") || doc.body;
-    expect(root.querySelector("script, iframe, object, embed, base"), payloadName).toBeNull();
-    for (const el of root.querySelectorAll("[href], [src]")) {
-        for (const attr of ["href", "src"]) {
-            const v = el.getAttribute(attr);
-            if (!v) {
-                continue;
-            }
-            const lower = v.trim().toLowerCase();
-            expect(lower.startsWith("javascript:"), `${payloadName} ${attr}`).toBe(false);
-            expect(lower.startsWith("vbscript:"), `${payloadName} ${attr}`).toBe(false);
-            expect(lower.startsWith("data:text/html"), `${payloadName} ${attr}`).toBe(false);
-        }
-    }
-    for (const el of root.querySelectorAll("*")) {
-        for (const attr of [...el.attributes]) {
-            expect(attr.name.toLowerCase().startsWith("on"), `${payloadName} ${attr.name}`).toBe(false);
-        }
-    }
-    for (const styleEl of root.querySelectorAll("style")) {
-        const css = (styleEl.textContent || "").toLowerCase();
-        expect(css, payloadName).not.toMatch(/url\s*\(\s*["']?\s*javascript:/);
-        expect(css, payloadName).not.toMatch(/expression\s*\(/);
-    }
-    for (const el of root.querySelectorAll("[style]")) {
-        const css = (el.getAttribute("style") || "").toLowerCase();
-        expect(css, payloadName).not.toMatch(/url\s*\(\s*["']?\s*javascript:/);
-    }
-}
 
 function wrapKml(inner) {
     return `<?xml version="1.0"?>
@@ -121,5 +104,36 @@ describe("shared XSS sanitizer references", () => {
             expect(lower, `kml href ${name}`).not.toMatch(/<href>\s*(javascript:|vbscript:|data:text\/html)/);
             expect(lower, `kml xlink ${name}`).not.toMatch(/xlink:href\s*=\s*["']?\s*javascript:/);
         }
+    });
+
+    it("sanitizeTrustedHtml never emits a scriptable node", () => {
+        for (const { name, input } of XSS_PAYLOADS) {
+            assertNoScriptableHtml(sanitizeTrustedHtml(input), `trusted ${name}`);
+        }
+    });
+
+    it("sanitizeTrustedHtml keeps changelog and docs markup", () => {
+        const html = sanitizeTrustedHtml(
+            '<h2 id="notes" class="version-tag">1.2.3</h2><p>Safe notes</p><a href="https://example.com" target="_blank" rel="noopener">docs</a>'
+        );
+        expect(html).toContain('id="notes"');
+        expect(html).toContain("version-tag");
+        expect(html).toContain("Safe notes");
+        expect(html).toContain("https://example.com");
+        expect(html).toContain('target="_blank"');
+    });
+
+    it("sanitizeTrustedHtml keeps https hrefs after Nomad sanitizer hooks install", () => {
+        sanitizeNomadHtmlFragment("<p>nomad</p>");
+        const html = sanitizeTrustedHtml('<a href="https://example.com" target="_blank">docs</a>');
+        expect(html).toContain("https://example.com");
+        expect(html).toContain("docs");
+    });
+
+    it("map feature sanitizer keeps https hrefs after Nomad sanitizer runs", () => {
+        sanitizeNomadHtmlFragment("<p>nomad</p>");
+        const html = purifyMapFeatureDescription('<a href="https://example.com">map</a>');
+        expect(html).toContain("https://example.com");
+        expect(html).toContain("map");
     });
 });

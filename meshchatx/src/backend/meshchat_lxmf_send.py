@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: 0BSD
 
+import asyncio
 import contextlib
 import logging
 import sys
@@ -39,6 +40,7 @@ from meshchatx.src.backend.telemetry_utils import _valid_number
 
 logger = logging.getLogger("meshchatx")
 TELEMETRY_STREAM_ENTRY_CAP = 64
+MAX_INBOUND_LXMF_CONTENT_CHARS = 1 * 1024 * 1024
 
 
 class ReticulumMeshChatLxmfSendMixin:
@@ -109,7 +111,10 @@ class ReticulumMeshChatLxmfSendMixin:
             msg = "Propagated delivery is not available for messages to yourself."
             raise ValueError(msg)
 
-        destination_identity = self.recall_identity(destination_hash)
+        destination_identity = await asyncio.to_thread(
+            self.recall_identity,
+            destination_hash,
+        )
         if destination_identity is None and is_local_self and ctx.identity:
             destination_identity = ctx.identity
         if destination_identity is None:
@@ -562,7 +567,12 @@ class ReticulumMeshChatLxmfSendMixin:
                 return
 
             is_sideband_telemetry_request = False
-            lxmf_fields = lxmf_message.get_fields()
+            try:
+                lxmf_fields = lxmf_message.get_fields()
+            except Exception:
+                lxmf_fields = {}
+            if not isinstance(lxmf_fields, dict):
+                lxmf_fields = {}
 
             # FIELD_COMMANDS (9) is the LXMF-standard command slot.
             # Field 0x01 is FIELD_EMBEDDED_LXMS on the wire. Sideband also put
@@ -611,13 +621,19 @@ class ReticulumMeshChatLxmfSendMixin:
                                 errors="replace",
                             )
                         if isinstance(plugin_command, str) and plugin_command.strip():
-                            try:
-                                self.sideband_plugin_loader.handle_plugin_command(
-                                    plugin_command,
-                                    lxmf_message,
+                            if not self._is_contact(source_hash, context=ctx):
+                                print(
+                                    "Ignoring plugin command from non-contact: "
+                                    f"{source_hash}",
                                 )
-                            except Exception as exc:
-                                print(f"Sideband plugin command failed: {exc}")
+                            else:
+                                try:
+                                    self.sideband_plugin_loader.handle_plugin_command(
+                                        plugin_command,
+                                        lxmf_message,
+                                    )
+                                except Exception as exc:
+                                    print(f"Sideband plugin command failed: {exc}")
 
             # Respond to telemetry requests as a side effect. Do not return early:
             # spam, stranger-attachment, and drop policies must still run.
@@ -663,6 +679,11 @@ class ReticulumMeshChatLxmfSendMixin:
                 message_content = message_content.decode("utf-8", errors="replace")
             elif message_content is None:
                 message_content = ""
+            elif not isinstance(message_content, str):
+                message_content = ""
+            if len(message_content) > MAX_INBOUND_LXMF_CONTENT_CHARS:
+                message_content = message_content[:MAX_INBOUND_LXMF_CONTENT_CHARS]
+                lxmf_message.content = message_content
             if isinstance(message_title, bytes):
                 message_title = message_title.decode("utf-8", errors="replace")
             elif message_title is None:

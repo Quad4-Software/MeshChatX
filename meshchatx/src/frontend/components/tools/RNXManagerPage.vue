@@ -358,6 +358,8 @@ const activeTab = ref("sessions");
 const sessions = ref([]);
 const outputsBySession = reactive({});
 const selectedSessionId = ref(null);
+let isUnmounted = false;
+let sessionsLoadSeq = 0;
 const commandInput = ref("");
 const executeForm = reactive({
     name: "",
@@ -444,6 +446,7 @@ watch(sessionFullscreen, (active) => {
 });
 
 onMounted(async () => {
+    isUnmounted = false;
     updateViewport();
     onWindowResize = () => updateViewport();
     window.addEventListener("resize", onWindowResize, { passive: true });
@@ -458,9 +461,12 @@ onMounted(async () => {
     onWsEvent(WS_EVENTS.RNX_SESSION_CHANGE, onSessionChange);
     onWsEvent(WS_EVENTS.RNX_OUTPUT, onOutputEvent);
     GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
 });
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    sessionsLoadSeq += 1;
     if (onWindowResize) {
         window.removeEventListener("resize", onWindowResize);
     }
@@ -471,7 +477,18 @@ onBeforeUnmount(() => {
     offWsEvent(WS_EVENTS.RNX_SESSION_CHANGE, onSessionChange);
     offWsEvent(WS_EVENTS.RNX_OUTPUT, onOutputEvent);
     GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
 });
+
+function onIdentitySwitched() {
+    sessions.value = [];
+    Object.keys(outputsBySession).forEach((key) => {
+        delete outputsBySession[key];
+    });
+    selectedSessionId.value = null;
+    sessionFullscreen.value = false;
+    void loadSessions();
+}
 
 function onWebsocketReconnected() {
     void loadSessions();
@@ -567,8 +584,12 @@ function ingestSession(session) {
 }
 
 async function loadSessions() {
+    const seq = ++sessionsLoadSeq;
     try {
         const response = await window.api.get(apiPath("/rnx/sessions"));
+        if (isUnmounted || seq !== sessionsLoadSeq) {
+            return;
+        }
         sessions.value = Array.isArray(response.data?.sessions) ? response.data.sessions : [];
         sessions.value.forEach((session) => ingestSession(session));
         if (!selectedSessionId.value && sessions.value.length > 0) {
@@ -582,6 +603,9 @@ async function loadSessions() {
             scrollOutputToBottom();
         });
     } catch (error) {
+        if (isUnmounted || seq !== sessionsLoadSeq) {
+            return;
+        }
         ToastUtils.error(error?.response?.data?.message || t("rnx.failed_to_load_sessions"));
     }
 }

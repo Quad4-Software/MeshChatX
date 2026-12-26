@@ -580,7 +580,8 @@ class ReticulumMeshChatAnnounceIngressMixin:
         async with lock:
             lookup_hash = destination_hash
             try:
-                resolved = self.get_lxmf_destination_hash_for_identity_hash(
+                resolved = await asyncio.to_thread(
+                    self.get_lxmf_destination_hash_for_identity_hash,
                     destination_hash,
                 )
                 if isinstance(resolved, str) and resolved.strip():
@@ -588,112 +589,154 @@ class ReticulumMeshChatAnnounceIngressMixin:
             except Exception:
                 lookup_hash = destination_hash
 
-            failed_messages = ctx.database.messages.get_failed_messages_for_destination(
+            failed_messages = await asyncio.to_thread(
+                ctx.database.messages.get_failed_messages_for_destination,
                 lookup_hash,
             )
             now = time.time()
             resent = 0
             budget_skipped = 0
 
+            def _prepare_failed_resend(failed_message):
+                message_hash = failed_message.get("hash")
+                if not message_hash:
+                    return None
+
+                if should_skip_for_budget(
+                    failed_message.get("fields"),
+                    max_attempts=MAX_AUTO_RESEND_ATTEMPTS,
+                ):
+                    return "budget"
+
+                if ctx.database.messages.has_recent_outbound_with_content(
+                    lookup_hash,
+                    failed_message.get("content"),
+                    within_seconds=RECENT_SAME_CONTENT_SECONDS,
+                    now=now,
+                ):
+                    return None
+
+                fields = parse_fields_dict(failed_message.get("fields"))
+                if is_feature_only_message(
+                    failed_message.get("content"),
+                    failed_message.get("title"),
+                    fields,
+                ) and not ctx.database.messages.has_incoming_feature_message(
+                    lookup_hash,
+                ):
+                    # Feature-only payloads (commands, reactions,
+                    # telemetry) are meaningless to peers that never
+                    # sent one back; do not spend resend attempts.
+                    return None
+
+                allow_attachments = ctx.config.allow_auto_resending_failed_messages_with_attachments.get()
+                if not allow_attachments and fields_have_attachments(fields):
+                    print(
+                        "Not resending failed message with attachments, as setting is disabled",
+                    )
+                    return None
+
+                claimed = (
+                    ctx.database.messages.try_claim_failed_message_for_auto_resend(
+                        message_hash,
+                        cooldown_until=cooldown_until(
+                            now,
+                            seconds=AUTO_RESEND_COOLDOWN_SECONDS,
+                        ),
+                        now=now,
+                    )
+                )
+                if not claimed:
+                    return None
+
+                # Count the attempt before parsing fields: a malformed
+                # attachment must still spend resend budget, or it gets
+                # reclaimed forever.
+                attempt = next_attempt_count(failed_message.get("fields"))
+                ctx.database.messages.set_message_fields_json(
+                    message_hash,
+                    fields_with_auto_resend_count(
+                        failed_message.get("fields"),
+                        attempt,
+                    ),
+                )
+
+                # parse image field
+                image_field = None
+                if "image" in fields and isinstance(fields.get("image"), dict):
+                    image_field = LxmfImageField(
+                        fields["image"]["image_type"],
+                        base64.b64decode(fields["image"]["image_bytes"]),
+                    )
+
+                # parse audio field
+                audio_field = None
+                if "audio" in fields and isinstance(fields.get("audio"), dict):
+                    audio_field = LxmfAudioField(
+                        fields["audio"]["audio_mode"],
+                        base64.b64decode(fields["audio"]["audio_bytes"]),
+                    )
+
+                # parse file attachments field
+                file_attachments_field = None
+                if "file_attachments" in fields and isinstance(
+                    fields.get("file_attachments"),
+                    list,
+                ):
+                    file_attachments = [
+                        LxmfFileAttachment(
+                            file_attachment["file_name"],
+                            base64.b64decode(file_attachment["file_bytes"]),
+                        )
+                        for file_attachment in fields["file_attachments"]
+                        if isinstance(file_attachment, dict)
+                    ]
+                    file_attachments_field = LxmfFileAttachmentsField(
+                        file_attachments,
+                    )
+
+                return {
+                    "message_hash": message_hash,
+                    "attempt": attempt,
+                    "image_field": image_field,
+                    "audio_field": audio_field,
+                    "file_attachments_field": file_attachments_field,
+                    "failed_message": failed_message,
+                }
+
+            def _finalize_failed_resend(message_hash, new_message, attempt):
+                new_hash = new_message.hash.hex()
+                if new_hash != message_hash:
+                    ctx.database.messages.delete_lxmf_message_by_hash(message_hash)
+                    replaced = True
+                else:
+                    # An identical resend carries the original hash. The
+                    # upsert's terminal-state guard keeps the row marked
+                    # failed, so replace it to reopen delivery tracking.
+                    ctx.database.messages.delete_lxmf_message_by_hash(message_hash)
+                    self.db_upsert_lxmf_message(new_message, context=ctx)
+                    replaced = False
+                ctx.database.messages.set_auto_resend_count_on_message(
+                    new_hash,
+                    attempt,
+                )
+                return new_hash, replaced
+
             for failed_message in failed_messages:
                 try:
-                    message_hash = failed_message.get("hash")
-                    if not message_hash:
-                        continue
-
-                    if should_skip_for_budget(
-                        failed_message.get("fields"),
-                        max_attempts=MAX_AUTO_RESEND_ATTEMPTS,
-                    ):
+                    prepared = await asyncio.to_thread(
+                        _prepare_failed_resend,
+                        failed_message,
+                    )
+                    if prepared == "budget":
                         budget_skipped += 1
                         continue
-
-                    if ctx.database.messages.has_recent_outbound_with_content(
-                        lookup_hash,
-                        failed_message.get("content"),
-                        within_seconds=RECENT_SAME_CONTENT_SECONDS,
-                        now=now,
-                    ):
+                    if not prepared:
                         continue
 
-                    fields = parse_fields_dict(failed_message.get("fields"))
-                    if is_feature_only_message(
-                        failed_message.get("content"),
-                        failed_message.get("title"),
-                        fields,
-                    ) and not ctx.database.messages.has_incoming_feature_message(
-                        lookup_hash,
-                    ):
-                        # Feature-only payloads (commands, reactions,
-                        # telemetry) are meaningless to peers that never
-                        # sent one back; do not spend resend attempts.
-                        continue
-
-                    allow_attachments = ctx.config.allow_auto_resending_failed_messages_with_attachments.get()
-                    if not allow_attachments and fields_have_attachments(fields):
-                        print(
-                            "Not resending failed message with attachments, as setting is disabled",
-                        )
-                        continue
-
-                    claimed = (
-                        ctx.database.messages.try_claim_failed_message_for_auto_resend(
-                            message_hash,
-                            cooldown_until=cooldown_until(
-                                now,
-                                seconds=AUTO_RESEND_COOLDOWN_SECONDS,
-                            ),
-                            now=now,
-                        )
-                    )
-                    if not claimed:
-                        continue
-
-                    # Count the attempt before parsing fields: a malformed
-                    # attachment must still spend resend budget, or it gets
-                    # reclaimed forever.
-                    attempt = next_attempt_count(failed_message.get("fields"))
-                    ctx.database.messages.set_message_fields_json(
-                        message_hash,
-                        fields_with_auto_resend_count(
-                            failed_message.get("fields"),
-                            attempt,
-                        ),
-                    )
-
-                    # parse image field
-                    image_field = None
-                    if "image" in fields and isinstance(fields.get("image"), dict):
-                        image_field = LxmfImageField(
-                            fields["image"]["image_type"],
-                            base64.b64decode(fields["image"]["image_bytes"]),
-                        )
-
-                    # parse audio field
-                    audio_field = None
-                    if "audio" in fields and isinstance(fields.get("audio"), dict):
-                        audio_field = LxmfAudioField(
-                            fields["audio"]["audio_mode"],
-                            base64.b64decode(fields["audio"]["audio_bytes"]),
-                        )
-
-                    # parse file attachments field
-                    file_attachments_field = None
-                    if "file_attachments" in fields and isinstance(
-                        fields.get("file_attachments"),
-                        list,
-                    ):
-                        file_attachments = [
-                            LxmfFileAttachment(
-                                file_attachment["file_name"],
-                                base64.b64decode(file_attachment["file_bytes"]),
-                            )
-                            for file_attachment in fields["file_attachments"]
-                            if isinstance(file_attachment, dict)
-                        ]
-                        file_attachments_field = LxmfFileAttachmentsField(
-                            file_attachments,
-                        )
+                    message_hash = prepared["message_hash"]
+                    attempt = prepared["attempt"]
+                    failed_message = prepared["failed_message"]
 
                     # send new message with failed message content. Title
                     # and timestamp carry over so a payload that rebuilds
@@ -702,9 +745,9 @@ class ReticulumMeshChatAnnounceIngressMixin:
                     new_message = await self.send_message(
                         failed_message["destination_hash"],
                         failed_message["content"],
-                        image_field=image_field,
-                        audio_field=audio_field,
-                        file_attachments_field=file_attachments_field,
+                        image_field=prepared["image_field"],
+                        audio_field=prepared["audio_field"],
+                        file_attachments_field=prepared["file_attachments_field"],
                         title=failed_message.get("title") or "",
                         timestamp=failed_message.get("timestamp"),
                         context=ctx,
@@ -717,11 +760,13 @@ class ReticulumMeshChatAnnounceIngressMixin:
                     ):
                         continue
 
-                    new_hash = new_message.hash.hex()
-
-                    if new_hash != message_hash:
-                        ctx.database.messages.delete_lxmf_message_by_hash(message_hash)
-
+                    _new_hash, replaced = await asyncio.to_thread(
+                        _finalize_failed_resend,
+                        message_hash,
+                        new_message,
+                        attempt,
+                    )
+                    if replaced:
                         # tell all websocket clients that old failed message was deleted so it can remove from ui
                         await self.websocket_broadcast(
                             {
@@ -729,17 +774,6 @@ class ReticulumMeshChatAnnounceIngressMixin:
                                 "hash": message_hash,
                             },
                         )
-                    else:
-                        # An identical resend carries the original hash. The
-                        # upsert's terminal-state guard keeps the row marked
-                        # failed, so replace it to reopen delivery tracking.
-                        ctx.database.messages.delete_lxmf_message_by_hash(message_hash)
-                        self.db_upsert_lxmf_message(new_message, context=ctx)
-
-                    ctx.database.messages.set_auto_resend_count_on_message(
-                        new_hash,
-                        attempt,
-                    )
                     resent += 1
 
                 except Exception as e:

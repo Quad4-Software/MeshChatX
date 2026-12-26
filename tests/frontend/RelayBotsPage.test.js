@@ -1,5 +1,5 @@
 import { mount } from "@vue/test-utils";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import RelayBotsPage from "@/components/relay/RelayBotsPage.vue";
 import { mountToolsPageGlobals } from "./testI18n.js";
 
@@ -25,15 +25,25 @@ function makeApi(bots = []) {
     };
 }
 
-const mountPage = (props = {}) =>
-    mount(RelayBotsPage, {
+let wrapper;
+
+const mountPage = (props = {}) => {
+    wrapper = mount(RelayBotsPage, {
         global: mountToolsPageGlobals(),
         props,
     });
+    return wrapper;
+};
 
 describe("RelayBotsPage.vue", () => {
     beforeEach(() => {
         vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+        wrapper?.unmount();
+        wrapper = null;
+        vi.useRealTimers();
     });
 
     it("lists only rrc-template bots", async () => {
@@ -95,6 +105,19 @@ describe("RelayBotsPage.vue", () => {
         await vi.advanceTimersByTimeAsync(5000);
         const calls = api.get.mock.calls.filter((c) => c[0] === "/api/v1/bots/status");
         expect(calls.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it("stops bot status poll after unmount", async () => {
+        const api = makeApi([RRC_BOT]);
+        window.api = api;
+        const page = mountPage();
+        await vi.advanceTimersByTimeAsync(5000);
+        page.unmount();
+        wrapper = null;
+        api.get.mockClear();
+        await vi.advanceTimersByTimeAsync(10000);
+        const calls = api.get.mock.calls.filter((c) => c[0] === "/api/v1/bots/status");
+        expect(calls).toHaveLength(0);
     });
 
     it("skips bot status poll while the document is hidden", async () => {

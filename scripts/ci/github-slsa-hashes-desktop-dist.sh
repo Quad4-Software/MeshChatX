@@ -51,7 +51,7 @@ tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 
 find "${roots[@]}" -type f \( \
-    -name '*.exe' -o -name '*.dmg' -o -name '*.blockmap' -o \
+    -name '*.exe' -o -name '*.dmg' -o -name '*.blockmap' -o -name '*.zip' -o \
     \( -name '*.yml' ! -name '*.so.yml' \) -o \
     \( -name '*.yaml' ! -name '*.so.yaml' \) \
     \) ! -name 'library.zip' ! -path '*/.*' -print0 \

@@ -32,7 +32,7 @@ prepare() {
   python -m venv "$_venv"
   # shellcheck disable=SC1091
   source "$_venv/bin/activate"
-  pip install --upgrade pip setuptools wheel "uv==0.11.15"
+  pip install --upgrade pip setuptools wheel "uv==0.14.0"
   uv lock --check
   uv sync --group dev --active
   python scripts/patch_lxst_pyogg_ogg_ctypes.py
@@ -54,7 +54,11 @@ build() {
   (cd desktop && wails3 generate icons -input build/appicon.png -outputdir build >/dev/null 2>&1 || true)
   (cd desktop && CGO_ENABLED=1 go build -tags production -trimpath -buildvcs=false -ldflags="-w -s" -o bin/reticulum-meshchatx .)
   mkdir -p desktop/bin/backend
-  cp -a "build/exe/linux-x64/." desktop/bin/backend/
+  local backend_dir="build/exe/linux-x64"
+  if [[ "${CARCH}" == "aarch64" ]]; then
+    backend_dir="build/exe/linux-arm64"
+  fi
+  cp -a "${backend_dir}/." desktop/bin/backend/
 }
 
 package() {

@@ -84,6 +84,7 @@ const starting = ref(false);
 let scannerStream: MediaStream | null = null;
 let scannerAnimationFrame: number | null = null;
 let lastScannedValue: string | null = null;
+let isUnmounted = false;
 
 const scannerVideo = ref<HTMLVideoElement | null>(null);
 
@@ -106,6 +107,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
     stopScanner();
 });
 
@@ -124,9 +126,9 @@ async function startScanner() {
     starting.value = true;
     try {
         const stream = await startCameraStream();
-        // The dialog may have been closed while the permission
-        // prompt was open; release the stream instead of leaking it.
-        if (!props.modelValue) {
+        // The dialog may have closed or unmounted while the permission
+        // prompt was open. Release the stream instead of leaking it.
+        if (isUnmounted || !props.modelValue) {
             stream.getTracks().forEach((track) => track.stop());
             return;
         }
@@ -144,13 +146,13 @@ async function startScanner() {
             stopScanner();
             return;
         }
-        if (!props.modelValue) {
+        if (isUnmounted || !props.modelValue) {
             stopScanner();
             return;
         }
         detectQrLoop();
     } catch (e) {
-        if (props.modelValue) {
+        if (!isUnmounted && props.modelValue) {
             scannerError.value = describeCameraError(e);
         }
     } finally {

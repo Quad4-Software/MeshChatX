@@ -215,8 +215,8 @@ jobs:
                   set -euo pipefail
                   bash scripts/ensure-flatpak-flathub-remote.sh
                   flatpak --user install -y --noninteractive flathub \
-                      org.freedesktop.Platform//25.08 \
-                      org.freedesktop.Sdk//25.08 \
+                      org.gnome.Platform//49 \
+                      org.gnome.Sdk//49 \
 
             - name: Set up development environment
               uses: ./.github/actions/setup-dev-environment

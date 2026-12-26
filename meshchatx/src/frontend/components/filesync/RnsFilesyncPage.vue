@@ -435,7 +435,7 @@ const connectHash = ref("");
 const peers = ref([]);
 const browsePeerId = ref("");
 const remoteFiles = ref([]);
-const aclEnforce = ref(false);
+const aclEnforce = ref(true);
 const aclHash = ref("");
 const aclRead = ref(true);
 const aclWrite = ref(false);
@@ -517,6 +517,7 @@ onMounted(async () => {
     isUnmounted = false;
     bindWs();
     GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     await refreshAll();
 });
 
@@ -526,6 +527,7 @@ onBeforeUnmount(() => {
     peersSeq += 1;
     aclSeq += 1;
     GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     for (const [type, handler] of wsHandlers.value) {
         offWsEvent(type, handler);
     }
@@ -533,6 +535,18 @@ onBeforeUnmount(() => {
 });
 
 function onWebsocketReconnected() {
+    void refreshAll();
+}
+
+function onIdentitySwitched() {
+    statusSeq += 1;
+    peersSeq += 1;
+    aclSeq += 1;
+    peers.value = [];
+    remoteFiles.value = [];
+    aclRules.value = {};
+    lastProgress.value = null;
+    browsePeerId.value = "";
     void refreshAll();
 }
 

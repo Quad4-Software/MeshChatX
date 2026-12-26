@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 from aiohttp import web
@@ -26,24 +27,29 @@ def register_telemetry_routes(routes, app):
     # get latest telemetry for all peers
     @routes.get(API_V1_PREFIX + "/telemetry/peers")
     async def get_all_latest_telemetry(request):
-        results = app.database.telemetry.get_all_latest_telemetry()
-        telemetry_list = []
-        for r in results:
-            unpacked = Telemeter.from_packed(r["data"])
-            telemetry_list.append(
-                {
-                    "destination_hash": r["destination_hash"],
-                    "timestamp": r["timestamp"],
-                    "telemetry": unpacked,
-                    "physical_link": json.loads(r["physical_link"])
-                    if r["physical_link"]
-                    else None,
-                    "updated_at": r["updated_at"],
-                    "is_tracking": app.database.telemetry.is_tracking(
-                        r["destination_hash"],
-                    ),
-                },
+        def _load():
+            results = app.database.telemetry.get_all_latest_telemetry()
+            tracking = app.database.telemetry.get_tracking_states(
+                [r["destination_hash"] for r in results],
             )
+            telemetry_list = []
+            for r in results:
+                unpacked = Telemeter.from_packed(r["data"])
+                telemetry_list.append(
+                    {
+                        "destination_hash": r["destination_hash"],
+                        "timestamp": r["timestamp"],
+                        "telemetry": unpacked,
+                        "physical_link": json.loads(r["physical_link"])
+                        if r["physical_link"]
+                        else None,
+                        "updated_at": r["updated_at"],
+                        "is_tracking": tracking.get(r["destination_hash"], False),
+                    },
+                )
+            return telemetry_list
+
+        telemetry_list = await asyncio.to_thread(_load)
         return web.json_response({"telemetry": telemetry_list})
 
     @routes.get(API_V1_PREFIX + "/telemetry/trusted-peers")

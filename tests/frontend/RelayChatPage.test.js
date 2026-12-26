@@ -1,6 +1,8 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import RelayChatPage from "@/components/relay/RelayChatPage.vue";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 import MarkdownRenderer from "@/js/MarkdownRenderer.js";
 import * as TranslationService from "@/js/TranslationService.js";
 import { resetMessageTranslationCacheDbHandle } from "@/js/translation/messageTranslationCache.js";
@@ -1819,6 +1821,41 @@ describe("RelayChatPage.vue", () => {
                 expect(stored["id-old"]?.[`${HUB_HASH}/lobby`]).toBe("secret draft");
                 expect(stored["id-new"]).toBeUndefined();
                 useConfigStore().config = {};
+            });
+
+            it("clears hubs and room state after an identity switch", async () => {
+                const wrapper = mountPage();
+                await openRoom(wrapper);
+                expect(wrapper.vm.messages.length).toBeGreaterThan(0);
+                axiosMock.get.mockImplementation((url) => {
+                    if (url === "/api/v1/rrc/hubs") {
+                        return Promise.resolve({
+                            data: {
+                                hubs: [
+                                    makeHub({
+                                        hub_hash: "ff".repeat(16),
+                                        name: "Identity B Hub",
+                                    }),
+                                ],
+                            },
+                        });
+                    }
+                    if (url === "/api/v1/rrc/servers") {
+                        return Promise.resolve({ data: { hubs: [] } });
+                    }
+                    if (url === "/api/v1/announces") {
+                        return Promise.resolve({ data: { announces: [] } });
+                    }
+                    return Promise.resolve({ data: {} });
+                });
+
+                GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+                expect(wrapper.vm.messages).toEqual([]);
+                expect(wrapper.vm.selectedRoom).toBeNull();
+                await flushPromises();
+                await vi.waitFor(() => expect(wrapper.vm.hubs).toHaveLength(1));
+                expect(wrapper.vm.hubs[0].name).toBe("Identity B Hub");
+                expect(wrapper.text()).not.toContain("Test Hub");
             });
         });
 

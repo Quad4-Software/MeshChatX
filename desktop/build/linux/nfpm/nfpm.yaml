@@ -12,7 +12,7 @@ maintainer: "Quad4 <quad4@proton.me>"
 description: "A simple mesh network communications app powered by the Reticulum Network Stack"
 vendor: "Quad4"
 homepage: "https://github.com/Quad4-Software/MeshChatX"
-license: "GPL-3.0-or-later"
+license: "0BSD AND MIT"
 release: "1"
 
 contents:

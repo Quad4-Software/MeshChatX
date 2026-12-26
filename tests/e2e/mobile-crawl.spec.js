@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test } = require("@playwright/test");
 const { execFileSync, execSync } = require("child_process");
 const path = require("path");
 
@@ -25,6 +25,5 @@ test.describe("Mobile crawl (adb)", () => {
             stdio: "inherit",
             timeout: 290000,
         });
-        expect(true).toBeTruthy();
     });
 });

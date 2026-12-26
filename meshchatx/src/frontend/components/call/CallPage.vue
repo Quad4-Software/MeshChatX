@@ -142,16 +142,15 @@ import { useNetworkStore } from "../../js/stores/networkStore";
 import { useConfigStore } from "../../js/stores/configStore";
 import GlobalEmitter from "../../js/GlobalEmitter";
 import { markMissedCallsViewed } from "./callMissed.js";
-import { apiPath, EMITTER_EVENTS } from "../../js/constants";
-import * as announcesApi from "../../js/api/announces.js";
+import { EMITTER_EVENTS } from "../../js/constants";
 import Utils from "../../js/Utils";
-import SearchInput from "../SearchInput.vue";
-import Toggle from "../forms/Toggle.vue";
-import ToastUtils from "../../js/ToastUtils";
-import DialogUtils from "../../js/DialogUtils";
 import { useCallAudioDevices } from "../../js/call/useCallAudioDevices.js";
 import { useCallWebAudio } from "./useCallWebAudio.js";
 import { useCallMediaLibrary } from "./useCallMediaLibrary.js";
+import { useCallPageDirectory } from "./useCallPageDirectory.js";
+import { useCallPagePolling } from "./useCallPagePolling.js";
+import { useCallPageSession } from "./useCallPageSession.js";
+import { useCallPageStatus } from "./useCallPageStatus.js";
 import {
     capturePeakLevel,
     extractInt16Samples,
@@ -187,7 +186,7 @@ import CallLxstDisabledState from "./CallLxstDisabledState.vue";
 import CallRingtoneTab from "./CallRingtoneTab.vue";
 import CallRecordingsTab from "./CallRecordingsTab.vue";
 import CallPageFrame from "./CallPageFrame.vue";
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, getCurrentInstance } from "vue";
+import { ref, computed, watch, onMounted, onBeforeUnmount, getCurrentInstance } from "vue";
 
 import { useTranslateUi } from "../../js/localeLoader.js";
 import { useRouter, useRoute } from "vue-router";
@@ -229,11 +228,15 @@ const {
     refreshAudioDevices,
 } = useCallAudioDevices();
 
-let statusInterval = null;
-let historyInterval = null;
+const callPageCtx = {
+    historyInterval: null,
+    statusInterval: null,
+    callDataGeneration: 0,
+    callDialGeneration: 0,
+    statusRequest: 0,
+    appliedStatus: 0,
+};
 let _liveTransportReadyWatch = null;
-let callDataGeneration = 0;
-let callDialGeneration = 0;
 
 const playingRingtoneId = ref(null);
 
@@ -346,76 +349,109 @@ const webAudioBridgeEnabled = computed(() => {
     return Boolean(webAudioBridgeRequired.value || config.value?.telephone_web_audio_enabled);
 });
 
-function startHistoryPollInterval() {
-    if (historyInterval) {
-        clearInterval(historyInterval);
-        historyInterval = null;
-    }
-    const historyMs = callNeedsFastPolling.value ? 10000 : 30000;
-    historyInterval = setInterval(() => {
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-            return;
-        }
-        getHistory();
-        getVoicemails();
-        getRecordings();
-        getContacts();
-        getDiscovery();
-    }, historyMs);
-}
+Object.assign(callPageCtx, {
+    t,
+    config,
+    activeCall,
+    audioProfiles,
+    selectedAudioProfileId,
+    callModes,
+    selectedCallModeId,
+    localPttActive,
+    pttKeyHeld,
+    destinationHash,
+    callHistory,
+    callHistorySearch,
+    callHistoryLimit,
+    callHistoryOffset,
+    hasMoreCallHistory,
+    isCallEnded,
+    wasDeclined,
+    wasVoicemail,
+    lastCall,
+    endedTimeout,
+    activeTab,
+    unreadVoicemailsCount,
+    searchDebounceTimers,
+    discoverySearch,
+    discoveryAnnounces,
+    totalDiscoveryCount,
+    discoveryLimit,
+    discoveryOffset,
+    hasMoreDiscovery,
+    contacts,
+    isContactModalOpen,
+    editingContact,
+    contactForm,
+    selectedSuggestionIndex,
+    isCallInputFocused,
+    isMicMuting,
+    isSpeakerMuting,
+    localMicMuted,
+    localSpeakerMuted,
+    initiationStatus,
+    initiationTargetHash,
+    initiationTargetName,
+    resolveRoute,
+    resolveRouter,
+    isEditableEventTarget,
+    markMissedCallsViewed,
+});
 
-function startStatusPollInterval() {
-    if (statusInterval) {
-        clearInterval(statusInterval);
-        statusInterval = null;
-    }
-    const statusMs = callNeedsFastPolling.value ? 1000 : useNetworkStore().liveTransportReady ? 15000 : 5000;
-    statusInterval = setInterval(() => {
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-            return;
-        }
-        getStatus();
-        getVoicemailStatus();
-        getRingtoneStatus();
-    }, statusMs);
-}
-function onWebsocketReconnected() {
-    getStatus();
-    getHistory();
-    getVoicemails();
-    getVoicemailStatus();
-}
-async function getConfig() {
-    try {
-        const response = await window.api.get(apiPath("/config"));
-        config.value = response.data.config;
-    } catch (e) {
-        console.log(e);
-    }
-}
-function onIdentitySwitched() {
-    // Config, contacts, and call history are per-identity. The
-    // mount-time copies belong to the previous identity.
-    callDataGeneration += 1;
-    activeCall.value = null;
-    initiationStatus.value = null;
-    getStatus();
-    getConfig();
-    getContacts();
-    getHistory();
-    getVoicemails();
-}
-async function updateConfig(updates) {
-    try {
-        const response = await window.api.patch(apiPath("/config"), updates);
-        if (response.data?.config) {
-            config.value = response.data.config;
-        }
-        ToastUtils.success(t("call.settings_saved"));
-    } catch {
-        ToastUtils.error(t("call.failed_to_save_settings"));
-    }
-}
+const {
+    addContactFromHistory,
+    openMessageFromHistory,
+    getHistory,
+    loadMoreCallHistory,
+    debounceSearch,
+    onCallHistorySearchInput,
+    getDiscovery,
+    loadMoreDiscovery,
+    onDiscoverySearchInput,
+    clearHistory,
+    blockIdentity,
+    handleCallInputUp,
+    handleCallInputDown,
+    handleCallInputEnter,
+    selectSuggestion,
+    onCallInputBlur,
+    newCallSuggestions,
+} = useCallPageDirectory(callPageCtx);
+Object.assign(callPageCtx, {
+    addContactFromHistory,
+    openMessageFromHistory,
+    getHistory,
+    loadMoreCallHistory,
+    debounceSearch,
+    onCallHistorySearchInput,
+    getDiscovery,
+    loadMoreDiscovery,
+    onDiscoverySearchInput,
+    clearHistory,
+    blockIdentity,
+});
+
+const {
+    getConfig,
+    onIdentitySwitched,
+    updateConfig,
+    getAudioProfiles,
+    getCallModes,
+    getStatus,
+    toggleDoNotDisturb,
+    toggleAllowCallsFromContactsOnly,
+    toggleTelephoneAnnounceEnabled,
+    toggleCallRecording,
+    abandonPendingStatus,
+} = useCallPageStatus(callPageCtx);
+Object.assign(callPageCtx, {
+    getConfig,
+    onIdentitySwitched,
+    updateConfig,
+    getAudioProfiles,
+    getCallModes,
+    getStatus,
+});
 
 const {
     callAudioVisualizer,
@@ -478,369 +514,24 @@ const {
     refreshAudioDevices,
 });
 
-async function getAudioProfiles() {
-    try {
-        const response = await window.api.get(apiPath("/telephone/audio-profiles"));
-        const profiles = Array.isArray(response.data.audio_profiles) ? response.data.audio_profiles : [];
-        audioProfiles.value = profiles.filter((p) => p && p.available !== false);
-        selectedAudioProfileId.value = response.data.default_audio_profile_id;
-        if (response.data.codec2_available === false) {
-            const hadCodec2 = profiles.some((p) => p && p.unavailable_reason === "codec2");
-            if (hadCodec2) {
-                ToastUtils.warning(t("call.codec2_unavailable"));
-            }
-        }
-    } catch (e) {
-        console.log(e);
-    }
-}
-async function getCallModes() {
-    try {
-        const response = await window.api.get(apiPath("/telephone/call-modes"));
-        const modes = Array.isArray(response.data.call_modes) ? response.data.call_modes : [];
-        callModes.value = modes;
-        if (response.data.default_call_mode_id != null) {
-            selectedCallModeId.value = response.data.default_call_mode_id;
-        }
-    } catch (e) {
-        console.log(e);
-    }
-}
-let statusRequest = 0;
-let appliedStatus = 0;
-
-async function getStatus() {
-    const request = ++statusRequest;
-    try {
-        const response = await window.api.get(apiPath("/telephone/status"));
-        if (request <= appliedStatus) return;
-        appliedStatus = request;
-        const oldCall = activeCall.value;
-        const newCall = response.data.active_call;
-
-        // Sync local mute / PTT / mode state from backend
-        if (newCall) {
-            if (!oldCall || newCall.hash !== oldCall.hash) {
-                localMicMuted.value = Boolean(newCall.is_mic_muted);
-                localSpeakerMuted.value = Boolean(newCall.is_speaker_muted);
-                localPttActive.value = Boolean(newCall.is_ptt_active);
-            } else if (!isMicMuting.value) {
-                localMicMuted.value = Boolean(
-                    newCall.is_mic_muted ?? response.data.is_mic_muted ?? localMicMuted.value
-                );
-                localSpeakerMuted.value = Boolean(
-                    newCall.is_speaker_muted ?? response.data.is_speaker_muted ?? localSpeakerMuted.value
-                );
-                if (!pttKeyHeld.value) {
-                    localPttActive.value = Boolean(newCall.is_ptt_active);
-                }
-            }
-            if (newCall.call_mode_id != null) {
-                selectedCallModeId.value = newCall.call_mode_id;
-            }
-        } else {
-            localPttActive.value = false;
-            pttKeyHeld.value = false;
-        }
-
-        activeCall.value = newCall;
-        initiationStatus.value = response.data.initiation_status;
-        initiationTargetHash.value = response.data.initiation_target_hash;
-        initiationTargetName.value = response.data.initiation_target_name;
-
-        if (activeCall.value?.is_voicemail) {
-            wasVoicemail.value = true;
-        }
-
-        if (response.data.voicemail) {
-            unreadVoicemailsCount.value = response.data.voicemail.unread_count;
-        }
-
-        hydrateContactVisuals();
-
-        // If call just ended, refresh history and show ended state
-        if (oldCall != null && activeCall.value == null) {
-            getHistory();
-            getVoicemails();
-            lastCall.value = oldCall;
-            isCallEnded.value = true;
-
-            if (endedTimeout.value) clearTimeout(endedTimeout.value);
-            endedTimeout.value = setTimeout(() => {
-                endedTimeout.value = null;
-                isCallEnded.value = false;
-                lastCall.value = null;
-
-                // Close window if we are in a popout
-                if (resolveRoute().meta.isPopout) {
-                    window.close();
-                }
-            }, 5000);
-        } else if (activeCall.value != null) {
-            // if a new call starts, clear ended state
-            isCallEnded.value = false;
-            wasDeclined.value = false;
-            wasVoicemail.value = false;
-            lastCall.value = null;
-            if (endedTimeout.value) clearTimeout(endedTimeout.value);
-            endedTimeout.value = null;
-        } else if (!endedTimeout.value) {
-            // If no call and no ended state timeout active, ensure everything is reset
-            isCallEnded.value = false;
-            wasDeclined.value = false;
-            wasVoicemail.value = false;
-            lastCall.value = null;
-        }
-        if (response.data.web_audio) {
-            await ensureWebAudio(response.data.web_audio);
-        } else if (oldCall && !newCall) {
-            stopWebAudio();
-        }
-    } catch (e) {
-        console.log(e);
-    }
-}
-async function addContactFromHistory(entry) {
-    editingContact.value = null;
-    contactForm.value = {
-        name: entry.remote_identity_name || "",
-        remote_identity_hash: entry.remote_identity_hash || "",
-        lxmf_address: entry.remote_destination_hash || "",
-        lxst_address: entry.remote_telephony_hash || "",
-        preferred_ringtone_id: null,
-    };
-    isContactModalOpen.value = true;
-}
-function openMessageFromHistory(entry) {
-    const hash = entry.remote_destination_hash || entry.remote_identity_hash;
-    if (!hash) return;
-    resolveRouter().push({ name: "messages", params: { destinationHash: hash } });
-}
-async function getHistory(loadMore = false) {
-    const generation = callDataGeneration;
-    try {
-        if (!loadMore) {
-            callHistoryOffset.value = 0;
-        }
-
-        const response = await window.api.get(
-            apiPath(
-                `/telephone/history?limit=${callHistoryLimit.value}&offset=${callHistoryOffset.value}${
-                    callHistorySearch.value ? `&search=${encodeURIComponent(callHistorySearch.value)}` : ""
-                }`
-            )
-        );
-
-        if (generation !== callDataGeneration) {
-            return;
-        }
-
-        const newItems = response.data.call_history || [];
-        if (loadMore) {
-            callHistory.value = [...callHistory.value, ...newItems];
-        } else {
-            callHistory.value = newItems;
-        }
-
-        hasMoreCallHistory.value = newItems.length === callHistoryLimit.value;
-        hydrateContactVisuals();
-    } catch (e) {
-        console.log(e);
-    }
-}
-async function loadMoreCallHistory() {
-    callHistoryOffset.value += callHistoryLimit.value;
-    await getHistory(true);
-}
-// Each search box gets its own timer so typing in one input cannot
-// cancel another input's pending search.
-function debounceSearch(key, fn, delayMs) {
-    clearTimeout(searchDebounceTimers.value[key]);
-    searchDebounceTimers.value[key] = setTimeout(() => {
-        delete searchDebounceTimers.value[key];
-        fn();
-    }, delayMs);
-}
-function onCallHistorySearchInput() {
-    debounceSearch("callHistory", () => getHistory(), 500);
-}
-async function getDiscovery(loadMore = false) {
-    try {
-        if (!loadMore) {
-            discoveryOffset.value = 0;
-            hasMoreDiscovery.value = true;
-        }
-
-        const response = await announcesApi.listAnnounces({
-            params: {
-                aspect: "lxst.telephony",
-                limit: discoveryLimit.value,
-                offset: discoveryOffset.value,
-                search: discoverySearch.value,
-            },
-        });
-
-        const newItems = response.data.announces || [];
-        totalDiscoveryCount.value = response.data.total_count || 0;
-        if (loadMore) {
-            discoveryAnnounces.value = [...discoveryAnnounces.value, ...newItems];
-        } else {
-            discoveryAnnounces.value = newItems;
-        }
-
-        hasMoreDiscovery.value = newItems.length === discoveryLimit.value;
-    } catch (e) {
-        console.log(e);
-    }
-}
-async function loadMoreDiscovery() {
-    discoveryOffset.value += discoveryLimit.value;
-    await getDiscovery(true);
-}
-function onDiscoverySearchInput() {
-    debounceSearch("discovery", () => getDiscovery(), 500);
-}
-async function toggleDoNotDisturb(value) {
-    try {
-        await window.api.patch(apiPath("/config"), {
-            do_not_disturb_enabled: value,
-        });
-        if (config.value) {
-            config.value.do_not_disturb_enabled = value;
-        }
-        ToastUtils.success(value ? "Do Not Disturb enabled" : "Do Not Disturb disabled");
-    } catch {
-        ToastUtils.error(t("call.failed_to_update_dnd"));
-    }
-}
-async function toggleAllowCallsFromContactsOnly(value) {
-    try {
-        await window.api.patch(apiPath("/config"), {
-            telephone_allow_calls_from_contacts_only: value,
-        });
-        if (config.value) {
-            config.value.telephone_allow_calls_from_contacts_only = value;
-        }
-        ToastUtils.success(value ? "Calls limited to contacts" : "Calls allowed from everyone");
-    } catch {
-        ToastUtils.error(t("call.failed_to_update_call_settings"));
-    }
-}
-async function toggleTelephoneAnnounceEnabled(value) {
-    try {
-        await window.api.patch(apiPath("/config"), {
-            telephone_announce_enabled: value,
-        });
-        if (config.value) {
-            config.value.telephone_announce_enabled = value;
-        }
-        ToastUtils.success(value ? "Telephone announces enabled" : "Telephone announces disabled");
-    } catch {
-        ToastUtils.error(t("call.failed_to_update_call_settings"));
-    }
-}
-async function toggleCallRecording(value) {
-    try {
-        await window.api.patch(apiPath("/config"), {
-            call_recording_enabled: value,
-        });
-        if (config.value) {
-            config.value.call_recording_enabled = value;
-        }
-        ToastUtils.success(value ? t("call.recording_enabled") : t("call.recording_disabled"));
-    } catch {
-        ToastUtils.error(t("call.failed_to_update_recording_status"));
-    }
-}
-async function clearHistory() {
-    if (!(await DialogUtils.confirm(t("common.delete_confirm")))) return;
-    try {
-        await window.api.delete(apiPath("/telephone/history"));
-        callHistory.value = [];
-        await markMissedCallsViewed();
-        ToastUtils.success(t("call.call_history_cleared"));
-    } catch (e) {
-        console.error(e);
-        ToastUtils.error(t("call.failed_to_clear_call_history"));
-    }
-}
-async function blockIdentity(hash) {
-    if (!(await DialogUtils.confirm(t("call.banish_identity_confirm")))) return;
-    try {
-        await window.api.post(apiPath("/blocked-destinations"), {
-            destination_hash: hash,
-        });
-        ToastUtils.success(t("call.identity_banished"));
-        getHistory();
-    } catch {
-        ToastUtils.error(t("call.failed_to_banish_identity"));
-    }
-}
-async function call(identityHash) {
-    if (!identityHash) {
-        ToastUtils.error(t("call.enter_identity_hash_to_call_error"));
-        return;
-    }
-
-    let hashToCall = identityHash.trim();
-    // Accept lxmf:// URIs or pasted text, and RNS truncated hashes are 32 hex chars
-    const hexMatch = hashToCall.match(/[0-9a-fA-F]{32,64}/);
-    if (hexMatch) {
-        hashToCall = hexMatch[0].slice(0, 32);
-    }
-    hashToCall = hashToCall.toLowerCase();
-
-    // Try to resolve name from contacts
-    const contact = contacts.value.find((c) => c.name.toLowerCase() === hashToCall.toLowerCase());
-    if (contact) {
-        hashToCall =
-            contact.remote_identity_hash ||
-            contact.remote_telephony_hash ||
-            contact.lxst_address ||
-            contact.lxmf_address;
-    }
-
-    // Provide immediate feedback
-    destinationHash.value = hashToCall;
-    const targetContact = contacts.value.find(
-        (c) =>
-            c.remote_identity_hash === hashToCall ||
-            c.lxmf_address === hashToCall ||
-            c.lxst_address === hashToCall ||
-            c.remote_telephony_hash === hashToCall
-    );
-    initiationTargetHash.value = hashToCall;
-    initiationTargetName.value = targetContact ? targetContact.name : null;
-    activeTab.value = "phone";
-    initiationStatus.value = "Initiating...";
-    isCallEnded.value = false;
-    wasDeclined.value = false;
-
-    const dialGeneration = ++callDialGeneration;
-    try {
-        if (webAudioBridgeEnabled.value) {
-            await requestAudioPermission();
-            if (dialGeneration !== callDialGeneration) {
-                initiationStatus.value = null;
-                return;
-            }
-        }
-        if (dialGeneration !== callDialGeneration) {
-            initiationStatus.value = null;
-            return;
-        }
-        await window.api.post(apiPath(`/telephone/call/${hashToCall}`));
-        if (dialGeneration !== callDialGeneration) {
-            return;
-        }
-    } catch (e) {
-        if (dialGeneration !== callDialGeneration) {
-            return;
-        }
-        initiationStatus.value = null;
-        ToastUtils.error(e.response?.data?.message || t("call.failed_to_initiate_call"));
-    }
-}
+const {
+    call,
+    answerCall,
+    hangupCall,
+    sendToVoicemail,
+    switchAudioProfile,
+    switchCallMode,
+    onPttKeyDown,
+    onPttKeyUp,
+    onPttWindowBlur,
+    setPttActive,
+    toggleMicrophone,
+    toggleSpeaker,
+} = useCallPageSession(callPageCtx);
+Object.assign(callPageCtx, {
+    call,
+    setPttActive,
+});
 
 const {
     getVoicemailStatus,
@@ -922,204 +613,8 @@ const {
     callHistory,
     activeCall,
     lastCall,
-    getCallDataGeneration: () => callDataGeneration,
+    getCallDataGeneration: () => callPageCtx.callDataGeneration,
 });
-
-function handleCallInputUp() {
-    if (newCallSuggestions.value.length > 0) {
-        if (selectedSuggestionIndex.value > 0) {
-            selectedSuggestionIndex.value--;
-        } else {
-            selectedSuggestionIndex.value = newCallSuggestions.value.length - 1;
-        }
-    }
-}
-function handleCallInputDown() {
-    if (newCallSuggestions.value.length > 0) {
-        if (selectedSuggestionIndex.value < newCallSuggestions.value.length - 1) {
-            selectedSuggestionIndex.value++;
-        } else {
-            selectedSuggestionIndex.value = 0;
-        }
-    }
-}
-function handleCallInputEnter() {
-    if (selectedSuggestionIndex.value >= 0 && selectedSuggestionIndex.value < newCallSuggestions.value.length) {
-        const suggestion = newCallSuggestions.value[selectedSuggestionIndex.value];
-        selectSuggestion(suggestion);
-    } else {
-        call(destinationHash.value);
-    }
-}
-function selectSuggestion(suggestion) {
-    destinationHash.value = suggestion.hash;
-    isCallInputFocused.value = false;
-    selectedSuggestionIndex.value = -1;
-    call(destinationHash.value);
-}
-function onCallInputBlur() {
-    // Delay blur to allow mousedown on suggestions
-    setTimeout(() => {
-        isCallInputFocused.value = false;
-        selectedSuggestionIndex.value = -1;
-    }, 200);
-}
-async function answerCall() {
-    try {
-        if (webAudioBridgeEnabled.value) {
-            await requestAudioPermission();
-        }
-        await window.api.post(apiPath("/telephone/answer"));
-    } catch {
-        ToastUtils.error(t("call.failed_to_answer_call"));
-    }
-}
-async function hangupCall() {
-    callDialGeneration += 1;
-    initiationStatus.value = null;
-    try {
-        if (activeCall.value && activeCall.value.is_incoming && activeCall.value.status === 4) {
-            wasDeclined.value = true;
-        }
-        await window.api.post(apiPath("/telephone/hangup"));
-    } catch {
-        ToastUtils.error(t("call.failed_to_hangup_call"));
-    }
-}
-async function sendToVoicemail() {
-    try {
-        await window.api.post(apiPath("/telephone/send-to-voicemail"));
-        ToastUtils.success(t("call.call_sent_to_voicemail"));
-    } catch {
-        ToastUtils.error(t("call.failed_to_send_to_voicemail"));
-    }
-}
-async function switchAudioProfile(audioProfileId) {
-    try {
-        const response = await window.api.post(apiPath(`/telephone/switch-audio-profile/${audioProfileId}`));
-        const resolved = response.data?.profile_id;
-        if (resolved != null) {
-            selectedAudioProfileId.value = resolved;
-        }
-        if (response.data?.remapped) {
-            ToastUtils.warning(t("call.codec2_profile_remapped"));
-        }
-    } catch {
-        ToastUtils.error(t("call.failed_to_switch_audio_profile"));
-    }
-}
-async function switchCallMode(modeId) {
-    try {
-        const response = await window.api.post(apiPath(`/telephone/switch-call-mode/${modeId}`));
-        const resolved = response.data?.mode_id;
-        if (resolved != null) {
-            selectedCallModeId.value = resolved;
-        }
-        localPttActive.value = Boolean(response.data?.is_ptt_active);
-        if (activeCall.value) {
-            activeCall.value.call_mode_id = resolved;
-            activeCall.value.is_half_duplex = Boolean(response.data?.is_half_duplex);
-            activeCall.value.is_ptt_active = localPttActive.value;
-        }
-        if (config.value) {
-            config.value.telephone_call_mode_id = resolved;
-        }
-    } catch {
-        ToastUtils.error(t("call.failed_to_switch_call_mode"));
-    }
-}
-function onPttKeyDown(event) {
-    if (event.code !== "Space" && event.key !== " ") return;
-    if (event.repeat) return;
-    if (isEditableEventTarget(event.target)) return;
-    if (!isHalfDuplexCall.value) return;
-    event.preventDefault();
-    pttKeyHeld.value = true;
-    setPttActive(true);
-}
-function onPttKeyUp(event) {
-    if (event.code !== "Space" && event.key !== " ") return;
-    if (!pttKeyHeld.value && !localPttActive.value) return;
-    event.preventDefault();
-    pttKeyHeld.value = false;
-    setPttActive(false);
-}
-function onPttWindowBlur() {
-    pttKeyHeld.value = false;
-    if (localPttActive.value) {
-        setPttActive(false);
-    }
-}
-async function setPttActive(active) {
-    if (!isHalfDuplexCall.value && active) {
-        return;
-    }
-    const wantActive = Boolean(active);
-    if (localPttActive.value === wantActive) {
-        return;
-    }
-    localPttActive.value = wantActive;
-    if (activeCall.value) {
-        activeCall.value.is_ptt_active = wantActive;
-    }
-    try {
-        await window.api.post(apiPath("/telephone/ptt"), { active: wantActive });
-    } catch {
-        localPttActive.value = !wantActive;
-        if (activeCall.value) {
-            activeCall.value.is_ptt_active = !wantActive;
-        }
-        if (wantActive) {
-            ToastUtils.error(t("call.failed_to_set_ptt"));
-        }
-    }
-}
-async function toggleMicrophone() {
-    try {
-        const isCurrentlyMuted = localMicMuted.value;
-        isMicMuting.value = true;
-
-        // Optimistic update
-        localMicMuted.value = !isCurrentlyMuted;
-        if (activeCall.value) {
-            activeCall.value.is_mic_muted = localMicMuted.value;
-        }
-
-        const endpoint = isCurrentlyMuted ? apiPath("/telephone/unmute-transmit") : apiPath("/telephone/mute-transmit");
-        await window.api.post(endpoint);
-        setTimeout(() => {
-            isMicMuting.value = false;
-        }, 500);
-    } catch {
-        // Revert on error
-        localMicMuted.value = !localMicMuted.value;
-        ToastUtils.error(t("call.failed_to_toggle_microphone"));
-        isMicMuting.value = false;
-    }
-}
-async function toggleSpeaker() {
-    try {
-        const isCurrentlyMuted = localSpeakerMuted.value;
-        isSpeakerMuting.value = true;
-
-        // Optimistic update
-        localSpeakerMuted.value = !isCurrentlyMuted;
-        if (activeCall.value) {
-            activeCall.value.is_speaker_muted = localSpeakerMuted.value;
-        }
-
-        const endpoint = isCurrentlyMuted ? apiPath("/telephone/unmute-receive") : apiPath("/telephone/mute-receive");
-        await window.api.post(endpoint);
-        setTimeout(() => {
-            isSpeakerMuting.value = false;
-        }, 500);
-    } catch {
-        // Revert on error
-        localSpeakerMuted.value = !localSpeakerMuted.value;
-        ToastUtils.error(t("call.failed_to_toggle_speaker"));
-        isSpeakerMuting.value = false;
-    }
-}
 
 const showWebAudioDeviceSelector = computed(() => {
     // Android routes call audio through the native mic/speaker, not a
@@ -1140,6 +635,25 @@ const callNeedsFastPolling = computed(() => {
     // initiationStatus covers outgoing setup before active_call exists.
     return Boolean(activeCall.value || initiationStatus.value);
 });
+
+Object.assign(callPageCtx, {
+    getVoicemailStatus,
+    getRingtoneStatus,
+    getVoicemails,
+    getRecordings,
+    getContacts,
+    hydrateContactVisuals,
+    ensureWebAudio,
+    stopWebAudio,
+    requestAudioPermission,
+    callNeedsFastPolling,
+    isHalfDuplexCall,
+    webAudioBridgeEnabled,
+});
+
+const { startHistoryPollInterval, startStatusPollInterval, onWebsocketReconnected, stopPollIntervals } =
+    useCallPagePolling(callPageCtx);
+
 const elapsedTime = computed(() => {
     void forceUpdateTick.value;
 
@@ -1157,53 +671,6 @@ const callDuration = computed(() => {
     }
     const duration = Math.floor(Date.now() / 1000 - lastCall.value.call_start_time);
     return Utils.formatMinutesSeconds(duration);
-});
-const newCallSuggestions = computed(() => {
-    if (!isCallInputFocused.value) return [];
-
-    const search = destinationHash.value.toLowerCase().trim();
-    const suggestions = [];
-    const seenHashes = new Set();
-
-    // 1. Check contacts
-    contacts.value.forEach((c) => {
-        if (!seenHashes.has(c.remote_identity_hash)) {
-            if (
-                !search ||
-                c.name.toLowerCase().includes(search) ||
-                c.remote_identity_hash.toLowerCase().includes(search)
-            ) {
-                suggestions.push({
-                    name: c.name,
-                    hash: c.remote_telephony_hash || c.remote_destination_hash || c.remote_identity_hash,
-                    type: "contact",
-                    icon: "account",
-                });
-                seenHashes.add(c.remote_identity_hash);
-            }
-        }
-    });
-
-    // 2. Check call history
-    callHistory.value.forEach((h) => {
-        if (!seenHashes.has(h.remote_identity_hash)) {
-            if (
-                !search ||
-                (h.remote_identity_name && h.remote_identity_name.toLowerCase().includes(search)) ||
-                h.remote_identity_hash.toLowerCase().includes(search)
-            ) {
-                suggestions.push({
-                    name: h.remote_identity_name || h.remote_identity_hash.substring(0, 8),
-                    hash: h.remote_telephony_hash || h.remote_destination_hash || h.remote_identity_hash,
-                    type: "history",
-                    icon: "history",
-                });
-                seenHashes.add(h.remote_identity_hash);
-            }
-        }
-    });
-
-    return suggestions.slice(0, 8);
 });
 
 watch(destinationHash, () => {
@@ -1273,7 +740,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-    appliedStatus = statusRequest;
+    abandonPendingStatus();
     GlobalEmitter.off(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, getHistory);
     GlobalEmitter.off(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, getVoicemails);
     GlobalEmitter.off(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED, getStatus);
@@ -1284,8 +751,7 @@ onBeforeUnmount(() => {
         _liveTransportReadyWatch = null;
     }
 
-    if (statusInterval) clearInterval(statusInterval);
-    if (historyInterval) clearInterval(historyInterval);
+    stopPollIntervals();
     if (elapsedTimeInterval.value) clearInterval(elapsedTimeInterval.value);
     if (endedTimeout.value) clearTimeout(endedTimeout.value);
     for (const timer of Object.values(searchDebounceTimers.value)) {

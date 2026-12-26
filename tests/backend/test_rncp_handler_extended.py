@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: 0BSD
 
 import os
-import shutil
 from unittest.mock import MagicMock, patch
 
 import pytest
+import RNS
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
@@ -349,6 +349,36 @@ def test_setup_defaults_jail_when_fetch_enabled(
     assert rncp_handler.fetch_jail.endswith("rncp_shared")
 
 
+@patch("meshchatx.src.backend.rncp_handler.RNS.Identity")
+@patch("meshchatx.src.backend.rncp_handler.RNS.Destination")
+@patch("meshchatx.src.backend.rncp_handler.RNS.Reticulum")
+def test_setup_receive_destination_rejects_fetch_jail_outside_share(
+    mock_rns_reticulum,
+    mock_dest_class,
+    mock_identity_class,
+    rncp_handler,
+):
+    mock_rns_reticulum.identitypath = "/tmp/rns/identities"
+    mock_identity_class.from_file.return_value = MagicMock()
+    mock_dest_obj = MagicMock()
+    mock_dest_obj.hash = b"\x05" * 16
+    mock_dest_class.return_value = mock_dest_obj
+
+    with patch("os.path.isfile", return_value=True):
+        with pytest.raises(PermissionError, match="RNCP share"):
+            rncp_handler.setup_receive_destination(
+                allowed_hashes=["ab" * 16],
+                fetch_allowed=True,
+                fetch_jail="/",
+            )
+        with pytest.raises(PermissionError, match="RNCP share"):
+            rncp_handler.setup_receive_destination(
+                allowed_hashes=["ab" * 16],
+                fetch_allowed=True,
+                fetch_jail=rncp_handler.storage_dir,
+            )
+
+
 def test_default_fetch_save_dir_under_storage(rncp_handler, tmp_path):
     path = rncp_handler._default_fetch_save_dir()
     assert path.endswith(os.path.join("rncp", "downloads"))
@@ -363,39 +393,54 @@ def test_cancel_transfer_marks_active(rncp_handler):
     assert rncp_handler._is_cancelled("abc")
 
 
-def test_fetch_resource_concluded_sets_resolved_on_save_error(rncp_handler, tmp_path):
+@pytest.mark.asyncio
+async def test_fetch_file_save_error_resolves_and_raises(rncp_handler, tmp_path):
     """Save failures must resolve the waiter instead of hanging forever."""
-    import RNS
+    dest = b"\x44" * 16
+    link = MagicMock()
+    link.status = 1
+    concluded = {}
+    save_dir = os.path.join(rncp_handler.storage_dir, "rncp", "downloads")
 
-    resource_resolved = {"value": False}
-    resource_status = {"value": "unrequested"}
-    save_error = {"value": None}
-    effective_save_path = str(tmp_path / "readonly")
-    os.makedirs(effective_save_path, exist_ok=True)
-    os.chmod(effective_save_path, 0o500)
+    def capture_concluded(callback):
+        concluded["cb"] = callback
 
-    resource = MagicMock()
-    resource.status = RNS.Resource.COMPLETE
-    resource.metadata = {"name": b"file.txt"}
-    tmpdata = tmp_path / "tmpdata"
-    tmpdata.write_text("x")
-    resource.data.name = str(tmpdata)
+    def request(_path, data=None, response_callback=None, failed_callback=None):
+        receipt = MagicMock()
+        receipt.response = b"ok"
+        response_callback(receipt)
+        resource = MagicMock()
+        resource.status = RNS.Resource.COMPLETE
+        resource.metadata = {"name": b"file.txt"}
+        resource.data.name = str(tmp_path / "missing-fetch-payload")
+        concluded["cb"](resource)
 
-    try:
-        filename = os.path.basename(resource.metadata["name"].decode("utf-8"))
-        saved_filename = os.path.join(effective_save_path, filename)
-        shutil.move(resource.data.name, saved_filename)
-        resource_status["value"] = "completed"
-    except Exception as e:
-        resource_status["value"] = "error"
-        save_error["value"] = str(e)
-    finally:
-        resource_resolved["value"] = True
+    link.set_resource_concluded_callback.side_effect = capture_concluded
+    link.request.side_effect = request
 
-    assert resource_resolved["value"] is True
-    assert resource_status["value"] == "error"
-    assert save_error["value"]
-    os.chmod(effective_save_path, 0o700)
+    with (
+        patch("meshchatx.src.backend.rncp_handler.RNS.Transport") as transport,
+        patch("meshchatx.src.backend.rncp_handler.RNS.Identity") as identity,
+        patch("meshchatx.src.backend.rncp_handler.RNS.Destination"),
+        patch("meshchatx.src.backend.rncp_handler.RNS.Link", return_value=link),
+        patch("meshchatx.src.backend.rncp_handler.RNS.Link.ACTIVE", 1),
+        patch(
+            "meshchatx.src.backend.rncp_handler.link_establishment_window",
+            return_value=1.0,
+        ),
+    ):
+        transport.has_path.return_value = True
+        identity.recall.return_value = MagicMock()
+        with pytest.raises(Exception, match="Transfer failed: error:"):
+            await rncp_handler.fetch_file(
+                dest,
+                "file.txt",
+                timeout=0.1,
+                save_path=save_dir,
+            )
+
+    link.teardown.assert_called()
+    assert not os.path.exists(os.path.join(save_dir, "file.txt"))
 
 
 _TRAVERSAL_PATHS = (

@@ -193,13 +193,14 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, onBeforeUnmount, onMounted } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
 import ToastUtils from "../../js/ToastUtils";
 import DownloadUtils from "../../js/DownloadUtils";
 import DialogUtils from "../../js/DialogUtils";
-import { apiPath } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import { useTranslateUi } from "../../js/localeLoader.js";
 
 function newEntryId() {
@@ -218,10 +219,31 @@ const blocklist = ref({
     entries: [],
 });
 const isSaving = ref(false);
+let isUnmounted = false;
+let loadSeq = 0;
 
 onMounted(async () => {
+    isUnmounted = false;
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     await reload();
 });
+
+onBeforeUnmount(() => {
+    isUnmounted = true;
+    loadSeq += 1;
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+});
+
+function onIdentitySwitched() {
+    enabled.value = false;
+    blocklist.value = {
+        scope: "non_contacts",
+        match_peer_fields: false,
+        match_message: true,
+        entries: [],
+    };
+    void reload();
+}
 
 function mapFromApi(raw) {
     const scope = raw.scope === "contacts" || raw.scope === "non_contacts" ? raw.scope : "everyone";
@@ -277,17 +299,25 @@ function removeEntry(index) {
 }
 
 async function reload() {
+    const seq = ++loadSeq;
     try {
         const res = await window.api.get(apiPath("/lxmf/message-blocklist"));
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
         enabled.value = !!res.data.enabled;
         blocklist.value = mapFromApi(res.data.blocklist || {});
     } catch (e) {
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
         console.error(e);
         ToastUtils.error(t("tools.message_blocklist.load_failed"));
     }
 }
 
 async function save() {
+    const seq = loadSeq;
     isSaving.value = true;
     try {
         const payload = {
@@ -295,30 +325,45 @@ async function save() {
             blocklist: normalizeForSave(),
         };
         const res = await window.api.put(apiPath("/lxmf/message-blocklist"), payload);
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
         enabled.value = !!res.data.enabled;
         blocklist.value = mapFromApi(res.data.blocklist || {});
         ToastUtils.success(t("tools.message_blocklist.saved"));
     } catch (e) {
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
         const msg =
             (e.response && e.response.data && e.response.data.message) ||
             e.message ||
             t("tools.message_blocklist.save_failed");
         ToastUtils.error(msg);
     } finally {
-        isSaving.value = false;
+        if (!isUnmounted) {
+            isSaving.value = false;
+        }
     }
 }
 
 async function onEnabledChange() {
+    const seq = loadSeq;
     try {
         await window.api.put(apiPath("/lxmf/message-blocklist"), {
             enabled: enabled.value,
             blocklist: normalizeForSave(),
         });
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
         ToastUtils.success(
             enabled.value ? t("tools.message_blocklist.enabled_toast") : t("tools.message_blocklist.disabled_toast")
         );
     } catch {
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
         enabled.value = !enabled.value;
         ToastUtils.error(t("tools.message_blocklist.save_failed"));
     }

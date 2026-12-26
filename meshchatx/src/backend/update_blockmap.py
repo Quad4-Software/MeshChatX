@@ -51,10 +51,6 @@ def _block_checksums(data: bytes) -> tuple[int, str]:
     return weak, hashlib.sha256(data).hexdigest()
 
 
-def weak_checksum(block: bytes) -> int:
-    return _block_checksums(block)[0]
-
-
 def build_blockmap(path, block_size: int = 512 * 1024) -> dict:
     """Build a blockmap for a file. Returns the unpacked dict."""
     if block_size < MIN_BLOCK_SIZE or block_size > MAX_BLOCK_SIZE:

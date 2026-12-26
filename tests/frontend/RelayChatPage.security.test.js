@@ -219,15 +219,17 @@ describe("RelayChatPage security and fuzz", () => {
         expect(Object.prototype.polluted).toBeUndefined();
     });
 
-    it("sendMessage does not pass raw script tags unencoded in API path", async () => {
+    it("sendMessage encodes the room and keeps hostile composer text in the JSON body", async () => {
         const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.hubs.length).toBe(1));
         await wrapper.vm.selectRoom(HUB_HASH, "lobby");
-        wrapper.vm.composer = "hello";
+        wrapper.vm.composer = "<script>alert(1)</script>";
         await wrapper.vm.sendMessage();
         const call = axiosMock.post.mock.calls.find((c) => c[0].includes("/messages"));
         expect(call).toBeDefined();
         expect(call[0]).toContain(encodeURIComponent("lobby"));
+        expect(call[0]).not.toContain("<script>");
+        expect(call[1]).toEqual({ text: "<script>alert(1)</script>" });
     });
 
     it("addHub strips unsafe hub_hash input before POST", async () => {

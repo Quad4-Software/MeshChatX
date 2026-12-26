@@ -38,6 +38,7 @@ vi.mock("@/js/GlobalEmitter", () => ({
 
 describe("ConversationViewer.vue", () => {
     let axiosMock;
+    const mountedViewers = [];
 
     beforeEach(() => {
         useConfigStore().config.theme = "light";
@@ -84,7 +85,14 @@ describe("ConversationViewer.vue", () => {
     });
 
     afterEach(() => {
-        delete window.api;
+        while (mountedViewers.length) {
+            const viewer = mountedViewers.pop();
+            try {
+                viewer?.unmount();
+            } catch {
+                // already unmounted by the test
+            }
+        }
         if (window.open?.mockRestore) {
             window.open.mockRestore();
         }
@@ -93,7 +101,7 @@ describe("ConversationViewer.vue", () => {
     });
 
     const mountConversationViewer = (props = {}, extraMocks = {}) => {
-        return mount(ConversationViewer, {
+        const wrapper = mount(ConversationViewer, {
             props: {
                 selectedPeer: { destination_hash: "test-hash", display_name: "Test Peer" },
                 myLxmfAddressHash: "my-hash",
@@ -120,6 +128,8 @@ describe("ConversationViewer.vue", () => {
                 },
             },
         });
+        mountedViewers.push(wrapper);
+        return wrapper;
     };
 
     it("accepts a null selectedPeer without Vue Invalid prop warnings", async () => {
@@ -2157,6 +2167,15 @@ describe("ConversationViewer.vue", () => {
             expect(wrapper.vm.chatItems).toEqual([]);
             expect(clearSpy).toHaveBeenCalled();
             expect(loadSpy).toHaveBeenCalled();
+        });
+
+        it("offs identity-switched when the viewer unmounts", async () => {
+            const wrapper = mountConversationViewer({
+                selectedPeer: { destination_hash: "a".repeat(32), display_name: "A" },
+            });
+            await wrapper.vm.$nextTick();
+            wrapper.unmount();
+            expect(GlobalEmitter.off).toHaveBeenCalledWith("identity-switched", expect.any(Function));
         });
     });
 

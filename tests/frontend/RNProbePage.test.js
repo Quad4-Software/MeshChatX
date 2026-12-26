@@ -2,6 +2,8 @@ import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import RNProbePage from "@/components/rnprobe/RNProbePage.vue";
 import DialogUtils from "@/js/DialogUtils";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 
 vi.mock("@/js/DialogUtils", () => ({
     default: {
@@ -92,5 +94,26 @@ describe("RNProbePage.vue", () => {
 
         await vi.waitFor(() => expect(wrapper.vm.isRunning).toBe(false));
         expect(DialogUtils.alert).toHaveBeenCalledWith("Probe failed");
+    });
+
+    it("clears probe results after an identity switch", async () => {
+        axiosMock.post.mockResolvedValue({
+            data: {
+                results: [{ rtt: 0.123, status: "delivered" }],
+                sent: 1,
+                delivered: 1,
+                timeouts: 0,
+                failed: 0,
+            },
+        });
+        const wrapper = mountRNProbePage();
+        await wrapper.setData({ destinationHash: "a".repeat(32) });
+        await wrapper.find("button[class*='primary-chip']").trigger("click");
+        await vi.waitFor(() => expect(wrapper.vm.results.length).toBe(1));
+
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        expect(wrapper.vm.destinationHash).toBeNull();
+        expect(wrapper.vm.results).toEqual([]);
+        expect(wrapper.vm.summary).toBeNull();
     });
 });

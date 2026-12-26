@@ -425,3 +425,302 @@ async def test_nomadnet_identity_recall_runs_off_event_loop():
     await sibling_task
     assert recall_threads
     assert recall_threads[0] != loop_thread
+
+
+def _capture_handlers(register, app):
+    routes = MagicMock()
+    captured = {}
+
+    def _make(method):
+        def registrar(path):
+            def decorator(fn):
+                captured[(method, path)] = fn
+                return fn
+
+            return decorator
+
+        return registrar
+
+    routes.get = _make("GET")
+    routes.post = _make("POST")
+    routes.patch = _make("PATCH")
+    routes.delete = _make("DELETE")
+    routes.put = _make("PUT")
+    register(routes, app)
+    return captured
+
+
+async def _run_with_loop_probe(handler, request, work_threads, progressed):
+    loop_thread = threading.get_ident()
+
+    async def sibling():
+        await asyncio.sleep(0)
+        progressed.set()
+
+    sibling_task = asyncio.create_task(sibling())
+    response = await asyncio.wait_for(handler(request), timeout=2)
+    await sibling_task
+    assert work_threads
+    assert work_threads[0] != loop_thread
+    return response
+
+
+@pytest.mark.asyncio
+async def test_contacts_get_runs_off_event_loop():
+    from meshchatx.src.backend.http.routes.contacts import register_contacts_routes
+
+    progressed = threading.Event()
+    work_threads: list[int] = []
+
+    def slow_get_contacts(*_a, **_k):
+        work_threads.append(threading.get_ident())
+        _wait_for_loop_progress(progressed)
+        return []
+
+    app = SimpleNamespace(
+        database=SimpleNamespace(
+            contacts=SimpleNamespace(
+                get_contacts=slow_get_contacts,
+                get_contacts_count=MagicMock(return_value=0),
+            ),
+        ),
+    )
+    handler = _capture_handlers(register_contacts_routes, app)[
+        ("GET", "/api/v1/telephone/contacts")
+    ]
+    request = MagicMock()
+    request.query = {}
+    response = await _run_with_loop_probe(
+        handler,
+        request,
+        work_threads,
+        progressed,
+    )
+    assert response.status == 200
+
+
+@pytest.mark.asyncio
+async def test_call_history_runs_off_event_loop():
+    from meshchatx.src.backend.http.routes.telephone import register_telephone_routes
+
+    progressed = threading.Event()
+    work_threads: list[int] = []
+
+    def slow_history(*_a, **_k):
+        work_threads.append(threading.get_ident())
+        _wait_for_loop_progress(progressed)
+        return []
+
+    app = SimpleNamespace(
+        database=SimpleNamespace(
+            telephone=SimpleNamespace(get_call_history=slow_history),
+        ),
+    )
+    handler = _capture_handlers(register_telephone_routes, app)[
+        ("GET", "/api/v1/telephone/history")
+    ]
+    request = MagicMock()
+    request.query = {}
+    response = await _run_with_loop_probe(
+        handler,
+        request,
+        work_threads,
+        progressed,
+    )
+    assert response.status == 200
+
+
+@pytest.mark.asyncio
+async def test_propagation_nodes_get_runs_off_event_loop():
+    from meshchatx.src.backend.http.routes.lxmf import register_lxmf_routes
+
+    progressed = threading.Event()
+    work_threads: list[int] = []
+
+    def slow_announces(*_a, **_k):
+        work_threads.append(threading.get_ident())
+        _wait_for_loop_progress(progressed)
+        return []
+
+    database = SimpleNamespace(
+        announces=SimpleNamespace(
+            get_announces=slow_announces,
+            get_announces_for_identity_hashes=MagicMock(return_value=[]),
+            index_announces_by_identity_aspect=MagicMock(return_value={}),
+        ),
+    )
+    ctx = SimpleNamespace(
+        running=True,
+        database=database,
+        identity=SimpleNamespace(hash=SimpleNamespace(hex=lambda: "11" * 16)),
+        message_router=SimpleNamespace(propagation_destination=None),
+        config=SimpleNamespace(
+            display_name=Field("User"),
+            lxmf_local_propagation_node_enabled=Field(False),
+        ),
+    )
+    app = SimpleNamespace(
+        current_context=ctx,
+        get_local_propagation_node_stats=MagicMock(return_value=None),
+    )
+    handler = _capture_handlers(register_lxmf_routes, app)[
+        ("GET", "/api/v1/lxmf/propagation-nodes")
+    ]
+    request = MagicMock()
+    request.query = {}
+    response = await _run_with_loop_probe(
+        handler,
+        request,
+        work_threads,
+        progressed,
+    )
+    assert response.status == 200
+
+
+@pytest.mark.asyncio
+async def test_lxmf_attachment_runs_off_event_loop():
+    from meshchatx.src.backend.http.routes.lxmf import register_lxmf_routes
+
+    progressed = threading.Event()
+    work_threads: list[int] = []
+
+    def slow_lookup(*_a, **_k):
+        work_threads.append(threading.get_ident())
+        _wait_for_loop_progress(progressed)
+        return
+
+    app = SimpleNamespace(
+        database=SimpleNamespace(
+            messages=SimpleNamespace(get_lxmf_message_by_hash=slow_lookup),
+        ),
+    )
+    handler = _capture_handlers(register_lxmf_routes, app)[
+        (
+            "GET",
+            "/api/v1/lxmf-messages/attachment/{message_hash}/{attachment_type}",
+        )
+    ]
+    request = MagicMock()
+    request.match_info = {"message_hash": "ab" * 16, "attachment_type": "image"}
+    request.query = {}
+    response = await _run_with_loop_probe(
+        handler,
+        request,
+        work_threads,
+        progressed,
+    )
+    assert response.status == 404
+
+
+@pytest.mark.asyncio
+async def test_plugin_storage_runs_off_event_loop():
+    from meshchatx.src.backend.http.routes.plugins import register_plugins_routes
+    from tests.backend.http_request_stubs import json_request
+
+    progressed = threading.Event()
+    work_threads: list[int] = []
+
+    def slow_get_plugin(_plugin_id):
+        work_threads.append(threading.get_ident())
+        _wait_for_loop_progress(progressed)
+        return {"id": "demo.plugin", "enabled": True}
+
+    app = SimpleNamespace(
+        plugins_enabled=True,
+        plugin_manager=SimpleNamespace(
+            get_plugin=slow_get_plugin,
+            storage_get=MagicMock(return_value="stored"),
+        ),
+    )
+    handler = _capture_handlers(register_plugins_routes, app)[
+        ("POST", "/api/v1/plugins/{plugin_id}/storage")
+    ]
+    request = json_request({"action": "get", "key": "k"})
+    request.match_info = {"plugin_id": "demo.plugin"}
+    response = await _run_with_loop_probe(
+        handler,
+        request,
+        work_threads,
+        progressed,
+    )
+    assert response.status == 200
+
+
+@pytest.mark.asyncio
+async def test_send_message_identity_recall_runs_off_event_loop():
+    app = ReticulumMeshChat.__new__(ReticulumMeshChat)
+    app.current_context = MagicMock()
+    ctx = app.current_context
+    ctx.message_router = MagicMock()
+    ctx.database = MagicMock()
+    ctx.config = MagicMock()
+    ctx.local_lxmf_destination = MagicMock()
+    ctx.forwarding_manager = None
+    ctx.identity = MagicMock()
+    app._await_transport_path = AsyncMock()
+    app._is_self_lxmf_destination = MagicMock(return_value=False)
+    loop_thread = threading.get_ident()
+    recall_threads: list[int] = []
+    progressed = threading.Event()
+
+    def slow_recall(_destination_hash):
+        recall_threads.append(threading.get_ident())
+        _wait_for_loop_progress(progressed)
+        return
+
+    app.recall_identity = slow_recall
+
+    async def sibling():
+        await asyncio.sleep(0)
+        progressed.set()
+
+    sibling_task = asyncio.create_task(sibling())
+    with pytest.raises(LookupError, match="Could not recall destination identity"):
+        await asyncio.wait_for(
+            app.send_message(destination_hash="aa" * 16, content="hi"),
+            timeout=2,
+        )
+    await sibling_task
+    assert recall_threads
+    assert recall_threads[0] != loop_thread
+
+
+@pytest.mark.asyncio
+async def test_failed_message_resend_db_runs_off_event_loop():
+    import types
+
+    from meshchatx.src.backend.auto_resend_guard import AutoResendCoordinator
+
+    app = MagicMock()
+    app._auto_resend_coordinator = AutoResendCoordinator()
+    app._auto_resend_warned_at = {}
+    app.resend_failed_messages_for_destination = types.MethodType(
+        ReticulumMeshChat.resend_failed_messages_for_destination,
+        app,
+    )
+    ctx = MagicMock()
+    ctx.identity.hash.hex.return_value = "aa" * 16
+    loop_thread = threading.get_ident()
+    db_threads: list[int] = []
+    progressed = threading.Event()
+
+    def slow_failed(_lookup_hash):
+        db_threads.append(threading.get_ident())
+        _wait_for_loop_progress(progressed)
+        return []
+
+    ctx.database.messages.get_failed_messages_for_destination.side_effect = slow_failed
+    app.get_lxmf_destination_hash_for_identity_hash.return_value = "bb" * 16
+
+    async def sibling():
+        await asyncio.sleep(0)
+        progressed.set()
+
+    sibling_task = asyncio.create_task(sibling())
+    await asyncio.wait_for(
+        app.resend_failed_messages_for_destination("bb" * 16, context=ctx),
+        timeout=2,
+    )
+    await sibling_task
+    assert db_threads
+    assert db_threads[0] != loop_thread

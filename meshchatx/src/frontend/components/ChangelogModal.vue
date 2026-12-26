@@ -37,7 +37,7 @@
         </div>
 
         <div v-else class="changelog-content prose max-w-none dark:prose-invert text-sem-fg">
-            <!-- eslint-disable-next-line vue/no-v-html -- sanitized via MarkdownRenderer -->
+            <!-- eslint-disable-next-line vue/no-v-html -- sanitized via sanitizeTrustedHtml -->
             <div v-html="changelogHtml"></div>
         </div>
 
@@ -100,7 +100,7 @@
                 </div>
 
                 <div v-else class="changelog-content prose max-w-none pb-20 dark:prose-invert">
-                    <!-- eslint-disable-next-line vue/no-v-html -- sanitized via MarkdownRenderer -->
+                    <!-- eslint-disable-next-line vue/no-v-html -- sanitized via sanitizeTrustedHtml -->
                     <div v-html="changelogHtml"></div>
                 </div>
             </div>
@@ -116,6 +116,7 @@ import LoadingState from "./LoadingState.vue";
 import MaterialDesignIcon from "./MaterialDesignIcon.vue";
 import GlobalEmitter from "../js/GlobalEmitter";
 import { apiPath, EMITTER_EVENTS } from "../js/constants";
+import { sanitizeTrustedHtml } from "../js/sanitizeTrustedHtml.js";
 import logoUrl from "../assets/images/logo.png";
 
 defineOptions({ name: "ChangelogModal" });
@@ -188,7 +189,7 @@ async function fetchChangelog() {
         let html = response.data.html;
         html = html.replace(/\[(\d+\.\d+\.\d+)\]/g, '<span class="version-tag">$1</span>');
 
-        changelogHtml.value = html;
+        changelogHtml.value = sanitizeTrustedHtml(html);
     } catch (e) {
         error.value = "Failed to load changelog.";
         console.error(e);

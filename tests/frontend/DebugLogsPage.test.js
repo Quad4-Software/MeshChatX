@@ -1,6 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import DebugLogsPage from "@/components/debug/DebugLogsPage.vue";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 
 // Mock axios
 window.api = {
@@ -8,6 +10,8 @@ window.api = {
 };
 
 describe("DebugLogsPage.vue", () => {
+    const mountedWrappers = [];
+
     beforeEach(() => {
         vi.clearAllMocks();
         Object.assign(navigator, {
@@ -16,6 +20,23 @@ describe("DebugLogsPage.vue", () => {
             },
         });
     });
+
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
+    });
+
+    const mountPage = () => {
+        const wrapper = mount(DebugLogsPage, {
+            global: {
+                stubs: ["MaterialDesignIcon"],
+                mocks: { $t: (key) => key },
+            },
+        });
+        mountedWrappers.push(wrapper);
+        return wrapper;
+    };
 
     it("fetches and displays logs", async () => {
         const mockLogs = [
@@ -39,12 +60,7 @@ describe("DebugLogsPage.vue", () => {
             },
         });
 
-        const wrapper = mount(DebugLogsPage, {
-            global: {
-                stubs: ["MaterialDesignIcon"],
-                mocks: { $t: (key) => key },
-            },
-        });
+        const wrapper = mountPage();
 
         await flushPromises();
         await wrapper.vm.$nextTick();
@@ -62,12 +78,7 @@ describe("DebugLogsPage.vue", () => {
             data: { logs: [], total: 0, limit: 100, offset: 0 },
         });
 
-        const wrapper = mount(DebugLogsPage, {
-            global: {
-                stubs: ["MaterialDesignIcon"],
-                mocks: { $t: (key) => key },
-            },
-        });
+        const wrapper = mountPage();
 
         vi.useFakeTimers();
         try {
@@ -101,12 +112,7 @@ describe("DebugLogsPage.vue", () => {
             },
         });
 
-        const wrapper = mount(DebugLogsPage, {
-            global: {
-                stubs: ["MaterialDesignIcon"],
-                mocks: { $t: (key) => key },
-            },
-        });
+        const wrapper = mountPage();
 
         await flushPromises();
 
@@ -150,12 +156,7 @@ describe("DebugLogsPage.vue", () => {
             });
         });
 
-        const wrapper = mount(DebugLogsPage, {
-            global: {
-                stubs: ["MaterialDesignIcon"],
-                mocks: { $t: (key) => key },
-            },
-        });
+        const wrapper = mountPage();
 
         await flushPromises();
         await wrapper.vm.$nextTick();
@@ -188,12 +189,7 @@ describe("DebugLogsPage.vue", () => {
             },
         });
 
-        const wrapper = mount(DebugLogsPage, {
-            global: {
-                stubs: ["MaterialDesignIcon"],
-                mocks: { $t: (key) => key },
-            },
-        });
+        const wrapper = mountPage();
 
         await flushPromises();
         await wrapper.vm.$nextTick();
@@ -205,5 +201,48 @@ describe("DebugLogsPage.vue", () => {
         expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(1);
         expect(navigator.clipboard.writeText.mock.calls[0][0]).toContain("[ERROR]");
         expect(navigator.clipboard.writeText.mock.calls[0][0]).toContain("Boom");
+    });
+
+    it("reloads logs after an identity switch", async () => {
+        window.api.get.mockResolvedValue({
+            data: {
+                logs: [
+                    {
+                        timestamp: Date.now() / 1000,
+                        level: "INFO",
+                        module: "test",
+                        message: "Identity A",
+                        is_anomaly: 0,
+                    },
+                ],
+                total: 1,
+                limit: 100,
+                offset: 0,
+            },
+        });
+        const wrapper = mountPage();
+        await flushPromises();
+        expect(wrapper.text()).toContain("Identity A");
+
+        window.api.get.mockResolvedValue({
+            data: {
+                logs: [
+                    {
+                        timestamp: Date.now() / 1000,
+                        level: "INFO",
+                        module: "test",
+                        message: "Identity B",
+                        is_anomaly: 0,
+                    },
+                ],
+                total: 1,
+                limit: 100,
+                offset: 0,
+            },
+        });
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await flushPromises();
+        expect(wrapper.text()).toContain("Identity B");
+        expect(wrapper.text()).not.toContain("Identity A");
     });
 });

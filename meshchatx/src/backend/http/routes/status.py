@@ -9,10 +9,12 @@ import traceback
 
 from aiohttp import web
 
+from meshchatx.src.backend.app_security_settings import get_trusted_proxy_cidrs
 from meshchatx.src.backend.constants import API_V1_PREFIX
 from meshchatx.src.backend.http.errors import (
     http_bad_request,
     http_error_from_exception,
+    http_forbidden,
     http_payload_too_large,
     http_unavailable,
 )
@@ -20,7 +22,9 @@ from meshchatx.src.backend.http.uploads import (
     PayloadTooLargeError,
     read_json_limited,
 )
+from meshchatx.src.backend.lan_access import client_ip_is_loopback
 from meshchatx.src.backend.meshchat_utils import json_bool
+from meshchatx.src.path_utils import request_client_ip
 
 
 def register_status_routes(routes, app):
@@ -32,6 +36,15 @@ def register_status_routes(routes, app):
     @routes.post(API_V1_PREFIX + "/reticulum/recover")
     async def reticulum_recover(request):
         """Disable risky interfaces and retry network setup without wiping data."""
+        storage_dir = getattr(app, "storage_dir", None)
+        trusted_proxy_cidrs = (
+            get_trusted_proxy_cidrs(storage_dir)
+            if isinstance(storage_dir, str)
+            else None
+        )
+        client_ip = request_client_ip(request, trusted_proxy_cidrs)
+        if not client_ip_is_loopback(client_ip):
+            return http_forbidden("Reticulum recovery requires local access")
         if app._network_ready and app.current_context and app.current_context.running:
             return web.json_response(
                 {

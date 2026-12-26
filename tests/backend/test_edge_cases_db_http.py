@@ -519,12 +519,25 @@ async def test_http_rejects_invalid_hashes_and_pagination(mock_app):
     contacts = _handler(mock_app, "POST", "/api/v1/telephone/contacts")
     path_table = _handler(mock_app, "GET", "/api/v1/path-table")
     send = _handler(mock_app, "POST", "/api/v1/lxmf-messages/send")
+    conversations = _handler(mock_app, "GET", "/api/v1/lxmf/conversations")
+    notifications = _handler(mock_app, "GET", "/api/v1/notifications")
+    propagation = _handler(mock_app, "GET", "/api/v1/lxmf/propagation-nodes")
+    announces = _handler(mock_app, "GET", "/api/v1/announces")
+    contacts_get = _handler(mock_app, "GET", "/api/v1/telephone/contacts")
+    history_get = _handler(mock_app, "GET", "/api/v1/telephone/history")
     assert conversation is not None
     assert display is not None
     assert diagnostics is not None
     assert archives is not None
     assert contacts is not None
     assert send is not None
+    assert path_table is not None
+    assert conversations is not None
+    assert notifications is not None
+    assert propagation is not None
+    assert announces is not None
+    assert contacts_get is not None
+    assert history_get is not None
 
     request = MagicMock()
     request.match_info = {"destination_hash": "not-hex"}
@@ -572,12 +585,158 @@ async def test_http_rejects_invalid_hashes_and_pagination(mock_app):
     send_payload = json.loads(response.body)
     assert "traceback" not in json.dumps(send_payload).lower()
 
-    if path_table is not None:
-        request = MagicMock()
-        request.query = {"limit": "-1", "offset": "-4"}
-        request.method = "GET"
-        request.can_read_body = False
-        response = await path_table(request)
-        assert response.status == 400
-        body = json.loads(response.body)
-        assert "traceback" not in json.dumps(body).lower()
+    request = MagicMock()
+    request.query = {"limit": "-1", "offset": "-4"}
+    request.method = "GET"
+    request.can_read_body = False
+    response = await path_table(request)
+    assert response.status == 400
+    body = json.loads(response.body)
+    assert "traceback" not in json.dumps(body).lower()
+
+    from meshchatx.src.backend.announce_manager import AnnounceManager
+    from meshchatx.src.backend.message_handler import MessageHandler
+
+    mock_app.current_context.message_handler = MessageHandler(mock_app.database)
+    mock_app.current_context.announce_manager = AnnounceManager(
+        mock_app.database,
+        mock_app.config,
+    )
+    mock_app.announce_manager = mock_app.current_context.announce_manager
+    mock_app.current_context.running = True
+    mock_app.database.misc.get_blocked_destinations = MagicMock(return_value=[])
+
+    def _convert_announces(results, _aspect):
+        converted = []
+        for row in results:
+            item = dict(row)
+            item["hops"] = 1
+            converted.append(item)
+        return converted
+
+    mock_app._batch_convert_announces_to_api_dicts = _convert_announces
+    local_hash = "11" * 16
+    if mock_app.local_lxmf_destination is None:
+        mock_app.local_lxmf_destination = MagicMock()
+        mock_app.local_lxmf_destination.hash = bytes.fromhex(local_hash)
+    mock_app.local_lxmf_destination.hexhash = local_hash
+
+    peer = "aa" * 16
+    for index in range(3):
+        mock_app.database.messages.upsert_lxmf_message(
+            {
+                "hash": f"{index:02x}" * 16,
+                "source_hash": peer,
+                "destination_hash": local_hash,
+                "peer_hash": peer,
+                "state": "delivered",
+                "progress": 1.0,
+                "is_incoming": 1,
+                "method": "direct",
+                "delivery_attempts": 1,
+                "title": "",
+                "content": f"row-{index}",
+                "fields": "{}",
+                "timestamp": 1_700_000_000 + index,
+                "rssi": None,
+                "snr": None,
+                "quality": None,
+                "is_spam": 0,
+            },
+        )
+
+    request = MagicMock()
+    request.match_info = {"destination_hash": peer}
+    request.query = {"count": "-1"}
+    response = await conversation(request)
+    assert response.status == 200
+    conv_payload = json.loads(response.body)
+    assert conv_payload.get("lxmf_messages") == []
+
+    request = MagicMock()
+    request.query = {"limit": "-1"}
+    response = await conversations(request)
+    assert response.status == 200
+    conversations_payload = json.loads(response.body)
+    assert conversations_payload.get("conversations") == []
+
+    mock_app.database.misc.add_notification("message", peer, "t1", "c1")
+    mock_app.database.misc.add_notification("message", peer, "t2", "c2")
+    mock_app.database.misc.add_notification("message", peer, "t3", "c3")
+    request = MagicMock()
+    request.query = {"limit": "-1"}
+    response = await notifications(request)
+    assert response.status == 200
+    notifications_payload = json.loads(response.body)
+    assert notifications_payload.get("notifications") == []
+
+    for index in range(3):
+        ident = f"{index + 20:032x}"
+        mock_app.database.announces.upsert_announce(
+            {
+                "destination_hash": ident,
+                "aspect": "lxmf.propagation",
+                "identity_hash": ident,
+                "identity_public_key": "pk",
+                "app_data": None,
+                "rssi": -40,
+                "snr": 1.0,
+                "quality": 1,
+            },
+        )
+        mock_app.database.announces.upsert_announce(
+            {
+                "destination_hash": f"{index + 40:032x}",
+                "aspect": "lxmf.delivery",
+                "identity_hash": f"{index + 40:032x}",
+                "identity_public_key": "pk",
+                "app_data": None,
+                "rssi": -40,
+                "snr": 1.0,
+                "quality": 1,
+            },
+        )
+
+    request = MagicMock()
+    request.query = {"limit": "-1"}
+    response = await propagation(request)
+    assert response.status == 200
+    propagation_payload = json.loads(response.body)
+    assert propagation_payload.get("lxmf_propagation_nodes") == []
+
+    request = MagicMock()
+    request.query = {"limit": "-1"}
+    response = await announces(request)
+    assert response.status == 200
+    announces_payload = json.loads(response.body)
+    announce_rows = announces_payload.get("announces") or []
+    assert len(announce_rows) == 1
+
+    mock_app.database.contacts.add_contact("Peer A", "11" * 16)
+    mock_app.database.contacts.add_contact("Peer B", "22" * 16)
+    request = MagicMock()
+    request.query = {"limit": "-1"}
+    response = await contacts_get(request)
+    assert response.status == 200
+    contacts_payload = json.loads(response.body)
+    contact_rows = contacts_payload.get("contacts") or []
+    assert len(contact_rows) == 1
+
+    request = MagicMock()
+    request.query = {"limit": "-1", "offset": "0"}
+    response = await history_get(request)
+    assert response.status == 400
+    history_payload = json.loads(response.body)
+    assert "traceback" not in json.dumps(history_payload).lower()
+
+
+def test_get_all_contacts_pages_past_list_cap(tmp_path):
+    _path, provider = _open_db(tmp_path, "contacts-export.db")
+    contacts = ContactsDAO(provider)
+    for index in range(501):
+        contacts.add_contact(f"Peer {index:03d}", f"{index:032x}")
+    assert contacts.get_contacts(limit=10000) == contacts.get_contacts(limit=500)
+    exported = contacts.get_all_contacts()
+    assert len(exported) == 501
+    assert contacts.get_contacts_count() == 501
+    _close(provider)

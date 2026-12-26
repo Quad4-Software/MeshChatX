@@ -135,6 +135,17 @@ public class MainActivity extends AppCompatActivity {
         return RemoteBackendUrl.isAllowedShellNavigation(uri.toString(), resolveBackendUrl());
     }
 
+    private static boolean isLoopbackHost(Uri uri) {
+        if (uri == null || uri.getHost() == null) {
+            return false;
+        }
+        String host = uri.getHost();
+        return "127.0.0.1".equals(host)
+            || "localhost".equalsIgnoreCase(host)
+            || "::1".equals(host)
+            || "[::1]".equals(host);
+    }
+
     private boolean canGoBackWithinApp() {
         if (webView == null || !webView.canGoBack()) {
             return false;
@@ -393,8 +404,8 @@ public class MainActivity extends AppCompatActivity {
                 }
                 String errorUrl = error != null ? error.getUrl() : null;
                 Uri uri = errorUrl != null ? Uri.parse(errorUrl) : null;
-                if (isAllowedWebViewNavigationUri(uri)) {
-                    // Local and configured remote backends often use self-signed TLS.
+                if (isAllowedWebViewNavigationUri(uri) && isLoopbackHost(uri)) {
+                    // The embedded backend uses a self-signed certificate on loopback.
                     handler.proceed();
                     return;
                 }

@@ -1166,6 +1166,7 @@ onBeforeUnmount(() => {
     nodesLoadSeq += 1;
     offWsEvent(WS_EVENTS.CONFIG, onConfigEvent);
     GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     for (const timeoutKey of Object.keys(saveTimeouts)) {
         if (saveTimeouts[timeoutKey]) {
             clearTimeout(saveTimeouts[timeoutKey]);
@@ -1173,11 +1174,25 @@ onBeforeUnmount(() => {
     }
 });
 
+function onIdentitySwitched() {
+    for (const timeoutKey of Object.keys(saveTimeouts)) {
+        if (saveTimeouts[timeoutKey]) {
+            clearTimeout(saveTimeouts[timeoutKey]);
+            saveTimeouts[timeoutKey] = null;
+        }
+    }
+    configLoadSeq += 1;
+    nodesLoadSeq += 1;
+    void getConfig();
+    void loadPropagationNodes();
+}
+
 onMounted(() => {
     isUnmounted = false;
     exposedSetupState = getCurrentInstance()?.setupState ?? null;
     onWsEvent(WS_EVENTS.CONFIG, onConfigEvent);
     GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
 
     if (window.matchMedia && window.matchMedia("(max-width: 640px)").matches) {
         isLocalManagerCollapsed.value = true;

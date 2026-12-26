@@ -1,7 +1,9 @@
 import { mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import RNXManagerPage from "@/components/tools/RNXManagerPage.vue";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 import { mountToolsPageGlobals } from "./testI18n.js";
 
 vi.mock("@/js/ToastUtils", () => ({
@@ -40,6 +42,8 @@ function makeSession(overrides = {}) {
 }
 
 describe("RNXManagerPage.vue", () => {
+    const mountedWrappers = [];
+
     beforeEach(() => {
         window.api = {
             get: vi.fn(async (url) => {
@@ -53,8 +57,20 @@ describe("RNXManagerPage.vue", () => {
         };
     });
 
-    it("loads sessions and selects the first one", async () => {
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
+    });
+
+    const mountPage = () => {
         const wrapper = mount(RNXManagerPage, { global: mountToolsPageGlobals() });
+        mountedWrappers.push(wrapper);
+        return wrapper;
+    };
+
+    it("loads sessions and selects the first one", async () => {
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
         expect(wrapper.vm.selectedSessionId).toBe(SESSION_ID);
         expect(wrapper.text()).toContain("Ops");
@@ -65,7 +81,7 @@ describe("RNXManagerPage.vue", () => {
             data: { session: makeSession({ id: "session-2", name: "Created" }) },
         });
 
-        const wrapper = mount(RNXManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         wrapper.vm.executeForm.name = "Created";
@@ -94,7 +110,7 @@ describe("RNXManagerPage.vue", () => {
             data: { session: makeSession({ id: "session-3", name: "Interactive", mode: "interactive" }) },
         });
 
-        const wrapper = mount(RNXManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         wrapper.vm.executeForm.destination = "aabbccddeeff00112233445566778899";
@@ -121,7 +137,7 @@ describe("RNXManagerPage.vue", () => {
     });
 
     it("sends command input to selected session", async () => {
-        const wrapper = mount(RNXManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
         wrapper.vm.commandInput = "ls -la";
         await wrapper.vm.sendCommand();
@@ -132,7 +148,7 @@ describe("RNXManagerPage.vue", () => {
     });
 
     it("appends websocket output chunks", async () => {
-        const wrapper = mount(RNXManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         wrapper.vm.onWebsocketMessage({
@@ -147,7 +163,7 @@ describe("RNXManagerPage.vue", () => {
     });
 
     it("toggles session fullscreen and closes mobile sessions drawer on narrow screens", async () => {
-        const wrapper = mount(RNXManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         wrapper.vm.isNarrowScreen = true;
@@ -161,7 +177,7 @@ describe("RNXManagerPage.vue", () => {
     });
 
     it("selectSession closes mobile sessions list on narrow screens", async () => {
-        const wrapper = mount(RNXManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         wrapper.vm.isNarrowScreen = true;
@@ -175,7 +191,7 @@ describe("RNXManagerPage.vue", () => {
             data: { session: makeSession({ id: "listen-1", mode: "listen", name: "Listener" }) },
         });
 
-        const wrapper = mount(RNXManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         expect(wrapper.vm.listenForm.no_auth).toBe(false);
@@ -193,7 +209,7 @@ describe("RNXManagerPage.vue", () => {
     });
 
     it("keeps longer live output when session reload returns a truncated chunk tail", async () => {
-        const wrapper = mount(RNXManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         const live = "LINE_0000\n".repeat(50) + "LINE_TAIL\n";
@@ -210,7 +226,7 @@ describe("RNXManagerPage.vue", () => {
     });
 
     it("prefers longer output_text over short output_chunks on ingest", async () => {
-        const wrapper = mount(RNXManagerPage, { global: mountToolsPageGlobals() });
+        const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.sessions.length).toBe(1));
 
         const longText = "full history\n".repeat(20);
@@ -222,5 +238,22 @@ describe("RNXManagerPage.vue", () => {
         );
 
         expect(wrapper.vm.outputsBySession[SESSION_ID]).toBe(longText);
+    });
+
+    it("reloads sessions after an identity switch", async () => {
+        let sessions = [makeSession({ name: "Old Session" })];
+        window.api.get.mockImplementation(async (url) => {
+            if (url === "/api/v1/rnx/sessions") {
+                return { data: { sessions } };
+            }
+            return { data: {} };
+        });
+        const wrapper = mountPage();
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Old Session"));
+
+        sessions = [makeSession({ id: "session-2", name: "New Session" })];
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await vi.waitFor(() => expect(wrapper.text()).toContain("New Session"));
+        expect(wrapper.text()).not.toContain("Old Session");
     });
 });

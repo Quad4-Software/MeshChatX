@@ -507,48 +507,52 @@ def register_telephone_routes(routes, app):
                 "limit and offset must be non-negative integers",
             )
         search = request.query.get("search", None)
-        history = app.database.telephone.get_call_history(
-            search=search,
-            limit=limit,
-            offset=offset,
-        )
 
-        call_history = []
-        for row in history:
-            d = dict(row)
-            remote_identity_hash = d.get("remote_identity_hash")
-            if remote_identity_hash:
-                # try to resolve name if unknown or missing
-                if (
-                    not d.get("remote_identity_name")
-                    or d.get("remote_identity_name") == "Unknown"
-                ):
-                    resolved_name = app.get_name_for_identity_hash(
+        def _load_history():
+            history = app.database.telephone.get_call_history(
+                search=search,
+                limit=limit,
+                offset=offset,
+            )
+
+            call_history = []
+            for row in history:
+                d = dict(row)
+                remote_identity_hash = d.get("remote_identity_hash")
+                if remote_identity_hash:
+                    # try to resolve name if unknown or missing
+                    if (
+                        not d.get("remote_identity_name")
+                        or d.get("remote_identity_name") == "Unknown"
+                    ):
+                        resolved_name = app.get_name_for_identity_hash(
+                            remote_identity_hash,
+                        )
+                        if resolved_name:
+                            d["remote_identity_name"] = resolved_name
+
+                    lxmf_hash = app.get_lxmf_destination_hash_for_identity_hash(
                         remote_identity_hash,
                     )
-                    if resolved_name:
-                        d["remote_identity_name"] = resolved_name
+                    tele_hash = app.get_lxst_telephony_hash_for_identity_hash(
+                        remote_identity_hash,
+                    )
+                    if lxmf_hash:
+                        d["remote_destination_hash"] = lxmf_hash
+                        icon = app.database.misc.get_user_icon(lxmf_hash)
+                        if icon:
+                            d["remote_icon"] = dict(icon)
+                    if tele_hash:
+                        d["remote_telephony_hash"] = tele_hash
 
-                lxmf_hash = app.get_lxmf_destination_hash_for_identity_hash(
-                    remote_identity_hash,
-                )
-                tele_hash = app.get_lxst_telephony_hash_for_identity_hash(
-                    remote_identity_hash,
-                )
-                if lxmf_hash:
-                    d["remote_destination_hash"] = lxmf_hash
-                    icon = app.database.misc.get_user_icon(lxmf_hash)
-                    if icon:
-                        d["remote_icon"] = dict(icon)
-                if tele_hash:
-                    d["remote_telephony_hash"] = tele_hash
+                    contact = app._resolve_contact_for_hash(remote_identity_hash)
+                    d["is_contact"] = contact is not None
+                    if contact:
+                        d["contact_image"] = contact.get("custom_image")
+                call_history.append(d)
+            return call_history
 
-                contact = app._resolve_contact_for_hash(remote_identity_hash)
-                d["is_contact"] = contact is not None
-                if contact:
-                    d["contact_image"] = contact.get("custom_image")
-            call_history.append(d)
-
+        call_history = await asyncio.to_thread(_load_history)
         return web.json_response(
             {
                 "call_history": call_history,
@@ -560,7 +564,7 @@ def register_telephone_routes(routes, app):
     # clear call history
     @routes.delete(API_V1_PREFIX + "/telephone/history")
     async def telephone_history_clear(request):
-        app.database.telephone.clear_call_history()
+        await asyncio.to_thread(app.database.telephone.clear_call_history)
         return web.json_response({"message": "ok"})
 
     # switch audio profile

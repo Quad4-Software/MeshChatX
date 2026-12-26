@@ -107,9 +107,6 @@ from meshchatx.src.backend.meshchat_config_update import (
 from meshchatx.src.backend.meshchat_context_properties import (
     ReticulumMeshChatContextPropertiesMixin,
 )
-from meshchatx.src.backend.meshchat_conversation_query import (
-    ReticulumMeshChatConversationQueryMixin,
-)
 from meshchatx.src.backend.meshchat_database_admin import (
     ReticulumMeshChatDatabaseAdminMixin,
 )
@@ -523,7 +520,6 @@ class ReticulumMeshChat(
     ReticulumMeshChatAnnounceIngressMixin,
     ReticulumMeshChatPropagationMixin,
     ReticulumMeshChatSelfCheckMixin,
-    ReticulumMeshChatConversationQueryMixin,
     ReticulumMeshChatPathsMixin,
     ReticulumMeshChatDatabaseAdminMixin,
     ReticulumMeshChatAuthSessionMixin,

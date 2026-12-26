@@ -280,7 +280,8 @@ import {
 } from "../../js/qrScannerUtils";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
 import { onWsEvent, offWsEvent } from "../../js/registries/wsEventRegistry";
-import { apiPath, WS_EVENTS } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS, WS_EVENTS } from "../../js/constants";
 
 defineOptions({ name: "PaperMessagePage" });
 
@@ -300,16 +301,26 @@ const ingestScannerError = ref(null);
 const ingestScannerStream = ref(null);
 const ingestScannerAnimationFrame = ref(null);
 const generateTimeout = ref(null);
+let ingestScannerSeq = 0;
+let paperResultSeq = 0;
+let pendingPaperSeq = 0;
+let isUnmounted = false;
 
 const canGenerate = computed(() => destinationHash.value.length === 32 && content.value.length > 0);
 const cameraSupported = computed(() => isCameraSupported());
 
 function onGeneratePaperUriResult(json) {
+    if (isUnmounted || pendingPaperSeq !== paperResultSeq) {
+        return;
+    }
     isGenerating.value = false;
     clearTimeout(generateTimeout.value);
     if (json.status === "success") {
         generatedUri.value = json.uri;
         nextTick(() => {
+            if (pendingPaperSeq !== paperResultSeq) {
+                return;
+            }
             renderQRCode();
         });
     } else {
@@ -318,6 +329,9 @@ function onGeneratePaperUriResult(json) {
 }
 
 function onIngestUriResult(json) {
+    if (isUnmounted) {
+        return;
+    }
     if (json.status === "success") {
         ingestUri.value = "";
     }
@@ -328,6 +342,8 @@ async function generatePaperMessage() {
 
     isGenerating.value = true;
     generatedUri.value = null;
+    const seq = ++paperResultSeq;
+    pendingPaperSeq = seq;
 
     const sent = WebSocketConnection.send(
         JSON.stringify({
@@ -344,6 +360,9 @@ async function generatePaperMessage() {
     }
     clearTimeout(generateTimeout.value);
     generateTimeout.value = setTimeout(() => {
+        if (seq !== paperResultSeq) {
+            return;
+        }
         isGenerating.value = false;
         if (!generatedUri.value) {
             ToastUtils.error(t("messages.failed_generate_paper_uri"));
@@ -405,16 +424,26 @@ async function openIngestScannerModal() {
 
 function closeIngestScannerModal() {
     isIngestScannerModalOpen.value = false;
+    ingestScannerSeq += 1;
     stopIngestScanner();
 }
 
+function stopStreamTracks(stream) {
+    stream?.getTracks?.().forEach((track) => track.stop());
+}
+
 async function startIngestScanner() {
+    const seq = ++ingestScannerSeq;
     if (!cameraSupported.value) {
         ingestScannerError.value = t("messages.camera_not_supported");
         return;
     }
     try {
         const stream = await startCameraStream();
+        if (isUnmounted || seq !== ingestScannerSeq || !isIngestScannerModalOpen.value) {
+            stopStreamTracks(stream);
+            return;
+        }
         ingestScannerStream.value = stream;
         const video = ingestScannerVideo.value;
         if (!(await attachStreamToVideo(stream, video))) {
@@ -422,8 +451,19 @@ async function startIngestScanner() {
             stopIngestScanner();
             return;
         }
+        if (isUnmounted || seq !== ingestScannerSeq || !isIngestScannerModalOpen.value) {
+            if (ingestScannerStream.value === stream) {
+                stopIngestScanner();
+            } else {
+                stopStreamTracks(stream);
+            }
+            return;
+        }
         detectIngestQrLoop();
     } catch (e) {
+        if (isUnmounted || seq !== ingestScannerSeq) {
+            return;
+        }
         ingestScannerError.value = describeCameraError(e);
     }
 }
@@ -579,17 +619,36 @@ async function sendPaperMessage() {
 }
 
 onMounted(() => {
+    isUnmounted = false;
     onWsEvent(WS_EVENTS.LXM_GENERATE_PAPER_URI_RESULT, onGeneratePaperUriResult);
     onWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, onIngestUriResult);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
 });
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    paperResultSeq += 1;
+    ingestScannerSeq += 1;
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     offWsEvent(WS_EVENTS.LXM_GENERATE_PAPER_URI_RESULT, onGeneratePaperUriResult);
     offWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, onIngestUriResult);
     isIngestScannerModalOpen.value = false;
     stopIngestScanner();
     clearTimeout(generateTimeout.value);
 });
+
+function onIdentitySwitched() {
+    paperResultSeq += 1;
+    pendingPaperSeq = 0;
+    destinationHash.value = "";
+    title.value = "";
+    content.value = "";
+    generatedUri.value = null;
+    ingestUri.value = "";
+    isGenerating.value = false;
+    isSending.value = false;
+    clearTimeout(generateTimeout.value);
+}
 
 defineExpose({
     destinationHash,

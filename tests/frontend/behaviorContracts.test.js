@@ -594,8 +594,7 @@ const VHTML_SANITIZER_TOKENS = [
     "sanitizeRenderedMicronHtml",
     "drawFeatureDescriptionSanitized",
     "highlightMatch",
-    "changelogHtml",
-    "selectedDocContent.html",
+    "sanitizeTrustedHtml",
     "$t(",
     "MarkdownRenderer",
 ];

@@ -797,6 +797,7 @@ onMounted(() => {
     isUnmounted = false;
     onWsEvent(WS_EVENTS.RETICULUM_RELOAD_STATUS, onReloadStatus);
     GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     refreshStatus();
 });
 
@@ -805,7 +806,15 @@ onBeforeUnmount(() => {
     statusLoadSeq += 1;
     offWsEvent(WS_EVENTS.RETICULUM_RELOAD_STATUS, onReloadStatus);
     GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
 });
+
+function onIdentitySwitched() {
+    interfaces.value = [];
+    linkCount.value = null;
+    reloadingRns.value = false;
+    void refreshStatus();
+}
 
 defineExpose({
     isLoading,

@@ -1,5 +1,5 @@
 import { mount, flushPromises } from "@vue/test-utils";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/js/TileCache", () => ({
     default: {
@@ -27,6 +27,8 @@ import TileCache from "@/js/TileCache";
 import MapBrowser from "@/components/map/MapBrowser.vue";
 import { mapViewStateKey } from "@/js/mapStateKeys.js";
 import { useConfigStore } from "@/js/stores/configStore";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 
 const MaterialDesignIconStub = {
     name: "MaterialDesignIcon",
@@ -35,6 +37,8 @@ const MaterialDesignIconStub = {
 };
 
 describe("MapBrowser.vue", () => {
+    const mountedWrappers = [];
+
     const mountBrowser = async (route = { name: "map", params: {}, query: {} }) => {
         const wrapper = mount(MapBrowser, {
             global: {
@@ -53,6 +57,7 @@ describe("MapBrowser.vue", () => {
                 },
             },
         });
+        mountedWrappers.push(wrapper);
         await flushPromises();
         return wrapper;
     };
@@ -60,6 +65,12 @@ describe("MapBrowser.vue", () => {
     beforeEach(() => {
         localStorage.clear();
         vi.clearAllMocks();
+    });
+
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
     });
 
     it("creates a single tab on mount", async () => {
@@ -336,5 +347,19 @@ describe("MapBrowser.vue", () => {
         wrapper.vm.onContextRenameTab();
         expect(wrapper.vm.renamingTabId).toBe(second);
         expect(wrapper.vm.tabContextMenu.show).toBe(false);
+    });
+
+    it("resets map tabs after an identity switch", async () => {
+        const wrapper = await mountBrowser();
+        wrapper.vm.addTab("Old map");
+        expect(wrapper.vm.tabs).toHaveLength(2);
+        const oldIds = wrapper.vm.tabs.map((tab) => tab.id);
+
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await flushPromises();
+
+        expect(wrapper.vm.tabs).toHaveLength(1);
+        expect(oldIds).not.toContain(wrapper.vm.tabs[0].id);
+        expect(wrapper.vm.tabs[0].title).not.toBe("Old map");
     });
 });

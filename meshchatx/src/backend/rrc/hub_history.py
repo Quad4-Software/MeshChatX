@@ -285,20 +285,20 @@ class RRCHubHistoryMixin:
                 # file: this is what bounds on-disk growth under hostile
                 # room names.
                 return
-        try:
-            self.manager._ensure_history_dir(self)
-            path = self.manager._history_path(self, room)
-            with open(path, "ab") as f:
-                f.write(proto.encode(self._entry_for(msg)))
-            self._history_write_failed = False
-        except Exception as e:
-            if not self._history_write_failed:
-                self._history_write_failed = True
-                self._log(
-                    "history persistence failed, suppressing further warnings "
-                    "until recovery: " + str(e),
-                    RNS.LOG_ERROR,
-                )
+            try:
+                self.manager._ensure_history_dir(self)
+                path = self.manager._history_path(self, room)
+                with open(path, "ab") as f:
+                    f.write(proto.encode(self._entry_for(msg)))
+                self._history_write_failed = False
+            except Exception as e:
+                if not self._history_write_failed:
+                    self._history_write_failed = True
+                    self._log(
+                        "history persistence failed, suppressing further warnings "
+                        "until recovery: " + str(e),
+                        RNS.LOG_ERROR,
+                    )
 
     def _delete_history(self, room):
         if not self._persistable_room(room):
@@ -450,15 +450,17 @@ class RRCHubHistoryMixin:
             try:
                 with self._lock:
                     msgs = list(self.messages.get(room, []))
-                entries = [
-                    self._entry_for(m) for m in msgs if isinstance(m, proto.RRCMessage)
-                ]
-                from meshchatx.src.path_utils import atomic_write_bytes
+                    entries = [
+                        self._entry_for(m)
+                        for m in msgs
+                        if isinstance(m, proto.RRCMessage)
+                    ]
+                    from meshchatx.src.path_utils import atomic_write_bytes
 
-                atomic_write_bytes(
-                    path,
-                    b"".join(proto.encode(e) for e in entries),
-                )
+                    atomic_write_bytes(
+                        path,
+                        b"".join(proto.encode(e) for e in entries),
+                    )
                 self._log(
                     "compacted history for #" + room,
                     RNS.LOG_DEBUG,

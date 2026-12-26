@@ -92,6 +92,18 @@ class ContactsDAO:
             (safe_limit, safe_offset),
         )
 
+    def get_all_contacts(self):
+        """Return every contact, paging past the list-route cap of 500."""
+        rows = []
+        offset = 0
+        page_size = 500
+        while True:
+            batch = self.get_contacts(limit=page_size, offset=offset)
+            rows.extend(batch)
+            if len(batch) < page_size:
+                return rows
+            offset += page_size
+
     def get_contacts_count(self, search=None):
         if search:
             row = self.provider.fetchone(

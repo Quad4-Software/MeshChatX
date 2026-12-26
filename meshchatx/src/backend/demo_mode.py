@@ -29,10 +29,6 @@ DEMO_HTTP_MUTATION_ALLOWLIST: frozenset[str] = frozenset(
 )
 
 
-def demo_mode_from_env() -> bool:
-    return env_bool("MESHCHAT_DEMO_MODE", False)
-
-
 def auth_bypass_from_env() -> bool:
     return env_bool("MESHCHAT_AUTH_BYPASS", False)
 

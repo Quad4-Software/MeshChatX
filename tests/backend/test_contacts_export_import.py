@@ -110,6 +110,40 @@ async def test_contacts_export_with_data(mock_rns_minimal, temp_dir):
 
 
 @pytest.mark.asyncio
+async def test_contacts_export_pages_past_list_cap(mock_rns_minimal, temp_dir):
+    with patch("meshchatx.meshchat.generate_ssl_certificate"):
+        app = ReticulumMeshChat(
+            identity=mock_rns_minimal,
+            storage_dir=temp_dir,
+            reticulum_config_dir=temp_dir,
+        )
+        for index in range(501):
+            app.database.contacts.add_contact(
+                f"Peer {index:03d}",
+                f"{index:032x}",
+            )
+
+        handler = None
+        for route in app.get_routes():
+            if (
+                route.path == "/api/v1/telephone/contacts/export"
+                and route.method == "GET"
+            ):
+                handler = route.handler
+                break
+        assert handler is not None
+
+        request = MagicMock()
+        response = await handler(request)
+        data = json.loads(response.body)
+        assert response.status == 200
+        assert len(data["contacts"]) == 501
+        names = {row["name"] for row in data["contacts"]}
+        assert "Peer 000" in names
+        assert "Peer 500" in names
+
+
+@pytest.mark.asyncio
 async def test_contacts_import_valid(mock_rns_minimal, temp_dir):
     with patch("meshchatx.meshchat.generate_ssl_certificate"):
         app = ReticulumMeshChat(

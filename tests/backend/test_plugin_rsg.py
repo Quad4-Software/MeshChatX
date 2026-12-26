@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: 0BSD
 
+import json
+
 import pytest
 import RNS
 
@@ -11,8 +13,11 @@ from meshchatx.src.backend.plugin_rsg import (
 )
 from meshchatx.src.backend.plugin_trusted_publishers import (
     add_user_trusted_publisher,
+    init_trusted_publishers_integrity,
     list_trusted_publishers,
     lookup_trusted_publisher_in_storage,
+    user_trusted_publishers_tampered,
+    verify_user_trusted_publishers_integrity,
 )
 
 
@@ -80,3 +85,42 @@ def test_add_trusted_publisher_refuses_unreadable_file(tmp_path):
             "New Publisher",
         )
     assert path.read_bytes() == original
+
+
+def test_trusted_publishers_json_tamper_refuses_injected_publisher(tmp_path):
+    db = tmp_path / "state.db"
+    plugins_root = tmp_path / "plugins"
+    plugins_root.mkdir()
+    original = "aa" * 16
+    injected = "cc" * 16
+    add_user_trusted_publisher(
+        str(plugins_root),
+        str(db),
+        original,
+        "Original Publisher",
+    )
+    init_trusted_publishers_integrity(str(db), str(plugins_root))
+    path = plugins_root / "trusted_publishers.json"
+    path.write_text(
+        json.dumps(
+            {
+                "publishers": [
+                    {"identity": original, "name": "Original Publisher"},
+                    {"identity": injected, "name": "Injected Publisher"},
+                ],
+            },
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    verify_user_trusted_publishers_integrity(str(db), str(plugins_root))
+    tampered, _reason = user_trusted_publishers_tampered()
+    assert tampered is True
+    _name, trusted = lookup_trusted_publisher_in_storage(
+        injected,
+        str(plugins_root),
+        str(db),
+    )
+    assert trusted is False
+    pubs = list_trusted_publishers(str(plugins_root), str(db))
+    assert all(row["identity"] != injected for row in pubs)

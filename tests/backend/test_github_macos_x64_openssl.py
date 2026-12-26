@@ -42,3 +42,4 @@ def test_macos_workflows_install_openssl_on_x64() -> None:
     text = _NATIVE_BUILD_DEV.read_text(encoding="utf-8")
     match = _DEPS_STEP.search(text)
     _require(match, "missing x64 macOS native dependency step")
+    _require("os: macos-15-intel" in text, "macos-x64 must run on the Intel runner")

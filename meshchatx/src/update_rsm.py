@@ -18,14 +18,9 @@ meshchatx.src.backend.update_manager (verification).
 from __future__ import annotations
 
 import hashlib
-import json
 
 SCHEMA = 2
 APP_ID = "reticulum-meshchatx"
-
-
-def canonical_json(manifest: dict) -> bytes:
-    return json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
 def manifest_bytes(manifest: dict) -> bytes:

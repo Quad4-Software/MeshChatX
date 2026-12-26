@@ -547,11 +547,88 @@ describe("messages conversation correctness regressions", () => {
         await flushPromises();
         expect(wrapper.vm.config?.identity_hash).not.toBe("stale-id");
         expect(wrapper.vm.folders).not.toEqual([{ id: 9, name: "Stale" }]);
+        expect(wrapper.vm.pinnedPeerHashes).not.toContain("stale-pin");
         pendingConfig[1]?.resolve({
             data: { config: { lxmf_address_hash: MY, identity_hash: "identity-b" } },
         });
         pendingFolders[1]?.resolve({ data: [] });
         pendingPins[1]?.resolve({ data: { peer_hashes: [] } });
+        wrapper.unmount();
+    });
+
+    it("drops a stale conversations response after identity switch", async () => {
+        const pendingConversations = [];
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/config") {
+                return Promise.resolve({
+                    data: { config: { lxmf_address_hash: MY, identity_hash: "identity-a" } },
+                });
+            }
+            if (url === "/api/v1/lxmf/conversations") {
+                const wait = deferred();
+                pendingConversations.push(wait);
+                return wait.promise;
+            }
+            if (url === "/api/v1/announces") return Promise.resolve({ data: { announces: [], total_count: 0 } });
+            if (url === "/api/v1/lxmf/folders") return Promise.resolve({ data: [] });
+            if (url === "/api/v1/lxmf/conversation-pins") return Promise.resolve({ data: { peer_hashes: [] } });
+            return Promise.resolve({ data: {} });
+        });
+
+        const wrapper = mountMessagesPage();
+        await flushPromises();
+        expect(pendingConversations.length).toBeGreaterThanOrEqual(1);
+        wrapper.vm.onIdentitySwitched();
+        await flushPromises();
+        expect(pendingConversations.length).toBeGreaterThanOrEqual(2);
+        pendingConversations[0].resolve({
+            data: { conversations: [{ destination_hash: "c".repeat(32), display_name: "Stale" }] },
+        });
+        await flushPromises();
+        expect(wrapper.vm.conversations.map((c) => c.destination_hash)).not.toContain("c".repeat(32));
+        pendingConversations[1].resolve({
+            data: { conversations: [{ destination_hash: PEER, display_name: "New" }] },
+        });
+        await flushPromises();
+        expect(wrapper.vm.conversations.map((c) => c.destination_hash)).toContain(PEER);
+        wrapper.unmount();
+    });
+
+    it("does not paint old-identity messages after identity switch", async () => {
+        const waits = [];
+        axiosMock.get.mockImplementation((url) => {
+            if (String(url).includes("/lxmf-messages/conversation/")) {
+                const wait = deferred();
+                waits.push(wait);
+                return wait.promise;
+            }
+            if (String(url).includes("/path")) return Promise.resolve({ data: { path: [] } });
+            if (String(url).includes("/stamp-info")) return Promise.resolve({ data: { stamp_info: {} } });
+            if (String(url).includes("/signal-metrics")) return Promise.resolve({ data: { signal_metrics: {} } });
+            return Promise.resolve({ data: {} });
+        });
+
+        const wrapper = mountViewer();
+        await flushPromises();
+        expect(waits.length).toBeGreaterThanOrEqual(1);
+        wrapper.vm.onIdentitySwitched();
+        await flushPromises();
+        waits[0].resolve({
+            data: {
+                lxmf_messages: [
+                    {
+                        hash: "deadbeef",
+                        content: "old-identity",
+                        source_hash: PEER,
+                        destination_hash: MY,
+                    },
+                ],
+            },
+        });
+        await flushPromises();
+        expect(wrapper.vm.chatItems.map((item) => item.lxmf_message?.content)).not.toContain("old-identity");
+        waits.at(-1)?.resolve({ data: { lxmf_messages: [] } });
+        await flushPromises();
         wrapper.unmount();
     });
 
@@ -639,10 +716,21 @@ describe("messages conversation correctness regressions", () => {
         const wrapper = mountViewer();
         await flushPromises();
         wrapper.vm.isComposeInputFocused = true;
+        const timeoutIds = [];
+        const realSetTimeout = globalThis.setTimeout;
+        vi.spyOn(globalThis, "setTimeout").mockImplementation((fn, ms, ...args) => {
+            const id = realSetTimeout(fn, ms, ...args);
+            if (ms === 200) {
+                timeoutIds.push(id);
+            }
+            return id;
+        });
         wrapper.vm.onComposeInputBlur();
+        const blurId = timeoutIds.at(-1);
+        expect(blurId).toBeDefined();
         const clearSpy = vi.spyOn(globalThis, "clearTimeout");
         wrapper.unmount();
-        expect(clearSpy).toHaveBeenCalled();
+        expect(clearSpy).toHaveBeenCalledWith(blurId);
         vi.advanceTimersByTime(200);
     });
 });

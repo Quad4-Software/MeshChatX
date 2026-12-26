@@ -64,7 +64,7 @@ def web_resend_app(mock_app):
     mock_app.websocket_broadcast = AsyncMock()
     mock_app._is_self_lxmf_destination = MagicMock(return_value=False)
     with patch(
-        "meshchatx.src.backend.http.routes.lxmf.convert_lxmf_message_to_dict",
+        "meshchatx.src.backend.http.routes.lxmf_send.convert_lxmf_message_to_dict",
         return_value={"hash": "new"},
     ):
         yield mock_app

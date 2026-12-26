@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: 0BSD
 
 from .database import Database
+from .database.provider import clamp_limit_offset
 
 
 def _strip_utf16_surrogates(text):
@@ -74,26 +75,32 @@ class MessageHandler:
         return self.db.provider.fetchall(query, params)
 
     def delete_conversation(self, local_hash, destination_hash):
-        query = "DELETE FROM lxmf_messages WHERE peer_hash = ?"
-        self.db.provider.execute(query, [destination_hash])
-        self.db.provider.execute(
-            "DELETE FROM lxmf_conversation_read_state WHERE destination_hash = ?",
-            [destination_hash],
-        )
-        # Also clean up folder mapping
-        self.db.provider.execute(
-            "DELETE FROM lxmf_conversation_folders WHERE peer_hash = ?",
-            [destination_hash],
-        )
-        self.db.provider.execute(
-            "DELETE FROM lxmf_conversation_pins WHERE peer_hash = ?",
-            [destination_hash],
-        )
-        self.db.messages.delete_conversation_summary(destination_hash)
+        with self.db.provider:
+            query = "DELETE FROM lxmf_messages WHERE peer_hash = ?"
+            self.db.provider.execute(query, [destination_hash])
+            self.db.provider.execute(
+                "DELETE FROM lxmf_conversation_read_state WHERE destination_hash = ?",
+                [destination_hash],
+            )
+            self.db.provider.execute(
+                "DELETE FROM lxmf_conversation_folders WHERE peer_hash = ?",
+                [destination_hash],
+            )
+            self.db.provider.execute(
+                "DELETE FROM lxmf_conversation_pins WHERE peer_hash = ?",
+                [destination_hash],
+            )
+            self.db.messages.delete_conversation_summary(destination_hash)
 
     def search_messages(self, local_hash, search_term, limit=500):
         search_term = _strip_utf16_surrogates(search_term) or ""
         like_term = f"%{search_term}%"
+        safe_limit, _safe_offset = clamp_limit_offset(
+            limit,
+            0,
+            default_limit=500,
+            max_limit=5000,
+        )
         query = """
             SELECT peer_hash, MAX(timestamp) as max_ts
             FROM lxmf_messages
@@ -102,7 +109,7 @@ class MessageHandler:
             ORDER BY max_ts DESC
             LIMIT ?
         """
-        params = [like_term, like_term, like_term, limit]
+        params = [like_term, like_term, like_term, safe_limit]
         return self.db.provider.fetchall(query, params)
 
     # Keep conversation-list payloads small. Full fields often embeds

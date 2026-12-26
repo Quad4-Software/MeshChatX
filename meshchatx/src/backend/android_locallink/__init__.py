@@ -293,12 +293,6 @@ def leave_wifi() -> dict:
     return {"supported": True, "ok": True, "status": "idle"}
 
 
-def get_hotspot_credentials() -> tuple[str | None, str | None]:
-    """Return (ssid, passphrase) for the active hotspot, if any."""
-    with _state_lock:
-        return _state["hotspot_ssid"], _state["hotspot_passphrase"]
-
-
 # ---------------------------------------------------------------------------
 # WiFi Direct named group
 # ---------------------------------------------------------------------------

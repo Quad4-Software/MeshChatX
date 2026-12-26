@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 import { beforeEach, afterEach, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import { config } from "@vue/test-utils";
+import { config, enableAutoUnmount } from "@vue/test-utils";
 import createDOMPurify from "dompurify";
 import { injectMeshchatThemeVariables } from "../../meshchatx/src/frontend/theme/designTokens.js";
 import { useAuthStore } from "../../meshchatx/src/frontend/js/stores/authStore";
@@ -35,6 +35,8 @@ beforeEach(() => {
     authStore.demoMode = false;
     clearConversationPrefetchCache();
 });
+
+enableAutoUnmount(afterEach);
 
 // Some tests enable fake timers and may throw before calling useRealTimers().
 // Reset them after each test so later suites that rely on real timers do not hang.

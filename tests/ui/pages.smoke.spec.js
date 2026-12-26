@@ -24,7 +24,8 @@ test.describe("UI pages with simulated data", () => {
             if (entry.id === "map") {
                 await dismissMapOnboardingTooltip(page);
             }
-            await expect(page.locator("body")).toBeVisible();
+            await expect(page.locator("#app")).toBeVisible();
+            await expect(page).toHaveURL(new RegExp(`#${entry.path.replace(/\//g, "\\/")}`));
         });
     }
 });

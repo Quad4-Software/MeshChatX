@@ -423,3 +423,27 @@ async def test_plugin_fetch_host_resolves_public(monkeypatch):
     )
     assert await plugin_fetch_host_resolves_public("https://nat64-public.example.com/")
     assert not await plugin_fetch_host_resolves_public("https://nonexistent.invalid/")
+
+    from meshchatx.src.backend.plugin_permissions import (
+        PinnedPluginFetchResolver,
+        plugin_fetch_public_addresses,
+    )
+
+    pinned = await plugin_fetch_public_addresses("https://public.example.com/")
+    assert pinned == ["93.184.216.34"]
+    assert await plugin_fetch_public_addresses("https://private.example.com/") is None
+    assert await plugin_fetch_public_addresses("https://mixed.example.com/") is None
+    resolver = PinnedPluginFetchResolver(pinned)
+    resolved = await resolver.resolve("public.example.com", 443)
+    assert [item["host"] for item in resolved] == ["93.184.216.34"]
+
+    def rebound_getaddrinfo(host, port, *args, **kwargs):
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port)),
+        ]
+
+    monkeypatch.setattr(socket, "getaddrinfo", rebound_getaddrinfo)
+    rebound = await resolver.resolve("public.example.com", 443)
+    assert [item["host"] for item in rebound] == ["93.184.216.34"]
+    with pytest.raises(OSError, match="no pinned public address"):
+        await resolver.resolve("public.example.com", 443, family=socket.AF_INET6)

@@ -67,4 +67,30 @@ describe("useAudioAttachment", () => {
         const msg = a.buildAudioRecordingFailureMessage();
         expect(msg).toContain("messages.failed_start_recording");
     });
+
+    it("stops the microphone if the conversation unmounts while start is pending", async () => {
+        let resolveStart;
+        MicrophoneRecorder.mockImplementationOnce(function () {
+            return {
+                start: vi.fn(
+                    () =>
+                        new Promise((resolve) => {
+                            resolveStart = resolve;
+                        })
+                ),
+                stop: vi.fn(async () => new Blob(["audio"], { type: "audio/ogg" })),
+            };
+        });
+        let unmounted = false;
+        const a = useAudioAttachment({ isUnmounted: () => unmounted });
+        const started = a.startRecordingAudioAttachment({ codec: "opus" });
+        await Promise.resolve();
+        unmounted = true;
+        resolveStart(true);
+        await started;
+        const inst = MicrophoneRecorder.mock.results[0].value;
+        expect(inst.stop).toHaveBeenCalled();
+        expect(a.isRecordingAudioAttachment.value).toBe(false);
+        expect(a.audioAttachmentRecordingTimer.value).toBeNull();
+    });
 });

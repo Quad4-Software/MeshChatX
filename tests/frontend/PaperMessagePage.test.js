@@ -2,6 +2,8 @@ import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import PaperMessagePage from "@/components/tools/PaperMessagePage.vue";
 import WebSocketConnection from "@/js/WebSocketConnection";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 import { mountToolsPageGlobals } from "./testI18n.js";
 
 vi.mock("@/js/WebSocketConnection", () => ({
@@ -29,15 +31,22 @@ describe("PaperMessagePage.vue", () => {
         window.api = axiosMock;
     });
 
+    const mountedWrappers = [];
+
     afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
         delete window.api;
         vi.clearAllMocks();
     });
 
     const mountPaperMessagePage = () => {
-        return mount(PaperMessagePage, {
+        const wrapper = mount(PaperMessagePage, {
             global: mountToolsPageGlobals(),
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
     };
 
     it("renders the paper message page", () => {
@@ -107,5 +116,28 @@ describe("PaperMessagePage.vue", () => {
                 uri: "lxmf://ingestme",
             })
         );
+    });
+
+    it("clears paper compose state after an identity switch", async () => {
+        const wrapper = mountPaperMessagePage();
+        await wrapper.setData({
+            destinationHash: "a".repeat(32),
+            content: "Hello World",
+            title: "Test Title",
+            generatedUri: "lxmf://old",
+            ingestUri: "lxmf://ingestme",
+        });
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        expect(wrapper.vm.destinationHash).toBe("");
+        expect(wrapper.vm.content).toBe("");
+        expect(wrapper.vm.title).toBe("");
+        expect(wrapper.vm.generatedUri).toBeNull();
+        expect(wrapper.vm.ingestUri).toBe("");
+        await wrapper.vm.onGeneratePaperUriResult({
+            type: "lxm.generate_paper_uri.result",
+            status: "success",
+            uri: "lxmf://stale",
+        });
+        expect(wrapper.vm.generatedUri).toBeNull();
     });
 });

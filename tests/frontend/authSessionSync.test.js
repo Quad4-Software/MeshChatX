@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: 0BSD
 
-import { readFileSync } from "fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRouter, createWebHashHistory } from "vue-router";
 import {
     AUTH_STATUS_TIMEOUT_MS,
     applyAuthStatusToStores,
@@ -74,6 +74,38 @@ describe("authSessionSync", () => {
         await vi.advanceTimersByTimeAsync(AUTH_STATUS_TIMEOUT_MS + 1);
         await assertion;
         expect(api.get).toHaveBeenCalledTimes(1);
+    });
+
+    it("allows navigation when auth is disabled", async () => {
+        const api = {
+            get: vi.fn().mockResolvedValue({
+                data: { auth_enabled: false, authenticated: false },
+            }),
+        };
+        expect(await resolveAuthNavigation({ name: "messages" }, api)).toEqual({ allow: true });
+        expect(useAuthStore().authEnabled).toBe(false);
+        expect(useAuthStore().authSessionResolved).toBe(true);
+    });
+
+    it("lets an unauthenticated user stay on the auth page", async () => {
+        const api = {
+            get: vi.fn().mockResolvedValue({
+                data: { auth_enabled: true, authenticated: false },
+            }),
+        };
+        expect(await resolveAuthNavigation({ name: "auth" }, api)).toEqual({ allow: true });
+        expect(useAuthStore().authenticated).toBe(false);
+    });
+
+    it("redirects an unauthenticated user away from messages", async () => {
+        const api = {
+            get: vi.fn().mockResolvedValue({
+                data: { auth_enabled: true, authenticated: false },
+            }),
+        };
+        expect(await resolveAuthNavigation({ name: "messages" }, api)).toEqual({ redirect: "/auth" });
+        expect(useAuthStore().authEnabled).toBe(true);
+        expect(useAuthStore().authenticated).toBe(false);
     });
 
     it("allows navigation when auth status fetch times out during backend outage", async () => {
@@ -168,9 +200,40 @@ describe("api auth errors", () => {
     });
 });
 
+describe("router auth guard", () => {
+    it("redirects unauthenticated navigation through the same beforeEach decision as main.js", async () => {
+        const router = createRouter({
+            history: createWebHashHistory(),
+            routes: [
+                { path: "/", name: "messages", component: { template: "<div/>" } },
+                { path: "/auth", name: "auth", component: { template: "<div/>" } },
+            ],
+        });
+        const api = {
+            get: vi.fn().mockResolvedValue({
+                data: { auth_enabled: true, authenticated: false },
+            }),
+        };
+        router.beforeEach(async (to, _from, next) => {
+            const decision = await resolveAuthNavigation(to, api);
+            if (decision.allow) {
+                next();
+                return;
+            }
+            next(decision.redirect);
+        });
+        await router.push("/");
+        await router.isReady();
+        expect(router.currentRoute.value.name).toBe("auth");
+    });
+});
+
 describe("auth boot defaults", () => {
     it("keeps authSessionResolved false until status is applied", () => {
-        const src = readFileSync("meshchatx/src/frontend/js/stores/authStore.ts", "utf8");
-        expect(src).toMatch(/authSessionResolved:\s*false/);
+        const store = useAuthStore();
+        store.$reset();
+        expect(store.authSessionResolved).toBe(false);
+        applyAuthStatusToStores({ auth_enabled: true, authenticated: true });
+        expect(store.authSessionResolved).toBe(true);
     });
 });

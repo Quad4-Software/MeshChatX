@@ -136,7 +136,21 @@ async def test_meshchatx_docs_content_path_fuzz(mock_app, path):
     request.query = {"path": path}
     response = await handler(request)
     assert response.status in (200, 400, 404)
-    json.loads(response.body)
+    payload = json.loads(response.body)
+    traversal = (
+        ".." in path
+        or path.startswith("/")
+        or path.startswith("\\")
+        or (len(path) >= 2 and path[1] == ":")
+    )
+    if traversal:
+        assert response.status in (400, 404)
+        dumped = json.dumps(payload)
+        assert "root:" not in dumped
+        html = payload.get("html") if isinstance(payload, dict) else None
+        content = payload.get("content") if isinstance(payload, dict) else None
+        assert not html
+        assert not content
 
 
 @pytest.mark.asyncio

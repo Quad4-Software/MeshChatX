@@ -272,12 +272,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
-import { apiPath } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import { useTranslateUi } from "../../js/localeLoader.js";
 
 defineOptions({ name: "RNPathTracePage" });
@@ -307,6 +308,7 @@ const error = ref<string | null>(null);
 const isValidHash = computed(() => /^[0-9a-f]{32}$/i.test(destinationHash.value));
 
 onMounted(() => {
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     if (route.query.hash) {
         destinationHash.value = route.query.hash as string;
         if (isValidHash.value) {
@@ -314,6 +316,17 @@ onMounted(() => {
         }
     }
 });
+
+onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+});
+
+function onIdentitySwitched() {
+    destinationHash.value = "";
+    traceResult.value = null;
+    error.value = null;
+    isLoading.value = false;
+}
 
 async function runTrace() {
     if (!isValidHash.value) return;

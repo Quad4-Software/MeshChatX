@@ -24,7 +24,6 @@ from meshchatx.src.backend.update_types import (
     MANIFEST_MAX_BYTES,
     RNS_RANGE_MAX_BYTES,
     RNS_UPDATE_APP,
-    RNS_UPDATE_ASPECT,
     RNS_UPDATE_SUBASPECT,
     sha256_file,
 )
@@ -369,16 +368,3 @@ class PeerUpdateServer:
             self.register_artifact(name, p, sha, size)
             count += 1
         return count
-
-
-def announce_handler_for(server: PeerUpdateServer):
-    """Return an AnnounceHandler-compatible object feeding the transport."""
-    from meshchatx.src.backend.announce_handler import AnnounceHandler
-
-    def cb(aspect, destination_hash, announced_identity, app_data, packet_hash):
-        # The transport learns destinations itself; the server announces its
-        # own destination. Nothing needed here beyond keeping the handler
-        # registered so announces flow.
-        return None
-
-    return AnnounceHandler(RNS_UPDATE_ASPECT, cb)

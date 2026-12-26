@@ -1,6 +1,8 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import RNPathTracePage from "@/components/tools/RNPathTracePage.vue";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 
 const routerMock = vi.hoisted(() => ({ push: vi.fn() }));
 const routeState = vi.hoisted(() => ({ query: {} }));
@@ -106,5 +108,22 @@ describe("RNPathTracePage.vue", () => {
 
         expect(wrapper.text()).toContain("Trace Error");
         expect(wrapper.text()).toContain("Trace failed");
+    });
+
+    it("clears the previous trace after an identity switch", async () => {
+        axiosMock.get.mockResolvedValue({
+            data: {
+                path: [{ hash: "a".repeat(32), name: "Local" }],
+            },
+        });
+        const wrapper = mountRNPathTracePage();
+        await wrapper.find("input").setValue("a".repeat(32));
+        await wrapper.find("button[title='Trace Path']").trigger("click");
+        await vi.waitFor(() => expect(wrapper.vm.traceResult).toBeTruthy());
+
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        expect(wrapper.vm.destinationHash).toBe("");
+        expect(wrapper.vm.traceResult).toBeNull();
+        expect(wrapper.vm.error).toBeNull();
     });
 });

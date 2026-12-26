@@ -39,8 +39,6 @@
     "map/MapLoadingSkeleton.vue": 2,
     "map/MapPage.vue": 0,
     "map/MapSettingsPanel.vue": 2,
-    "map/MapSettingsCloseButton.vue": 1,
-    "map/MapSettingsTitle.vue": 1,
     "map/MapTileConnectivityBanner.vue": 2,
     "map/MiniChat.vue": 13,
     "map/internal/MapBearingInstructions.vue": 3,

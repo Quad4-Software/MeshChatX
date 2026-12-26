@@ -8,6 +8,7 @@ only silences the reported case still fails here.
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import tempfile
@@ -446,3 +447,59 @@ class TestReticulumRecoverGuard:
         finally:
             alive.set()
             app._network_setup_thread.join(timeout=2)
+
+    @pytest.mark.asyncio
+    async def test_recover_rejects_non_loopback_clients(self, temp_dir):
+        from types import SimpleNamespace
+
+        from meshchatx.src.backend.http.routes.status import register_status_routes
+        from tests.backend.http_request_stubs import json_request
+
+        class _Routes:
+            def __init__(self):
+                self.table = {}
+
+            def get(self, path):
+                def deco(fn):
+                    self.table[("GET", path)] = fn
+                    return fn
+
+                return deco
+
+            def post(self, path):
+                def deco(fn):
+                    self.table[("POST", path)] = fn
+                    return fn
+
+                return deco
+
+        app = SimpleNamespace(
+            storage_dir=temp_dir,
+            _network_ready=False,
+            current_context=None,
+            _pending_identity=None,
+            identity=None,
+            _startup_status_payload=lambda: {"stage": "starting"},
+        )
+        routes = _Routes()
+        register_status_routes(routes, app)
+        request = json_request({})
+        request.remote = "192.168.1.20"
+        request.headers = {}
+        response = await routes.table[("POST", "/api/v1/reticulum/recover")](request)
+        assert response.status == 403
+        denied = json.loads(response.body)
+        assert "local access" in str(denied.get("error") or denied.get("message") or "")
+
+        loopback = json_request({})
+        loopback.remote = "127.0.0.1"
+        loopback.headers = {}
+        allowed = await routes.table[("POST", "/api/v1/reticulum/recover")](loopback)
+        assert allowed.status == 400
+        allowed_body = json.loads(allowed.body)
+        assert (
+            "identity"
+            in str(
+                allowed_body.get("error") or allowed_body.get("message") or "",
+            ).lower()
+        )

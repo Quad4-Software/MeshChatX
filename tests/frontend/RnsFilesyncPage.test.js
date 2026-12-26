@@ -2,6 +2,8 @@ import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import RnsFilesyncPage from "@/components/filesync/RnsFilesyncPage.vue";
 import ToastUtils from "@/js/ToastUtils";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 
 vi.mock("@/js/ToastUtils", () => ({
     default: {
@@ -39,6 +41,7 @@ vi.mock("@/js/DownloadUtils", () => ({
 
 describe("RnsFilesyncPage.vue", () => {
     let apiMock;
+    const mountedWrappers = [];
 
     beforeEach(() => {
         apiMock = {
@@ -101,12 +104,15 @@ describe("RnsFilesyncPage.vue", () => {
     });
 
     afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
         delete window.api;
         vi.clearAllMocks();
     });
 
-    const mountPage = () =>
-        mount(RnsFilesyncPage, {
+    const mountPage = () => {
+        const wrapper = mount(RnsFilesyncPage, {
             global: {
                 mocks: {
                     $t: (key) => key,
@@ -135,6 +141,9 @@ describe("RnsFilesyncPage.vue", () => {
                 },
             },
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
+    };
 
     it("renders and loads status", async () => {
         const wrapper = mountPage();
@@ -312,6 +321,42 @@ describe("RnsFilesyncPage.vue", () => {
         wrapper.vm.lastProgress = { path: "a.txt", status: "sending", bytes: 10, total: 100 };
         expect(wrapper.vm.lastProgressLabel).toContain("a.txt");
         expect(wrapper.vm.lastProgressLabel).toContain("sending");
+    });
+
+    it("reloads peers after an identity switch", async () => {
+        let peers = [{ peer_id: "peer-old", destination_hash: "aa".repeat(16) }];
+        apiMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/filesync/status") {
+                return Promise.resolve({
+                    data: {
+                        running: true,
+                        sync_directory: "/tmp/sync",
+                        storage_directory: "/tmp",
+                        peers: peers.length,
+                        files: 0,
+                        monitor: true,
+                        announce_interval: 300,
+                    },
+                });
+            }
+            if (url === "/api/v1/filesync/peers") {
+                return Promise.resolve({ data: { peers } });
+            }
+            if (url === "/api/v1/filesync/acl") {
+                return Promise.resolve({ data: { enforce: true, rules: {} } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        const wrapper = mountPage();
+        await vi.waitFor(() => expect(wrapper.vm.syncDirectory).toBe("/tmp/sync"));
+        wrapper.vm.activeTab = "devices";
+        await wrapper.vm.$nextTick();
+        await vi.waitFor(() => expect(wrapper.text()).toContain("peer-old"));
+
+        peers = [{ peer_id: "peer-new", destination_hash: "bb".repeat(16) }];
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await vi.waitFor(() => expect(wrapper.text()).toContain("peer-new"));
+        expect(wrapper.text()).not.toContain("peer-old");
     });
 });
 

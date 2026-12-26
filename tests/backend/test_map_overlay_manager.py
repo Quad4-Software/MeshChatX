@@ -295,8 +295,7 @@ async def test_export_passthrough_and_transcode(manager):
 async def test_export_missing_cache(manager):
     with pytest.raises(OverlayExportError) as exc:
         manager.export_overlay("id1", 999, "geojson")
-    assert exc.value.code in ("cache_missing", "not_found") or True
-    # get_overlay returns None -> cache_missing from read
+    assert exc.value.code == "cache_missing"
     with pytest.raises(OverlayExportError) as exc2:
         manager.export_overlay("id1", 1, "geojson")
     assert exc2.value.code == "cache_missing"

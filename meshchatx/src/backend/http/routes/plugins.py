@@ -273,14 +273,7 @@ def register_plugins_routes(routes, app):
             data = {}
         if not isinstance(data, dict):
             return http_bad_request("body must be an object")
-        plugin = next(
-            (
-                item
-                for item in app.plugin_manager.list_plugins()
-                if item.get("id") == plugin_id
-            ),
-            None,
-        )
+        plugin = await asyncio.to_thread(app.plugin_manager.get_plugin, plugin_id)
         if plugin is None:
             return http_not_found("Plugin not found")
         if not plugin.get("enabled"):
@@ -290,19 +283,38 @@ def register_plugins_routes(routes, app):
         value = data.get("value")
         try:
             if action == "get":
-                result = app.plugin_manager.storage_get(plugin_id, key)
+                result = await asyncio.to_thread(
+                    app.plugin_manager.storage_get,
+                    plugin_id,
+                    key,
+                )
                 return web.json_response({"result": {"value": result}})
             if action == "set":
-                app.plugin_manager.storage_set(plugin_id, key, value)
+                await asyncio.to_thread(
+                    app.plugin_manager.storage_set,
+                    plugin_id,
+                    key,
+                    value,
+                )
                 return web.json_response({"result": {"ok": True}})
             if action == "delete":
-                deleted = app.plugin_manager.storage_delete(plugin_id, key)
+                deleted = await asyncio.to_thread(
+                    app.plugin_manager.storage_delete,
+                    plugin_id,
+                    key,
+                )
                 return web.json_response({"result": {"deleted": deleted}})
             if action == "list":
-                keys = app.plugin_manager.storage_list(plugin_id)
+                keys = await asyncio.to_thread(
+                    app.plugin_manager.storage_list,
+                    plugin_id,
+                )
                 return web.json_response({"result": {"keys": keys}})
             if action == "clear":
-                removed = app.plugin_manager.storage_clear(plugin_id)
+                removed = await asyncio.to_thread(
+                    app.plugin_manager.storage_clear,
+                    plugin_id,
+                )
                 return web.json_response({"result": {"removed": removed}})
             return http_bad_request("unknown storage action")
         except KeyError:
@@ -345,8 +357,9 @@ def register_plugins_routes(routes, app):
         except OutboundHttpBlockedError as e:
             return http_forbidden(str(e))
         from meshchatx.src.backend.plugin_permissions import (
+            PinnedPluginFetchResolver,
             is_allowed_plugin_fetch_url,
-            plugin_fetch_host_resolves_public,
+            plugin_fetch_public_addresses,
         )
 
         url = data.get("url")
@@ -400,25 +413,31 @@ def register_plugins_routes(routes, app):
         # lookups at 30s so a plugin cannot hold a handler open indefinitely.
         deadline = asyncio.get_running_loop().time() + 30.0
         try:
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                current_url = url
-                current_method = method
-                current_body = body
-                current_headers = dict(clean_headers)
-                for _hop in range(max_redirects + 1):
-                    remaining = deadline - asyncio.get_running_loop().time()
-                    if remaining <= 0:
-                        return http_bad_request("fetch timed out")
-                    try:
-                        async with asyncio.timeout(remaining):
-                            if not is_allowed_plugin_fetch_url(current_url):
-                                return http_bad_request(
-                                    "redirect target is not allowed"
-                                )
-                            if not await plugin_fetch_host_resolves_public(current_url):
-                                return http_forbidden(
-                                    "url does not resolve to a public address"
-                                )
+            current_url = url
+            current_method = method
+            current_body = body
+            current_headers = dict(clean_headers)
+            for _hop in range(max_redirects + 1):
+                remaining = deadline - asyncio.get_running_loop().time()
+                if remaining <= 0:
+                    return http_bad_request("fetch timed out")
+                try:
+                    async with asyncio.timeout(remaining):
+                        if not is_allowed_plugin_fetch_url(current_url):
+                            return http_bad_request("redirect target is not allowed")
+                        pinned = await plugin_fetch_public_addresses(current_url)
+                        if not pinned:
+                            return http_forbidden(
+                                "url does not resolve to a public address"
+                            )
+                        connector = aiohttp.TCPConnector(
+                            resolver=PinnedPluginFetchResolver(pinned),
+                            use_dns_cache=False,
+                        )
+                        async with aiohttp.ClientSession(
+                            timeout=timeout,
+                            connector=connector,
+                        ) as session:
                             async with session.request(
                                 current_method,
                                 current_url,
@@ -501,9 +520,9 @@ def register_plugins_routes(routes, app):
                                         }
                                     }
                                 )
-                    except TimeoutError:
-                        return http_bad_request("fetch timed out")
-                return http_bad_request("too many redirects")
+                except TimeoutError:
+                    return http_bad_request("fetch timed out")
+            return http_bad_request("too many redirects")
         except Exception as e:
             return http_error_from_exception(e, key="message")
 
@@ -529,6 +548,8 @@ def register_plugins_routes(routes, app):
                 "Cache-Control": "no-cache, no-store, must-revalidate",
                 "Pragma": "no-cache",
                 "Expires": "0",
+                "Content-Security-Policy": "sandbox allow-scripts",
+                "X-Content-Type-Options": "nosniff",
             },
         )
 

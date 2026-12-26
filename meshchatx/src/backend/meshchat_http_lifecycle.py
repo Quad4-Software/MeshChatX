@@ -382,6 +382,29 @@ class ReticulumMeshChatHttpLifecycleMixin:
         self._define_routes(routes)
         return routes
 
+    async def meshchatx_docs_handler(self, request):
+        """Serve a jailed file from the synced MeshChatX docs tree."""
+        dm = self.docs_manager
+        root = getattr(dm, "meshchatx_docs_dir", None) if dm else None
+        if not root or not os.path.isdir(root):
+            return web.json_response(
+                {"error": "Documentation unavailable"},
+                status=503,
+            )
+        filename = request.match_info.get("filename", "")
+        if not filename:
+            return web.json_response({"error": "Not found"}, status=404)
+        try:
+            resolved = resolve_under_root(
+                root,
+                filename,
+                strict=True,
+                must_be_file=True,
+            )
+        except PathJailError:
+            return web.json_response({"error": "Not found"}, status=404)
+        return web.FileResponse(resolved)
+
     def _define_routes(self, routes):
         from meshchatx.src.backend.http.register import register_all_routes
 
@@ -748,26 +771,10 @@ class ReticulumMeshChatHttpLifecycleMixin:
         # Serve synced MeshChatX docs assets (markdown + images/clips) from
         # per-identity storage. Resolved lazily: the docs manager only exists
         # once an identity context starts, so add_static cannot be wired here.
-        async def meshchatx_docs_handler(request):
-            dm = self.docs_manager
-            root = getattr(dm, "meshchatx_docs_dir", None) if dm else None
-            if not root or not os.path.isdir(root):
-                return web.json_response(
-                    {"error": "Documentation unavailable"},
-                    status=503,
-                )
-            filename = request.match_info.get("filename", "")
-            if not filename:
-                return web.json_response({"error": "Not found"}, status=404)
-            try:
-                resolved = resolve_under_root(
-                    root, filename, strict=True, must_be_file=True
-                )
-            except PathJailError:
-                return web.json_response({"error": "Not found"}, status=404)
-            return web.FileResponse(resolved)
-
-        app.router.add_get("/meshchatx-docs/{filename:.*}", meshchatx_docs_handler)
+        app.router.add_get(
+            "/meshchatx-docs/{filename:.*}",
+            self.meshchatx_docs_handler,
+        )
 
         mimetypes.add_type("application/wasm", ".wasm")
         if os.path.exists(public_dir):

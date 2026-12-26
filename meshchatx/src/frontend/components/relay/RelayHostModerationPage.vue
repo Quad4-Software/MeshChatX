@@ -460,7 +460,8 @@ import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SearchInput from "../SearchInput.vue";
 import DialogUtils from "../../js/DialogUtils";
 import ToastUtils from "../../js/ToastUtils";
-import { apiPath } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import * as rrcApi from "../../js/api/rrc.js";
 import {
     RELAY_HOST_DETAIL_HEADER,
@@ -649,6 +650,12 @@ function setTab(next) {
     } else {
         selectedRoom.value = null;
     }
+}
+
+function onIdentitySwitched() {
+    members.value = [];
+    hubStats.value = null;
+    reload();
 }
 
 function reload() {
@@ -1090,6 +1097,7 @@ watch(tab, (val) => {
 });
 
 onMounted(() => {
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     mq = window.matchMedia("(max-width: 1023px)");
     isNarrow.value = mq.matches;
     mq.addEventListener("change", onMq);
@@ -1107,6 +1115,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     if (mq) {
         mq.removeEventListener("change", onMq);
     }

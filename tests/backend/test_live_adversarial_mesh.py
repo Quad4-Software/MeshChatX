@@ -275,15 +275,12 @@ def test_peer_vanish_mid_announce_fails_clean(mesh_pair):
 
     ghost = bytes.fromhex(mesh_pair["ready"]["node_dest"])
     t0 = time.monotonic()
-    got_path = False
     for _ in range(8):
         if RNS.Transport.has_path(ghost):
-            got_path = True
             break
         RNS.Transport.request_path(ghost)
         time.sleep(0.5)
     assert time.monotonic() - t0 < 20, "path discovery hung on dead peer"
-    assert not got_path or True  # path may be cached. The bound is the point
 
     # Restart Bob so later tests in this module still have a live peer.
     # A fresh Bob gets a new identity, so ready.json must be regenerated.

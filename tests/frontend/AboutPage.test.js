@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import AboutPage from "@/components/about/AboutPage.vue";
 import { aboutPageStaticMethods } from "@/js/about/aboutPageBridge.js";
@@ -6,6 +6,8 @@ import DesktopUtils from "@/js/DesktopUtils";
 import DialogUtils from "@/js/DialogUtils";
 import ToastUtils from "@/js/ToastUtils";
 import { dispatchWsEvent } from "@/js/registries/wsEventRegistry";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 
 vi.mock("@/js/ToastUtils", () => ({
     default: {
@@ -18,6 +20,7 @@ vi.mock("@/js/ToastUtils", () => ({
 
 describe("AboutPage.vue", () => {
     let axiosMock;
+    const mountedWrappers = [];
 
     beforeEach(() => {
         vi.clearAllMocks();
@@ -46,13 +49,16 @@ describe("AboutPage.vue", () => {
     });
 
     afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
         vi.useRealTimers();
         delete window.api;
         delete window.desktop;
     });
 
     const mountAboutPage = () => {
-        return mount(AboutPage, {
+        const wrapper = mount(AboutPage, {
             global: {
                 mocks: {
                     $t: (key, params) => {
@@ -67,6 +73,8 @@ describe("AboutPage.vue", () => {
                 },
             },
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
     };
 
     it("fetches app info and config on mount", async () => {
@@ -676,5 +684,45 @@ describe("AboutPage.vue", () => {
         expect(wrapper.text()).toContain("Browser/A");
         expect(wrapper.text()).not.toContain("Browser/B");
         expect(wrapper.text()).not.toContain("10.0.0.2");
+    });
+
+    it("reloads snapshots and backups after an identity switch", async () => {
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/app/info") {
+                return Promise.resolve({ data: { app_info: { version: "1.0.0" } } });
+            }
+            if (url === "/api/v1/config") {
+                return Promise.resolve({ data: { config: {} } });
+            }
+            if (url === "/api/v1/database/health") {
+                return Promise.resolve({ data: { database: {} } });
+            }
+            if (url === "/api/v1/database/snapshots") {
+                return Promise.resolve({ data: { snapshots: [], total: 0 } });
+            }
+            if (url === "/api/v1/database/backups") {
+                return Promise.resolve({ data: { backups: [], total: 0 } });
+            }
+            if (url === "/api/v1/app/sessions") {
+                return Promise.resolve({ data: { sessions: [], count: 0 } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+
+        const wrapper = mountAboutPage();
+        await vi.runOnlyPendingTimers();
+        await wrapper.vm.$nextTick();
+
+        const snapshotCalls = () =>
+            axiosMock.get.mock.calls.filter(([url]) => url === "/api/v1/database/snapshots").length;
+        const backupCalls = () => axiosMock.get.mock.calls.filter(([url]) => url === "/api/v1/database/backups").length;
+        const snapshotsBefore = snapshotCalls();
+        const backupsBefore = backupCalls();
+
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await flushPromises();
+
+        expect(snapshotCalls()).toBeGreaterThan(snapshotsBefore);
+        expect(backupCalls()).toBeGreaterThan(backupsBefore);
     });
 });

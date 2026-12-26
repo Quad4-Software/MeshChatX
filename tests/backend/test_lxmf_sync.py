@@ -269,11 +269,11 @@ async def test_manual_propagation_sync_uses_path_policy_and_cooldown(mock_app):
 
     with (
         patch(
-            "meshchatx.src.backend.http.routes.lxmf.RNS.Transport.has_path",
+            "meshchatx.src.backend.http.routes.lxmf_propagation.RNS.Transport.has_path",
             return_value=False,
         ),
         patch(
-            "meshchatx.src.backend.http.routes.lxmf.reticulum_pathfinding.prepare_fresh_path_request",
+            "meshchatx.src.backend.http.routes.lxmf_propagation.reticulum_pathfinding.prepare_fresh_path_request",
         ) as prepare,
     ):
         first = await sync_handler(None)

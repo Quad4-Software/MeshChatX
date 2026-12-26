@@ -43,6 +43,8 @@ def test_delete_conversation(mock_db):
     handler = MessageHandler(mock_db)
     handler.delete_conversation("local", "peer")
 
+    mock_db.provider.__enter__.assert_called()
+    mock_db.provider.__exit__.assert_called()
     assert mock_db.provider.execute.call_count == 4
     calls = [mock_db.provider.execute.call_args_list[i][0] for i in range(4)]
     assert "DELETE FROM lxmf_messages" in calls[0][0]
@@ -53,6 +55,7 @@ def test_delete_conversation(mock_db):
     assert calls[2][1] == ["peer"]
     assert "DELETE FROM lxmf_conversation_pins" in calls[3][0]
     assert calls[3][1] == ["peer"]
+    mock_db.messages.delete_conversation_summary.assert_called_once_with("peer")
 
 
 def test_search_messages(mock_db):
@@ -61,6 +64,14 @@ def test_search_messages(mock_db):
 
     args, _ = mock_db.provider.fetchall.call_args
     assert "%hello%" in args[1]
+
+
+def test_search_messages_clamps_negative_limit(mock_db):
+    handler = MessageHandler(mock_db)
+    handler.search_messages("local", "hello", limit=-1)
+
+    args, _ = mock_db.provider.fetchall.call_args
+    assert args[1][-1] == 0
 
 
 def test_get_conversations_base(mock_db):
@@ -84,6 +95,21 @@ def test_get_conversations_base(mock_db):
     assert "GROUP BY" not in query
     assert "LEFT JOIN contacts con ON con.id" not in query
     assert "ORDER BY CASE" not in query
+
+
+def test_get_conversations_includes_failed_count(mock_db):
+    handler = MessageHandler(mock_db)
+    mock_db.provider.fetchall.return_value = [
+        {
+            "id": 1,
+            "hash": "h1",
+            "peer_hash": "peer1",
+            "failed_count": 3,
+        },
+    ]
+    result = handler.get_conversations("local")
+    assert len(result) == 1
+    assert result[0]["failed_count"] == 3
 
 
 def test_get_conversations_with_filters(mock_db):

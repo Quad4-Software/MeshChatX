@@ -21,9 +21,11 @@ class MicrophoneRecorder {
         this._workletBlobUrl = null;
         this._scriptProcessorCapture = false;
         this._startPromise = null;
+        this._captureSeq = 0;
     }
 
     cleanupMediaStream() {
+        this._captureSeq += 1;
         if (!this.microphoneMediaStream) {
             return;
         }
@@ -182,7 +184,21 @@ class MicrophoneRecorder {
         return this._startPromise;
     }
 
+    _stopStreamTracks(stream) {
+        if (!stream || typeof stream.getTracks !== "function") {
+            return;
+        }
+        stream.getTracks().forEach((track) => {
+            try {
+                track.stop();
+            } catch {
+                // ignore track stop failures
+            }
+        });
+    }
+
     async _start() {
+        const captureSeq = this._captureSeq;
         try {
             this.pcmChunks = [];
             this._scriptProcessorCapture = false;
@@ -196,9 +212,14 @@ class MicrophoneRecorder {
                 return false;
             }
 
-            this.microphoneMediaStream = await navigator.mediaDevices.getUserMedia({
+            const stream = await navigator.mediaDevices.getUserMedia({
                 audio: true,
             });
+            if (captureSeq !== this._captureSeq) {
+                this._stopStreamTracks(stream);
+                return false;
+            }
+            this.microphoneMediaStream = stream;
 
             this.audioContext = new AudioContextCtor();
             if (typeof this.audioContext.resume === "function") {
@@ -208,6 +229,11 @@ class MicrophoneRecorder {
                     // ignore resume failures
                 }
             }
+            if (captureSeq !== this._captureSeq) {
+                this.cleanupMediaStream();
+                this.teardownAudioGraph();
+                return false;
+            }
 
             this.sampleRate = this.audioContext.sampleRate || 48000;
             this.channels = 1;
@@ -215,6 +241,11 @@ class MicrophoneRecorder {
             this.sourceNode = this.audioContext.createMediaStreamSource(this.microphoneMediaStream);
 
             const workletOk = await this._tryStartMicrophoneWorkletCapture();
+            if (captureSeq !== this._captureSeq) {
+                this.cleanupMediaStream();
+                this.teardownAudioGraph();
+                return false;
+            }
             if (!workletOk) {
                 const scriptOk = this._tryStartMicrophoneScriptProcessorCapture();
                 if (!scriptOk) {
@@ -236,6 +267,11 @@ class MicrophoneRecorder {
                 } catch {
                     // ignore resume failures
                 }
+            }
+            if (captureSeq !== this._captureSeq) {
+                this.cleanupMediaStream();
+                this.teardownAudioGraph();
+                return false;
             }
 
             return true;

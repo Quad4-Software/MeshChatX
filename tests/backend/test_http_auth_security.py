@@ -484,6 +484,59 @@ async def test_auth_middleware_returns_503_when_identity_is_none():
     handler.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+async def test_auth_middleware_returns_401_when_session_identity_mismatches():
+    app = MagicMock()
+    app.auth_enabled = True
+    app.current_context = MagicMock(running=True)
+    app.identity = MagicMock()
+    app.identity.hash.hex.return_value = "aa" * 16
+    app._startup_stage = "ok"
+    app._auth_session_epoch_valid = MagicMock(return_value=True)
+
+    handler = AsyncMock(return_value=web.Response(status=200, text="ok"))
+    mw = create_auth_middleware(app)
+    mismatched_session = AsyncMock(
+        return_value={"authenticated": True, "identity_hash": "bb" * 16},
+    )
+
+    request = MagicMock()
+    request.path = "/api/v1/config"
+    with patch(
+        "meshchatx.src.backend.http.middleware.get_session",
+        mismatched_session,
+    ):
+        resp = await mw(request, handler)
+
+    assert resp.status == 401
+    handler.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("require_loopback_tcp")
+async def test_identity_switch_and_restore_require_auth(mock_app):
+    mock_app.config.auth_enabled.set(True)
+    mock_app.config.auth_password_hash.set(
+        bcrypt.hashpw(b"identity-auth-password", bcrypt.gensalt()).decode("utf-8"),
+    )
+    aio_app = _make_aio_app(mock_app, use_https=False)
+
+    async with TestClient(TestServer(aio_app)) as client:
+        headers = await fetch_api_csrf_headers(client)
+        switch = await client.post(
+            "/api/v1/identities/switch",
+            json={"identity_hash": "ab" * 16, "keep_alive": False},
+            headers=headers,
+        )
+        assert switch.status == 401
+        restore = await client.post(
+            "/api/v1/identity/restore",
+            json={"display_name": "n"},
+            headers=headers,
+        )
+        assert restore.status == 401
+
+
 def test_insecure_remote_access_flag(tmp_path, monkeypatch):
     from meshchatx.src.backend.http.routes.app_info import insecure_remote_access
 

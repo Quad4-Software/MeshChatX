@@ -72,7 +72,9 @@ describe("pluginUiDescriptor", () => {
 
     it("restricts image src to plugin asset URLs", () => {
         const pluginId = "com.meshchatx.mcx-hello";
-        expect(sanitizePluginAssetSrc(pluginId, `/api/v1/plugins/${pluginId}/asset/icon.png`)).toBeTruthy();
+        expect(sanitizePluginAssetSrc(pluginId, `/api/v1/plugins/${pluginId}/asset/icon.png`)).toBe(
+            `/api/v1/plugins/${pluginId}/asset/icon.png`
+        );
         expect(sanitizePluginAssetSrc(pluginId, "https://evil.example/x.png")).toBeNull();
         expect(sanitizePluginAssetSrc(pluginId, `/api/v1/plugins/${pluginId}/asset/../secret`)).toBeNull();
     });

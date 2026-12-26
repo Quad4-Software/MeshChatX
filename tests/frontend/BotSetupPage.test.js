@@ -1,7 +1,9 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import BotSetupPage from "@/components/tools/BotSetupPage.vue";
 import ToastUtils from "@/js/ToastUtils";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 
 vi.mock("@/js/ToastUtils", () => ({
     default: {
@@ -172,5 +174,26 @@ describe("BotSetupPage.vue", () => {
         await wrapper.vm.createBot();
         expect(axiosMock.post).not.toHaveBeenCalled();
         expect(ToastUtils.error).toHaveBeenCalledWith("bots.custom_requires_command");
+    });
+
+    it("reloads bot templates after an identity switch", async () => {
+        const wrapper = mountPage();
+        await vi.waitFor(() => expect(wrapper.vm.templates).toHaveLength(TEMPLATES.length));
+
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/bots/status") {
+                return Promise.resolve({
+                    data: {
+                        status: { bots: [] },
+                        templates: [{ id: "identity-b", name: "Identity B Bot", description: "B" }],
+                    },
+                });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await flushPromises();
+        await vi.waitFor(() => expect(wrapper.vm.templates[0]?.id).toBe("identity-b"));
+        expect(wrapper.vm.templates).toHaveLength(1);
     });
 });

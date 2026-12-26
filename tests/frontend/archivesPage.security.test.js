@@ -33,12 +33,27 @@ function randText(len) {
 }
 
 function assertNoDangerousHtmlPatterns(html) {
-    const lower = html.toLowerCase();
-    expect(lower).not.toContain("<script");
-    expect(lower).not.toContain("<iframe");
-    expect(lower).not.toContain("javascript:");
-    expect(lower).not.toMatch(/<[^>]*\bonerror\s*=/);
-    expect(lower).not.toMatch(/<[^>]*\bonload\s*=/);
+    const doc = new DOMParser().parseFromString(`<div id="xss-root">${html}</div>`, "text/html");
+    const root = doc.getElementById("xss-root") || doc.body;
+    expect(root.querySelector("script, iframe, object, embed, base")).toBeNull();
+    for (const el of root.querySelectorAll("[href], [src]")) {
+        for (const attr of ["href", "src"]) {
+            const value = el.getAttribute(attr);
+            if (!value) {
+                continue;
+            }
+            const normalized = String(value)
+                .replace(/[\u0000-\u0020]/g, "")
+                .toLowerCase();
+            expect(normalized.startsWith("javascript:")).toBe(false);
+            expect(normalized.startsWith("vbscript:")).toBe(false);
+        }
+    }
+    for (const el of root.querySelectorAll("*")) {
+        for (const attr of [...el.attributes]) {
+            expect(attr.name.toLowerCase().startsWith("on")).toBe(false);
+        }
+    }
 }
 
 describe("Archives page viewing-archive surface (security / fuzz)", () => {

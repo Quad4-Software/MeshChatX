@@ -26,8 +26,9 @@ describe("SieveFlowNetwork.vue", () => {
         await wrapper.vm.$nextTick();
         await Promise.resolve();
 
-        expect(wrapper.exists()).toBe(true);
+        expect(wrapper.find(".sieve-flow-host").exists()).toBe(true);
         expect(warnSpy).toHaveBeenCalledWith("SieveFlowNetwork rebuild failed:", expect.any(Error));
+        wrapper.unmount();
         warnSpy.mockRestore();
     });
 });

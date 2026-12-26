@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi } from "vitest";
 import ConversationMessageEntry from "@/components/messages/ConversationMessageEntry.vue";
+import MarkdownRenderer from "@/js/MarkdownRenderer";
 
 function makeCv(overrides = {}) {
     return {
@@ -13,7 +14,7 @@ function makeCv(overrides = {}) {
             singleEmoji: false,
             showFooter: false,
         }),
-        renderMarkdown: (text) => text,
+        renderMarkdown: (text) => MarkdownRenderer.render(text),
         bubbleMessageBodyFontSizePx: () => 14,
         shouldHideAutoImageCaption: () => false,
         isMessageBodyTooLargeForDisplay: () => false,
@@ -501,5 +502,38 @@ describe("ConversationMessageEntry wiring", () => {
         });
         expect(wrapper.get("img").element.parentElement.parentElement.className).not.toContain("order-2");
         expect(wrapper.find("[data-message-bubble]").exists()).toBe(false);
+    });
+
+    it("renders hostile message HTML through MarkdownRenderer", () => {
+        const chatItem = {
+            type: "lxmf_message",
+            is_outbound: false,
+            lxmf_message: {
+                hash: "aa".repeat(16),
+                state: "delivered",
+                content: "<img src=x onerror=alert(1)><script>alert(1)</script>",
+                destination_hash: "bb".repeat(16),
+                source_hash: "cc".repeat(16),
+                fields: {},
+            },
+        };
+        const wrapper = mount(ConversationMessageEntry, {
+            props: {
+                entry: { type: "message", key: "m-xss", chatItem, showTimestamp: true },
+                cv: makeCv(),
+            },
+            global: {
+                mocks: { $t: (key) => key },
+                stubs: {
+                    MaterialDesignIcon: { template: "<span />" },
+                    MessageReactionsOverlay: true,
+                    OutboundTransferProgressFooter: true,
+                },
+            },
+        });
+        const doc = new DOMParser().parseFromString(wrapper.html(), "text/html");
+        expect(doc.querySelector("script")).toBeNull();
+        expect(doc.querySelector("[onerror]")).toBeNull();
+        wrapper.unmount();
     });
 });

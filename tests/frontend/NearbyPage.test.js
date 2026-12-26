@@ -1,6 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import NearbyPage from "@/components/tools/NearbyPage.vue";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 import { mountToolsPageGlobals } from "./testI18n.js";
 
 function makeApi(caps) {
@@ -21,13 +23,17 @@ function makeApi(caps) {
     };
 }
 
+const mountedWrappers = [];
+
 function mountPage() {
     const globals = mountToolsPageGlobals();
     globals.stubs = {
         ...globals.stubs,
         RouterLink: { template: "<a><slot/></a>", props: ["to"] },
     };
-    return mount(NearbyPage, { global: globals });
+    const wrapper = mount(NearbyPage, { global: globals });
+    mountedWrappers.push(wrapper);
+    return wrapper;
 }
 
 const androidCaps = {
@@ -50,6 +56,9 @@ describe("NearbyPage", () => {
     });
 
     afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
         delete window.MeshChatXAndroid;
     });
 
@@ -182,5 +191,17 @@ describe("NearbyPage", () => {
         wrapper.vm.nfcLastPayload = "just some text";
         await wrapper.vm.$nextTick();
         expect(wrapper.vm.nfcPayloadJoinable).toBe(false);
+    });
+
+    it("reloads nearby capabilities after an identity switch", async () => {
+        const wrapper = mountPage();
+        await flushPromises();
+        expect(wrapper.text()).toContain("Hotspot");
+
+        window.api = makeApi({ supported: false });
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await flushPromises();
+        expect(wrapper.vm.capabilities?.supported).toBe(false);
+        expect(wrapper.text()).toContain("only available in the Android app");
     });
 });

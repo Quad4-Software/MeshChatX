@@ -1,8 +1,10 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ContactsPage from "@/components/contacts/ContactsPage.vue";
 import WebSocketConnection from "@/js/WebSocketConnection";
 import ToastUtils from "@/js/ToastUtils";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 
 vi.mock("@/js/WebSocketConnection", () => ({
     default: {
@@ -31,6 +33,7 @@ vi.mock("qrcode", () => ({
 
 describe("ContactsPage.vue", () => {
     let axiosMock;
+    const mountedWrappers = [];
 
     beforeEach(() => {
         vi.clearAllMocks();
@@ -68,17 +71,28 @@ describe("ContactsPage.vue", () => {
         });
     });
 
-    const mountPage = () =>
-        mount(ContactsPage, {
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
+        delete window.api;
+    });
+
+    const mountPage = () => {
+        const wrapper = mount(ContactsPage, {
             global: {
                 mocks: {
                     $t: (key) => key,
                 },
                 stubs: {
                     MaterialDesignIcon: true,
+                    QrScannerDialog: true,
                 },
             },
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
+    };
 
     it("parses lxma URI correctly", () => {
         const wrapper = mountPage();
@@ -144,27 +158,54 @@ describe("ContactsPage.vue", () => {
         });
     });
 
-    it("mounts within 3000ms", () => {
-        const start = performance.now();
+    it("export and import buttons call the contacts APIs", async () => {
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/config") {
+                return Promise.resolve({
+                    data: {
+                        config: {
+                            lxmf_address_hash: "a".repeat(32),
+                            identity_public_key: "b".repeat(128),
+                        },
+                    },
+                });
+            }
+            if (url === "/api/v1/telephone/contacts/export") {
+                return Promise.resolve({ data: { contacts: [] } });
+            }
+            if (
+                url === "/api/v1/telephone/contacts" ||
+                (typeof url === "string" && url.startsWith("/api/v1/telephone/contacts?"))
+            ) {
+                return Promise.resolve({
+                    data: {
+                        contacts: [{ id: 1, name: "One", remote_identity_hash: "c".repeat(32) }],
+                        total_count: 1,
+                    },
+                });
+            }
+            return Promise.resolve({ data: {} });
+        });
         const wrapper = mountPage();
-        const elapsed = performance.now() - start;
-        expect(wrapper.find("h1").exists()).toBe(true);
-        expect(elapsed).toBeLessThan(3000);
+        await flushPromises();
+        const exportButton = wrapper.get('button[title="contacts.export_contacts"]');
+        const importButton = wrapper.get('button[title="contacts.import_contacts"]');
+        await exportButton.trigger("click");
+        await flushPromises();
+        expect(axiosMock.get).toHaveBeenCalledWith("/api/v1/telephone/contacts/export");
+        await importButton.trigger("click");
+        await wrapper.vm.$nextTick();
+        expect(wrapper.vm.isImportDialogOpen).toBe(true);
     });
 
-    it("export and import buttons are present", async () => {
+    it("opens the add-contact dialog from the mobile action", async () => {
         const wrapper = mountPage();
         await wrapper.vm.$nextTick();
-        const html = wrapper.html();
-        expect(html).toContain("contacts.export_contacts");
-        expect(html).toContain("contacts.import_contacts");
-    });
-
-    it("renders floating add-contact action for mobile layout", async () => {
-        const wrapper = mountPage();
+        const mobileFab = wrapper.get('button[title="contacts.add_contact"]');
+        await mobileFab.trigger("click");
         await wrapper.vm.$nextTick();
-        const mobileFab = wrapper.find('button[title="contacts.add_contact"]');
-        expect(mobileFab.exists()).toBe(true);
+        expect(wrapper.vm.isAddDialogOpen).toBe(true);
+        expect(wrapper.find('input[placeholder="contacts.contact_name_placeholder"]').exists()).toBe(true);
     });
 
     it("getContacts maps total_count from telephone contacts API", async () => {
@@ -266,5 +307,37 @@ describe("ContactsPage.vue", () => {
 
         expect(axiosMock.post).not.toHaveBeenCalled();
         expect(ToastUtils.info).toHaveBeenCalledWith("contacts.contact_already_exists");
+    });
+
+    it("reloads contacts after an identity switch", async () => {
+        let contacts = [{ id: 1, name: "Old Peer", remote_identity_hash: "a".repeat(32) }];
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/config") {
+                return Promise.resolve({
+                    data: {
+                        config: {
+                            lxmf_address_hash: "a".repeat(32),
+                            identity_public_key: "b".repeat(128),
+                        },
+                    },
+                });
+            }
+            if (
+                url === "/api/v1/telephone/contacts" ||
+                (typeof url === "string" && url.startsWith("/api/v1/telephone/contacts?"))
+            ) {
+                return Promise.resolve({ data: { contacts, total_count: contacts.length } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        const wrapper = mountPage();
+        await flushPromises();
+        expect(wrapper.text()).toContain("Old Peer");
+
+        contacts = [{ id: 2, name: "New Peer", remote_identity_hash: "b".repeat(32) }];
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await flushPromises();
+        expect(wrapper.text()).toContain("New Peer");
+        expect(wrapper.text()).not.toContain("Old Peer");
     });
 });

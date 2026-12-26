@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import types
+from unittest.mock import patch
 
 import pytest
 
@@ -1409,6 +1410,16 @@ class TestIntegrity:
         record.tampered = False
         assert manager._verify_integrity_on_load(record) is True
         assert record.tampered is True
+        record.integrity_hash = None
+        record.tampered = False
+        record.enabled = True
+        with patch(
+            "meshchatx.src.backend.plugin_manager.compute_dir_integrity_hash",
+            side_effect=OSError("unreadable"),
+        ):
+            assert manager._verify_integrity_on_load(record) is False
+        assert record.enabled is False
+        assert record.tampered is True
 
     def test_enable_refuses_tampered(self, tmp_path):
         manager = _make_manager(tmp_path)
@@ -1522,6 +1533,72 @@ class TestMisc:
         os.symlink(str(outside), os.path.join(record.install_path, "link"))
         with pytest.raises(PluginSecurityError):
             manager.asset_path(pid, "link/secret.txt")
+
+    @pytest.mark.asyncio
+    async def test_plugin_asset_response_is_sandboxed(self, tmp_path):
+        from types import SimpleNamespace
+
+        from meshchatx.src.backend.http.routes.plugins import register_plugins_routes
+
+        manager = _make_manager(tmp_path)
+        manifest = _manifest(plugin_id="com.example.asset")
+        pid = _enabled_plugin(manager, tmp_path, "asset-sandbox", manifest, granted=[])
+        record = manager._plugins[pid]
+        asset = os.path.join(record.install_path, "frame.html")
+        with open(asset, "w", encoding="utf-8") as handle:
+            handle.write("<html></html>")
+
+        class _Routes:
+            def __init__(self):
+                self.table = {}
+
+            def get(self, path):
+                def deco(fn):
+                    self.table[("GET", path)] = fn
+                    return fn
+
+                return deco
+
+            def post(self, path):
+                def deco(fn):
+                    self.table[("POST", path)] = fn
+                    return fn
+
+                return deco
+
+            def put(self, path):
+                def deco(fn):
+                    self.table[("PUT", path)] = fn
+                    return fn
+
+                return deco
+
+            def delete(self, path):
+                def deco(fn):
+                    self.table[("DELETE", path)] = fn
+                    return fn
+
+                return deco
+
+            def patch(self, path):
+                def deco(fn):
+                    self.table[("PATCH", path)] = fn
+                    return fn
+
+                return deco
+
+        app = SimpleNamespace(plugins_enabled=True, plugin_manager=manager)
+        routes = _Routes()
+        register_plugins_routes(routes, app)
+        request = SimpleNamespace(
+            match_info={"plugin_id": pid, "asset_path": "frame.html"},
+        )
+        response = await routes.table[
+            ("GET", "/api/v1/plugins/{plugin_id}/asset/{asset_path:.*}")
+        ](request)
+        assert response.status == 200
+        assert response.headers["Content-Security-Policy"] == "sandbox allow-scripts"
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
 
     def test_locale_path_non_str_directory(self, tmp_path):
         manager = _make_manager(tmp_path)

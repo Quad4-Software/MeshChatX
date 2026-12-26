@@ -3,12 +3,15 @@
 import { mount, flushPromises } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import ArchivesPage from "@/components/archives/ArchivesPage.vue";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 import { createTestI18n } from "./testI18n.js";
 
 describe("ArchivesPage.vue", () => {
     let createObjectURLSpy;
     let revokeObjectURLSpy;
     let api;
+    const mountedWrappers = [];
 
     beforeEach(() => {
         createObjectURLSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock");
@@ -27,12 +30,15 @@ describe("ArchivesPage.vue", () => {
     });
 
     afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
         createObjectURLSpy.mockRestore();
         revokeObjectURLSpy.mockRestore();
     });
 
-    const mountPage = () =>
-        mount(ArchivesPage, {
+    const mountPage = () => {
+        const wrapper = mount(ArchivesPage, {
             global: {
                 plugins: [createTestI18n()],
                 mocks: {
@@ -44,6 +50,9 @@ describe("ArchivesPage.vue", () => {
                 },
             },
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
+    };
 
     it("shows skeleton cards while the first page is loading", async () => {
         let resolveGet;
@@ -242,5 +251,35 @@ describe("ArchivesPage.vue", () => {
         expect(createObjectURLSpy).toHaveBeenCalled();
         expect(clickSpy).toHaveBeenCalled();
         clickSpy.mockRestore();
+    });
+
+    it("reloads archives after an identity switch", async () => {
+        let nodeName = "Old Node";
+        api.get.mockImplementation(() =>
+            Promise.resolve({
+                data: {
+                    archives: [
+                        {
+                            id: 3,
+                            destination_hash: "ab".repeat(16),
+                            node_name: nodeName,
+                            page_path: "/page/index.mu",
+                            hash: "aabbccddeeff0011",
+                            created_at: "2024-01-01T00:00:00Z",
+                        },
+                    ],
+                    pagination: { page: 1, limit: 25, total_count: 1, total_pages: 1 },
+                },
+            })
+        );
+        const wrapper = mountPage();
+        await flushPromises();
+        expect(wrapper.text()).toContain("Old Node");
+
+        nodeName = "New Node";
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await flushPromises();
+        expect(wrapper.text()).toContain("New Node");
+        expect(wrapper.text()).not.toContain("Old Node");
     });
 });

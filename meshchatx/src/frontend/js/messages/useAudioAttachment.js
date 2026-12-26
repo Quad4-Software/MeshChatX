@@ -19,13 +19,15 @@ import {
  *
  * options.t translates failure messages. options.isMeshChatXAndroid and
  * options.androidNativeWavAttachmentAllowed are host callbacks that gate the
- * Android native wav recording path.
+ * Android native wav recording path. options.isUnmounted reports whether the
+ * conversation viewer has already left the page.
  */
 export function useAudioAttachment(options = {}) {
     const {
         t = (key) => key,
         isMeshChatXAndroid = () => false,
         androidNativeWavAttachmentAllowed = () => false,
+        isUnmounted = () => false,
     } = options;
 
     const newMessageAudio = ref(null);
@@ -62,6 +64,9 @@ export function useAudioAttachment(options = {}) {
                 audioAttachmentMicrophoneRecorder.value.codec2Mode = args.mode;
                 audioAttachmentRecordingStartedAt.value = Date.now();
                 isRecordingAudioAttachment.value = await audioAttachmentMicrophoneRecorder.value.start();
+                if (await abandonRecordingIfUnmounted()) {
+                    break;
+                }
 
                 if (isRecordingAudioAttachment.value) {
                     // update recording time in ui every second
@@ -100,6 +105,9 @@ export function useAudioAttachment(options = {}) {
                 audioAttachmentMicrophoneRecorder.value = new MicrophoneRecorder();
                 audioAttachmentRecordingStartedAt.value = Date.now();
                 isRecordingAudioAttachment.value = await audioAttachmentMicrophoneRecorder.value.start();
+                if (await abandonRecordingIfUnmounted()) {
+                    break;
+                }
 
                 if (isRecordingAudioAttachment.value) {
                     audioAttachmentRecordingDuration.value = Utils.formatMinutesSeconds(0);
@@ -119,6 +127,29 @@ export function useAudioAttachment(options = {}) {
                 break;
             }
         }
+    }
+
+    async function abandonRecordingIfUnmounted() {
+        if (!isUnmounted()) {
+            return false;
+        }
+        const recorder = audioAttachmentMicrophoneRecorder.value;
+        isRecordingAudioAttachment.value = false;
+        clearInterval(audioAttachmentRecordingTimer.value);
+        audioAttachmentRecordingTimer.value = null;
+        try {
+            await recorder?.stop?.();
+        } catch {
+            try {
+                recorder?.teardownAudioGraph?.();
+                recorder?.cleanupMediaStream?.();
+            } catch {
+                // ignore
+            }
+        }
+        audioAttachmentMicrophoneRecorder.value = null;
+        audioAttachmentMicrophoneRecorderCodec.value = null;
+        return true;
     }
 
     async function stopRecordingAudioAttachment() {

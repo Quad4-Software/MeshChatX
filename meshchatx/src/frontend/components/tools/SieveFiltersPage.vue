@@ -238,12 +238,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onBeforeUnmount, onMounted } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SieveFlowNetwork from "./internal/SieveFlowNetwork.vue";
 import ToastUtils from "../../js/ToastUtils";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
-import { apiPath } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import { useTranslateUi } from "../../js/localeLoader.js";
 
 function newRuleId() {
@@ -258,6 +259,8 @@ const t = useTranslateUi();
 const filters = ref([]);
 const folders = ref([]);
 const isSaving = ref(false);
+let isUnmounted = false;
+let loadSeq = 0;
 
 const flowLabels = computed(() => {
     return {
@@ -280,8 +283,22 @@ const flowLabels = computed(() => {
 });
 
 onMounted(() => {
+    isUnmounted = false;
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     reload();
 });
+
+onBeforeUnmount(() => {
+    isUnmounted = true;
+    loadSeq += 1;
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+});
+
+function onIdentitySwitched() {
+    filters.value = [];
+    folders.value = [];
+    void reload();
+}
 
 function termsText(rule) {
     return (rule.terms || []).join("\n");
@@ -380,16 +397,23 @@ function normalizeForSave() {
 }
 
 async function reload() {
+    const seq = ++loadSeq;
     try {
         const [fRes, foldersRes] = await Promise.all([
             window.api.get(apiPath("/lxmf/sieve-filters")),
             window.api.get(apiPath("/lxmf/folders")),
         ]);
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
         const raw = fRes.data.filters || [];
         filters.value = raw.map((r) => mapRuleFromApi(r));
         folders.value = foldersRes.data || [];
         onActionChangeForAll();
     } catch (e) {
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
         console.error(e);
         ToastUtils.error(t("tools.sieve_filters.load_failed"));
     }
@@ -400,20 +424,29 @@ function onActionChangeForAll() {
 }
 
 async function save() {
+    const seq = loadSeq;
     isSaving.value = true;
     try {
         const payload = { filters: normalizeForSave() };
         const res = await window.api.put(apiPath("/lxmf/sieve-filters"), payload);
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
         filters.value = (res.data.filters || []).map((r) => mapRuleFromApi(r));
         ToastUtils.success(t("tools.sieve_filters.saved"));
     } catch (e) {
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
         const msg =
             (e.response && e.response.data && e.response.data.message) ||
             e.message ||
             t("tools.sieve_filters.save_failed");
         ToastUtils.error(msg);
     } finally {
-        isSaving.value = false;
+        if (!isUnmounted) {
+            isSaving.value = false;
+        }
     }
 }
 </script>

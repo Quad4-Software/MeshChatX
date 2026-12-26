@@ -1,7 +1,9 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import DocsPage from "@/components/docs/DocsPage.vue";
+import { sanitizeNomadHtmlFragment } from "@/js/NomadPageRenderer.js";
 import { nextTick, reactive } from "vue";
+import { assertNoScriptableHtml } from "./helpers/assertNoScriptableHtml.js";
 
 vi.mock("@/js/ToastUtils", () => ({
     default: {
@@ -244,7 +246,7 @@ describe("DocsPage.vue", () => {
             expect.stringContaining("/api/v1/docs/update"),
             expect.anything()
         );
-        expect(wrapper.exists()).toBe(true);
+        expect(wrapper.text()).toContain("docs.tab_meshchatx");
     });
 
     it("dismissError clears the last_error from local status", async () => {
@@ -515,6 +517,166 @@ describe("DocsPage.vue", () => {
         wrapper.vm.scrollToHeading("intro");
 
         expect(intro.scrollIntoView).toHaveBeenCalled();
+    });
+
+    it("strips hostile docs HTML before rendering the article", async () => {
+        axiosMock.get.mockImplementation((url) => {
+            if (url.includes("/api/v1/docs/status")) {
+                return Promise.resolve({
+                    data: {
+                        status: "idle",
+                        progress: 0,
+                        last_error: null,
+                        has_docs: false,
+                        has_meshchatx_docs: true,
+                        has_bundled_docs: false,
+                        has_user_docs: false,
+                        versions: [],
+                        current_version: null,
+                    },
+                });
+            }
+            if (url.includes("/api/v1/meshchatx-docs/list")) {
+                return Promise.resolve({ data: structuredList });
+            }
+            if (url.includes("/api/v1/meshchatx-docs/content")) {
+                return Promise.resolve({
+                    data: {
+                        html: '<h2 id="intro">Intro</h2><img src=x onerror=alert(1)><script>alert(1)</script><a href="javascript:alert(1)">x</a><a href="https://example.com">docs</a>',
+                        content: "## Intro\n",
+                        type: "markdown",
+                    },
+                });
+            }
+            return Promise.resolve({ data: {} });
+        });
+
+        const wrapper = mountDocsPage();
+        await nextTick();
+        await nextTick();
+        await nextTick();
+
+        const html = wrapper.html().toLowerCase();
+        expect(wrapper.text()).toContain("Intro");
+        expect(html).not.toContain("<script");
+        expect(html).not.toContain("onerror");
+        expect(html).not.toContain("javascript:");
+        expect(html).toContain("https://example.com");
+        expect(wrapper.text()).toContain("docs");
+        assertNoScriptableHtml(wrapper.html(), "docs hostile html");
+    });
+
+    it("strips C0 and control-whitespace javascript docs hrefs", async () => {
+        axiosMock.get.mockImplementation((url) => {
+            if (url.includes("/api/v1/docs/status")) {
+                return Promise.resolve({
+                    data: {
+                        status: "idle",
+                        progress: 0,
+                        last_error: null,
+                        has_docs: false,
+                        has_meshchatx_docs: true,
+                        has_bundled_docs: false,
+                        has_user_docs: false,
+                        versions: [],
+                        current_version: null,
+                    },
+                });
+            }
+            if (url.includes("/api/v1/meshchatx-docs/list")) {
+                return Promise.resolve({ data: structuredList });
+            }
+            if (url.includes("/api/v1/meshchatx-docs/content")) {
+                return Promise.resolve({
+                    data: {
+                        html: '<h2 id="intro">Intro</h2><a href="java\u0000script:alert(1)">nul</a><a href="java\tscript:alert(1)">tab</a><a href="\njavascript:alert(1)">lead</a>',
+                        content: "## Intro\n",
+                        type: "markdown",
+                    },
+                });
+            }
+            return Promise.resolve({ data: {} });
+        });
+
+        const wrapper = mountDocsPage();
+        await nextTick();
+        await nextTick();
+        await nextTick();
+
+        expect(wrapper.text()).toContain("Intro");
+        assertNoScriptableHtml(wrapper.html(), "docs c0 href");
+    });
+
+    it("keeps https docs links after Nomad sanitizer hooks install", async () => {
+        sanitizeNomadHtmlFragment("<p>nomad</p>");
+        axiosMock.get.mockImplementation((url) => {
+            if (url.includes("/api/v1/docs/status")) {
+                return Promise.resolve({
+                    data: {
+                        status: "idle",
+                        progress: 0,
+                        last_error: null,
+                        has_docs: false,
+                        has_meshchatx_docs: true,
+                        has_bundled_docs: false,
+                        has_user_docs: false,
+                        versions: [],
+                        current_version: null,
+                    },
+                });
+            }
+            if (url.includes("/api/v1/meshchatx-docs/list")) {
+                return Promise.resolve({ data: structuredList });
+            }
+            if (url.includes("/api/v1/meshchatx-docs/content")) {
+                return Promise.resolve({
+                    data: {
+                        html: '<h2 id="intro">Intro</h2><a href="https://example.com/docs">docs</a>',
+                        content: "## Intro\n",
+                        type: "markdown",
+                    },
+                });
+            }
+            return Promise.resolve({ data: {} });
+        });
+
+        const wrapper = mountDocsPage();
+        await nextTick();
+        await nextTick();
+        await nextTick();
+
+        expect(wrapper.html()).toContain("https://example.com/docs");
+        expect(wrapper.text()).toContain("docs");
+    });
+
+    it("escapes hostile search snippets before highlight markup", async () => {
+        const wrapper = mountDocsPage();
+        await nextTick();
+        axiosMock.get.mockImplementation((url) => {
+            if (url.includes("/api/v1/docs/search")) {
+                return Promise.resolve({
+                    data: {
+                        results: [
+                            {
+                                title: "Hit",
+                                path: "en/getting-started.md",
+                                source: "meshchatx",
+                                snippet: '<script>alert(1)</script> reticulum "quoted"',
+                            },
+                        ],
+                    },
+                });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        wrapper.vm.searchQuery = "reticulum";
+        await wrapper.vm.performSearch();
+        await nextTick();
+
+        const html = wrapper.html();
+        expect(html).toContain("&lt;script&gt;");
+        expect(html.toLowerCase()).not.toContain("<script>alert(1)</script>");
+        expect(html).toContain("reticulum");
     });
 
     it("onReticulumFrameLoad reveals the iframe", async () => {

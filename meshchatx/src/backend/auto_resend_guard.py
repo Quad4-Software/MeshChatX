@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import time
 from typing import Any
@@ -19,11 +18,6 @@ RECENT_SAME_CONTENT_SECONDS = 300
 MAX_AUTO_RESEND_LOCKS = 256
 
 AUTO_RESEND_COUNT_FIELD = "_mcx_auto_resend_count"
-
-
-def content_fingerprint(content: str | None) -> str:
-    raw = (content or "").encode("utf-8", errors="replace")
-    return hashlib.sha256(raw).hexdigest()
 
 
 def read_auto_resend_count(fields_raw: Any) -> int:

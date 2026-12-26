@@ -247,18 +247,15 @@ class RNCPHandler:
                 bytes.fromhex(h) if isinstance(h, str) else h for h in allowed_hashes
             ]
 
-        self.fetch_jail = fetch_jail
         self.allow_overwrite_on_receive = allow_overwrite
         self._listener_fetch_allowed = bool(fetch_allowed)
 
-        # Never expose the whole filesystem: when fetch is enabled without an
-        # explicit jail, confine reads to a dedicated shared directory instead
-        # of resolving arbitrary absolute paths.
-        if self._listener_fetch_allowed and not self.fetch_jail:
-            self.fetch_jail = os.path.join(self.storage_dir, "rncp_shared")
-        if self._listener_fetch_allowed and self.fetch_jail:
-            with contextlib.suppress(OSError):
-                os.makedirs(self.fetch_jail, exist_ok=True)
+        # Fetch reads stay inside the RNCP share directory. An explicit jail
+        # may name a subdirectory of that share, never the host filesystem.
+        if self._listener_fetch_allowed:
+            self.fetch_jail = self._resolve_fetch_jail(fetch_jail)
+        else:
+            self.fetch_jail = None
 
         identity_path = os.path.join(RNS.Reticulum.identitypath, self.APP_NAME)
         if os.path.isfile(identity_path):
@@ -497,6 +494,39 @@ class RNCPHandler:
         if first is None:
             return False
         return first in _RESERVED_RNCP_TOP or first.endswith(".db")
+
+    def _default_fetch_jail(self) -> str:
+        return os.path.join(self.storage_dir, "rncp_shared")
+
+    def _resolve_fetch_jail(self, fetch_jail) -> str:
+        """Confine listener fetch reads to the RNCP share directory."""
+        root = self._default_fetch_jail()
+        os.makedirs(root, exist_ok=True)
+        if fetch_jail is None or (
+            isinstance(fetch_jail, str) and not fetch_jail.strip()
+        ):
+            return root
+        if not isinstance(fetch_jail, str):
+            msg = "Invalid fetch jail"
+            raise ValueError(msg)
+        try:
+            real = resolve_user_path(
+                fetch_jail,
+                default_root=root,
+                allowed_roots=(root,),
+                expanduser=True,
+            )
+        except PathJailError as exc:
+            if exc.reason == "invalid":
+                msg = "Invalid fetch jail"
+                raise ValueError(msg) from exc
+            msg = "Fetch jail must stay under the RNCP share directory"
+            raise PermissionError(msg) from exc
+        if self._is_reserved_storage_path(real):
+            msg = "Fetch jail is a reserved identity-storage top"
+            raise PermissionError(msg)
+        os.makedirs(real, exist_ok=True)
+        return real
 
     def _resolve_fetch_save_dir(self, save_path: str) -> str:
         """Jail fetch downloads under identity storage (or default downloads dir)."""

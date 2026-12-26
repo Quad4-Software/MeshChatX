@@ -8,10 +8,6 @@ import SidebarLink from "@/components/SidebarLink.vue";
 import GlobalEmitter from "@/js/GlobalEmitter";
 import { expectHtmlSnapshot, mountSnapshot } from "./snapshotTestUtils.js";
 
-vi.mock("@/js/GlobalEmitter", () => ({
-    default: { on: vi.fn(), off: vi.fn(), emit: vi.fn() },
-}));
-
 const RouterLinkStub = {
     name: "RouterLinkStub",
     props: ["to"],
@@ -39,12 +35,14 @@ describe("UI snapshot regression", () => {
         it("success toast", async () => {
             GlobalEmitter.emit("toast", { message: "Saved", type: "success", duration: 0 });
             await wrapper.vm.$nextTick();
+            expect(wrapper.text()).toContain("Saved");
             expectHtmlSnapshot(wrapper);
         });
 
         it("error toast", async () => {
             GlobalEmitter.emit("toast", { message: "Failed", type: "error", duration: 0 });
             await wrapper.vm.$nextTick();
+            expect(wrapper.text()).toContain("Failed");
             expectHtmlSnapshot(wrapper);
         });
 
@@ -56,6 +54,7 @@ describe("UI snapshot regression", () => {
                 key: "job-1",
             });
             await wrapper.vm.$nextTick();
+            expect(wrapper.text()).toContain("Working");
             expectHtmlSnapshot(wrapper);
         });
     });
@@ -63,9 +62,9 @@ describe("UI snapshot regression", () => {
     describe("ConfirmDialog.vue", () => {
         it("visible confirm dialog", async () => {
             const wrapper = mountSnapshot(ConfirmDialog);
-            const showFn = vi.mocked(GlobalEmitter.on).mock.calls.find((c) => c[0] === "confirm")?.[1];
-            showFn?.({ message: "Delete this item?", resolve: vi.fn() });
+            GlobalEmitter.emit("confirm", { message: "Delete this item?", resolve: vi.fn() });
             await wrapper.vm.$nextTick();
+            expect(wrapper.text()).toContain("Delete this item?");
             expectHtmlSnapshot(wrapper);
             wrapper.unmount();
         });

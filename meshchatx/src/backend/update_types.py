@@ -839,12 +839,6 @@ def disclosure_for(settings: UpdateSettings, channel: str) -> dict:
     }
 
 
-def channel_track(channel: str) -> str:
-    return {"stable": "release", "beta": "beta", "testing": "testing"}.get(
-        channel, channel
-    )
-
-
 def build_channel(build_meta: dict | None) -> str:
     """Resolve the update channel: stable/beta/testing from build metadata."""
     meta = build_meta or {}

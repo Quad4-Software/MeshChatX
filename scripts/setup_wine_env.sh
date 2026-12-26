@@ -23,6 +23,7 @@ PYTHON_VERSION="${MESHCHATX_WINE_PYTHON_VERSION:-3.15.0}"
 PYTHON_MAJOR_MINOR="$(printf '%s' "$PYTHON_VERSION" | cut -d. -f1-2 | tr -d '.')"
 # python3.15 -> tag used in embed _pth filename is python315._pth
 PYTHON_PTH="python${PYTHON_MAJOR_MINOR}._pth"
+PYTHON_WIN_DIR="C:/Python${PYTHON_MAJOR_MINOR}"
 
 PYTHON_EXE="python-${PYTHON_VERSION}-amd64.exe"
 PYTHON_URL="https://www.python.org/ftp/python/${PYTHON_VERSION}/${PYTHON_EXE}"
@@ -57,7 +58,7 @@ wine_wrap() {
 }
 
 wine_python_ok() {
-    wine_wrap wine C:/Python314/python.exe --version >/dev/null 2>&1
+    wine_wrap wine "${PYTHON_WIN_DIR}/python.exe" --version >/dev/null 2>&1
 }
 
 ensure_wine_prefix() {
@@ -75,7 +76,7 @@ install_python_embed() {
     echo "Downloading embeddable Windows Python ${PYTHON_VERSION}..."
     curl -fsSL --retry 5 --retry-all-errors -o "${SETUP_DIR}/${PYTHON_EMBED_ZIP}" "$PYTHON_EMBED_URL"
 
-    extract_dir="${WINEPREFIX}/drive_c/Python314"
+    extract_dir="${WINEPREFIX}/drive_c/Python${PYTHON_MAJOR_MINOR}"
     rm -rf "$extract_dir"
     mkdir -p "$extract_dir"
     unzip -qo "${SETUP_DIR}/${PYTHON_EMBED_ZIP}" -d "$extract_dir"
@@ -140,7 +141,7 @@ install_python_embed() {
         echo "setup_wine_env.sh: need python3 -m pip download or uv pip download" >&2
         exit 1
     fi
-    wine_wrap wine C:/Python314/python.exe "${SETUP_DIR}/get-pip.py" \
+    wine_wrap wine "${PYTHON_WIN_DIR}/python.exe" "${SETUP_DIR}/get-pip.py" \
         --no-warn-script-location \
         --no-index \
         --find-links "$wheels_dir"
@@ -153,13 +154,13 @@ install_python_exe() {
     curl -fsSL --retry 5 --retry-all-errors -o "${SETUP_DIR}/${PYTHON_EXE}" "$PYTHON_URL"
     chmod +x "${SETUP_DIR}/${PYTHON_EXE}"
     echo "Installing Python ${PYTHON_VERSION} into Wine (full installer)..."
-    wine_wrap wine "${SETUP_DIR}/${PYTHON_EXE}" /quiet InstallAllUsers=1 TargetDir=C:\\Python314 PrependPath=1
+    wine_wrap wine "${SETUP_DIR}/${PYTHON_EXE}" /quiet InstallAllUsers=1 TargetDir=C:\\Python${PYTHON_MAJOR_MINOR} PrependPath=1
     wine_wrap wineserver -w || true
     rm -f "${SETUP_DIR}/${PYTHON_EXE}"
 }
 
 if [[ "$FORCE" != "1" ]] && wine_python_ok; then
-    echo "Wine Python already present at C:/Python314 (WINEPREFIX=$WINEPREFIX)."
+    echo "Wine Python already present at ${PYTHON_WIN_DIR} (WINEPREFIX=$WINEPREFIX)."
 else
     ensure_wine_prefix
     if [[ "$USE_INSTALLER" == "1" ]]; then
@@ -189,14 +190,14 @@ fi
 
 if [[ "$INSTALL_REQUIREMENTS" == "1" ]]; then
     echo "Installing build dependencies in Wine Python..."
-    wine_wrap wine C:/Python314/python.exe -m pip install --upgrade pip
-    wine_wrap wine C:/Python314/python.exe -m pip install cx_Freeze
+    wine_wrap wine "${PYTHON_WIN_DIR}/python.exe" -m pip install --upgrade pip
+    wine_wrap wine "${PYTHON_WIN_DIR}/python.exe" -m pip install cx_Freeze
     if [[ -f "${REPO_ROOT}/requirements.txt" ]]; then
-        wine_wrap wine C:/Python314/python.exe -m pip install -r "${REPO_ROOT}/requirements.txt"
+        wine_wrap wine "${PYTHON_WIN_DIR}/python.exe" -m pip install -r "${REPO_ROOT}/requirements.txt"
     fi
 else
     echo "Skipping Wine pip requirements (MESHCHATX_WINE_INSTALL_REQUIREMENTS=${INSTALL_REQUIREMENTS})."
 fi
 
 echo "Wine setup complete. Example:"
-echo "  PLATFORM=win32 PYTHON_CMD='wine C:/Python314/python.exe' pnpm run build-backend"
+echo "  PLATFORM=win32 PYTHON_CMD='wine "${PYTHON_WIN_DIR}/python.exe"' pnpm run build-backend"

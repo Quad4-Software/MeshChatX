@@ -313,6 +313,31 @@ def test_manager_delete_refuses_nonempty_dir(handler):
     assert os.path.isdir(os.path.join(handler._sync_directory, "keep"))
 
 
+def test_missing_acl_fails_closed(handler):
+    loaded = handler._load_permissions()
+    assert loaded.enabled is True
+    assert loaded.can_connect("bb" * 16) is False
+    runtime = handler._permissions()
+    assert runtime.enabled is True
+    assert runtime.can_connect("bb" * 16) is False
+    assert handler.get_acl()["enforce"] is True
+    assert handler.get_acl()["rules"] == {"read": [], "write": [], "delete": []}
+
+
+def test_unreadable_acl_fails_closed(handler, tmp_path):
+    acl_path = tmp_path / "identity" / "filesync" / "acl.txt"
+    acl_path.parent.mkdir(parents=True, exist_ok=True)
+    acl_path.write_bytes(b"\xff\xfe not utf-8")
+    loaded = handler._load_permissions()
+    assert loaded.enabled is True
+    assert loaded.can_connect("bb" * 16) is False
+    runtime = handler._permissions()
+    assert runtime.enabled is True
+    assert runtime.can_connect("bb" * 16) is False
+    assert handler.get_acl()["enforce"] is True
+    assert handler.get_acl()["rules"] == {"read": [], "write": [], "delete": []}
+
+
 def test_manager_skips_dotfiles_in_tree(handler):
     sync = handler._sync_directory
     with open(os.path.join(sync, ".secret"), "w", encoding="utf-8") as handle:

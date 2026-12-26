@@ -143,7 +143,8 @@
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ToastUtils from "../../js/ToastUtils";
-import { apiPath } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import LxmfUserIcon from "../LxmfUserIcon.vue";
 import LxmfIconEditor from "../LxmfIconEditor.vue";
@@ -301,13 +302,20 @@ function goBack() {
 
 onMounted(() => {
     isUnmounted = false;
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     loadTemplates();
 });
 
 onBeforeUnmount(() => {
     isUnmounted = true;
     templatesLoadSeq += 1;
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
 });
+
+function onIdentitySwitched() {
+    templates.value = [];
+    void loadTemplates();
+}
 
 defineExpose({
     templates,

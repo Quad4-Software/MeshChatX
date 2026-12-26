@@ -849,6 +849,7 @@ function formatMeshUptime(seconds) {
 onMounted(async () => {
     isUnmounted = false;
     GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     await loadNodes();
 });
 
@@ -856,7 +857,14 @@ onBeforeUnmount(() => {
     isUnmounted = true;
     nodesLoadSeq += 1;
     GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
 });
+
+function onIdentitySwitched() {
+    nodes.value = [];
+    selectedNode.value = null;
+    void loadNodes();
+}
 
 defineExpose({
     nodes,

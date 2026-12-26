@@ -496,6 +496,41 @@ def test_handle_forwarding_noops_when_unsigned(delivery_app):
     delivery_app.send_message.assert_not_called()
 
 
+def test_plugin_command_requires_contact(delivery_app):
+    from meshchatx.src.backend.sideband_commands import SidebandCommands
+
+    delivery_app.sideband_plugin_loader = MagicMock()
+    delivery_app._is_contact.return_value = False
+    msg = _base_msg(
+        fields={
+            LXMF.FIELD_COMMANDS: [
+                {SidebandCommands.PLUGIN_COMMAND: "do_thing"},
+            ],
+        },
+    )
+    delivery_app.on_lxmf_delivery(msg)
+    delivery_app.sideband_plugin_loader.handle_plugin_command.assert_not_called()
+
+
+def test_plugin_command_from_signed_contact_is_handled(delivery_app):
+    from meshchatx.src.backend.sideband_commands import SidebandCommands
+
+    delivery_app.sideband_plugin_loader = MagicMock()
+    delivery_app._is_contact.return_value = True
+    msg = _base_msg(
+        fields={
+            LXMF.FIELD_COMMANDS: [
+                {SidebandCommands.PLUGIN_COMMAND: "do_thing"},
+            ],
+        },
+    )
+    delivery_app.on_lxmf_delivery(msg)
+    delivery_app.sideband_plugin_loader.handle_plugin_command.assert_called_once_with(
+        "do_thing",
+        msg,
+    )
+
+
 def test_plugin_command_requires_strict_signature(delivery_app):
     from meshchatx.src.backend.sideband_commands import SidebandCommands
 

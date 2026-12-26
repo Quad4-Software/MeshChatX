@@ -559,7 +559,7 @@
                                 class="flex-1 overflow-y-auto scroll-smooth custom-scroll"
                             >
                                 <div class="max-w-3xl mx-auto px-5 py-8 md:px-10 md:py-12">
-                                    <!-- eslint-disable vue/no-v-html -- sanitized via MarkdownRenderer -->
+                                    <!-- eslint-disable vue/no-v-html -- sanitized via sanitizeTrustedHtml -->
                                     <article
                                         ref="docsProse"
                                         class="docs-prose max-w-none wrap-break-word"
@@ -684,6 +684,7 @@ import { apiPath } from "../../js/constants";
 import * as docsApi from "../../js/api/docs.js";
 import * as meshchatxDocsApi from "../../js/api/meshchatxDocs.js";
 import { bundledReticulumDocsUrl } from "../../js/reticulumDocsEntryUrl.js";
+import { sanitizeTrustedHtml } from "../../js/sanitizeTrustedHtml.js";
 
 defineOptions({ name: "DocsPage" });
 
@@ -920,7 +921,10 @@ async function selectDoc(path) {
         if (!response.data?.html && !response.data?.content) {
             throw new Error("Empty document response");
         }
-        selectedDocContent.value = response.data;
+        selectedDocContent.value = {
+            ...response.data,
+            html: sanitizeTrustedHtml(response.data?.html || ""),
+        };
         docToc.value = extractDocToc(selectedDocContent.value?.html || "");
     } catch (error) {
         if (isUnmounted || seq !== docSelectSeq) {

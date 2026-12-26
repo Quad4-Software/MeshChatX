@@ -109,7 +109,7 @@ async def test_blocked_destinations_get_returns_503_when_database_missing():
 async def test_lxmf_conversations_returns_503_if_identity_switches_during_load(
     monkeypatch,
 ):
-    import meshchatx.src.backend.http.routes.lxmf as lxmf_routes
+    import meshchatx.src.backend.http.routes.lxmf_inbox as lxmf_routes
 
     telemetry = SimpleNamespace(get_tracking_states=MagicMock())
     messages = SimpleNamespace(

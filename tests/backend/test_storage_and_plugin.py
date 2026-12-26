@@ -162,12 +162,45 @@ def test_docs_zip_absolute_and_dotdot_leave_bait(tmp_path):
         archive.writestr(info, "pwned-abs")
         archive.writestr("/tmp/meshchatx-docs-slip.txt", "pwned-unix")
 
+    slip_path = "/tmp/meshchatx-docs-slip.txt"
+    slip_existed = os.path.exists(slip_path)
+    slip_before = None
+    if slip_existed:
+        with open(slip_path, "rb") as handle:
+            slip_before = handle.read()
+
+    before = set()
+    for base, _dirs, files in os.walk(tmp_path):
+        for name in files:
+            before.add(os.path.realpath(os.path.join(base, name)))
+
+    extract_error = None
     try:
         dm._extract_docs(str(zip_path), "slip")
-    except Exception:
-        pass
+    except Exception as exc:
+        extract_error = exc
 
     assert bait.read_text(encoding="utf-8") == "safe"
+    if slip_existed:
+        with open(slip_path, "rb") as handle:
+            assert handle.read() == slip_before
+    else:
+        assert not os.path.exists(slip_path)
+
+    extract_real = os.path.realpath(dm.docs_base_dir)
+    prefix = extract_real + os.sep
+    escaped = []
+    for base, _dirs, files in os.walk(tmp_path):
+        for name in files:
+            path = os.path.realpath(os.path.join(base, name))
+            if path in before:
+                continue
+            if path == extract_real or path.startswith(prefix):
+                continue
+            escaped.append(path)
+    assert escaped == []
+    if extract_error is not None:
+        assert bait.read_text(encoding="utf-8") == "safe"
 
 
 def test_dispatch_hook_skips_when_plugins_disabled(tmp_path):

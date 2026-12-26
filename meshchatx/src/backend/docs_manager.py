@@ -987,6 +987,7 @@ class DocsManager:
         temp_extract = os.path.join(self.docs_base_dir, "temp_extract")
         if os.path.exists(temp_extract):
             self._remove_tree_force_writable(temp_extract)
+        os.makedirs(temp_extract, exist_ok=True)
 
         try:
             with zipfile.ZipFile(zip_path, "r") as zip_ref:
@@ -1002,7 +1003,12 @@ class DocsManager:
 
                 def _extract_capped(zip_ref_obj, info, dest_root):
                     name = info.filename
-                    target = os.path.join(dest_root, name)
+                    if not os.path.isdir(dest_root):
+                        raise ValueError("docs extract root is missing")
+                    try:
+                        target = resolve_under_root(dest_root, name)
+                    except PathJailError:
+                        return
                     os.makedirs(os.path.dirname(target) or dest_root, exist_ok=True)
                     with zip_ref_obj.open(info) as src, open(target, "wb") as dst:
                         while True:

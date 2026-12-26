@@ -264,6 +264,8 @@ import ToastUtils from "../../js/ToastUtils";
 import * as debugApi from "../../js/api/debug.js";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
 import { documentIsHidden, noteVisibilityEdge, takeVisibleResume } from "../../js/idlePower.js";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { EMITTER_EVENTS } from "../../js/constants";
 
 defineOptions({ name: "DebugLogsPage" });
 
@@ -287,6 +289,8 @@ const accessSearch = ref("");
 const accessOutcome = ref("");
 const accessLoading = ref(false);
 let accessSearchTimeout = null;
+let logsLoadSeq = 0;
+let accessLoadSeq = 0;
 let _debugLogsVis = { hidden: false };
 let _debugLogsResume = { last: null };
 let _debugLogsVisibilityHandler = null;
@@ -308,6 +312,7 @@ function refreshActive() {
 }
 
 async function refreshLogs(silent = false) {
+    const seq = ++logsLoadSeq;
     if (!silent) loading.value = true;
     try {
         const params = {
@@ -318,17 +323,24 @@ async function refreshLogs(silent = false) {
             is_anomaly: is_anomaly.value ? true : undefined,
         };
         const response = await debugApi.listLogs({ params });
+        if (seq !== logsLoadSeq) {
+            return;
+        }
         logs.value = response.data.logs;
         total.value = response.data.total;
     } catch (e) {
+        if (seq !== logsLoadSeq) {
+            return;
+        }
         console.log("Failed to fetch logs", e);
         if (!silent) ToastUtils.error(t("debug.failed_fetch_logs"));
     } finally {
-        if (!silent) loading.value = false;
+        if (!silent && seq === logsLoadSeq) loading.value = false;
     }
 }
 
 async function refreshAccessAttempts(silent = false) {
+    const seq = ++accessLoadSeq;
     if (!silent) accessLoading.value = true;
     try {
         const params = {
@@ -338,13 +350,19 @@ async function refreshAccessAttempts(silent = false) {
             outcome: accessOutcome.value || undefined,
         };
         const response = await debugApi.listAccessAttempts({ params });
+        if (seq !== accessLoadSeq) {
+            return;
+        }
         accessAttempts.value = response.data.attempts;
         accessTotal.value = response.data.total;
     } catch (e) {
+        if (seq !== accessLoadSeq) {
+            return;
+        }
         console.log("Failed to fetch access attempts", e);
         if (!silent) ToastUtils.error(t("debug.failed_fetch_access"));
     } finally {
-        if (!silent) accessLoading.value = false;
+        if (!silent && seq === accessLoadSeq) accessLoading.value = false;
     }
 }
 
@@ -470,11 +488,24 @@ async function copyAccessLine(row) {
     }
 }
 
+function onIdentitySwitched() {
+    logsLoadSeq += 1;
+    accessLoadSeq += 1;
+    logs.value = [];
+    total.value = 0;
+    offset.value = 0;
+    accessAttempts.value = [];
+    accessTotal.value = 0;
+    accessOffset.value = 0;
+    refreshActive();
+}
+
 function isLogsTailView() {
     return activeTab.value === "logs" && offset.value === 0 && !search.value && !is_anomaly.value && !level.value;
 }
 
 onMounted(() => {
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     refreshLogs();
     updateInterval = setInterval(() => {
         if (!isLogsTailView()) {
@@ -506,6 +537,9 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    logsLoadSeq += 1;
+    accessLoadSeq += 1;
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     if (updateInterval) {
         clearInterval(updateInterval);
     }

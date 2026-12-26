@@ -115,7 +115,7 @@ jobs:
                       label: macos
                       timeout: 180
                       build_script: scripts/ci/github-build-macos.sh
-                    - os: macos-15
+                    - os: macos-15-intel
                       label: macos-x64
                       timeout: 240
                       build_script: scripts/ci/github-build-macos-x64.sh

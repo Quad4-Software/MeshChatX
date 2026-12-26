@@ -75,65 +75,65 @@ def register_archives_routes(routes, app):
             limit = 25
         offset = (page - 1) * limit
 
-        total_count = app.database.misc.count_archived_pages(
-            destination_hash=destination_hash,
-            query=query or None,
-        )
-        total_pages = (total_count + limit - 1) // limit if total_count else 0
+        def _load_archives():
+            total_count = app.database.misc.count_archived_pages(
+                destination_hash=destination_hash,
+                query=query or None,
+            )
+            total_pages = (total_count + limit - 1) // limit if total_count else 0
 
-        # Fetch a wider window when searching so token ranking can reorder.
-        fetch_limit = limit
-        fetch_offset = offset
-        if query:
-            fetch_limit = min(200, max(limit * 4, limit))
-            fetch_offset = max(0, offset - limit)
+            # Fetch a wider window when searching so token ranking can reorder.
+            fetch_limit = limit
+            fetch_offset = offset
+            if query:
+                fetch_limit = min(200, max(limit * 4, limit))
+                fetch_offset = max(0, offset - limit)
 
-        rows = app.database.misc.get_archived_pages_paginated(
-            destination_hash=destination_hash,
-            query=query or None,
-            limit=fetch_limit,
-            offset=fetch_offset,
-            include_content=True if query else include_content,
-        )
+            rows = app.database.misc.get_archived_pages_paginated(
+                destination_hash=destination_hash,
+                query=query or None,
+                limit=fetch_limit,
+                offset=fetch_offset,
+                include_content=True if query else include_content,
+            )
 
-        crawler = (
-            getattr(app.current_context, "crawler_manager", None)
-            if app.current_context
-            else None
-        )
-        if query and crawler:
-            rows = crawler.rank_archives_by_query(rows, query)
-            # Re-slice to the requested page after ranking.
-            start = offset - fetch_offset
-            rows = rows[start : start + limit]
-        elif query and not include_content:
-            # Rank helper needed content. Drop bodies for the list payload.
-            pass
+            crawler = (
+                getattr(app.current_context, "crawler_manager", None)
+                if app.current_context
+                else None
+            )
+            if query and crawler:
+                rows = crawler.rank_archives_by_query(rows, query)
+                # Re-slice to the requested page after ranking.
+                start = offset - fetch_offset
+                rows = rows[start : start + limit]
+            elif query and not include_content:
+                # Rank helper needed content. Drop bodies for the list payload.
+                pass
 
-        archives = []
-        for archive in rows:
-            content = archive.get("content")
-            preview = archive.get("content_preview")
-            if content is None and preview is not None:
-                content = preview
-            raw_preview = (content or "")[:2000]
-            snippet = make_snippet(content, query or None)
-            entry = {
-                "id": archive["id"],
-                "destination_hash": archive["destination_hash"],
-                "node_name": _resolve_node_name(app, archive["destination_hash"]),
-                "page_path": archive["page_path"],
-                "hash": archive["hash"],
-                "created_at": archive["created_at"],
-                "snippet": snippet,
-                "preview": raw_preview,
-            }
-            if include_content:
-                entry["content"] = archive.get("content") or ""
-            archives.append(entry)
+            archives = []
+            for archive in rows:
+                content = archive.get("content")
+                preview = archive.get("content_preview")
+                if content is None and preview is not None:
+                    content = preview
+                raw_preview = (content or "")[:2000]
+                snippet = make_snippet(content, query or None)
+                entry = {
+                    "id": archive["id"],
+                    "destination_hash": archive["destination_hash"],
+                    "node_name": _resolve_node_name(app, archive["destination_hash"]),
+                    "page_path": archive["page_path"],
+                    "hash": archive["hash"],
+                    "created_at": archive["created_at"],
+                    "snippet": snippet,
+                    "preview": raw_preview,
+                }
+                if include_content:
+                    entry["content"] = archive.get("content") or ""
+                archives.append(entry)
 
-        return web.json_response(
-            {
+            return {
                 "archives": archives,
                 "pagination": {
                     "page": page,
@@ -141,8 +141,10 @@ def register_archives_routes(routes, app):
                     "total_count": total_count,
                     "total_pages": total_pages,
                 },
-            },
-        )
+            }
+
+        payload = await asyncio.to_thread(_load_archives)
+        return web.json_response(payload)
 
     @routes.get(API_V1_PREFIX + "/nomadnet/archives/export")
     async def export_archived_pages(request):
@@ -156,68 +158,77 @@ def register_archives_routes(routes, app):
                 return http_bad_request(
                     "destination_hash must be 32 hex characters",
                 )
-        rows = app.database.misc.get_archived_pages_paginated(
-            destination_hash=destination_hash,
-            query=query or None,
-            limit=None,
-            include_content=True,
-        )
 
-        def _safe_segment(value: str) -> str:
-            cleaned = re.sub(r"[\\/:*?\"<>|\x00-\x1f]+", "_", value or "").strip()
-            cleaned = cleaned.strip(". ")
-            return cleaned[:80] or "_"
-
-        def _arcname(row) -> str:
-            dest_dir = (row["destination_hash"] or "unknown")[:8]
-            raw_path = (row["page_path"] or "/").split("`", 1)[0].strip("/")
-            parts = [_safe_segment(p) for p in raw_path.split("/") if p.strip()]
-            rel = "/".join(parts) if parts else "index"
-            return f"{dest_dir}/{rel}"
-
-        buf = io.BytesIO()
-        used_names = set()
-        manifest = []
-        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            for row in rows:
-                name = _arcname(row)
-                stem, dot, ext = name.rpartition(".")
-                if not dot or "/" in ext:
-                    stem, ext = name, ""
-                if name in used_names:
-                    short = (row.get("hash") or "snap")[:8]
-                    name = f"{stem}__{short}{'.' + ext if ext else ''}"
-                while name in used_names:
-                    name = f"{stem}__{secrets.token_hex(4)}{'.' + ext if ext else ''}"
-                used_names.add(name)
-                zf.writestr(name, row.get("content") or "")
-                manifest.append(
-                    {
-                        "id": row["id"],
-                        "file": name,
-                        "destination_hash": row["destination_hash"],
-                        "node_name": _resolve_node_name(app, row["destination_hash"]),
-                        "page_path": row["page_path"],
-                        "hash": row["hash"],
-                        "created_at": row["created_at"],
-                    }
-                )
-            zf.writestr(
-                "manifest.json",
-                json.dumps(
-                    {
-                        "format": "meshchatx-archives",
-                        "version": 1,
-                        "exported_at": datetime.now(UTC).isoformat(),
-                        "archives": manifest,
-                    },
-                    indent=2,
-                ),
+        def _build_export():
+            rows = app.database.misc.get_archived_pages_paginated(
+                destination_hash=destination_hash,
+                query=query or None,
+                limit=None,
+                include_content=True,
             )
 
-        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+            def _safe_segment(value: str) -> str:
+                cleaned = re.sub(r"[\\/:*?\"<>|\x00-\x1f]+", "_", value or "").strip()
+                cleaned = cleaned.strip(". ")
+                return cleaned[:80] or "_"
+
+            def _arcname(row) -> str:
+                dest_dir = (row["destination_hash"] or "unknown")[:8]
+                raw_path = (row["page_path"] or "/").split("`", 1)[0].strip("/")
+                parts = [_safe_segment(p) for p in raw_path.split("/") if p.strip()]
+                rel = "/".join(parts) if parts else "index"
+                return f"{dest_dir}/{rel}"
+
+            buf = io.BytesIO()
+            used_names = set()
+            manifest = []
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for row in rows:
+                    name = _arcname(row)
+                    stem, dot, ext = name.rpartition(".")
+                    if not dot or "/" in ext:
+                        stem, ext = name, ""
+                    if name in used_names:
+                        short = (row.get("hash") or "snap")[:8]
+                        name = f"{stem}__{short}{'.' + ext if ext else ''}"
+                    while name in used_names:
+                        name = (
+                            f"{stem}__{secrets.token_hex(4)}{'.' + ext if ext else ''}"
+                        )
+                    used_names.add(name)
+                    zf.writestr(name, row.get("content") or "")
+                    manifest.append(
+                        {
+                            "id": row["id"],
+                            "file": name,
+                            "destination_hash": row["destination_hash"],
+                            "node_name": _resolve_node_name(
+                                app, row["destination_hash"]
+                            ),
+                            "page_path": row["page_path"],
+                            "hash": row["hash"],
+                            "created_at": row["created_at"],
+                        }
+                    )
+                zf.writestr(
+                    "manifest.json",
+                    json.dumps(
+                        {
+                            "format": "meshchatx-archives",
+                            "version": 1,
+                            "exported_at": datetime.now(UTC).isoformat(),
+                            "archives": manifest,
+                        },
+                        indent=2,
+                    ),
+                )
+
+            stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+            return buf.getvalue(), stamp
+
+        body, stamp = await asyncio.to_thread(_build_export)
         return web.Response(
-            body=buf.getvalue(),
+            body=body,
             content_type="application/zip",
             headers={
                 "Content-Disposition": f'attachment; filename="meshchatx-archives-{stamp}.zip"',

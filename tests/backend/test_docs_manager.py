@@ -3,7 +3,7 @@
 import os
 import shutil
 import zipfile
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from hypothesis import HealthCheck, given, settings
@@ -173,7 +173,17 @@ def test_upload_zip_accepts_explicit_directory_entries(docs_manager):
         assert "uploaded" in fh.read()
 
 
-def test_upload_zip_never_writes_outside_extraction(docs_manager, temp_dirs):
+def _walk_files(root):
+    found = set()
+    if not os.path.isdir(root):
+        return found
+    for base, _dirs, files in os.walk(root):
+        for name in files:
+            found.add(os.path.realpath(os.path.join(base, name)))
+    return found
+
+
+def test_upload_zip_never_writes_outside_extraction(docs_manager, temp_dirs, tmp_path):
     import io
 
     storage_root, _docs_dir = temp_dirs
@@ -201,6 +211,17 @@ def test_upload_zip_never_writes_outside_extraction(docs_manager, temp_dirs):
     assert not any("evil-traversal" in f for f in new_files)
     assert not any("evil-sibling" in f for f in new_files)
     assert not any("evil-link" in f for f in new_files)
+
+    parent = os.path.dirname(str(tmp_path))
+    search_roots = [str(tmp_path), parent]
+    extract_root = docs_manager.docs_base_dir
+    extract_real = os.path.realpath(extract_root)
+    prefix = extract_real + os.sep
+    for search_root in search_roots:
+        for path in _walk_files(search_root):
+            name = os.path.basename(path)
+            if name in ("evil-traversal.txt", "evil-sibling.txt"):
+                assert path.startswith(prefix), path
 
 
 def test_upload_zip_extracts_and_switches_version(docs_manager):
@@ -318,6 +339,18 @@ def create_mock_zip(zip_path, file_list):
             zf.writestr(file_path, "test content")
 
 
+def _assert_extract_stayed_in_tree(docs_manager, tmp_path, before):
+    extract_real = os.path.realpath(docs_manager.docs_base_dir)
+    prefix = extract_real + os.sep
+    after = _walk_files(str(tmp_path))
+    escaped = []
+    for path in after - before:
+        if path == extract_real or path.startswith(prefix):
+            continue
+        escaped.append(path)
+    assert escaped == []
+
+
 @settings(
     deadline=None,
     suppress_health_check=[
@@ -333,7 +366,13 @@ def create_mock_zip(zip_path, file_list):
         lambda x: "/" not in x and "\x00" not in x,
     ),
 )
-def test_extract_docs_fuzzing(docs_manager, temp_dirs, root_folder_name, docs_file):
+def test_extract_docs_fuzzing(
+    docs_manager,
+    temp_dirs,
+    tmp_path,
+    root_folder_name,
+    docs_file,
+):
     _, docs_dir = temp_dirs
     zip_path = os.path.join(docs_dir, "test.zip")
 
@@ -344,43 +383,44 @@ def test_extract_docs_fuzzing(docs_manager, temp_dirs, root_folder_name, docs_fi
     ]
 
     create_mock_zip(zip_path, zip_files)
+    before = _walk_files(str(tmp_path))
 
     try:
         docs_manager._extract_docs(zip_path, "fuzz")
-    except Exception:
+    except (ValueError, OSError, zipfile.BadZipFile, IndexError):
         pass
-    finally:
-        if os.path.exists(zip_path):
-            os.remove(zip_path)
-        for item in os.listdir(docs_dir):
-            item_path = os.path.join(docs_dir, item)
-            if os.path.isdir(item_path):
-                shutil.rmtree(item_path)
-            else:
-                os.remove(item_path)
+    _assert_extract_stayed_in_tree(docs_manager, tmp_path, before)
+    if os.path.exists(zip_path):
+        os.remove(zip_path)
+    for item in os.listdir(docs_dir):
+        item_path = os.path.join(docs_dir, item)
+        if os.path.isdir(item_path):
+            shutil.rmtree(item_path)
+        else:
+            os.remove(item_path)
 
 
-def test_extract_docs_malformed_zip(docs_manager, temp_dirs):
+def test_extract_docs_malformed_zip(docs_manager, temp_dirs, tmp_path):
     _, docs_dir = temp_dirs
     zip_path = os.path.join(docs_dir, "malformed.zip")
 
     create_mock_zip(zip_path, ["file_at_root.txt"])
-    try:
-        docs_manager._extract_docs(zip_path, "malformed-1")
-    except (IndexError, Exception):
-        pass
-    finally:
-        if os.path.exists(zip_path):
-            os.remove(zip_path)
+    before = _walk_files(str(tmp_path))
+    docs_manager._extract_docs(zip_path, "malformed-1")
+    extracted = os.path.join(docs_manager.versions_dir, "malformed-1")
+    assert os.path.isfile(os.path.join(extracted, "file_at_root.txt"))
+    _assert_extract_stayed_in_tree(docs_manager, tmp_path, before)
+    if os.path.exists(zip_path):
+        os.remove(zip_path)
 
     create_mock_zip(zip_path, ["root/not_docs/file.txt"])
-    try:
-        docs_manager._extract_docs(zip_path, "malformed-2")
-    except Exception:
-        pass
-    finally:
-        if os.path.exists(zip_path):
-            os.remove(zip_path)
+    before = _walk_files(str(tmp_path))
+    docs_manager._extract_docs(zip_path, "malformed-2")
+    extracted = os.path.join(docs_manager.versions_dir, "malformed-2", "not_docs")
+    assert os.path.isfile(os.path.join(extracted, "file.txt"))
+    _assert_extract_stayed_in_tree(docs_manager, tmp_path, before)
+    if os.path.exists(zip_path):
+        os.remove(zip_path)
 
 
 def test_populate_meshchatx_docs_generates_index_html(tmp_path):
@@ -621,6 +661,46 @@ def test_standalone_html_shell_has_no_browser_tailwind_runtime():
     assert "<p>hi</p>" in html
 
 
+def test_extract_docs_creates_temp_root_before_member_jail(
+    docs_manager, temp_dirs, tmp_path
+):
+    _, docs_dir = temp_dirs
+    zip_path = os.path.join(docs_dir, "ok.zip")
+    create_mock_zip(
+        zip_path,
+        ["root/docs/index.html", "root/docs/readme.md"],
+    )
+    before = _walk_files(str(tmp_path))
+    docs_manager._extract_docs(zip_path, "v-ok")
+    extracted = os.path.join(docs_manager.versions_dir, "v-ok")
+    assert os.path.isfile(os.path.join(extracted, "index.html"))
+    _assert_extract_stayed_in_tree(docs_manager, tmp_path, before)
+    assert not os.path.exists(os.path.join(docs_manager.docs_base_dir, "temp_extract"))
+
+
+def test_extract_docs_refuses_missing_temp_root(docs_manager, temp_dirs):
+    _, docs_dir = temp_dirs
+    zip_path = os.path.join(docs_dir, "ok.zip")
+    create_mock_zip(
+        zip_path,
+        ["root/docs/index.html"],
+    )
+    real_makedirs = os.makedirs
+
+    def skip_temp_extract(path, *args, **kwargs):
+        if os.path.basename(path) == "temp_extract":
+            return None
+        return real_makedirs(path, *args, **kwargs)
+
+    with (
+        patch("os.makedirs", side_effect=skip_temp_extract),
+        pytest.raises(ValueError, match="docs extract root is missing"),
+    ):
+        docs_manager._extract_docs(zip_path, "v-missing-root")
+    assert not os.path.isdir(os.path.join(docs_manager.docs_base_dir, "temp_extract"))
+    assert not os.path.exists(os.path.join(docs_manager.versions_dir, "v-missing-root"))
+
+
 def test_upload_zip_rejects_unsafe_root_folder(docs_manager, temp_dirs):
     storage_root, _ = temp_dirs
     evil_name = "evil-traversal-outside.txt"
@@ -671,13 +751,16 @@ def test_docs_search_result_count_bounded(tmp_path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("require_loopback_tcp")
 async def test_meshchatx_docs_http_traversal_returns_404(tmp_path):
     from aiohttp import web
     from aiohttp.test_utils import TestClient, TestServer
 
-    from meshchatx.src.path_utils import PathJailError, resolve_under_root
+    from meshchatx.src.backend.meshchat_http_lifecycle import (
+        ReticulumMeshChatHttpLifecycleMixin,
+    )
 
-    docs_root = tmp_path / "meshchatx-docs"
+    docs_root = tmp_path / "meshchatx-docs-http"
     en = docs_root / "en"
     en.mkdir(parents=True)
     (en / "guide.md").write_text("# guide")
@@ -685,27 +768,28 @@ async def test_meshchatx_docs_http_traversal_returns_404(tmp_path):
     outside = tmp_path / "outside-secret.txt"
     outside.write_text("secret")
 
-    async def meshchatx_docs_handler(request):
-        filename = request.match_info.get("filename", "")
-        if not filename:
-            return web.json_response({"error": "Not found"}, status=404)
-        try:
-            resolved = resolve_under_root(
-                str(docs_root),
-                filename,
-                strict=True,
-                must_be_file=True,
-            )
-        except PathJailError:
-            return web.json_response({"error": "Not found"}, status=404)
-        return web.FileResponse(resolved)
+    class _DocsHttpHost:
+        def __init__(self, docs_dir):
+            self.docs_manager = MagicMock()
+            self.docs_manager.meshchatx_docs_dir = docs_dir
 
+        meshchatx_docs_handler = (
+            ReticulumMeshChatHttpLifecycleMixin.meshchatx_docs_handler
+        )
+
+    host = _DocsHttpHost(str(docs_root))
     app = web.Application()
-    app.router.add_get("/meshchatx-docs/{filename:.*}", meshchatx_docs_handler)
+    app.router.add_get(
+        "/meshchatx-docs/{filename:.*}",
+        host.meshchatx_docs_handler,
+    )
 
     async with TestClient(TestServer(app)) as client:
         ok = await client.get("/meshchatx-docs/en/guide.md")
         assert ok.status == 200
+        body = await ok.text()
+        assert "guide" in body
+        assert "secret" not in body
 
         for path in (
             "../outside-secret.txt",
@@ -714,6 +798,8 @@ async def test_meshchatx_docs_http_traversal_returns_404(tmp_path):
         ):
             blocked = await client.get(f"/meshchatx-docs/{path}")
             assert blocked.status == 404
+            blocked_body = await blocked.text()
+            assert "secret" not in blocked_body
 
         if os.name != "nt":
             link = en / "escape.md"
@@ -722,3 +808,5 @@ async def test_meshchatx_docs_http_traversal_returns_404(tmp_path):
             os.symlink(outside, link)
             escaped = await client.get("/meshchatx-docs/en/escape.md")
             assert escaped.status == 404
+            escaped_body = await escaped.text()
+            assert "secret" not in escaped_body

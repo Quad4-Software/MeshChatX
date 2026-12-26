@@ -378,15 +378,13 @@ def is_allowed_plugin_fetch_url(value: str) -> bool:
     return _ip_is_public(ip)
 
 
-async def plugin_fetch_host_resolves_public(url: str) -> bool:
-    """Check that a fetch URL's hostname resolves only to public addresses.
+async def plugin_fetch_public_addresses(url: str) -> list[str] | None:
+    """Resolve a fetch URL and return only public addresses.
 
     Blocks DNS names pointing at loopback, LAN, link-local, or otherwise
     non-public space, including non-dotted IP forms (decimal, hex, octal)
-    that urlparse does not normalize. This is a check-time validation:
-    DNS answers are not pinned for the subsequent connection, so a
-    rebinding attacker controlling the domain's DNS could still race the
-    lookup. Treat it as defense in depth alongside the literal URL checks.
+    that urlparse does not normalize. Callers must connect to these
+    addresses so a later DNS answer cannot rebind the request.
     """
     import asyncio
     import socket
@@ -400,17 +398,56 @@ async def plugin_fetch_host_resolves_public(url: str) -> bool:
             type=socket.SOCK_STREAM,
         )
     except (OSError, ValueError):
-        return False
+        return None
     addresses = {info[4][0].split("%")[0] for info in infos if info and info[4]}
     if not addresses:
-        return False
+        return None
+    public: list[str] = []
     for address in addresses:
         try:
             if not _ip_is_public(ipaddress.ip_address(address)):
-                return False
+                return None
         except ValueError:
-            return False
-    return True
+            return None
+        public.append(address)
+    return public
+
+
+async def plugin_fetch_host_resolves_public(url: str) -> bool:
+    """Return True when every resolved address for the URL is public."""
+    return await plugin_fetch_public_addresses(url) is not None
+
+
+class PinnedPluginFetchResolver:
+    """aiohttp resolver that returns a previously checked address set."""
+
+    def __init__(self, addresses: list[str]):
+        self._addresses = list(addresses)
+
+    async def resolve(self, host, port=0, family=0):
+        import socket
+
+        results = []
+        for address in self._addresses:
+            addr_family = socket.AF_INET6 if ":" in address else socket.AF_INET
+            if family not in (0, socket.AF_UNSPEC, addr_family):
+                continue
+            results.append(
+                {
+                    "hostname": host,
+                    "host": address,
+                    "port": port,
+                    "family": addr_family,
+                    "proto": socket.IPPROTO_TCP,
+                    "flags": socket.AI_NUMERICHOST,
+                }
+            )
+        if not results:
+            raise OSError("no pinned public address")
+        return results
+
+    async def close(self):
+        return None
 
 
 def _should_scan_network_file(path: str) -> bool:

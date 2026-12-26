@@ -49,20 +49,6 @@ def _png_chunk(tag: bytes, data: bytes) -> bytes:
     )
 
 
-def solid_png_rgba(width: int, height: int, rgba: tuple[int, int, int, int]) -> bytes:
-    """Build a minimal RGBA PNG without third-party deps."""
-    r, g, b, a = rgba
-    row = bytes([0]) + bytes([r, g, b, a]) * width
-    raw = row * height
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + _png_chunk(b"IHDR", ihdr)
-        + _png_chunk(b"IDAT", zlib.compress(raw, 9))
-        + _png_chunk(b"IEND", b"")
-    )
-
-
 def _png_rgba_raster(pixels: bytearray, width: int, height: int) -> bytes:
     ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
     raw = bytearray()
@@ -76,10 +62,6 @@ def _png_rgba_raster(pixels: bytearray, width: int, height: int) -> bytes:
         + _png_chunk(b"IDAT", zlib.compress(raw, 9))
         + _png_chunk(b"IEND", b"")
     )
-
-
-def _mercator_lat(y_norm: float) -> float:
-    return math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y_norm))))
 
 
 def _mercator_project(lon: float, lat: float, world_px: int) -> tuple[float, float]:

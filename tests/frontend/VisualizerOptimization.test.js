@@ -132,9 +132,13 @@ describe("NetworkVisualiser Optimization and Abort", () => {
             return acc;
         }, {});
 
-        const createIconImageSpy = vi
-            .spyOn(wrapper.vm, "createIconImage")
-            .mockImplementation(() => new Promise((r) => setTimeout(() => r("blob:icon"), 50)));
+        const pendingIcons = [];
+        const createIconImageSpy = vi.spyOn(wrapper.vm, "createIconImage").mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    pendingIcons.push(resolve);
+                })
+        );
 
         await wrapper.vm.processVisualization();
 
@@ -142,7 +146,9 @@ describe("NetworkVisualiser Optimization and Abort", () => {
         expect(wrapper.vm.iconQueue.length + callsBeforeAbort).toBeGreaterThan(0);
 
         wrapper.vm.abortController.abort();
-        await new Promise((r) => setTimeout(r, 200));
+        pendingIcons.forEach((resolve) => resolve("blob:icon"));
+        await Promise.resolve();
+        await Promise.resolve();
 
         const callsAfterAbort = createIconImageSpy.mock.calls.length;
         expect(callsAfterAbort - callsBeforeAbort).toBeLessThanOrEqual(1);
@@ -174,6 +180,7 @@ describe("NetworkVisualiser Optimization and Abort", () => {
         vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
         wrapper.vm.network = {
             getScale: vi.fn(),
+            destroy: vi.fn(),
         };
 
         const testNode = { id: "test", label: "Test Label", _originalSize: 25, _originalShape: "circularImage" };
@@ -222,7 +229,7 @@ describe("NetworkVisualiser Optimization and Abort", () => {
     it("performance: LOD update time for 2000 nodes", async () => {
         const wrapper = mountVisualiser();
         vi.spyOn(wrapper.vm, "init").mockImplementation(() => {});
-        wrapper.vm.network = { getScale: vi.fn() };
+        wrapper.vm.network = { getScale: vi.fn(), destroy: vi.fn() };
 
         const nodeCount = 2000;
         const nodes = Array.from({ length: nodeCount }, (_, i) => ({
@@ -306,22 +313,18 @@ describe("NetworkVisualiser Optimization and Abort", () => {
                 if (wrapper.vm.iconCache[cacheKey]) {
                     return wrapper.vm.iconCache[cacheKey];
                 }
-                await new Promise((r) => setTimeout(r, 0));
+                await Promise.resolve();
                 const url = "blob:mock-icon";
                 wrapper.vm.iconCache[cacheKey] = url;
                 return url;
             });
 
         await wrapper.vm.processVisualization();
-        while (wrapper.vm.iconQueueRunning || wrapper.vm.iconQueue.length > 0) {
-            await new Promise((r) => setTimeout(r, 5));
-        }
+        await vi.waitFor(() => expect(wrapper.vm.iconQueueRunning || wrapper.vm.iconQueue.length > 0).toBe(false));
         expect(createIconImageSpy).toHaveBeenCalledTimes(1);
 
         await wrapper.vm.processVisualization();
-        while (wrapper.vm.iconQueueRunning || wrapper.vm.iconQueue.length > 0) {
-            await new Promise((r) => setTimeout(r, 5));
-        }
+        await vi.waitFor(() => expect(wrapper.vm.iconQueueRunning || wrapper.vm.iconQueue.length > 0).toBe(false));
         expect(createIconImageSpy).toHaveBeenCalledTimes(1);
     });
 });

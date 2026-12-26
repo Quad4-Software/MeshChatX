@@ -1,9 +1,11 @@
-import { mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import RelayHostModerationPage from "@/components/relay/RelayHostModerationPage.vue";
 import DialogUtils from "@/js/DialogUtils";
 import ToastUtils from "@/js/ToastUtils";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 import { mountToolsPageGlobals } from "./testI18n.js";
 
 vi.mock("@/js/DialogUtils", () => ({
@@ -39,6 +41,8 @@ function makeMember(overrides = {}) {
 }
 
 describe("RelayHostModerationPage.vue", () => {
+    const mountedWrappers = [];
+
     beforeEach(() => {
         vi.clearAllMocks();
         DialogUtils.confirm.mockResolvedValue(true);
@@ -59,8 +63,14 @@ describe("RelayHostModerationPage.vue", () => {
         };
     });
 
-    const mountPage = (props = {}) =>
-        mount(RelayHostModerationPage, {
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
+    });
+
+    const mountPage = (props = {}) => {
+        const wrapper = mount(RelayHostModerationPage, {
             props: {
                 hub: makeHub(),
                 initialTab: "members",
@@ -69,6 +79,9 @@ describe("RelayHostModerationPage.vue", () => {
             },
             global: mountToolsPageGlobals(),
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
+    };
 
     it("status tab fetches stats and renders stat cards and events", async () => {
         const wrapper = mountPage();
@@ -150,5 +163,29 @@ describe("RelayHostModerationPage.vue", () => {
 
         expect(window.api.post).not.toHaveBeenCalled();
         expect(ToastUtils.warning).toHaveBeenCalled();
+    });
+
+    it("reloads hosted hub members after an identity switch", async () => {
+        const wrapper = mountPage();
+        await vi.waitFor(() => expect(wrapper.vm.members?.[0]?.name || wrapper.text()).toBeTruthy());
+        await flushPromises();
+        expect(wrapper.text()).toContain("alice");
+
+        window.api.get = vi.fn(async (url) => {
+            if (url === "/api/v1/config") {
+                return { data: { identity_hash: "b".repeat(32) } };
+            }
+            if (url.includes("/members")) {
+                return { data: { members: [makeMember({ name: "bob", hash: "b".repeat(32) })] } };
+            }
+            if (url.includes("/activity")) {
+                return { data: { rooms: [], recent: [] } };
+            }
+            return { data: {} };
+        });
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await flushPromises();
+        await vi.waitFor(() => expect(wrapper.text()).toContain("bob"));
+        expect(wrapper.text()).not.toContain("alice");
     });
 });

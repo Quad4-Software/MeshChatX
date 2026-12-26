@@ -1,7 +1,7 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import { mount, flushPromises } from "@vue/test-utils";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import BlockedPage from "../../meshchatx/src/frontend/components/blocked/BlockedPage.vue";
 
 vi.mock("../../meshchatx/src/frontend/js/DialogUtils", () => ({
@@ -14,16 +14,26 @@ vi.mock("../../meshchatx/src/frontend/js/Utils", () => ({
 
 const MaterialDesignIcon = { template: '<div class="mdi"></div>', props: ["iconName"] };
 
+const mountedWrappers = [];
+
 function mountBlockedPage() {
-    return mount(BlockedPage, {
+    const wrapper = mount(BlockedPage, {
         global: {
             components: { MaterialDesignIcon },
             mocks: { $t: (key) => key },
         },
     });
+    mountedWrappers.push(wrapper);
+    return wrapper;
 }
 
 describe("BlockedPage UI", () => {
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
+    });
+
     beforeEach(() => {
         vi.clearAllMocks();
         global.api.get = vi.fn().mockImplementation((url) => {
@@ -52,11 +62,18 @@ describe("BlockedPage UI", () => {
         expect(search, "search field can shrink and span full row").toBeTruthy();
     });
 
-    it("renders search input and refresh button", async () => {
+    it("reloads blocked destinations from the refresh button", async () => {
         const wrapper = mountBlockedPage();
         await flushPromises();
-        expect(wrapper.find('input[type="text"]').exists()).toBe(true);
-        expect(wrapper.find("button").exists()).toBe(true);
+        const search = wrapper.find('input[placeholder="banishment.search_placeholder"]');
+        expect(search.exists()).toBe(true);
+        const refresh = wrapper.find('button[title="common.refresh"]');
+        expect(refresh.exists()).toBe(true);
+        const loadsBefore = global.api.get.mock.calls.filter(([url]) => url === "/api/v1/blocked-destinations").length;
+        await refresh.trigger("click");
+        await flushPromises();
+        const loadsAfter = global.api.get.mock.calls.filter(([url]) => url === "/api/v1/blocked-destinations").length;
+        expect(loadsAfter).toBeGreaterThan(loadsBefore);
     });
 
     it("shows loading state initially then empty state", async () => {

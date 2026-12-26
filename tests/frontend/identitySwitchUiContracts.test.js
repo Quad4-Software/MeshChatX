@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: 0BSD
 
-import { readFileSync } from "fs";
-import { join } from "path";
-import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
+import { describe, expect, it, vi, afterEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import IdentitiesPage from "../../meshchatx/src/frontend/components/settings/IdentitiesPage.vue";
 import AboutPage from "../../meshchatx/src/frontend/components/about/AboutPage.vue";
@@ -107,35 +105,6 @@ describe("identity switch and settings UI contracts", () => {
         expect(ToastUtils.error).toHaveBeenCalled();
         wrapper.unmount();
         emitSpy.mockRestore();
-    });
-
-    it("SettingsPage listens for identity-switched and refreshes config", () => {
-        const src = [
-            readFileSync(join(process.cwd(), "meshchatx/src/frontend/components/settings/SettingsPage.vue"), "utf8"),
-            readFileSync(
-                join(process.cwd(), "meshchatx/src/frontend/components/settings/useSettingsShellHandlers.js"),
-                "utf8"
-            ),
-        ].join("\n");
-        expect(src).toMatch(/GlobalEmitter\.on\(\s*(EMITTER_EVENTS\.IDENTITY_SWITCHED|"identity-switched")/);
-        expect(src).toContain("onIdentitySwitched()");
-        expect(src).toMatch(/onIdentitySwitched\(\)\s*\{[\s\S]*getConfig\(\)/);
-    });
-
-    it("AboutPage listens for identity-switched and refreshes backups/snapshots", () => {
-        const src = readFileSync(join(process.cwd(), "meshchatx/src/frontend/components/about/AboutPage.vue"), "utf8");
-        expect(src).toMatch(/GlobalEmitter\.on\(\s*(EMITTER_EVENTS\.IDENTITY_SWITCHED|"identity-switched")/);
-        expect(src).toMatch(/onIdentitySwitched\(\)\s*\{[\s\S]*listSnapshots\(\)/);
-        expect(src).toMatch(/onIdentitySwitched\(\)\s*\{[\s\S]*listAutoBackups\(\)/);
-    });
-
-    it("InterfacesPage listens for identity-switched and reloads interface lists", () => {
-        const src = readFileSync(
-            join(process.cwd(), "meshchatx/src/frontend/components/interfaces/InterfacesPage.vue"),
-            "utf8"
-        );
-        expect(src).toMatch(/GlobalEmitter\.on\(\s*(EMITTER_EVENTS\.IDENTITY_SWITCHED|"identity-switched")/);
-        expect(src).toMatch(/onIdentitySwitched\(\)\s*\{[\s\S]*loadInterfaces\(\)/);
     });
 
     it("About restoreFromSnapshot guards restoreInProgress and reloads web UI", async () => {

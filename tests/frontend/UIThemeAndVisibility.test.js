@@ -358,19 +358,34 @@ describe("Visibility Checks", () => {
         expect(dialogElement.exists()).toBe(false);
     });
 
-    it("ChangelogModal component renders correctly", () => {
+    it("ChangelogModal component renders correctly", async () => {
+        window.api = {
+            get: vi.fn().mockResolvedValue({
+                data: { html: "<h1>Notes</h1>", version: "1.0.0" },
+            }),
+            post: vi.fn().mockResolvedValue({ data: {} }),
+        };
         const wrapper = mountTracked(ChangelogModal, {
             global: {
                 stubs: {
                     MaterialDesignIcon: { template: "<div></div>" },
+                    AppModal: {
+                        template: '<div class="app-modal"><slot name="header" /><slot /><slot name="actions" /></div>',
+                        props: ["modelValue"],
+                    },
                 },
                 mocks: {
-                    $t: (key) => key,
+                    $t: (key, def) => def || key,
+                    $route: { meta: {} },
                 },
             },
         });
 
-        expect(wrapper.exists()).toBe(true);
+        await wrapper.vm.show();
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find("img").exists()).toBe(true);
+        expect(wrapper.text()).toContain("What's New");
+        expect(wrapper.text()).toContain("Notes");
     });
 
     it("Toggle shows label when provided", () => {

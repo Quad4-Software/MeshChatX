@@ -83,6 +83,78 @@ async def test_rnpath_table_endpoint(mock_rns_minimal, temp_dir):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "query",
+    [
+        {"page": "0", "limit": "50"},
+        {"page": "-3", "limit": "50"},
+        {"page": "nope", "limit": "50"},
+        {"page": "1", "limit": "0"},
+        {"page": "1", "limit": "-1"},
+        {"page": "1", "limit": "nope"},
+    ],
+)
+async def test_rnpath_table_rejects_invalid_page_and_limit(
+    mock_rns_minimal,
+    temp_dir,
+    query,
+):
+    with patch("meshchatx.meshchat.generate_ssl_certificate"):
+        app_instance = ReticulumMeshChat(
+            identity=mock_rns_minimal,
+            storage_dir=temp_dir,
+            reticulum_config_dir=temp_dir,
+        )
+        handler = next(
+            r.handler
+            for r in app_instance.get_routes()
+            if r.path == "/api/v1/rnpath/table"
+        )
+        request = MagicMock()
+        request.query = query
+        response = await handler(request)
+        assert response.status == 400
+        body = json.loads(response.body)
+        error_text = str(body.get("error") or body.get("message") or "")
+        assert error_text
+        assert "traceback" not in json.dumps(body).lower()
+
+
+@pytest.mark.asyncio
+async def test_rnpath_table_caps_limit_at_500(mock_rns_minimal, temp_dir):
+    with patch("meshchatx.meshchat.generate_ssl_certificate"):
+        app_instance = ReticulumMeshChat(
+            identity=mock_rns_minimal,
+            storage_dir=temp_dir,
+            reticulum_config_dir=temp_dir,
+        )
+        handler = next(
+            r.handler
+            for r in app_instance.get_routes()
+            if r.path == "/api/v1/rnpath/table"
+        )
+        entries = [
+            {
+                "hash": index.to_bytes(32, "big"),
+                "hops": 1,
+                "via": b"\x02" * 32,
+                "interface": "UDP",
+                "expires": 1234567890,
+            }
+            for index in range(501)
+        ]
+        app_instance.reticulum.get_path_table.return_value = entries
+        request = MagicMock()
+        request.query = {"limit": "501", "page": "1"}
+        response = await handler(request)
+        assert response.status == 200
+        data = json.loads(response.body)
+        assert data["limit"] == 500
+        assert len(data["table"]) == 500
+        assert data["total"] == 501
+
+
+@pytest.mark.asyncio
 async def test_rnpath_table_passes_stamp_fields(mock_rns_minimal, temp_dir):
     with patch("meshchatx.meshchat.generate_ssl_certificate"):
         app_instance = ReticulumMeshChat(

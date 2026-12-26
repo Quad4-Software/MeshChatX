@@ -169,13 +169,14 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onBeforeUnmount, onMounted } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
 import DialogUtils from "../../js/DialogUtils";
 import LinkUtils from "../../js/LinkUtils.js";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
-import { apiPath } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import { useTranslateUi } from "../../js/localeLoader.js";
 
 const t = useTranslateUi();
@@ -210,8 +211,19 @@ const browserRepoUrl = computed(() => {
 });
 
 onMounted(async () => {
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     await loadAll();
 });
+
+onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+});
+
+function onIdentitySwitched() {
+    status.value = null;
+    entries.value = [];
+    void loadAll();
+}
 
 function syncHttpFormFromStatus() {
     const h = status.value?.http;

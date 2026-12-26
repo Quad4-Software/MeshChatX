@@ -41,8 +41,10 @@ function defaultProps(overrides = {}) {
     };
 }
 
+const mountedWrappers = [];
+
 function mountSidebar(props = {}, options = {}) {
-    return mount(MessagesSidebar, {
+    const wrapper = mount(MessagesSidebar, {
         props: defaultProps(props),
         global: {
             mocks: { $t: (key) => key },
@@ -62,6 +64,8 @@ function mountSidebar(props = {}, options = {}) {
         },
         ...options,
     });
+    mountedWrappers.push(wrapper);
+    return wrapper;
 }
 
 describe("MessagesSidebar UI", () => {
@@ -69,6 +73,17 @@ describe("MessagesSidebar UI", () => {
         vi.clearAllMocks();
         useIdentityStore().blockedDestinations = [];
         useConfigStore().config = { theme: "light", banished_effect_enabled: false, telemetry_enabled: false };
+    });
+
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            const wrapper = mountedWrappers.pop();
+            try {
+                wrapper?.unmount();
+            } catch {
+                // Already unmounted by the test itself.
+            }
+        }
     });
 
     it("renders with conversations tab active by default", () => {

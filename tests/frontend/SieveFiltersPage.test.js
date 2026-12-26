@@ -1,5 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SieveFiltersPage from "@/components/tools/SieveFiltersPage.vue";
 import ToastUtils from "../../meshchatx/src/frontend/js/ToastUtils";
 
@@ -12,8 +12,10 @@ vi.mock("../../meshchatx/src/frontend/js/ToastUtils", () => ({
     },
 }));
 
+const mountedWrappers = [];
+
 function mountPage() {
-    return mount(SieveFiltersPage, {
+    const wrapper = mount(SieveFiltersPage, {
         global: {
             mocks: { $t: (key) => key },
             stubs: {
@@ -23,6 +25,8 @@ function mountPage() {
             },
         },
     });
+    mountedWrappers.push(wrapper);
+    return wrapper;
 }
 
 function buttonWithText(wrapper, text) {
@@ -37,6 +41,12 @@ async function savePage(wrapper) {
 }
 
 describe("SieveFiltersPage.vue", () => {
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
+    });
+
     beforeEach(() => {
         vi.clearAllMocks();
         global.api.get = vi.fn((url) => {

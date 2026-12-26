@@ -591,7 +591,7 @@ def test_rrc_hub_stop_does_not_reschedule_announce_timer():
     )
     destination = MagicMock()
     destination.hash = b"\x03" * 16
-    with patch("meshchatx.src.backend.rrc.server.RNS") as mock_rns:
+    with patch("meshchatx.src.backend.rrc.server_lifecycle.RNS") as mock_rns:
         mock_rns.Destination.app_and_aspects_from_name.return_value = ("rrc", ["hub"])
         mock_rns.Destination.return_value = destination
         mock_rns.Destination.IN = 1

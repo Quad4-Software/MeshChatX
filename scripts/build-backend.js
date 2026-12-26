@@ -283,8 +283,8 @@ function shouldRefreshLicenseArtifacts(repoRoot) {
 function verifyBinaryArchitecture(buildDir, expectedArch, targetName) {
     const binaryPath = path.join(buildDir, targetName);
     if (!fs.existsSync(binaryPath)) {
-        console.warn(`Binary not found at ${binaryPath}, skipping architecture verification.`);
-        return true;
+        console.error(`Binary not found at ${binaryPath}.`);
+        return false;
     }
 
     let output;
@@ -294,13 +294,13 @@ function verifyBinaryArchitecture(buildDir, expectedArch, targetName) {
             shell: false,
         });
         if (result.error || result.status !== 0) {
-            console.warn(`Could not verify binary architecture: ${result.error?.message || `exit ${result.status}`}`);
-            return true;
+            console.error(`Could not verify binary architecture: ${result.error?.message || `exit ${result.status}`}`);
+            return false;
         }
         output = result.stdout.toLowerCase();
     } catch (e) {
-        console.warn(`Architecture verification failed: ${e.message}`);
-        return true;
+        console.error(`Architecture verification failed: ${e.message}`);
+        return false;
     }
 
     const isArm64 = output.includes("aarch64") || output.includes("arm64");

@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import InterfacesPage from "../../meshchatx/src/frontend/components/interfaces/InterfacesPage.vue";
 import AddInterfacePage from "../../meshchatx/src/frontend/components/interfaces/AddInterfacePage.vue";
@@ -245,32 +245,35 @@ describe("InterfacesPage discovered IFAC display", () => {
 
     it("clears discovered interfaces on identity switch", async () => {
         const wrapper = mountInterfacesPage();
+        await flushPromises();
         await wrapper.setData({
             discoveredInterfaces: [{ name: "identity-a-only", discovery_hash: "a-only" }],
             discoveredActive: [{ transport_id: "transport-a" }],
         });
+        const interfaceLoadsBefore = mockAxios.get.mock.calls.filter(
+            ([url]) => String(url).includes("/api/v1/reticulum/interfaces") && !String(url).includes("discovered")
+        ).length;
 
         GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED);
-        await wrapper.vm.$nextTick();
+        await flushPromises();
 
         expect(wrapper.vm.discoveredInterfaces).toEqual([]);
         expect(wrapper.vm.discoveredActive).toEqual([]);
+        const interfaceLoadsAfter = mockAxios.get.mock.calls.filter(
+            ([url]) => String(url).includes("/api/v1/reticulum/interfaces") && !String(url).includes("discovered")
+        ).length;
+        expect(interfaceLoadsAfter).toBeGreaterThan(interfaceLoadsBefore);
     });
 
     it("ignores a stale interfaces list response after identity switch", async () => {
         let interfacesCall = 0;
+        let resolveStale;
         mockAxios.get.mockImplementation((url) => {
             if (url.includes("/api/v1/reticulum/interfaces") && !url.includes("discovered")) {
                 interfacesCall += 1;
                 if (interfacesCall === 1) {
                     return new Promise((resolve) => {
-                        setTimeout(
-                            () =>
-                                resolve({
-                                    data: { interfaces: { staleFromA: { type: "BackboneInterface" } } },
-                                }),
-                            30
-                        );
+                        resolveStale = resolve;
                     });
                 }
                 return Promise.resolve({
@@ -301,9 +304,13 @@ describe("InterfacesPage discovered IFAC display", () => {
         });
 
         const wrapper = mountInterfacesPage();
+        await flushPromises();
         GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED);
-        await new Promise((resolve) => setTimeout(resolve, 60));
-        await wrapper.vm.$nextTick();
+        await flushPromises();
+        resolveStale({
+            data: { interfaces: { staleFromA: { type: "BackboneInterface" } } },
+        });
+        await flushPromises();
 
         expect(wrapper.vm.interfaces).not.toHaveProperty("staleFromA");
         expect(wrapper.vm.interfaces).toHaveProperty("identityB");

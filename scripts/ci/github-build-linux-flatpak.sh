@@ -7,7 +7,7 @@
 #
 # Required system packages (installed by the workflow):
 #   - flatpak, flatpak-builder, elfutils (for eu-strip)
-#   - org.freedesktop.Platform/Sdk//25.08
+#   - org.gnome.Platform/Sdk//49
 # A Flatpak manifest covering the Go shell + backend must exist under
 # packaging/flatpak/ (manifest.json); packaging files live there.
 set -euo pipefail

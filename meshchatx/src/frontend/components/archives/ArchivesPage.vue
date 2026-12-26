@@ -294,7 +294,8 @@ import {
 import { handleRichHtmlLinkClick } from "../../js/NomadRichHtmlLinks.js";
 import DialogUtils from "../../js/DialogUtils";
 import ToastUtils from "../../js/ToastUtils";
-import { apiPath } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import * as nomadnetApi from "../../js/api/nomadnet.js";
 
 defineOptions({ name: "ArchivesPage" });
@@ -398,6 +399,7 @@ watch(archives, () => {
 
 onMounted(() => {
     isUnmounted = false;
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     updateWideSplit();
     window.addEventListener("resize", updateWideSplit);
     const q = resolveRoute().query?.q;
@@ -458,6 +460,7 @@ onBeforeUnmount(() => {
     isUnmounted = true;
     archivesLoadSeq += 1;
     archiveOpenSeq.value += 1;
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     window.removeEventListener("resize", updateWideSplit);
     if (searchTimeout.value) {
         clearTimeout(searchTimeout.value);
@@ -701,6 +704,14 @@ function closeViewer() {
     isLoadingViewer.value = false;
     viewingArchive.value = null;
     renderedContent.value = "";
+}
+
+function onIdentitySwitched() {
+    archivesLoadSeq += 1;
+    archives.value = [];
+    closeViewer();
+    pagination.value = { ...pagination.value, page: 1 };
+    void getArchives();
 }
 
 async function recrawlArchive(archive) {

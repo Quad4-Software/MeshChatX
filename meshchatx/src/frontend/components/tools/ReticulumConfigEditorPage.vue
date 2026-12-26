@@ -178,13 +178,14 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted } from "vue";
+import { ref, computed, nextTick, onBeforeUnmount, onMounted } from "vue";
 import { useInterfaceChangesStore } from "../../js/stores/interfaceChangesStore.js";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
 import DialogUtils from "../../js/DialogUtils";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
-import { apiPath } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import { useTranslateUi } from "../../js/localeLoader.js";
 
 const t = useTranslateUi();
@@ -210,8 +211,23 @@ const showRestartReminder = computed(() => {
 });
 
 onMounted(async () => {
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     await loadConfig();
 });
+
+onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+});
+
+function onIdentitySwitched() {
+    content.value = "";
+    originalContent.value = "";
+    configPath.value = "";
+    versions.value = [];
+    showVersions.value = false;
+    loading.value = false;
+    void loadConfig();
+}
 
 async function loadConfig() {
     if (loading.value) return;

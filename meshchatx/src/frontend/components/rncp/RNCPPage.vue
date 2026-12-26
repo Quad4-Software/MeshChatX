@@ -324,7 +324,7 @@
                                     <input
                                         v-model="listenFetchJail"
                                         type="text"
-                                        placeholder="/path/to/jail"
+                                        placeholder="rncp_shared"
                                         class="input-field"
                                     />
                                 </div>
@@ -447,7 +447,8 @@ import { handleRichHtmlLinkClick } from "../../js/NomadRichHtmlLinks.js";
 import ToastUtils from "../../js/ToastUtils";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
 import { onWsEvent, offWsEvent } from "../../js/registries/wsEventRegistry";
-import { apiPath, WS_EVENTS } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS, WS_EVENTS } from "../../js/constants";
 
 const RNCP_LISTEN_PREFS_KEY = "meshchatx.rncp.listenForm.v1";
 
@@ -508,6 +509,7 @@ onMounted(() => {
     isUnmounted = false;
     onWsEvent(WS_EVENTS.RNCP_TRANSFER_PROGRESS, onTransferProgress);
     onWsEvent(WS_EVENTS.RNCP_RECEIVE_COMPLETED, onReceiveCompleted);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     loadRncpListenPrefs();
     syncListenerStatusFromServer();
 });
@@ -515,11 +517,22 @@ onMounted(() => {
 onBeforeUnmount(() => {
     isUnmounted = true;
     listenerStatusSeq += 1;
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     offWsEvent(WS_EVENTS.RNCP_TRANSFER_PROGRESS, onTransferProgress);
     offWsEvent(WS_EVENTS.RNCP_RECEIVE_COMPLETED, onReceiveCompleted);
     cancelSend();
     cancelFetch();
 });
+
+function onIdentitySwitched() {
+    listenActive.value = false;
+    listenDestinationHash.value = null;
+    receiveDirectory.value = null;
+    lastReceiveEvent.value = null;
+    sendResult.value = null;
+    fetchResult.value = null;
+    void syncListenerStatusFromServer();
+}
 
 function loadRncpListenPrefs() {
     try {

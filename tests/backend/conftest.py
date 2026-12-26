@@ -116,6 +116,7 @@ def require_loopback_tcp(loopback_available):
 # patch("meshchatx.meshchat.AsyncUtils...") reached every consumer.
 _ASYNC_UTILS_CONSUMERS = (
     "meshchatx.src.backend.http.routes.lxmf",
+    "meshchatx.src.backend.http.routes.lxmf_propagation",
     "meshchatx.src.backend.http.routes.path_probe",
     "meshchatx.src.backend.http.routes.rn_tools",
     "meshchatx.src.backend.http.ws.handlers_core",

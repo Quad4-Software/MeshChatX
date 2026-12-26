@@ -251,12 +251,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useTranslateUi } from "../../js/localeLoader.js";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import SearchInput from "../SearchInput.vue";
 import DialogUtils from "../../js/DialogUtils";
-import { apiPath } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import ToastUtils from "../../js/ToastUtils";
 import Utils from "../../js/Utils";
 
@@ -271,6 +272,8 @@ const selectMode = ref(false);
 const selectedIdentities = ref([]);
 const typeFilter = ref("all");
 const dateSort = ref("newest");
+let isUnmounted = false;
+let loadSeq = 0;
 
 const allBlockedIdentities = computed(() => Object.values(blockedIdentities.value));
 
@@ -318,13 +321,31 @@ const isAllSelected = computed(() => {
 });
 
 onMounted(() => {
+    isUnmounted = false;
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     loadBlockedDestinations();
 });
 
+onBeforeUnmount(() => {
+    isUnmounted = true;
+    loadSeq += 1;
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
+});
+
+function onIdentitySwitched() {
+    blockedIdentities.value = {};
+    selectedIdentities.value = [];
+    void loadBlockedDestinations();
+}
+
 async function loadBlockedDestinations() {
+    const seq = ++loadSeq;
     isLoading.value = true;
     try {
         const response = await window.api.get(apiPath("/blocked-destinations"));
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
         const blockedHashes = response.data.blocked_destinations || [];
 
         let reticulumBlackholed = {};
@@ -333,6 +354,9 @@ async function loadBlockedDestinations() {
             reticulumBlackholed = rnsResponse.data.blackholed_identities || {};
         } catch (e) {
             console.error("Failed to load Reticulum blackhole", e);
+        }
+        if (isUnmounted || seq !== loadSeq) {
+            return;
         }
 
         const identityMap = {};
@@ -388,6 +412,9 @@ async function loadBlockedDestinations() {
         };
 
         await Promise.all(blockedHashes.map((blocked) => processBlockedHash(blocked)));
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
 
         for (const [hash, info] of Object.entries(reticulumBlackholed)) {
             const identity = ensureIdentity(hash);
@@ -416,12 +443,20 @@ async function loadBlockedDestinations() {
             }
         }
 
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
         blockedIdentities.value = identityMap;
     } catch (e) {
+        if (isUnmounted || seq !== loadSeq) {
+            return;
+        }
         console.log(e);
         ToastUtils.error(t("banishment.failed_load_banished"));
     } finally {
-        isLoading.value = false;
+        if (!isUnmounted && seq === loadSeq) {
+            isLoading.value = false;
+        }
     }
 }
 

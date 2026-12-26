@@ -509,7 +509,14 @@ class AutoPropagationManager:
 
     def _collect_candidates(self) -> tuple[dict[str, int], set[str]]:
         """Return destination_hex -> hops, plus the set heard via announces."""
-        announces = self.database.announces.get_announces(aspect="lxmf.propagation")
+        stored_cap = 2500
+        config = getattr(self, "config", None)
+        if config is not None:
+            stored_cap = int(config.announce_max_stored_lxmf_propagation.get() or 2500)
+        announces = self.database.announces.get_announces(
+            aspect="lxmf.propagation",
+            limit=max(1, min(stored_cap, 10000)),
+        )
         best_by_hex: dict[str, int] = {}
         announced: set[str] = set()
 

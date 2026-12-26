@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import BotsPage from "@/components/tools/BotsPage.vue";
 import DownloadUtils from "@/js/DownloadUtils";
 import ToastUtils from "@/js/ToastUtils";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 
 vi.mock("@/js/DownloadUtils", () => ({
     default: {
@@ -55,13 +57,18 @@ describe("BotsPage.vue", () => {
         });
     });
 
+    const mountedWrappers = [];
+
     afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
         delete window.api;
         vi.clearAllMocks();
     });
 
     const mountBotsPage = () => {
-        return mount(BotsPage, {
+        const wrapper = mount(BotsPage, {
             global: {
                 mocks: {
                     $t: (key) => key,
@@ -76,6 +83,8 @@ describe("BotsPage.vue", () => {
                 },
             },
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
     };
 
     it("renders and loads bots and templates", async () => {
@@ -196,5 +205,45 @@ describe("BotsPage.vue", () => {
             },
         });
         expect(ToastUtils.success).toHaveBeenCalledWith("bots.lxmf_config_saved");
+    });
+
+    it("reloads bots after an identity switch", async () => {
+        let bots = [
+            {
+                id: "bot-old",
+                name: "Old Bot",
+                address: "<addr1>",
+                lxmf_address: "a".repeat(32),
+                running: true,
+                template_id: "echo",
+            },
+        ];
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/bots/status") {
+                return Promise.resolve({
+                    data: {
+                        status: { bots },
+                        templates: [{ id: "echo", name: "Echo Bot", description: "Echos messages" }],
+                    },
+                });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        const wrapper = mountBotsPage();
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Old Bot"));
+
+        bots = [
+            {
+                id: "bot-new",
+                name: "New Bot",
+                address: "<addr2>",
+                lxmf_address: "b".repeat(32),
+                running: true,
+                template_id: "echo",
+            },
+        ];
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await vi.waitFor(() => expect(wrapper.text()).toContain("New Bot"));
+        expect(wrapper.text()).not.toContain("Old Bot");
     });
 });

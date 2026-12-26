@@ -142,7 +142,7 @@ describe("UI alignment metrics", () => {
             ["components/messages/MessagesSidebarFolders.vue", "min-w-0 truncate flex-1"],
             ["components/messages/SidebarFilterBar.vue", "min-w-0 flex-1 truncate text-left"],
             ["components/map/MapPage.vue", "min-w-0 truncate text-lg"],
-            ["components/relay/RelayConversationHeader.vue", "min-w-0 font-semibold truncate"],
+            ["components/relay/RelayConversationPane.vue", "min-w-0 font-semibold truncate"],
             ["components/relay/RelayHubSidebar.vue", "min-w-0 font-semibold truncate"],
             ["components/settings/LanAccessSettingsCard.vue", "min-w-0 flex-1 truncate"],
         ];

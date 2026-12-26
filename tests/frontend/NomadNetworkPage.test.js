@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import MicronParser from "@/js/MicronParser.js";
 
@@ -6,6 +6,8 @@ import NomadNetworkPage from "@/components/nomadnetwork/NomadNetworkPage.vue";
 import ToastUtils from "@/js/ToastUtils";
 import { dispatchWsEvent } from "@/js/registries/wsEventRegistry";
 import { nomadDownloads, resetNomadDownloadsForTests } from "@/js/nomadnet/nomadDownloadsManager.js";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 
 vi.mock("@/js/ToastUtils", () => ({
     default: {
@@ -2640,5 +2642,26 @@ describe("NomadNetworkPage.vue", () => {
             wrapper.unmount();
             expect(nomadDownloads.items.filter((item) => item.status === "downloading")).toHaveLength(2);
         });
+    });
+
+    it("reloads favourites after an identity switch", async () => {
+        let favourites = [{ destination_hash: "a".repeat(32), display_name: "OldFav" }];
+        axiosMock.get.mockImplementation((url) => {
+            if (String(url).includes("/api/v1/favourites") && !String(url).includes("layout")) {
+                return Promise.resolve({ data: { favourites } });
+            }
+            if (url === "/api/v1/announces") return Promise.resolve({ data: { announces: [] } });
+            if (String(url).includes("/path")) return Promise.resolve({ data: { path: { hops: 1 } } });
+            return Promise.resolve({ data: {} });
+        });
+        const wrapper = mountNomadNetworkPage();
+        await flushPromises();
+        expect(wrapper.vm.favourites.map((fav) => fav.display_name)).toContain("OldFav");
+
+        favourites = [{ destination_hash: "b".repeat(32), display_name: "NewFav" }];
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await flushPromises();
+        expect(wrapper.vm.favourites.map((fav) => fav.display_name)).toContain("NewFav");
+        expect(wrapper.vm.favourites.map((fav) => fav.display_name)).not.toContain("OldFav");
     });
 });

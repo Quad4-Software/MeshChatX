@@ -163,8 +163,17 @@ const newRule = reactive({
     source_filter_hash: "",
     is_active: true,
 });
+let pendingAdd = false;
+let pendingDelete = false;
 
 function onWebsocketReconnected() {
+    fetchRules();
+}
+
+function onIdentitySwitched() {
+    rules.value = [];
+    pendingAdd = false;
+    pendingDelete = false;
     fetchRules();
 }
 
@@ -178,6 +187,17 @@ function fetchRules() {
 
 function onForwardingRules(data) {
     rules.value = data.rules;
+    if (pendingAdd) {
+        pendingAdd = false;
+        newRule.name = "";
+        newRule.forward_to_hash = "";
+        newRule.source_filter_hash = "";
+        ToastUtils.success(t("forwarder.rule_added"));
+    }
+    if (pendingDelete) {
+        pendingDelete = false;
+        ToastUtils.success(t("forwarder.rule_deleted"));
+    }
 }
 
 function addRule() {
@@ -197,10 +217,7 @@ function addRule() {
         ToastUtils.error(t("forwarder.send_failed"));
         return;
     }
-    newRule.name = "";
-    newRule.forward_to_hash = "";
-    newRule.source_filter_hash = "";
-    ToastUtils.success(t("forwarder.rule_added"));
+    pendingAdd = true;
 }
 
 async function deleteRule(id) {
@@ -215,7 +232,7 @@ async function deleteRule(id) {
             ToastUtils.error(t("forwarder.send_failed"));
             return;
         }
-        ToastUtils.success(t("forwarder.rule_deleted"));
+        pendingDelete = true;
     }
 }
 
@@ -234,12 +251,14 @@ function toggleRule(id) {
 onMounted(() => {
     onWsEvent(WS_EVENTS.LXMF_FORWARDING_RULES, onForwardingRules);
     GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     fetchRules();
 });
 
 onBeforeUnmount(() => {
     offWsEvent(WS_EVENTS.LXMF_FORWARDING_RULES, onForwardingRules);
     GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
 });
 
 defineExpose({

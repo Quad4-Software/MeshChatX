@@ -148,6 +148,70 @@ def test_corrupted_history_file_does_not_crash_load(tmp_path):
     assert hub.get_messages("lobby") == []
 
 
+def test_history_append_and_compact_hold_lock(tmp_path):
+    manager = make_client_manager(tmp_path)
+    hub = manager.add_hub(bytes(range(16)))
+    hub.add_room("lobby")
+    hub.HISTORY_FILE_MAX_BYTES = 64
+    errors = []
+    texts = [f"m{i}" for i in range(40)]
+
+    def append_worker(offset):
+        try:
+            for index in range(offset, offset + 20):
+                msg = proto.RRCMessage(
+                    "msg",
+                    "lobby",
+                    b"\x01" * 16,
+                    "n",
+                    texts[index],
+                    proto.now_ms() + index,
+                )
+                with hub._lock:
+                    hub.messages.setdefault("lobby", []).append(msg)
+                hub._append_history("lobby", msg)
+        except Exception as exc:
+            errors.append(exc)
+
+    def compact_worker():
+        try:
+            for _ in range(20):
+                hub._compact_history_files()
+        except Exception as exc:
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=append_worker, args=(0,)),
+        threading.Thread(target=append_worker, args=(20,)),
+        threading.Thread(target=compact_worker),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+        assert not thread.is_alive()
+    assert errors == []
+
+    hist_path = manager._history_path(hub, "lobby")
+    with open(hist_path, "rb") as handle:
+        payload = handle.read()
+    decoded = []
+    offset = 0
+    while offset < len(payload):
+        entry, offset = proto.decode_item(payload, offset)
+        decoded.append(entry)
+    assert offset == len(payload)
+    loaded_texts = [entry.get("t") for entry in decoded]
+    assert set(texts).issubset(set(loaded_texts))
+
+    hub.HISTORY_FILE_MAX_BYTES = 8 * 1024 * 1024
+    with hub._lock:
+        hub.messages["lobby"] = []
+    hub._load_history()
+    restored = [msg.text for msg in hub.get_messages("lobby")]
+    assert set(texts).issubset(set(restored))
+
+
 def test_history_load_keeps_messages_after_corrupt_record(tmp_path):
     manager = make_client_manager(tmp_path)
     hub = manager.add_hub(bytes(range(16)))
@@ -181,20 +245,62 @@ def test_history_load_keeps_messages_after_corrupt_record(tmp_path):
     assert "second" in texts
 
 
+def test_concurrent_history_appends_keep_complete_records(tmp_path):
+    manager = make_client_manager(tmp_path)
+    hub = manager.add_hub(bytes(range(16)))
+    hub.add_room("lobby")
+    expected = [f"msg-{index:02d}" for index in range(24)]
+
+    def write_one(text):
+        hub._append_history(
+            "lobby",
+            proto.RRCMessage(
+                "msg",
+                "lobby",
+                b"\x01" * 16,
+                "n",
+                text,
+                proto.now_ms(),
+            ),
+        )
+
+    threads = [threading.Thread(target=write_one, args=(text,)) for text in expected]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    with hub._lock:
+        hub.messages["lobby"] = []
+    hub._load_history()
+    texts = [m.text for m in hub.get_messages("lobby")]
+    assert sorted(texts) == expected
+
+
 def test_malformed_packet_bytes_ignored(tmp_path):
     manager = make_client_manager(tmp_path)
     hub = manager.add_hub(bytes(range(16)))
+    hub.add_room("lobby")
+    before_rooms = set(hub.rooms)
+    before_status = hub.status
     for garbage in [b"", b"\xff", b"\x00" * 64, os.urandom(128)]:
         hub._on_packet(garbage)
     assert hub.get_messages("lobby") == []
+    assert set(hub.rooms) == before_rooms
+    assert hub.status == before_status
 
 
 def test_non_dict_envelope_ignored(tmp_path):
     manager = make_client_manager(tmp_path)
     hub = manager.add_hub(bytes(range(16)))
+    hub.add_room("lobby")
+    before_rooms = set(hub.rooms)
+    before_status = hub.status
     hub._on_packet(proto.encode(["not", "a", "dict"]))
     hub._on_packet(proto.encode(42))
     assert hub.get_messages("lobby") == []
+    assert set(hub.rooms) == before_rooms
+    assert hub.status == before_status
 
 
 def test_spoofed_src_recorded_on_client(tmp_path):
@@ -464,10 +570,14 @@ def test_server_long_room_name_rejected():
 def test_server_invalid_cbor_packet_silently_dropped():
     server = make_server()
     link = FakeLink(FakeIdentity(b"\x09" * 16))
-    add_session(server, link, link._identity.hash, welcomed=False)
+    sess = add_session(server, link, link._identity.hash, welcomed=False)
     server._on_packet(link, os.urandom(64))
     assert link in server._sessions
+    assert server._sessions[link] is sess
+    assert sess.welcomed is False
+    assert sess.rooms == set()
     assert server.client_count() == 0
+    assert server._room_members == {}
 
 
 def test_server_concurrent_packets_do_not_corrupt_state():
@@ -501,6 +611,15 @@ def test_server_concurrent_packets_do_not_corrupt_state():
         t.join(timeout=5.0)
         assert not t.is_alive()
 
+    assert link in server._sessions
+    assert server._sessions[link] is sess
+    assert sess.welcomed is True
+    assert "lobby" in sess.rooms
+    members = server._room_members.get("lobby", set())
+    assert link in members
+    lobby_msgs = [row for row in server._message_log if row.get("room") == "lobby"]
+    assert lobby_msgs == []
+
 
 def test_who_notice_malformed_hash_prefix_ignored(tmp_path):
     manager = make_client_manager(tmp_path)
@@ -533,9 +652,17 @@ def test_private_room_excluded_from_list_output():
     assert "secret" not in rooms
 
 
-def test_hub_status_constants_stable():
-    assert RRCHub.STATUS_DISCONNECTED == 0
-    assert RRCHub.STATUS_CONNECTED == 2
+def test_hub_status_starts_disconnected_and_reports_connected(tmp_path):
+    manager = make_client_manager(tmp_path)
+    hub = manager.add_hub(bytes(range(16)))
+    assert hub.status == RRCHub.STATUS_DISCONNECTED
+    snapshot = hub.to_dict()
+    assert snapshot["status"] == RRCHub.STATUS_DISCONNECTED
+    assert snapshot["connected"] is False
+    hub._set_status(RRCHub.STATUS_CONNECTED, "Connected")
+    connected = hub.to_dict()
+    assert connected["status"] == RRCHub.STATUS_CONNECTED
+    assert connected["connected"] is True
 
 
 def test_non_string_chat_bodies_are_rejected_and_not_fanned_out():

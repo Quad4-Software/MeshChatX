@@ -8,7 +8,7 @@ import asyncio
 import json
 import time
 import types
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -285,43 +285,88 @@ def test_duplicate_cleanup_keeps_oldest_by_timestamp(db):
     assert left["hash"] == "b" * 32
 
 
-def test_source_keeps_auto_resend_and_duplicate_guards():
-    from pathlib import Path
+def _bind_announce_resend_app():
+    app = MagicMock()
+    app.on_lxmf_announce_received = types.MethodType(
+        ReticulumMeshChat.on_lxmf_announce_received,
+        app,
+    )
+    app._note_announce_timestamp = MagicMock()
+    app.websocket_broadcast = AsyncMock()
+    app.convert_db_announce_to_dict = MagicMock(return_value={"hash": "peer"})
+    app.resend_failed_messages_for_destination = MagicMock(return_value=object())
+    ctx = MagicMock()
+    ctx.running = True
+    ctx.announce_manager.classify_announce.return_value = "store"
+    ctx.announce_manager.is_storing_announce_for_aspect.return_value = True
+    ctx.database.announces.get_announce_by_hash.return_value = {"hash": "peer"}
+    ctx.config.auto_resend_failed_messages_when_announce_received.get.return_value = (
+        True
+    )
+    app.current_context = ctx
+    return app, ctx
 
-    root = Path(__file__).resolve().parents[2]
-    sources = [
-        root / "meshchatx" / "meshchat.py",
-        root / "meshchatx" / "src" / "backend" / "meshchat_announce_ingress.py",
-    ]
-    routes_dir = root / "meshchatx" / "src" / "backend" / "http" / "routes"
-    if routes_dir.is_dir():
-        sources.extend(sorted(routes_dir.glob("*.py")))
-    blob = "\n".join(p.read_text(encoding="utf-8") for p in sources if p.is_file())
-    guard_src = (
-        root / "meshchatx" / "src" / "backend" / "auto_resend_guard.py"
-    ).read_text(encoding="utf-8")
-    messages = (
-        root / "meshchatx" / "src" / "backend" / "database" / "messages.py"
-    ).read_text(encoding="utf-8")
-    settings = (
-        root
-        / "meshchatx"
-        / "src"
-        / "frontend"
-        / "components"
-        / "settings"
-        / "SettingsPage.vue"
-    ).read_text(encoding="utf-8")
 
-    assert "AutoResendCoordinator" in blob
-    assert "try_claim_failed_message_for_auto_resend" in blob
-    assert "fields_have_attachments" in blob
-    assert "has_path(destination_hash)" in blob
-    assert "MAX_AUTO_RESEND_ATTEMPTS" in guard_src
-    assert "delete_duplicate_lxmf_messages_by_content" in messages
-    assert "clearDuplicateMessages" in settings
-    # Route is declared as API_V1_PREFIX + "/maintenance/messages/duplicates".
-    assert '"/maintenance/messages/duplicates"' in blob
+def test_announce_auto_resend_requires_path():
+    app, ctx = _bind_announce_resend_app()
+    destination_hash = b"\x11" * 16
+    identity = MagicMock()
+    identity.hash = b"\x22" * 16
+
+    with (
+        patch(
+            "meshchatx.src.backend.meshchat_announce_ingress.RNS.Transport.has_path",
+            return_value=False,
+        ),
+        patch(
+            "meshchatx.src.backend.meshchat_announce_ingress.AsyncUtils.run_async",
+        ) as run_async,
+    ):
+        app.on_lxmf_announce_received(
+            "lxmf.delivery",
+            destination_hash,
+            identity,
+            None,
+            b"\x33" * 16,
+            context=ctx,
+        )
+        resent = [
+            call
+            for call in run_async.call_args_list
+            if call.args
+            and call.args[0] is app.resend_failed_messages_for_destination.return_value
+        ]
+        assert resent == []
+        app.resend_failed_messages_for_destination.assert_not_called()
+
+    with (
+        patch(
+            "meshchatx.src.backend.meshchat_announce_ingress.RNS.Transport.has_path",
+            return_value=True,
+        ),
+        patch(
+            "meshchatx.src.backend.meshchat_announce_ingress.AsyncUtils.run_async",
+        ) as run_async,
+    ):
+        app.on_lxmf_announce_received(
+            "lxmf.delivery",
+            destination_hash,
+            identity,
+            None,
+            b"\x33" * 16,
+            context=ctx,
+        )
+        app.resend_failed_messages_for_destination.assert_called_once_with(
+            destination_hash.hex(),
+            context=ctx,
+        )
+        resent = [
+            call
+            for call in run_async.call_args_list
+            if call.args
+            and call.args[0] is app.resend_failed_messages_for_destination.return_value
+        ]
+        assert len(resent) == 1
 
 
 def test_claim_reopens_after_cooldown_expires(db):

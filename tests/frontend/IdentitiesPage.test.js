@@ -73,13 +73,18 @@ describe("IdentitiesPage.vue", () => {
         window.api = axiosMock;
     });
 
+    const mountedWrappers = [];
+
     afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
         delete window.api;
         vi.clearAllMocks();
     });
 
     const mountPage = () => {
-        return mount(IdentitiesPage, {
+        const wrapper = mount(IdentitiesPage, {
             global: {
                 stubs: {
                     MaterialDesignIcon: { template: '<div class="mdi"></div>' },
@@ -90,6 +95,8 @@ describe("IdentitiesPage.vue", () => {
                 },
             },
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
     };
 
     it("shows skeleton when loading and no identities", async () => {

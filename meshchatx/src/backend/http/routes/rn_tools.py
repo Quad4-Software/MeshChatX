@@ -615,6 +615,10 @@ def register_rn_tools_routes(routes, app):
             limit = int(request.query.get("limit", 50))
         except ValueError as e:
             return http_bad_request(str(e))
+        if page < 1 or limit < 1:
+            return http_bad_request("page and limit must be positive")
+        if limit > 500:
+            limit = 500
 
         search = request.query.get("search")
         interface = request.query.get("interface")

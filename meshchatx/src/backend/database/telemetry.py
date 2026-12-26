@@ -97,11 +97,11 @@ class TelemetryDAO:
         query = """
             SELECT t1.* FROM lxmf_telemetry t1
             JOIN (
-                SELECT destination_hash, MAX(timestamp) as max_ts
+                SELECT destination_hash, MAX(id) as max_id
                 FROM lxmf_telemetry
                 GROUP BY destination_hash
-            ) t2 ON t1.destination_hash = t2.destination_hash AND t1.timestamp = t2.max_ts
-            ORDER BY t1.timestamp DESC
+            ) t2 ON t1.id = t2.max_id
+            ORDER BY t1.timestamp DESC, t1.id DESC
         """
         return self.provider.fetchall(query)
 

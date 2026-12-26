@@ -1,7 +1,9 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import PageNodesPage from "@/components/page-nodes/PageNodesPage.vue";
 import ToastUtils from "@/js/ToastUtils";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 import { mountToolsPageGlobals } from "./testI18n.js";
 
 vi.mock("@/js/ToastUtils", () => ({
@@ -206,5 +208,19 @@ describe("PageNodesPage.vue", () => {
             content: "#!/usr/bin/env python3\nprint('x')\n",
             executable: true,
         });
+    });
+
+    it("reloads mesh servers after an identity switch", async () => {
+        const wrapper = mountPage();
+        await vi.waitFor(() => expect(wrapper.vm.nodes[0]?.name).toBe("My Server"));
+
+        axiosMock.get.mockResolvedValue({
+            data: [makeNode({ node_id: "node-b", name: "Identity B Server" })],
+        });
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        expect(wrapper.vm.nodes).toEqual([]);
+        await flushPromises();
+        await vi.waitFor(() => expect(wrapper.vm.nodes[0]?.name).toBe("Identity B Server"));
+        expect(wrapper.text()).not.toContain("My Server");
     });
 });

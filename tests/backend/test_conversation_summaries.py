@@ -161,12 +161,116 @@ class TestConversationSummaries(unittest.TestCase):
     def test_delete_conversation_removes_summary(self):
         peer = secrets.token_hex(16)
         self.db.messages.upsert_lxmf_message(_message(peer, 0))
+        self.db.messages.mark_conversation_as_read(peer)
+        self.db.messages.set_peer_pinned(peer, True)
         self.handler.delete_conversation("local", peer)
+        leftover = self.db.provider.fetchone(
+            "SELECT 1 AS ok FROM lxmf_messages WHERE peer_hash = ?",
+            (peer,),
+        )
         summary = self.db.provider.fetchone(
             "SELECT 1 AS ok FROM lxmf_conversation_summaries WHERE peer_hash = ?",
             (peer,),
         )
+        read_state = self.db.provider.fetchone(
+            "SELECT 1 AS ok FROM lxmf_conversation_read_state WHERE destination_hash = ?",
+            (peer,),
+        )
+        pin = self.db.provider.fetchone(
+            "SELECT 1 AS ok FROM lxmf_conversation_pins WHERE peer_hash = ?",
+            (peer,),
+        )
+        self.assertIsNone(leftover)
         self.assertIsNone(summary)
+        self.assertIsNone(read_state)
+        self.assertIsNone(pin)
+
+    def test_delete_conversation_rolls_back_when_summary_delete_fails(self):
+        peer = secrets.token_hex(16)
+        self.db.messages.upsert_lxmf_message(_message(peer, 0, content="keep-me"))
+        self.db.messages.mark_conversation_as_read(peer)
+        self.db.messages.set_peer_pinned(peer, True)
+
+        def boom(_peer_hash):
+            raise RuntimeError("summary delete failed")
+
+        self.db.messages.delete_conversation_summary = boom
+        with self.assertRaises(RuntimeError):
+            self.handler.delete_conversation("local", peer)
+
+        row = self.db.provider.fetchone(
+            "SELECT content FROM lxmf_messages WHERE peer_hash = ?",
+            (peer,),
+        )
+        self.assertIsNotNone(row)
+        summary = self.db.provider.fetchone(
+            "SELECT 1 AS ok FROM lxmf_conversation_summaries WHERE peer_hash = ?",
+            (peer,),
+        )
+        read_state = self.db.provider.fetchone(
+            "SELECT 1 AS ok FROM lxmf_conversation_read_state WHERE destination_hash = ?",
+            (peer,),
+        )
+        pin = self.db.provider.fetchone(
+            "SELECT 1 AS ok FROM lxmf_conversation_pins WHERE peer_hash = ?",
+            (peer,),
+        )
+        self.assertEqual(row["content"], "keep-me")
+        self.assertIsNotNone(summary)
+        self.assertIsNotNone(read_state)
+        self.assertIsNotNone(pin)
+
+    def _seed_conversation_side_state(self, peer):
+        self.db.messages.upsert_lxmf_message(_message(peer, 0, content="keep-me"))
+        cursor = self.db.messages.create_folder("Work")
+        folder_id = cursor.lastrowid
+        self.db.messages.move_conversation_to_folder(peer, folder_id)
+        self.db.messages.set_peer_pinned(peer, True)
+        self.db.messages.mark_conversation_as_read(peer)
+        return folder_id
+
+    def _conversation_side_state(self, peer):
+        messages = self.db.provider.fetchone(
+            "SELECT COUNT(*) AS n FROM lxmf_messages WHERE peer_hash = ?",
+            (peer,),
+        )
+        folder = self.db.messages.get_conversation_folder(peer)
+        pinned = self.db.messages.is_peer_pinned(peer)
+        read_state = self.db.provider.fetchone(
+            "SELECT 1 AS ok FROM lxmf_conversation_read_state WHERE destination_hash = ?",
+            (peer,),
+        )
+        summary = self.db.provider.fetchone(
+            "SELECT 1 AS ok FROM lxmf_conversation_summaries WHERE peer_hash = ?",
+            (peer,),
+        )
+        return {
+            "messages": messages["n"],
+            "folder": folder is not None,
+            "pinned": pinned,
+            "read": read_state is not None,
+            "summary": summary is not None,
+        }
+
+    def test_delete_conversation_clears_related_rows_and_keeps_other_peers(self):
+        peer = secrets.token_hex(16)
+        other = secrets.token_hex(16)
+        self._seed_conversation_side_state(peer)
+        self.db.messages.upsert_lxmf_message(_message(other, 0, content="other"))
+        self.handler.delete_conversation("local", peer)
+        self.assertEqual(
+            self._conversation_side_state(peer),
+            {
+                "messages": 0,
+                "folder": False,
+                "pinned": False,
+                "read": False,
+                "summary": False,
+            },
+        )
+        other_state = self._conversation_side_state(other)
+        self.assertEqual(other_state["messages"], 1)
+        self.assertTrue(other_state["summary"])
 
     def test_rebuild_after_empty_summary_table(self):
         peer = secrets.token_hex(16)

@@ -369,11 +369,16 @@ def parse_lxmf_audio_field_value(value):
     return audio_mode, bytes(audio_data)
 
 
+MAX_LXMF_FILE_ATTACHMENTS = 32
+
+
 def parse_lxmf_file_attachments_field_value(value):
     if not isinstance(value, list):
         return None
     attachments = []
     for item in value:
+        if len(attachments) >= MAX_LXMF_FILE_ATTACHMENTS:
+            break
         if not isinstance(item, (list, tuple)) or len(item) < 2:
             continue
         file_name, file_data = item[0], item[1]

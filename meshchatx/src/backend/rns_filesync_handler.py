@@ -858,8 +858,11 @@ class RnsFilesyncHandler:
                 if enforce_override is not None:
                     permissions._enforce = enforce_override
             except Exception:
-                pass
-        return permissions
+                # A present ACL that cannot be read must not fall open.
+                return PermissionStore(enforce=True)
+            return permissions
+        # A missing ACL must not publish an open destination.
+        return PermissionStore(enforce=True)
 
     def _save_acl(self, permissions: PermissionStore) -> None:
         os.makedirs(self._root, exist_ok=True)
@@ -1299,7 +1302,7 @@ class RnsFilesyncHandler:
     ) -> dict[str, Any]:
         with self._lock:
             if replace or rules_text is not None:
-                permissions = PermissionStore()
+                permissions = PermissionStore(enforce=True)
                 if rules_text:
                     loaded = permissions.load_allowed_text(rules_text)
                     has_content = any(

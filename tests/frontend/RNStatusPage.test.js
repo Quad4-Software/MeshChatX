@@ -1,8 +1,10 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import RNStatusPage from "@/components/rnstatus/RNStatusPage.vue";
 import ToastUtils from "@/js/ToastUtils";
 import WebSocketConnection from "@/js/WebSocketConnection";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 import { mountToolsPageGlobals } from "./testI18n.js";
 
 vi.mock("@/js/ToastUtils", () => ({
@@ -205,5 +207,31 @@ describe("RNStatusPage.vue", () => {
 
         await wrapper.vm.refreshStatus();
         expect(axiosMock.get.mock.calls.length).toBe(callsBefore);
+    });
+
+    it("reloads status after an identity switch", async () => {
+        const wrapper = mountRNStatusPage();
+        await vi.waitFor(() => expect(wrapper.vm.interfaces[0]?.name).toBe("Interface 1"));
+
+        axiosMock.get.mockImplementation((url) => {
+            if (url === "/api/v1/rnstatus") {
+                return Promise.resolve({
+                    data: {
+                        interfaces: [{ name: "Identity B Interface", status: "Up" }],
+                        link_count: 1,
+                    },
+                });
+            }
+            if (url === "/api/v1/reticulum/management-identities") {
+                return Promise.resolve({ data: { identities: [] } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        expect(wrapper.vm.interfaces).toEqual([]);
+        await flushPromises();
+        await vi.waitFor(() => expect(wrapper.vm.interfaces[0]?.name).toBe("Identity B Interface"));
+        expect(wrapper.text()).not.toContain("Interface 1");
     });
 });

@@ -1,5 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MessageBlocklistPage from "@/components/tools/MessageBlocklistPage.vue";
 import ToastUtils from "../../meshchatx/src/frontend/js/ToastUtils";
 
@@ -24,8 +24,10 @@ vi.mock("../../meshchatx/src/frontend/js/DownloadUtils", () => ({
     },
 }));
 
+const mountedWrappers = [];
+
 function mountPage() {
-    return mount(MessageBlocklistPage, {
+    const wrapper = mount(MessageBlocklistPage, {
         global: {
             mocks: { $t: (key) => key },
             stubs: {
@@ -34,6 +36,8 @@ function mountPage() {
             },
         },
     });
+    mountedWrappers.push(wrapper);
+    return wrapper;
 }
 
 function buttonWithText(wrapper, text) {
@@ -43,6 +47,12 @@ function buttonWithText(wrapper, text) {
 }
 
 describe("MessageBlocklistPage.vue", () => {
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
+    });
+
     beforeEach(() => {
         vi.clearAllMocks();
         global.api.get = vi.fn((url) => {

@@ -56,6 +56,8 @@ vi.mock("@/js/ToastUtils", () => ({
 }));
 
 describe("MicronEditorPage.vue", () => {
+    const mountedWrappers = [];
+
     beforeEach(() => {
         vi.clearAllMocks();
         // Mock localStorage
@@ -71,8 +73,14 @@ describe("MicronEditorPage.vue", () => {
         URL.revokeObjectURL = vi.fn();
     });
 
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
+    });
+
     const mountMicronEditorPage = (t = micronEditorT) => {
-        return mount(MicronEditorPage, {
+        const wrapper = mount(MicronEditorPage, {
             global: {
                 mocks: {
                     $t: t,
@@ -88,6 +96,8 @@ describe("MicronEditorPage.vue", () => {
                 },
             },
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
     };
 
     it("renders the micron editor", async () => {

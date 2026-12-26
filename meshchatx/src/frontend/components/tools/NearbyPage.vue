@@ -544,7 +544,8 @@ import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
 import ToolsPageHeader from "./ToolsPageHeader.vue";
 import AndroidBridge from "../../js/rnode/AndroidBridge";
-import { apiPath } from "../../js/constants";
+import GlobalEmitter from "../../js/GlobalEmitter";
+import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import {
     attachStreamToVideo,
     decodeQrFromVideo,
@@ -677,6 +678,12 @@ const nfcPayloadJoinable = computed(() => {
 const joinConnected = computed(() => {
     return Boolean(capabilities.value?.join_network_connected);
 });
+
+function onIdentitySwitched() {
+    capabilities.value = null;
+    void refreshAll();
+    void Promise.all([loadP2pStatus(), loadAwareStatus(), loadNfcStatus()]);
+}
 
 async function refreshAll() {
     const seq = ++nearbyLoadSeq;
@@ -1349,6 +1356,7 @@ function joinFromNfc() {
 
 onMounted(async () => {
     isUnmounted = false;
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     permListener = (event) => {
         if (isUnmounted) {
             return;
@@ -1391,6 +1399,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
     isUnmounted = true;
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     nearbyLoadSeq += 1;
     capabilitiesLoadSeq += 1;
     scannerSeq += 1;

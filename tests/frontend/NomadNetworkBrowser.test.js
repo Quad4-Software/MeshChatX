@@ -1,5 +1,5 @@
 import { mount } from "@vue/test-utils";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/components/nomadnetwork/NomadNetworkPage.vue", () => ({
     default: {
@@ -26,6 +26,8 @@ vi.mock("@/components/nomadnetwork/NomadNetworkPage.vue", () => ({
 }));
 
 import NomadNetworkBrowser from "@/components/nomadnetwork/NomadNetworkBrowser.vue";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 import ToastUtils from "@/js/ToastUtils";
 import { useConfigStore } from "@/js/stores/configStore";
 import {
@@ -59,11 +61,12 @@ const MaterialDesignIconStub = {
 describe("NomadNetworkBrowser.vue", () => {
     let routerReplace;
     let routerPush;
+    const mountedWrappers = [];
 
     const mountBrowser = (props = {}, route = { name: "nomadnetwork", params: {}, query: {} }) => {
         routerReplace = vi.fn(() => Promise.resolve());
         routerPush = vi.fn(() => Promise.resolve());
-        return mount(NomadNetworkBrowser, {
+        const wrapper = mount(NomadNetworkBrowser, {
             props,
             global: {
                 mocks: {
@@ -79,6 +82,8 @@ describe("NomadNetworkBrowser.vue", () => {
                 },
             },
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
     };
 
     beforeEach(() => {
@@ -87,6 +92,12 @@ describe("NomadNetworkBrowser.vue", () => {
         routerReplace = undefined;
         routerPush = undefined;
         vi.clearAllMocks();
+    });
+
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
     });
 
     it("creates a single tab on mount", () => {
@@ -818,5 +829,23 @@ describe("NomadNetworkBrowser.vue", () => {
         expect(next).not.toHaveBeenCalledWith(false);
         expect(page.consumeNomadBack).not.toHaveBeenCalled();
         window.history.replaceState(null, "");
+    });
+
+    it("resets nomad tabs after an identity switch", () => {
+        const wrapper = mountBrowser();
+        const oldId = wrapper.vm.addTab("a".repeat(32), "/page/index.mu");
+        wrapper.vm.onTabNavigate(oldId, {
+            destinationHash: "a".repeat(32),
+            pagePath: "/page/index.mu",
+            title: "Old node",
+        });
+        expect(wrapper.vm.tabs.length).toBeGreaterThan(1);
+
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+
+        expect(wrapper.vm.tabs).toHaveLength(1);
+        expect(wrapper.vm.tabs[0].id).not.toBe(oldId);
+        expect(wrapper.vm.tabs[0].destinationHash).toBe("");
+        expect(wrapper.vm.tabs.some((tab) => tab.title === "Old node")).toBe(false);
     });
 });

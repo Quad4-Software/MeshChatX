@@ -8,6 +8,7 @@ import * as localeLoader from "../../meshchatx/src/frontend/js/localeLoader.js";
 import { buildFullServerConfig, createWindowApi } from "./fixtures/settingsPageTestApi.js";
 import ToastUtils from "../../meshchatx/src/frontend/js/ToastUtils";
 import { useConfigStore } from "../../meshchatx/src/frontend/js/stores/configStore";
+import { EMITTER_EVENTS } from "../../meshchatx/src/frontend/js/constants";
 
 vi.mock("../../meshchatx/src/frontend/js/WebSocketConnection", () => ({
     default: {
@@ -618,6 +619,22 @@ describe("SettingsPage: config persistence (PATCH and related)", () => {
         expect(api.patch).not.toHaveBeenCalledWith("/api/v1/config", {
             display_name: "Typed Under Old Identity",
         });
+    });
+
+    it("reloads identity-scoped config after an identity switch", async () => {
+        const w = await mountSettingsPage(api);
+        expect(w.vm.config.display_name).toBe("Test User");
+        expect(w.vm.config.identity_hash).toBe("abc123");
+
+        serverConfigRef.current = buildFullServerConfig({
+            display_name: "Identity B",
+            identity_hash: "id-b",
+        });
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await flushPromises();
+
+        expect(w.vm.config.display_name).toBe("Identity B");
+        expect(w.vm.config.identity_hash).toBe("id-b");
     });
 
     it("a config event keeps keys whose debounced save is still pending", async () => {

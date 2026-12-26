@@ -414,8 +414,8 @@ class ReticulumMeshChatLxmfSieveMixin:
             return
         try:
             ctx.database.messages.move_conversation_to_folder(peer_hash, fid_int)
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"lxmf sieve folder rule failed: {e}")
 
     def _apply_lxmf_sieve_banish_rule(
         self,

@@ -215,6 +215,9 @@ const maxSearchResults = ref(200);
 const iconNames = ref([]);
 const isSaving = ref(false);
 const autoSaveTimeout = ref(null);
+let isUnmounted = false;
+let suppressAutoSave = false;
+let configLoadSeq = 0;
 
 const searchedIconNames = computed(() => {
     const searchLower = search.value.toLowerCase();
@@ -233,16 +236,39 @@ const hasChanges = computed(() => {
 });
 
 onMounted(async () => {
+    isUnmounted = false;
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     getConfig();
     await loadMdiCatalog();
+    if (isUnmounted) {
+        return;
+    }
     iconNames.value = buildMdiIconNames();
 });
 
 onBeforeUnmount(() => {
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     if (autoSaveTimeout.value) {
         clearTimeout(autoSaveTimeout.value);
+        autoSaveTimeout.value = null;
+        if (hasChanges.value && iconName.value && iconForegroundColour.value && iconBackgroundColour.value) {
+            void saveChanges(true);
+        }
     }
+    isUnmounted = true;
+    configLoadSeq += 1;
 });
+
+function onIdentitySwitched() {
+    if (autoSaveTimeout.value) {
+        clearTimeout(autoSaveTimeout.value);
+        autoSaveTimeout.value = null;
+    }
+    suppressAutoSave = true;
+    void getConfig().finally(() => {
+        suppressAutoSave = false;
+    });
+}
 
 watch(
     config,
@@ -274,6 +300,9 @@ function saveOriginalValues() {
 }
 
 function debouncedAutoSave() {
+    if (suppressAutoSave || isUnmounted) {
+        return;
+    }
     if (autoSaveTimeout.value) {
         clearTimeout(autoSaveTimeout.value);
     }
@@ -286,14 +315,21 @@ function debouncedAutoSave() {
 }
 
 async function getConfig() {
+    const seq = ++configLoadSeq;
     try {
         const response = await window.api.get(apiPath("/config"));
+        if (isUnmounted || seq !== configLoadSeq) {
+            return;
+        }
         const next = response.data?.config;
         if (next && typeof next === "object") {
             config.value = next;
             useConfigStore().mergeConfig(next);
         }
     } catch (e) {
+        if (isUnmounted || seq !== configLoadSeq) {
+            return;
+        }
         ToastUtils.error(t("messages.failed_load_config"));
         console.error(e);
     }
@@ -305,6 +341,9 @@ async function updateConfig(configPatch, silent = false) {
         const next = response.data?.config;
         if (!next || typeof next !== "object") {
             return false;
+        }
+        if (isUnmounted) {
+            return true;
         }
         useConfigStore().mergeConfig(next);
         config.value = next;

@@ -1,5 +1,5 @@
 import { mount } from "@vue/test-utils";
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import CallOverlay from "@/components/call/CallOverlay.vue";
 
 const routerMock = vi.hoisted(() => ({ push: vi.fn().mockResolvedValue(undefined) }));
@@ -15,6 +15,14 @@ vi.mock("vue-router", async (importOriginal) => {
 });
 
 describe("CallOverlay.vue", () => {
+    const mountedWrappers = [];
+
+    afterEach(() => {
+        while (mountedWrappers.length) {
+            mountedWrappers.pop()?.unmount();
+        }
+    });
+
     const defaultProps = {
         activeCall: {
             remote_identity_hash: "test_hash_long_enough_to_format",
@@ -34,7 +42,7 @@ describe("CallOverlay.vue", () => {
     };
 
     const mountCallOverlay = (props = {}) => {
-        return mount(CallOverlay, {
+        const wrapper = mount(CallOverlay, {
             props: { ...defaultProps, ...props },
             global: {
                 mocks: {
@@ -50,11 +58,12 @@ describe("CallOverlay.vue", () => {
                 },
             },
         });
+        mountedWrappers.push(wrapper);
+        return wrapper;
     };
 
     it("renders when there is an active call", () => {
         const wrapper = mountCallOverlay();
-        expect(wrapper.exists()).toBe(true);
         expect(wrapper.text()).toContain("Test User");
         expect(wrapper.text()).toContain("call.active_call");
     });
@@ -174,24 +183,11 @@ describe("CallOverlay.vue", () => {
         Object.assign(routeState, { name: "messages", query: {} });
         routerMock.push.mockClear();
         window.api = { get: vi.fn().mockResolvedValue({}), post: vi.fn().mockResolvedValue({}) };
-        const wrapper = mount(CallOverlay, {
-            props: {
-                ...defaultProps,
-                activeCall: {
-                    ...defaultProps.activeCall,
-                    is_incoming: true,
-                    status: 4,
-                },
-            },
-            global: {
-                mocks: {
-                    $t: (key) => key,
-                },
-                stubs: {
-                    MaterialDesignIcon: true,
-                    LxmfUserIcon: true,
-                    AudioWaveformPlayer: true,
-                },
+        const wrapper = mountCallOverlay({
+            activeCall: {
+                ...defaultProps.activeCall,
+                is_incoming: true,
+                status: 4,
             },
         });
         await wrapper.vm.answerCall();
@@ -208,26 +204,11 @@ describe("CallOverlay.vue", () => {
             value: { getUserMedia, enumerateDevices: vi.fn().mockResolvedValue([]) },
         });
         global.api = { get: vi.fn().mockResolvedValue({}), post: vi.fn().mockResolvedValue({}) };
-        const wrapper = mount(CallOverlay, {
-            props: {
-                ...defaultProps,
-                activeCall: {
-                    ...defaultProps.activeCall,
-                    is_incoming: true,
-                    status: 4,
-                },
-            },
-            global: {
-                mocks: {
-                    $t: (key) => key,
-                    $router: { push: vi.fn().mockResolvedValue(undefined) },
-                    $route: { name: "call", query: { tab: "phone" } },
-                },
-                stubs: {
-                    MaterialDesignIcon: true,
-                    LxmfUserIcon: true,
-                    AudioWaveformPlayer: true,
-                },
+        const wrapper = mountCallOverlay({
+            activeCall: {
+                ...defaultProps.activeCall,
+                is_incoming: true,
+                status: 4,
             },
         });
         try {

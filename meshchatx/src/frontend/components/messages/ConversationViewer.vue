@@ -586,6 +586,7 @@ const __useAudioAttachment = useAudioAttachment({
     t,
     isMeshChatXAndroid: () => isMeshChatXAndroid(),
     androidNativeWavAttachmentAllowed: () => androidNativeWavAttachmentAllowed(),
+    isUnmounted: () => Boolean(conversationLive._unmounted),
 });
 const {
     newMessageAudio,

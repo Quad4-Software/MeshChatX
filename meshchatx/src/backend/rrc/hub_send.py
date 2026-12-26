@@ -337,7 +337,15 @@ class RRCHubSendMixin:
             cut = bisect.bisect_left(seqs, before_seq)
             msgs = msgs[:cut]
         has_more = False
-        if limit is not None and len(msgs) > limit:
-            has_more = True
-            msgs = msgs[-limit:]
+        if limit is not None:
+            try:
+                limit = int(limit)
+            except (TypeError, ValueError):
+                limit = None
+        if limit is not None:
+            if limit <= 0:
+                return [], bool(msgs)
+            if len(msgs) > limit:
+                has_more = True
+                msgs = msgs[-limit:]
         return [m.to_dict() for m in msgs], has_more

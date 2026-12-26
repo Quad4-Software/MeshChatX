@@ -242,19 +242,19 @@ function isAllowedImgSrc(src) {
     return /^data:image\/(png|gif|jpeg|jpg|webp)(;|,)/i.test(s);
 }
 
-let nomadPurifyHooksInstalled = false;
+let nomadSanitizer = null;
 
-function ensureNomadPurifyHooks() {
-    if (nomadPurifyHooksInstalled) {
-        return;
+function getNomadSanitizer() {
+    if (nomadSanitizer) {
+        return nomadSanitizer;
     }
-    nomadPurifyHooksInstalled = true;
-    DOMPurify.addHook("uponSanitizeElement", (node) => {
+    nomadSanitizer = typeof DOMPurify === "function" && typeof window !== "undefined" ? DOMPurify(window) : DOMPurify;
+    nomadSanitizer.addHook("uponSanitizeElement", (node) => {
         if (node.nodeName === "STYLE" && node.textContent) {
             node.textContent = stripExternalFromCss(node.textContent);
         }
     });
-    DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+    nomadSanitizer.addHook("afterSanitizeAttributes", (node) => {
         if (node.nodeName === "A" && node.hasAttribute("href")) {
             const h = node.getAttribute("href");
             if (!isAllowedNomadHref(h)) {
@@ -277,6 +277,7 @@ function ensureNomadPurifyHooks() {
             }
         }
     });
+    return nomadSanitizer;
 }
 
 function basePurifyConfig() {
@@ -311,8 +312,7 @@ export function stripDomClobberingAttributes(html) {
 }
 
 export function sanitizeNomadHtmlFragment(html) {
-    ensureNomadPurifyHooks();
-    const sanitized = DOMPurify.sanitize(html, {
+    const sanitized = getNomadSanitizer().sanitize(html, {
         ...basePurifyConfig(),
         WHOLE_DOCUMENT: false,
     });
@@ -320,7 +320,6 @@ export function sanitizeNomadHtmlFragment(html) {
 }
 
 export function sanitizeNomadHtmlDocument(html) {
-    ensureNomadPurifyHooks();
     let bodyMarkup = html;
     try {
         const parser = new DOMParser();
@@ -342,7 +341,7 @@ export function sanitizeNomadHtmlDocument(html) {
         bodyMarkup = html;
     }
     const wrapped = `<div class="${NOMAD_HTML_ROOT_CLASS}">${bodyMarkup}</div>`;
-    const sanitized = DOMPurify.sanitize(wrapped, {
+    const sanitized = getNomadSanitizer().sanitize(wrapped, {
         ...basePurifyConfig(),
         WHOLE_DOCUMENT: false,
     });

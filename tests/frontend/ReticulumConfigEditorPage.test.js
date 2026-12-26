@@ -2,6 +2,8 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import ReticulumConfigEditorPage from "@/components/tools/ReticulumConfigEditorPage.vue";
 import DialogUtils from "@/js/DialogUtils";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 import { useInterfaceChangesStore } from "@/js/stores/interfaceChangesStore.js";
 
 vi.mock("@/js/DialogUtils", () => ({
@@ -313,5 +315,20 @@ describe("ReticulumConfigEditorPage.vue", () => {
 
         expect(axiosMock.post).not.toHaveBeenCalledWith("/api/v1/reticulum/config/versions/v1/restore");
         expect(editorValue(wrapper)).toBe(SAMPLE_CONFIG);
+    });
+
+    it("reloads reticulum config after an identity switch", async () => {
+        const wrapper = mountPage();
+        await flushPromises();
+        expect(editorValue(wrapper)).toBe(SAMPLE_CONFIG);
+
+        const nextConfig = "[reticulum]\n  enable_transport = True\n";
+        axiosMock.get.mockResolvedValue({
+            data: { content: nextConfig, path: "/tmp/.reticulum/identity-b" },
+        });
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
+        await flushPromises();
+        expect(editorValue(wrapper)).toBe(nextConfig);
+        expect(wrapper.text()).toContain("/tmp/.reticulum/identity-b");
     });
 });
