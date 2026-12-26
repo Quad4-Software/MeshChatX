@@ -1,15 +1,20 @@
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import {
     DEFAULT_RRC_HUB_ICON,
     buildMdiIconNames,
     getMdiIconPath,
     isValidMdiIconName,
+    loadMdiCatalog,
     normalizeMdiIconName,
     resolveMdiIconKey,
     resolveMdiKebabIconName,
 } from "@/js/mdiIconNames.js";
 
 describe("mdiIconNames", () => {
+    beforeAll(async () => {
+        await loadMdiCatalog();
+    });
+
     it("accepts known mdi icon names", () => {
         const names = buildMdiIconNames();
         expect(names.length).toBeGreaterThan(100);
@@ -38,5 +43,11 @@ describe("mdiIconNames", () => {
     it("still resolves mdi kebab-case names", () => {
         expect(resolveMdiKebabIconName("account-circle")).toBe("account-circle");
         expect(resolveMdiIconKey("account-circle")).toBe("mdiAccountCircle");
+    });
+
+    it("resolves arbitrary catalog names after the lazy load", () => {
+        expect(isValidMdiIconName("zigbee")).toBe(true);
+        expect(getMdiIconPath("zigbee")).not.toBe("");
+        expect(getMdiIconPath("zigbee")).not.toBe(getMdiIconPath("non-existent-icon"));
     });
 });

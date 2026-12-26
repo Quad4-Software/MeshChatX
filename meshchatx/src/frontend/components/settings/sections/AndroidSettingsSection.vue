@@ -58,14 +58,14 @@
                 <div class="flex flex-wrap gap-2">
                     <button
                         type="button"
-                        class="btn-maintenance border-sem-info dark:border-sem-info text-sem-info bg-sem-info/15 hover:bg-sem-info/15 dark:hover:bg-sem-info/15"
+                        class="btn-maintenance border-sem-info text-sem-info bg-sem-info/15 hover:bg-sem-info/15"
                         @click="emit('apply-remote-backend')"
                     >
                         {{ $t("settings.android_remote_backend_apply") }}
                     </button>
                     <button
                         type="button"
-                        class="btn-maintenance border-sem-border text-sem-fg bg-sem-surface-muted/40 hover:bg-gray-100 dark:hover:bg-sem-surface"
+                        class="btn-maintenance border-sem-border text-sem-fg bg-sem-surface-muted/40 hover:bg-sem-surface-muted"
                         :disabled="!remoteBackendActive && !(remoteBackendUrl || '').trim()"
                         @click="emit('clear-remote-backend')"
                     >
@@ -78,7 +78,7 @@
 
             <button
                 type="button"
-                class="btn-maintenance border-sem-info dark:border-sem-info text-sem-info bg-sem-info/15 hover:bg-sem-info/15 dark:hover:bg-sem-info/15"
+                class="btn-maintenance border-sem-info text-sem-info bg-sem-info/15 hover:bg-sem-info/15"
                 @click="emit('share-apk')"
             >
                 <div class="flex flex-col items-start text-left">

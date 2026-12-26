@@ -113,7 +113,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
 import { apiPath } from "../../js/constants";
@@ -144,6 +144,7 @@ const entries = ref<any[]>([]);
 const newFolderName = ref("");
 const fileInput = ref<HTMLInputElement | null>(null);
 let refreshSeq = 0;
+let isUnmounted = false;
 
 const breadcrumbLabel = computed(() => {
     if (!currentPath.value) {
@@ -161,7 +162,13 @@ watch(
 );
 
 onMounted(() => {
+    isUnmounted = false;
     refresh();
+});
+
+onBeforeUnmount(() => {
+    isUnmounted = true;
+    refreshSeq += 1;
 });
 
 function formatFileSize(bytes) {
@@ -189,7 +196,7 @@ async function refresh() {
             params.path = currentPath.value;
         }
         const response = await filesyncApi.getTree({ params });
-        if (requestId !== refreshSeq) {
+        if (isUnmounted || requestId !== refreshSeq) {
             return;
         }
         const data = response?.data || {};
@@ -197,13 +204,13 @@ async function refresh() {
         currentPath.value = data.current != null ? String(data.current) : "";
         parentPath.value = data.parent === undefined ? null : data.parent;
     } catch (err: any) {
-        if (requestId !== refreshSeq) {
+        if (isUnmounted || requestId !== refreshSeq) {
             return;
         }
         entries.value = [];
         ToastUtils.error(err?.response?.data?.message || err?.message || t("rns_filesync.error"));
     } finally {
-        if (requestId === refreshSeq) {
+        if (!isUnmounted && requestId === refreshSeq) {
             busy.value = false;
         }
     }

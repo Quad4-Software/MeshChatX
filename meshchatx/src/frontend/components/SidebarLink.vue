@@ -15,10 +15,13 @@
             class="sidebar-nav-link group focus-visible:outline-sem-focus"
             @click="handleNavigate($event, navigate)"
         >
-            <span class="my-auto shrink-0 -translate-y-px">
+            <span class="my-auto inline-flex shrink-0 items-center justify-center">
                 <slot name="icon"></slot>
             </span>
-            <span v-if="!isCollapsed" class="my-auto flex w-full truncate transition-all duration-300">
+            <span
+                v-if="!isCollapsed"
+                class="my-auto flex min-w-0 w-full items-center truncate transition-all duration-300"
+            >
                 <slot name="text"></slot>
             </span>
         </a>

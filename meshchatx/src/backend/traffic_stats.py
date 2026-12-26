@@ -162,8 +162,13 @@ class TrafficStats:
             total_rx = sum(v[1] for v in samples.values())
 
         emitted = []
+        with self._flood_warn_lock:
+            last_counters = self._flood_last_counters
+            prev_total = self._flood_last_total
+            self._flood_last_counters = samples
+            self._flood_last_total = (total_tx, total_rx)
         for component, (tx, rx) in samples.items():
-            prev = self._flood_last_counters.get(component)
+            prev = last_counters.get(component)
             if prev is None:
                 continue
             tx_rate = max(0.0, (tx - prev[0]) / elapsed)
@@ -176,10 +181,7 @@ class TrafficStats:
                 warning = self._emit_flood_warning(component, "rx", rx_rate, now=now)
                 if warning is not None:
                     emitted.append(warning)
-        self._flood_last_counters = samples
 
-        prev_total = self._flood_last_total
-        self._flood_last_total = (total_tx, total_rx)
         total_tx_rate = max(0.0, (total_tx - prev_total[0]) / elapsed)
         total_rx_rate = max(0.0, (total_rx - prev_total[1]) / elapsed)
         emitted.extend(self._check_total_rates(total_tx_rate, total_rx_rate, now))
@@ -194,10 +196,6 @@ class TrafficStats:
     ):
         key = component + ":" + direction
         now = time.monotonic() if now is None else float(now)
-        last = self._flood_warned_at.get(key, float("-inf"))
-        if now - last < FLOOD_WARN_MIN_INTERVAL_S:
-            return None
-        self._flood_warned_at[key] = now
         label = _COMPONENT_LABELS.get(component, component)
         entry = {
             "ts": time.time(),
@@ -208,6 +206,10 @@ class TrafficStats:
             "kbps": round(rate / 1024.0, 1),
         }
         with self._flood_warn_lock:
+            last = self._flood_warned_at.get(key, float("-inf"))
+            if now - last < FLOOD_WARN_MIN_INTERVAL_S:
+                return None
+            self._flood_warned_at[key] = now
             self._flood_warnings.append(entry)
         _log.warning(
             "Sustained high traffic on %s: %.1f KB/s %s. "
@@ -443,6 +445,8 @@ class TrafficStats:
                 by_comp = peer_counter.components.setdefault(component, [0, 0])
                 by_comp[0] += int(tx)
                 by_comp[1] += int(rx)
+                if len(self._peers) > MAX_PEERS:
+                    self._prune_peers_locked()
 
     def snapshot(self, interface_rows: list[dict]) -> dict:
         """Build the traffic payload from the raw interface stats rows."""
@@ -555,6 +559,11 @@ class TrafficStats:
                 "ptxb": ptxb,
                 "prxb": prxb,
             }
+        for stale_name in previous:
+            if stale_name not in current:
+                prefix = f"i:{stale_name}:"
+                for suffix in ("tx", "rx", "atx", "arx", "ptx", "prx"):
+                    self._ema.pop(prefix + suffix, None)
         self._last_interfaces = current
         self._interface_rates = out
         return out
@@ -637,7 +646,7 @@ class TrafficStats:
             "totals": totals,
             "residual": residual,
             "history": list(self._history),
-            "warnings": list(self._flood_warnings),
+            "warnings": self.recent_warnings(),
         }
 
 
@@ -834,11 +843,16 @@ def compute_hints(payload: dict, app) -> list[dict]:
 
 
 _meter: TrafficStats | None = None
+_meter_lock = threading.Lock()
 
 
 def get_meter() -> TrafficStats:
     global _meter
-    if _meter is None:
-        _meter = TrafficStats()
-        _meter.start_flood_guard()
-    return _meter
+    meter = _meter
+    if meter is not None:
+        return meter
+    with _meter_lock:
+        if _meter is None:
+            _meter = TrafficStats()
+            _meter.start_flood_guard()
+        return _meter

@@ -133,9 +133,9 @@ export class PluginHost {
     async loadEnabledPlugins(apiClient, locale = "en") {
         this.ensureThemeBridge();
         const response = await apiClient.get(apiPath("/plugins"));
-        const plugins = response.data?.plugins || [];
+        const plugins = Array.isArray(response?.data?.plugins) ? response.data.plugins : [];
         for (const plugin of plugins) {
-            if (!plugin.enabled) {
+            if (!plugin || !plugin.enabled) {
                 continue;
             }
             // One bad plugin must not prevent every later plugin loading.
@@ -590,20 +590,25 @@ export class PluginHost {
             }
         }
         if (message.type === "download") {
+            let url = null;
+            let anchor = null;
             try {
                 const blob = new Blob([message.data || ""], {
                     type: "application/json",
                 });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = message.filename || "download.json";
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                URL.revokeObjectURL(url);
+                url = URL.createObjectURL(blob);
+                anchor = document.createElement("a");
+                anchor.href = url;
+                anchor.download = message.filename || "download.json";
+                document.body.appendChild(anchor);
+                anchor.click();
             } catch (e) {
                 console.error("Plugin download failed:", e);
+            } finally {
+                anchor?.remove();
+                if (url) {
+                    URL.revokeObjectURL(url);
+                }
             }
         }
     }
@@ -616,6 +621,7 @@ export class PluginHost {
                 loading.worker.terminate();
             }
         }
+        lastFailureReportAt.delete(pluginId);
         const instance = this.instances.get(pluginId);
         if (!instance) {
             return;
@@ -625,7 +631,6 @@ export class PluginHost {
             fn();
         }
         this.instances.delete(pluginId);
-        lastFailureReportAt.delete(pluginId);
         removePluginMapState(pluginId);
     }
 

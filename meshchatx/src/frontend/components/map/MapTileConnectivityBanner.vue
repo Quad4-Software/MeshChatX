@@ -6,11 +6,11 @@
         class="absolute top-14 left-1/2 -translate-x-1/2 z-30 w-full max-w-md px-4 animate-in fade-in slide-in-from-top-4 duration-500"
     >
         <div
-            class="rounded-xl shadow-2xl p-4 flex items-start gap-3 border border-zinc-700/80 bg-sem-surface text-sem-fg border-sem-border dark:bg-sem-surface"
+            class="rounded-xl shadow-2xl p-4 flex items-start gap-3 border border-sem-border bg-sem-surface text-sem-fg"
         >
             <MaterialDesignIcon icon-name="wifi-off" class="size-6 shrink-0 mt-0.5 text-sem-warning" />
             <div class="flex-1 min-w-0 space-y-2">
-                <p class="text-sm font-semibold leading-snug text-white">
+                <p class="text-sm font-semibold leading-snug text-sem-fg">
                     {{ $t("map.tile_connectivity_title") }}
                 </p>
                 <p class="text-xs leading-relaxed text-sem-fg-secondary">
@@ -27,7 +27,7 @@
                     <button
                         v-if="hasOfflineMap"
                         type="button"
-                        class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sem-surface-muted hover:bg-zinc-600 text-white transition-colors"
+                        class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sem-surface-muted hover:bg-sem-surface-raised text-sem-fg transition-colors"
                         @click="switchToOfflineFromTileBanner"
                     >
                         {{ $t("map.tile_connectivity_use_offline") }}

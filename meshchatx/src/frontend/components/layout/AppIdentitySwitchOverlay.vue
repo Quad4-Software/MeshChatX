@@ -9,11 +9,11 @@
             aria-live="polite"
         >
             <div
-                class="w-full max-w-sm overflow-hidden rounded-2xl border border-sem-border bg-sem-surface shadow-xl border-sem-border/90 dark:bg-sem-surface"
+                class="w-full max-w-sm overflow-hidden rounded-2xl border border-sem-border/90 bg-sem-surface shadow-xl"
             >
                 <div class="px-6 pt-7 pb-1 text-center">
                     <div
-                        class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-sem-surface-muted ring-1 ring-gray-200/80 dark:bg-sem-surface dark:ring-zinc-700"
+                        class="mx-auto mb-4 flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-sem-surface-muted ring-1 ring-sem-border"
                     >
                         <img :src="logoUrl" alt="" class="h-9 w-9 object-contain p-1" />
                     </div>
@@ -29,9 +29,7 @@
                 </div>
                 <div class="px-6 pb-7 pt-2">
                     <div class="h-1 w-full overflow-hidden rounded-full bg-sem-surface-muted">
-                        <div
-                            class="identity-switch-indeterminate h-full w-1/3 rounded-full bg-sem-info dark:bg-sem-info"
-                        />
+                        <div class="identity-switch-indeterminate h-full w-1/3 rounded-full bg-sem-info" />
                     </div>
                 </div>
             </div>

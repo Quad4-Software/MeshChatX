@@ -8,7 +8,7 @@
             }}</span>
         </div>
         <label class="flex items-center gap-2 text-[10px] text-sem-fg-muted cursor-pointer select-none">
-            <input v-model="mergeImport" type="checkbox" class="rounded-sm border-sem-border dark:border-sem-border" />
+            <input v-model="mergeImport" type="checkbox" class="rounded-sm border-sem-border" />
             {{ $t("map.vector_exchange_merge") }}
         </label>
         <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">

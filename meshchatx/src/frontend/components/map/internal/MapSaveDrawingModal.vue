@@ -20,7 +20,7 @@
                         ref="newDrawingNameInput"
                         :value="name"
                         type="text"
-                        class="w-full px-4 py-3 bg-sem-surface-muted border-none rounded-xl text-sm focus:ring-2 focus:ring-sem-accent transition-all dark:text-white"
+                        class="w-full min-w-0 px-4 py-3 bg-sem-surface-muted border-none rounded-xl text-sm text-sem-fg focus:ring-2 focus:ring-sem-accent transition-all"
                         :placeholder="$t('map.drawing_name_placeholder')"
                         @input="onNameInput"
                         @keyup.enter="emit('save')"

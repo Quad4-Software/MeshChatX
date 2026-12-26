@@ -46,7 +46,7 @@
                         v-for="(emo, emi) in lxmfReactionEmojis"
                         :key="emi"
                         type="button"
-                        class="text-lg leading-none px-1.5 py-0.5 rounded-lg hover:bg-sem-surface-muted hover:bg-sem-surface-muted transition-colors"
+                        class="text-lg leading-none px-1.5 py-0.5 rounded-lg hover:bg-sem-surface-muted transition-colors"
                         :title="emo"
                         @click="sendReactionEmojiFromMenu(messageContextMenu.chatItem, emo)"
                     >
@@ -54,7 +54,7 @@
                     </button>
                     <button
                         type="button"
-                        class="text-lg leading-none px-1.5 py-0.5 rounded-lg hover:bg-sem-surface-muted hover:bg-sem-surface-muted transition-colors text-sem-fg-muted"
+                        class="text-lg leading-none px-1.5 py-0.5 rounded-lg hover:bg-sem-surface-muted transition-colors text-sem-fg-muted"
                         :title="$t('messages.react')"
                         @click="
                             openReactionPicker(messageContextMenu.chatItem);
@@ -131,7 +131,7 @@
             </ContextMenuItem>
             <ContextMenuDivider />
             <ContextMenuItem
-                item-class="text-sem-danger dark:text-sem-danger"
+                item-class="text-sem-danger"
                 @click="
                     deleteChatItem(messageContextMenu.chatItem);
                     messageContextMenu.show = false;

@@ -26,18 +26,18 @@
             :class="[
                 isRecording
                     ? 'bg-sem-action-primary text-sem-action-primary-text hover:bg-sem-info'
-                    : 'bg-sem-surface-muted text-sem-fg-muted hover:bg-sem-surface-muted hover:bg-sem-surface-muted',
+                    : 'bg-sem-surface-muted text-sem-fg-muted hover:bg-sem-surface-raised',
             ]"
             @click="toggleRecording"
         >
-            <MaterialDesignIcon :icon-name="isRecording ? 'check' : 'record-circle-outline'" class="size-5" />
+            <MaterialDesignIcon :icon-name="isRecording ? 'check' : 'record-circle-outline'" class="size-5 shrink-0" />
             {{ isRecording ? "Done" : "Record" }}
         </button>
 
         <button
             v-if="keys.length > 0 && !isRecording"
             type="button"
-            class="p-2 text-sem-danger hover:bg-sem-danger/15 dark:hover:bg-sem-danger/15 rounded-xl transition-all"
+            class="p-2 text-sem-danger hover:bg-sem-danger/15 rounded-xl transition-all"
             title="Clear Shortcut"
             @click="clearShortcut"
         >

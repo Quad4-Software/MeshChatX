@@ -376,10 +376,14 @@ class RRCHubPacketsMixin:
                     self._room_list_chunk_src = src_b
                     self._room_list_chunk_bytes = len(body)
                     self._room_list_chunk_deadline = time.monotonic() + 1.5
+                    old_timer = self._room_list_chunk_timer
                     timer = threading.Timer(1.6, self._flush_room_list_chunks)
                     timer.daemon = True
-                    timer.start()
                     self._room_list_chunk_timer = timer
+                    timer.start()
+                    if old_timer is not None:
+                        with contextlib.suppress(Exception):
+                            old_timer.cancel()
                     return
         if flushed:
             self._flush_room_list_chunks()

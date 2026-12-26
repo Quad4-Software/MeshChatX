@@ -1100,3 +1100,73 @@ class DatabaseSchemaMigrationsMixin:
             "CREATE INDEX IF NOT EXISTS idx_contacts_lxst_address "
             "ON contacts(lxst_address)",
         )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_contacts_remote_identity_hash_lower "
+            "ON contacts(lower(remote_identity_hash))",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_contacts_lxmf_address_lower "
+            "ON contacts(lower(lxmf_address))",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_contacts_lxst_address_lower "
+            "ON contacts(lower(lxst_address))",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_announces_aspect_updated "
+            "ON announces(aspect, updated_at DESC, id DESC)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_announces_identity_aspect_updated "
+            "ON announces(identity_hash, aspect, updated_at DESC)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_lxmf_messages_peer_incoming_id "
+            "ON lxmf_messages(peer_hash, is_incoming, id DESC)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_lxmf_messages_peer_ts_id "
+            "ON lxmf_messages(peer_hash, timestamp DESC, id DESC)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_lxmf_messages_peer_incoming_ts "
+            "ON lxmf_messages(peer_hash, is_incoming, timestamp DESC, id DESC)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_lxmf_messages_noncanonical_created_at "
+            "ON lxmf_messages(id) "
+            "WHERE created_at IS NOT NULL "
+            "AND (instr(created_at, 'T') = 0 OR created_at NOT LIKE '%+00:00')",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_archived_pages_dest_created_id "
+            "ON archived_pages(destination_hash, created_at DESC, id DESC)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_archived_pages_created_id "
+            "ON archived_pages(created_at DESC, id DESC)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_notifications_is_viewed_ts_id "
+            "ON notifications(is_viewed, timestamp DESC, id DESC)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_notifications_ts_id "
+            "ON notifications(timestamp DESC, id DESC)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_debug_logs_level_ts_id "
+            "ON debug_logs(level, timestamp DESC, id DESC)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_debug_logs_ts_id "
+            "ON debug_logs(timestamp DESC, id DESC)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_access_attempts_outcome_created "
+            "ON access_attempts(outcome, created_at DESC)",
+        )
+        self._safe_execute(
+            "CREATE INDEX IF NOT EXISTS idx_access_attempts_created_id "
+            "ON access_attempts(created_at DESC, id DESC)",
+        )

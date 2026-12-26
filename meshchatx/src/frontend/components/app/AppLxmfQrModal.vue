@@ -10,7 +10,7 @@
                 <h3 class="text-sm font-semibold text-sem-fg">Identity QR (LXMA)</h3>
                 <button
                     type="button"
-                    class="text-sem-fg-muted hover:text-sem-fg transition-colors"
+                    class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-sem-fg-muted hover:bg-sem-surface-muted hover:text-sem-fg transition-colors"
                     @click="$emit('update:showLxmfQr', false)"
                 >
                     <MaterialDesignIcon icon-name="close" class="size-5" />

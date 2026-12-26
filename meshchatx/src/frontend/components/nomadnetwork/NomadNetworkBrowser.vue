@@ -199,6 +199,7 @@ const props = defineProps({
 const instance = getCurrentInstance();
 
 let globalT = null;
+let cancelHistoryRewind = null;
 try {
     globalT = useI18n({ useScope: "global" }).t;
 } catch {
@@ -344,7 +345,11 @@ function beforeRouteLeaveHandler(_to, _from, next) {
         next();
         return;
     }
-    afterHistoryRewind(() => {
+    if (typeof cancelHistoryRewind === "function") {
+        cancelHistoryRewind();
+    }
+    cancelHistoryRewind = afterHistoryRewind(() => {
+        cancelHistoryRewind = null;
         if (page && typeof page.consumeNomadBack === "function") {
             page.consumeNomadBack();
         }
@@ -1066,6 +1071,10 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    if (typeof cancelHistoryRewind === "function") {
+        cancelHistoryRewind();
+        cancelHistoryRewind = null;
+    }
     GlobalEmitter.off(EMITTER_EVENTS.NOMAD_OPEN_NODE, handleNomadOpenNode);
     GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     teardownViewportWatcher();

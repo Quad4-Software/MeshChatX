@@ -4,13 +4,22 @@ let intervalId = null;
 const DEFAULT_INTERVAL = 5000;
 
 function formatBytes(bytes) {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1048576).toFixed(1)} MB`;
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n < 0) return "0 B";
+    if (n < 1024) return `${n} B`;
+    if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / 1048576).toFixed(1)} MB`;
+}
+
+function formatPercent(used, limit) {
+    const u = Number(used);
+    const l = Number(limit);
+    if (!Number.isFinite(u) || !Number.isFinite(l) || l <= 0) return "0.0%";
+    return `${((u / l) * 100).toFixed(1)}%`;
 }
 
 function sample() {
-    const m = performance.memory;
+    const m = typeof performance !== "undefined" ? performance.memory : null;
     if (!m) {
         console.log(
             "[HeapMonitor] performance.memory not available (requires Chrome with --enable-precise-memory-info)"
@@ -29,12 +38,12 @@ function log() {
     const s = sample();
     if (!s) return;
     console.log(
-        `[HeapMonitor] ${formatBytes(s.heap)} used / ${formatBytes(s.total)} total / ${formatBytes(s.limit)} limit (${((s.heap / s.limit) * 100).toFixed(1)}%)`
+        `[HeapMonitor] ${formatBytes(s.heap)} used / ${formatBytes(s.total)} total / ${formatBytes(s.limit)} limit (${formatPercent(s.heap, s.limit)})`
     );
 }
 
 export function enableHeapMonitor(intervalMs) {
-    if (!performance.memory) {
+    if (typeof performance === "undefined" || !performance.memory) {
         console.warn(
             "[HeapMonitor] performance.memory is not available. Use Chrome and pass --enable-precise-memory-info."
         );
@@ -62,7 +71,7 @@ export function heapSnapshot() {
     if (s) {
         console.table(s);
         console.log(
-            `[HeapMonitor] heap usage: ${formatBytes(s.heap)} / ${formatBytes(s.limit)} (${((s.heap / s.limit) * 100).toFixed(1)}%)`
+            `[HeapMonitor] heap usage: ${formatBytes(s.heap)} / ${formatBytes(s.limit)} (${formatPercent(s.heap, s.limit)})`
         );
     }
 }

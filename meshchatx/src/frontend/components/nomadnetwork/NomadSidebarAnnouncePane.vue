@@ -23,7 +23,7 @@
                 </div>
                 <button
                     type="button"
-                    class="shrink-0 self-center inline-flex items-center justify-center p-0.5 rounded-sm text-sem-fg-muted hover:text-sem-info dark:hover:text-sem-info transition-colors leading-none"
+                    class="shrink-0 self-center inline-flex items-center justify-center p-0.5 rounded-sm text-sem-fg-muted hover:text-sem-info transition-colors leading-none"
                     :title="$t('nomadnet.sidebar_selection_mode')"
                     :class="{ 'text-sem-info': announcesSelectionMode }"
                     @click="toggleAnnouncesSelectionMode"
@@ -116,19 +116,19 @@
                             </div>
                             <div class="min-w-0 flex-1">
                                 <div
-                                    class="text-sm font-semibold text-sem-fg truncate"
+                                    class="min-w-0 text-sm font-semibold text-sem-fg truncate"
                                     :title="node.custom_display_name || node.display_name"
                                 >
                                     {{ node.custom_display_name || node.display_name }}
                                 </div>
                                 <div class="text-xs text-sem-fg-muted flex flex-col gap-0.5">
-                                    <span class="truncate">{{
+                                    <span class="min-w-0 truncate">{{
                                         $t("nomadnet.announced_time_ago", {
                                             time: formatTimeAgoForI18n(node.updated_at),
                                         })
                                     }}</span>
                                     <span
-                                        class="cursor-pointer hover:text-sem-info dark:hover:text-sem-info inline-flex items-center"
+                                        class="cursor-pointer hover:text-sem-info inline-flex items-center"
                                         :title="$t('common.copy_to_clipboard')"
                                         @click.stop="copyToClipboard(node.destination_hash, 'Address')"
                                     >
@@ -207,19 +207,19 @@
                         </div>
                         <div class="min-w-0 flex-1">
                             <div
-                                class="text-sm font-semibold text-sem-fg truncate"
+                                class="min-w-0 text-sm font-semibold text-sem-fg truncate"
                                 :title="node.custom_display_name || node.display_name"
                             >
                                 {{ node.custom_display_name || node.display_name }}
                             </div>
                             <div class="text-xs text-sem-fg-muted flex flex-col gap-0.5">
-                                <span class="truncate">{{
+                                <span class="min-w-0 truncate">{{
                                     $t("nomadnet.announced_time_ago", {
                                         time: formatTimeAgoForI18n(node.updated_at),
                                     })
                                 }}</span>
                                 <span
-                                    class="cursor-pointer hover:text-sem-info dark:hover:text-sem-info inline-flex items-center"
+                                    class="cursor-pointer hover:text-sem-info inline-flex items-center"
                                     :title="$t('common.copy_to_clipboard')"
                                     @click.stop="copyToClipboard(node.destination_hash, 'Address')"
                                 >
@@ -384,7 +384,7 @@ defineProps({
     @apply flex flex-nowrap items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-sem-surface-muted/80 hover:z-10;
 }
 .announce-card--active {
-    @apply bg-sem-info/15 dark:bg-sem-info/15;
+    @apply bg-sem-info/15;
 }
 .announce-card__icon {
     @apply w-9 h-9 rounded-lg bg-sem-surface-muted flex items-center justify-center text-sem-fg-secondary;

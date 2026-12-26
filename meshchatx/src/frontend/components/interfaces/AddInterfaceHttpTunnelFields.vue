@@ -11,7 +11,7 @@
                 class="flex-1 py-2 rounded-2xl border text-xs font-bold uppercase tracking-tight transition"
                 :class="
                     newInterfaceHttpTunnelMode === 'client'
-                        ? 'bg-sem-warning/15 border-sem-success text-sem-success dark:text-sem-success'
+                        ? 'bg-sem-warning/15 border-sem-success text-sem-success'
                         : 'bg-sem-surface-muted/50 bg-sem-surface border-sem-border text-sem-fg-muted'
                 "
                 @click="newInterfaceHttpTunnelMode = 'client'"
@@ -23,7 +23,7 @@
                 class="flex-1 py-2 rounded-2xl border text-xs font-bold uppercase tracking-tight transition"
                 :class="
                     newInterfaceHttpTunnelMode === 'server'
-                        ? 'bg-sem-warning/15 border-sem-success text-sem-success dark:text-sem-success'
+                        ? 'bg-sem-warning/15 border-sem-success text-sem-success'
                         : 'bg-sem-surface-muted/50 bg-sem-surface border-sem-border text-sem-fg-muted'
                 "
                 @click="newInterfaceHttpTunnelMode = 'server'"

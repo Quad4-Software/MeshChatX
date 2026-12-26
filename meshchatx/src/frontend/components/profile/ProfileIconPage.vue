@@ -191,7 +191,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import { useConfigStore } from "../../js/stores/configStore";
-import * as mdi from "@mdi/js";
+import { buildMdiIconNames, loadMdiCatalog } from "../../js/mdiIconNames.js";
 import LxmfUserIcon from "../LxmfUserIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
 import ColourPickerDropdown from "../ColourPickerDropdown.vue";
@@ -232,15 +232,10 @@ const hasChanges = computed(() => {
     );
 });
 
-onMounted(() => {
+onMounted(async () => {
     getConfig();
-
-    iconNames.value = Object.keys(mdi).map((mdiIcon) => {
-        return mdiIcon
-            .replace(/^mdi/, "")
-            .replace(/([a-z])([A-Z])/g, "$1-$2")
-            .toLowerCase();
-    });
+    await loadMdiCatalog();
+    iconNames.value = buildMdiIconNames();
 });
 
 onBeforeUnmount(() => {

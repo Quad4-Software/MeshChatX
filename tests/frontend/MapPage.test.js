@@ -456,6 +456,13 @@ describe("MapPage.vue", () => {
         expect(wrapper.vm._mapBooted).toBeFalsy();
     });
 
+    it("saveMapStateImmediate serializes drawings without a bridged helper", () => {
+        const src = readFileSync(join(process.cwd(), "meshchatx/src/frontend/components/map/useMapTiles.js"), "utf8");
+        expect(src).toContain('import { serializeFeatures } from "../../js/map/mapFeatureSerialize.js"');
+        expect(src).toContain("serializeFeatures(drawSource.value.getFeatures())");
+        expect(src).not.toMatch(/exposedSetupState,\s*serializeFeatures,/);
+    });
+
     it("serializeFeatures drops bearing preview features", async () => {
         const wrapper = mountMapPage();
         await wrapper.vm.$nextTick();

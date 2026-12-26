@@ -16,6 +16,7 @@ import {
 } from "../../js/settings/settingsVisualiserPrefs.js";
 import { nodeColor, directEdgeColor, getNodeLODProps, interfaceDisplayLabel } from "./networkVisualiserStyle.js";
 import { yieldToMain, pickStablePosition, getMdiIconSvg, resolveVisualiserIsDark } from "./networkVisualiserRuntime.js";
+import { loadMdiCatalog } from "../../js/mdiIconNames.js";
 import { VIZ_EDGE_SMOOTH, VIZ_SYNC_PATH_THRESHOLD } from "./networkVisualiserLimits.js";
 import {
     VIZ_ANNOUNCE_ASPECTS,
@@ -112,6 +113,7 @@ export function useNetworkGraph(options = {}) {
         if (iconCache.value[cacheKey]) {
             return iconCache.value[cacheKey];
         }
+        await loadMdiCatalog().catch(() => null);
 
         // Limit cache size to 500 icons (approx 15-20MB max)
         const cacheKeys = Object.keys(iconCache.value);

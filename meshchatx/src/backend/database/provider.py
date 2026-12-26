@@ -7,10 +7,65 @@ import threading
 import time
 import typing
 import weakref
+from datetime import datetime
 
 from meshchatx.src.backend.database.sqlite_errors import sqlite_error_is_retryable
 
 logger = logging.getLogger("meshchatx.database")
+
+# SQLite treats a negative LIMIT as unlimited. Keep list queries bounded.
+_DEFAULT_SQL_LIST_CAP = 10000
+_SQLITE_IN_CHUNK = 400
+
+
+def clamp_limit_offset(
+    limit,
+    offset=0,
+    *,
+    default_limit=None,
+    max_limit=_DEFAULT_SQL_LIST_CAP,
+    allow_none_limit=False,
+) -> tuple[int | None, int]:
+    """Return non-negative LIMIT/OFFSET values safe for SQLite list queries.
+
+    Invalid values fall back to default_limit when given, otherwise 0.
+    When allow_none_limit is true, a missing limit stays None so callers
+    can omit the LIMIT clause.
+    """
+    if limit is None and allow_none_limit:
+        safe_limit = None
+    else:
+        if limit is None:
+            safe_limit = 0
+            if default_limit is not None:
+                safe_limit = int(default_limit)
+        else:
+            try:
+                safe_limit = int(limit)
+            except (TypeError, ValueError):
+                safe_limit = 0
+                if default_limit is not None:
+                    safe_limit = int(default_limit)
+        if safe_limit < 0:
+            safe_limit = 0
+        if max_limit is not None and safe_limit > max_limit:
+            safe_limit = int(max_limit)
+    try:
+        safe_offset = int(0 if offset in (None, "") else offset)
+    except (TypeError, ValueError):
+        safe_offset = 0
+    if safe_offset < 0:
+        safe_offset = 0
+    return safe_limit, safe_offset
+
+
+def iter_sql_chunks(items, size=_SQLITE_IN_CHUNK):
+    """Yield successive slices of items for bounded IN-clause batches."""
+    seq = list(items)
+    chunk_size = max(1, int(size))
+    for start in range(0, len(seq), chunk_size):
+        yield seq[start : start + chunk_size]
+
 
 _SQLITE_CONNECT_KW = {}
 if sys.version_info >= (3, 14):
@@ -562,17 +617,21 @@ class DatabaseProvider:
         """Convert datetime objects in params to ISO strings.
 
         Avoids the DeprecationWarning Python 3.12+ raises when sqlite3
-        adapts datetime objects itself.
+        adapts datetime objects itself. Avoids allocating a new container
+        when no parameter is a datetime.
         """
         if not params:
             return None
-        from datetime import datetime
-
         if isinstance(params, dict):
+            if not any(isinstance(v, datetime) for v in params.values()):
+                return params
             return {
                 k: (v.isoformat() if isinstance(v, datetime) else v)
                 for k, v in params.items()
             }
+        if isinstance(params, (list, tuple)):
+            if not any(isinstance(p, datetime) for p in params):
+                return params
         return tuple((p.isoformat() if isinstance(p, datetime) else p) for p in params)
 
     def _run_statement(self, conn, query, params, commit=None):

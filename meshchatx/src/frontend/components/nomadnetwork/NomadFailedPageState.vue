@@ -21,7 +21,7 @@
         <button
             v-else-if="selectedNode?.destination_hash"
             type="button"
-            class="my-auto text-white bg-sem-info hover:bg-sem-info dark:bg-sem-info dark:hover:bg-sem-info rounded-sm px-3 py-1 text-sm font-semibold cursor-pointer"
+            class="my-auto shrink-0 bg-sem-action-info hover:bg-sem-action-info-hover rounded-sm px-3 py-1 text-sm font-semibold text-sem-action-info-text cursor-pointer"
             @click="reloadNodePage"
         >
             {{ $t("common.refresh") }}

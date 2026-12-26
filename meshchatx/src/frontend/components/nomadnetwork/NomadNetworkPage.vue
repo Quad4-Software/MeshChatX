@@ -291,6 +291,7 @@ let _liveTransportReadyWatch = null;
 let _nomadVis = { hidden: false };
 let _nomadResume = { last: null };
 let _nomadFavouritesVisibilityHandler = null;
+let cancelHistoryRewind = null;
 
 const instance = getCurrentInstance();
 const emptyRoute = { name: "", params: {}, query: {}, meta: {}, fullPath: "" };
@@ -927,7 +928,13 @@ function beforeRouteLeave(_to, _from, next) {
         next();
         return;
     }
-    afterHistoryRewind(() => consumeNomadBack());
+    if (typeof cancelHistoryRewind === "function") {
+        cancelHistoryRewind();
+    }
+    cancelHistoryRewind = afterHistoryRewind(() => {
+        cancelHistoryRewind = null;
+        consumeNomadBack();
+    });
     next(false);
 }
 
@@ -1053,6 +1060,10 @@ onMounted(() => {
     nextTick(() => scheduleProcessPartials());
 });
 onBeforeUnmount(() => {
+    if (typeof cancelHistoryRewind === "function") {
+        cancelHistoryRewind();
+        cancelHistoryRewind = null;
+    }
     if (processPartialsRaf.value != null) {
         cancelAnimationFrame(processPartialsRaf.value);
         processPartialsRaf.value = null;

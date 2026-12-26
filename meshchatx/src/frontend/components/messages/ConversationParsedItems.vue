@@ -208,10 +208,10 @@
 
         <div
             v-if="parsedItems.relayLink"
-            class="flex flex-col gap-2 p-3 rounded-xl bg-sem-info/15 dark:bg-sem-info/15 border border-sem-info dark:border-sem-info"
+            class="flex flex-col gap-2 p-3 rounded-xl bg-sem-info/15 border border-sem-info"
         >
-            <div class="flex items-center gap-2 text-violet-800 dark:text-sem-info">
-                <MaterialDesignIcon icon-name="forum-outline" class="size-5" />
+            <div class="flex items-center gap-2 text-sem-info">
+                <MaterialDesignIcon icon-name="forum-outline" class="size-5 shrink-0" />
                 <span class="text-sm font-bold">{{
                     parsedItems.relayLink.parsed.room
                         ? $t("messages.relay_link_room_title")
@@ -232,14 +232,14 @@
             </div>
             <button
                 type="button"
-                class="w-full py-2 bg-sem-info hover:bg-sem-info text-white rounded-lg text-xs font-bold transition-colors shadow-xs"
+                class="w-full py-2 bg-sem-action-info hover:bg-sem-action-info-hover text-sem-action-info-text rounded-lg text-xs font-bold transition-colors shadow-xs"
                 @click="cv.openRelayShareFromParsed(parsedItems.relayLink.parsed)"
             >
                 {{ $t("messages.relay_link_join") }}
             </button>
             <button
                 type="button"
-                class="w-full py-2 bg-sem-surface border border-sem-info dark:border-sem-info text-sem-info text-sem-info rounded-lg text-xs font-bold"
+                class="w-full py-2 bg-sem-surface border border-sem-info text-sem-info rounded-lg text-xs font-bold"
                 @click="cv.copyRelayShareUri(parsedItems.relayLink.uri)"
             >
                 {{ $t("messages.relay_link_copy_uri") }}

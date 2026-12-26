@@ -118,7 +118,7 @@
                 </svg>
                 <div
                     v-if="hover"
-                    class="pointer-events-none absolute z-10 rounded-md border border-sem-info bg-sem-surface px-2 py-1 text-[10px] font-semibold tabular-nums text-sky-900 shadow-md dark:border-sem-info dark:bg-sem-surface dark:text-sky-100"
+                    class="pointer-events-none absolute z-10 rounded-md border border-sem-info bg-sem-surface px-2 py-1 text-[10px] font-semibold tabular-nums text-sky-900 shadow-md dark:text-sky-100"
                     :style="hoverTipStyle"
                 >
                     <div>{{ hover.pct }}%</div>

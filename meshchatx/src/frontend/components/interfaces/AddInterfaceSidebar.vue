@@ -8,9 +8,7 @@
             v-if="!isEditingInterface && communityPresetsEnabled && communityInterfaces.length > 0"
             class="glass-card p-0! overflow-hidden"
         >
-            <div
-                class="bg-sem-surface-muted/50 dark:bg-sem-surface-muted/50 p-4 border-b border-sem-border flex items-center justify-between gap-2"
-            >
+            <div class="bg-sem-surface-muted/50 p-4 border-b border-sem-border flex items-center justify-between gap-2">
                 <div class="min-w-0">
                     <h2 class="font-bold text-sem-fg flex items-center gap-2 text-sm">
                         <MaterialDesignIcon icon-name="lightning-bolt" class="size-5 text-sem-warning" />
@@ -68,7 +66,7 @@
                     class="flex p-3 sm:p-4 items-center gap-2 hover:bg-sem-surface-muted/30 dark:hover:bg-zinc-800/20 transition-colors"
                 >
                     <div class="min-w-0 flex-1">
-                        <div class="font-bold text-sm text-sem-fg truncate" :title="communityIface.name">
+                        <div class="min-w-0 font-bold text-sm text-sem-fg truncate" :title="communityIface.name">
                             {{ communityIface.name }}
                         </div>
                         <div
@@ -134,9 +132,7 @@
         </div>
 
         <div class="grid grid-cols-1 gap-4">
-            <div
-                class="glass-card flex items-center gap-4 bg-sem-info/5 dark:bg-sem-info/15 border-sem-info dark:border-sem-info"
-            >
+            <div class="glass-card flex items-center gap-4 bg-sem-info/5 dark:bg-sem-info/15 border-sem-info">
                 <div
                     class="size-10 rounded-2xl bg-sem-info/10 flex items-center justify-center text-sem-accent shrink-0"
                 >
@@ -172,13 +168,9 @@
                 </div>
             </div>
 
-            <div
-                class="glass-card flex flex-col gap-2 p-4! bg-sem-success/15 dark:bg-sem-success/15 border-sem-success dark:border-sem-success"
-            >
+            <div class="glass-card flex flex-col gap-2 p-4! bg-sem-success/15 border-sem-success">
                 <div class="flex items-center justify-between gap-2">
-                    <h3
-                        class="text-xs font-bold text-sem-success dark:text-sem-success uppercase tracking-widest flex items-center gap-2"
-                    >
+                    <h3 class="text-xs font-bold text-sem-success uppercase tracking-widest flex items-center gap-2">
                         <MaterialDesignIcon icon-name="import" class="size-4" />
                         {{ $t("interfaces.quick_import") }}
                     </h3>

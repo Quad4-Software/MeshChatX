@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -111,9 +112,10 @@ class PluginManager(
         self._load_installed_plugins()
 
     def _init_state_db(self) -> None:
-        with sqlite3.connect(self.state_db_path) as conn:
-            conn.execute(
-                """
+        with contextlib.closing(sqlite3.connect(self.state_db_path)) as conn:
+            with conn:
+                conn.execute(
+                    """
         CREATE TABLE IF NOT EXISTS plugin_storage (
           plugin_id TEXT NOT NULL,
           storage_key TEXT NOT NULL,
@@ -121,9 +123,9 @@ class PluginManager(
           PRIMARY KEY (plugin_id, storage_key)
         )
         """,
-            )
-            conn.execute(
-                """
+                )
+                conn.execute(
+                    """
         CREATE TABLE IF NOT EXISTS plugin_state (
           plugin_id TEXT PRIMARY KEY,
           enabled INTEGER NOT NULL DEFAULT 0,
@@ -133,30 +135,33 @@ class PluginManager(
           tampered INTEGER NOT NULL DEFAULT 0
         )
         """,
-            )
-            columns = {
-                row[1]
-                for row in conn.execute("PRAGMA table_info(plugin_state)").fetchall()
-            }
-            if "granted_permissions" not in columns:
-                conn.execute(
-                    "ALTER TABLE plugin_state ADD COLUMN granted_permissions TEXT",
                 )
-            if "integrity_hash" not in columns:
-                conn.execute("ALTER TABLE plugin_state ADD COLUMN integrity_hash TEXT")
-            if "tampered" not in columns:
+                columns = {
+                    row[1]
+                    for row in conn.execute(
+                        "PRAGMA table_info(plugin_state)"
+                    ).fetchall()
+                }
+                if "granted_permissions" not in columns:
+                    conn.execute(
+                        "ALTER TABLE plugin_state ADD COLUMN granted_permissions TEXT",
+                    )
+                if "integrity_hash" not in columns:
+                    conn.execute(
+                        "ALTER TABLE plugin_state ADD COLUMN integrity_hash TEXT"
+                    )
+                if "tampered" not in columns:
+                    conn.execute(
+                        "ALTER TABLE plugin_state ADD COLUMN tampered INTEGER NOT NULL DEFAULT 0",
+                    )
                 conn.execute(
-                    "ALTER TABLE plugin_state ADD COLUMN tampered INTEGER NOT NULL DEFAULT 0",
-                )
-            conn.execute(
-                """
+                    """
                 CREATE TABLE IF NOT EXISTS plugin_settings (
                   setting_key TEXT PRIMARY KEY,
                   setting_value TEXT NOT NULL
                 )
                 """,
-            )
-            conn.commit()
+                )
 
     def set_app(self, app: Any) -> None:
         self.app = app
@@ -244,7 +249,7 @@ class PluginManager(
         self,
         plugin_id: str,
     ) -> tuple[bool, str | None, list[str] | None, str | None, bool]:
-        with sqlite3.connect(self.state_db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.state_db_path)) as conn:
             row = conn.execute(
                 """
         SELECT enabled, auto_disabled_reason, granted_permissions,
@@ -272,9 +277,10 @@ class PluginManager(
         integrity_hash: str | None = None,
         tampered: bool | None = None,
     ) -> None:
-        with sqlite3.connect(self.state_db_path) as conn:
-            conn.execute(
-                """
+        with contextlib.closing(sqlite3.connect(self.state_db_path)) as conn:
+            with conn:
+                conn.execute(
+                    """
         INSERT INTO plugin_state (
           plugin_id, enabled, auto_disabled_reason, granted_permissions,
           integrity_hash, tampered
@@ -293,18 +299,17 @@ class PluginManager(
           ),
           tampered = COALESCE(excluded.tampered, plugin_state.tampered)
         """,
-                (
-                    plugin_id,
-                    1 if enabled else 0,
-                    auto_disabled_reason,
-                    None
-                    if granted_permissions is None
-                    else serialize_granted(granted_permissions),
-                    integrity_hash,
-                    None if tampered is None else (1 if tampered else 0),
-                ),
-            )
-            conn.commit()
+                    (
+                        plugin_id,
+                        1 if enabled else 0,
+                        auto_disabled_reason,
+                        None
+                        if granted_permissions is None
+                        else serialize_granted(granted_permissions),
+                        integrity_hash,
+                        None if tampered is None else (1 if tampered else 0),
+                    ),
+                )
 
     def _validate_manifest(self, manifest: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(manifest, dict):
@@ -473,16 +478,16 @@ class PluginManager(
                 raise KeyError(plugin_id)
             if target_ok:
                 shutil.rmtree(target_dir)
-            with sqlite3.connect(self.state_db_path) as conn:
-                conn.execute(
-                    "DELETE FROM plugin_state WHERE plugin_id = ?",
-                    (plugin_id,),
-                )
-                conn.execute(
-                    "DELETE FROM plugin_storage WHERE plugin_id = ?",
-                    (plugin_id,),
-                )
-                conn.commit()
+            with contextlib.closing(sqlite3.connect(self.state_db_path)) as conn:
+                with conn:
+                    conn.execute(
+                        "DELETE FROM plugin_state WHERE plugin_id = ?",
+                        (plugin_id,),
+                    )
+                    conn.execute(
+                        "DELETE FROM plugin_storage WHERE plugin_id = ?",
+                        (plugin_id,),
+                    )
 
     def _require_untampered_backend(self, record: PluginRecord) -> None:
         with self._lock:
@@ -650,7 +655,8 @@ class PluginManager(
             )
 
     def _require_plugin(self, plugin_id: str) -> PluginRecord:
-        record = self._plugins.get(plugin_id)
+        with self._lock:
+            record = self._plugins.get(plugin_id)
         if not record:
             raise KeyError(f"plugin not found: {plugin_id}")
         return record
@@ -834,7 +840,8 @@ class PluginManager(
     def dispatch_hook(self, plugin_id: str, hook: str, payload: dict[str, Any]) -> None:
         if not self._plugins_runtime_enabled():
             return
-        record = self._plugins.get(plugin_id)
+        with self._lock:
+            record = self._plugins.get(plugin_id)
         if not record or not record.enabled:
             return
         try:
@@ -950,7 +957,9 @@ class PluginManager(
             if isinstance(announce_packet_hash, bytes)
             else str(announce_packet_hash),
         }
-        for record in list(self._plugins.values()):
+        with self._lock:
+            records = list(self._plugins.values())
+        for record in records:
             if record.enabled and self._hook_allowed(record, "announce.received"):
                 self.dispatch_hook(record.id, "announce.received", payload)
 
@@ -961,7 +970,9 @@ class PluginManager(
         not run the enable() path, so announce handlers must be attached
         again once the app and RNS.Transport are up.
         """
-        for record in list(self._plugins.values()):
+        with self._lock:
+            records = list(self._plugins.values())
+        for record in records:
             if record.enabled:
                 try:
                     self._register_plugin_hooks(record)

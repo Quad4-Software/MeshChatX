@@ -11,7 +11,7 @@
                 <span>{{ $t("map.set_as_default") }}</span>
             </button>
             <label
-                class="flex items-center justify-center space-x-1.5 px-2 py-2 bg-sem-surface-muted hover:bg-sem-surface-muted hover:bg-sem-surface-muted text-sem-fg-muted rounded-lg transition-all text-[10px] font-bold uppercase tracking-tight"
+                class="flex items-center justify-center gap-1.5 px-2 py-2 bg-sem-surface-muted hover:bg-sem-surface-raised text-sem-fg-muted rounded-lg transition-all text-[10px] font-bold uppercase tracking-tight"
             >
                 <input v-model="clusterMarkersEnabled" type="checkbox" class="rounded-sm" />
                 <span>{{ $t("map.cluster_markers") }}</span>

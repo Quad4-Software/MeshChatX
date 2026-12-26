@@ -5,10 +5,7 @@
         <p class="text-xs text-sem-fg-muted leading-relaxed">
             {{ $t("tools.nearby.aware_description") }}
         </p>
-        <div
-            v-if="awareNeedsPermission"
-            class="rounded-xl border border-sem-warning dark:border-sem-warning bg-sem-warning/15 dark:bg-sem-warning/15 p-3 space-y-2"
-        >
+        <div v-if="awareNeedsPermission" class="rounded-xl border border-sem-warning bg-sem-warning/15 p-3 space-y-2">
             <p class="text-xs text-sem-warning dark:text-amber-200/90 leading-relaxed">
                 {{ $t("interfaces.aware_permission_banner") }}
             </p>

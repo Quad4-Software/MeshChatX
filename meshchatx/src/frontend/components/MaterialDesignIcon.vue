@@ -17,8 +17,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
-import { getMdiIconPath, resolveMdiIconKey } from "../js/mdiIconNames.js";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { getMdiIconPath, resolveMdiIconKey, subscribeMdiCatalog } from "../js/mdiIconNames.js";
 
 const props = withDefaults(
     defineProps<{
@@ -29,8 +29,35 @@ const props = withDefaults(
     }
 );
 
-const mdiIconName = computed(() => resolveMdiIconKey(props.iconName));
-const iconPath = computed(() => getMdiIconPath(props.iconName));
+const catalogEpoch = ref(0);
+let unsubscribeCatalog = () => {};
 
-defineExpose({ mdiIconName });
+onMounted(() => {
+    unsubscribeCatalog = subscribeMdiCatalog(() => {
+        catalogEpoch.value += 1;
+    });
+});
+
+onUnmounted(() => {
+    unsubscribeCatalog();
+});
+
+watch(
+    () => props.iconName,
+    (name) => {
+        getMdiIconPath(name);
+    },
+    { immediate: true }
+);
+
+const mdiIconName = computed(() => {
+    void catalogEpoch.value;
+    return resolveMdiIconKey(props.iconName);
+});
+const iconPath = computed(() => {
+    void catalogEpoch.value;
+    return getMdiIconPath(props.iconName);
+});
+
+defineExpose({ mdiIconName, iconPath });
 </script>

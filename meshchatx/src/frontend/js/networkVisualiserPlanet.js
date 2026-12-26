@@ -506,7 +506,10 @@ export function spreadSphereLocals(points, minAngle) {
     const groups = new Map();
     for (let i = 0; i < n; i++) {
         const p = points[i];
-        const key = `${Math.round(p.x * quant)}:${Math.round(p.y * quant)}:${Math.round(p.z * quant)}`;
+        const key =
+            (Math.round(p.x * quant) + 4096) * 67108864 +
+            (Math.round(p.y * quant) + 4096) * 8192 +
+            (Math.round(p.z * quant) + 4096);
         let g = groups.get(key);
         if (!g) {
             g = [];
@@ -629,10 +632,19 @@ export function assignPlanetHomes(srcCount, kindByIndex, idByIndex, nodes, prevH
         }
         return { ifaceIndices, home, fallback: true, homeById };
     }
-    const ifaceIdOf = (planetIndex) => {
-        const ii = ifaceIndices[planetIndex];
-        return ii == null || idByIndex[ii] == null ? "" : String(idByIndex[ii]);
-    };
+    const ifaceCount = ifaceIndices.length;
+    const ifaceXY = new Float64Array(ifaceCount * 2);
+    const ifaceIds = new Array(ifaceCount);
+    const planetByIfaceId = new Map();
+    for (let p = 0; p < ifaceCount; p++) {
+        const ii = ifaceIndices[p];
+        const io = ii * NODE_STRIDE;
+        ifaceXY[p * 2] = nodes[io] || 0;
+        ifaceXY[p * 2 + 1] = nodes[io + 1] || 0;
+        const id = idByIndex[ii] != null ? String(idByIndex[ii]) : "";
+        ifaceIds[p] = id;
+        if (id) planetByIfaceId.set(id, p);
+    }
     for (let i = 0; i < srcCount; i++) {
         const k = kindOf(i, kindByIndex, idByIndex);
         if (k === PLANET_KIND_ME || isPlanetInterfaceKind(k)) continue;
@@ -640,34 +652,35 @@ export function assignPlanetHomes(srcCount, kindByIndex, idByIndex, nodes, prevH
         const x = nodes[o] || 0;
         const y = nodes[o + 1] || 0;
         let best = 0;
-        let bestD = Infinity;
-        for (let p = 0; p < ifaceIndices.length; p++) {
-            const io = ifaceIndices[p] * NODE_STRIDE;
-            const d = Math.hypot(x - (nodes[io] || 0), y - (nodes[io + 1] || 0));
-            if (d < bestD) {
-                bestD = d;
+        let bestD2 = Infinity;
+        for (let p = 0; p < ifaceCount; p++) {
+            const dx = x - ifaceXY[p * 2];
+            const dy = y - ifaceXY[p * 2 + 1];
+            const d2 = dx * dx + dy * dy;
+            if (d2 < bestD2) {
+                bestD2 = d2;
                 best = p;
             }
         }
         const id = idByIndex[i] != null ? String(idByIndex[i]) : "";
         const prevIfaceId = id && prevHomeById ? prevHomeById[id] : "";
         if (prevIfaceId) {
-            for (let p = 0; p < ifaceIndices.length; p++) {
-                if (ifaceIdOf(p) !== String(prevIfaceId)) continue;
-                const io = ifaceIndices[p] * NODE_STRIDE;
-                const prevD = Math.hypot(x - (nodes[io] || 0), y - (nodes[io + 1] || 0));
+            const prevP = planetByIfaceId.get(String(prevIfaceId));
+            if (prevP != null) {
+                const dx = x - ifaceXY[prevP * 2];
+                const dy = y - ifaceXY[prevP * 2 + 1];
+                const prevD = Math.hypot(dx, dy);
+                const bestD = Math.sqrt(bestD2);
                 if (prevD <= bestD + PLANET_HOME_STICKY) {
-                    best = p;
+                    best = prevP;
                 }
-                break;
             }
         }
         home[i] = best;
-        if (id) homeById[id] = ifaceIdOf(best);
+        if (id) homeById[id] = ifaceIds[best];
     }
-    for (let p = 0; p < ifaceIndices.length; p++) {
-        const ii = ifaceIndices[p];
-        const id = idByIndex[ii] != null ? String(idByIndex[ii]) : "";
+    for (let p = 0; p < ifaceCount; p++) {
+        const id = ifaceIds[p];
         if (id) homeById[id] = id;
     }
     return { ifaceIndices, home, fallback: false, homeById };
@@ -729,17 +742,18 @@ export function layoutToWasmScreen(lx, ly, width, height, cam = null) {
     };
 }
 
-function localScaleForPlanet(nodes, srcCount, home, planetIndex, ifaceIndex, fallback) {
-    let maxR = 0;
+function localScaleForPlanet(nodes, members, ifaceIndex, fallback) {
+    let maxR2 = 0;
     const ox = fallback || ifaceIndex < 0 ? 0 : nodes[ifaceIndex * NODE_STRIDE] || 0;
     const oy = fallback || ifaceIndex < 0 ? 0 : nodes[ifaceIndex * NODE_STRIDE + 1] || 0;
-    for (let i = 0; i < srcCount; i++) {
-        if (home[i] !== planetIndex) continue;
-        const kOff = i * NODE_STRIDE;
-        const r = Math.hypot((nodes[kOff] || 0) - ox, (nodes[kOff + 1] || 0) - oy);
-        if (r > maxR) maxR = r;
+    for (let m = 0; m < members.length; m++) {
+        const kOff = members[m] * NODE_STRIDE;
+        const dx = (nodes[kOff] || 0) - ox;
+        const dy = (nodes[kOff + 1] || 0) - oy;
+        const r2 = dx * dx + dy * dy;
+        if (r2 > maxR2) maxR2 = r2;
     }
-    return Math.max(maxR * LAYOUT_SCALE_FIT, PLANET_WRAP_SCALE_FLOOR);
+    return Math.max(Math.sqrt(maxR2) * LAYOUT_SCALE_FIT, PLANET_WRAP_SCALE_FLOOR);
 }
 
 function posKey(x, y) {
@@ -867,9 +881,13 @@ export function projectPlanetScene(opts) {
     const assigned = assignPlanetHomes(srcCount, kindByIndex, idByIndex, srcNodes, opts?.prevHomeById);
     const planetCount = assigned.fallback ? (srcCount > 1 ? 1 : 0) : assigned.ifaceIndices.length;
     const memberCounts = new Array(Math.max(planetCount, 1)).fill(0);
+    const membersByPlanet = Array.from({ length: Math.max(planetCount, 1) }, () => []);
     for (let i = 0; i < srcCount; i++) {
         const h = assigned.home[i];
-        if (h >= 0 && h < memberCounts.length) memberCounts[h] += 1;
+        if (h >= 0 && h < memberCounts.length) {
+            memberCounts[h] += 1;
+            membersByPlanet[h].push(i);
+        }
     }
     let maxPlanetR = PLANET_RADIUS_MIN;
     const radii = new Array(planetCount);
@@ -910,7 +928,7 @@ export function projectPlanetScene(opts) {
             originX,
             originY,
             layoutScale: stabilizeLayoutScale(
-                localScaleForPlanet(srcNodes, srcCount, assigned.home, p, ifaceIndex, assigned.fallback),
+                localScaleForPlanet(srcNodes, membersByPlanet[p], ifaceIndex, assigned.fallback),
                 prevScaleById[id]
             ),
             ifaceIndex,
@@ -953,8 +971,9 @@ export function projectPlanetScene(opts) {
         const idxs = [];
         const locals = [];
         const pl = planets[p];
-        for (let i = 0; i < srcCount; i++) {
-            if (assigned.home[i] !== p) continue;
+        const members = membersByPlanet[p];
+        for (let m = 0; m < members.length; m++) {
+            const i = members[m];
             if (!assigned.fallback && i === pl.ifaceIndex) continue;
             if (kindOf(i, kindByIndex, idByIndex) === PLANET_KIND_ME) continue;
             idxs.push(i);

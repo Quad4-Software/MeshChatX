@@ -488,6 +488,8 @@ const receiveDirectory = ref(null);
 const lastReceiveEvent = ref(null);
 const fetchTransferId = ref(null);
 const sendFileInput = ref(null);
+let listenerStatusSeq = 0;
+let isUnmounted = false;
 
 watch(listenAllowedHashes, () => {
     saveRncpListenPrefs();
@@ -503,6 +505,7 @@ watch(listenAllowOverwrite, () => {
 });
 
 onMounted(() => {
+    isUnmounted = false;
     onWsEvent(WS_EVENTS.RNCP_TRANSFER_PROGRESS, onTransferProgress);
     onWsEvent(WS_EVENTS.RNCP_RECEIVE_COMPLETED, onReceiveCompleted);
     loadRncpListenPrefs();
@@ -510,6 +513,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    listenerStatusSeq += 1;
     offWsEvent(WS_EVENTS.RNCP_TRANSFER_PROGRESS, onTransferProgress);
     offWsEvent(WS_EVENTS.RNCP_RECEIVE_COMPLETED, onReceiveCompleted);
     cancelSend();
@@ -557,9 +562,13 @@ function saveRncpListenPrefs() {
 }
 
 async function syncListenerStatusFromServer() {
+    const seq = ++listenerStatusSeq;
     try {
         const response = await window.api.get(apiPath("/rncp/status"));
-        const s = response.data;
+        if (isUnmounted || seq !== listenerStatusSeq) {
+            return;
+        }
+        const s = response?.data && typeof response.data === "object" ? response.data : {};
         receiveDirectory.value = s.receive_directory || null;
         if (!s?.listening) {
             return;
@@ -573,6 +582,9 @@ async function syncListenerStatusFromServer() {
         listenFetchJail.value = s.fetch_jail || null;
         listenAllowOverwrite.value = Boolean(s.allow_overwrite);
     } catch (e) {
+        if (isUnmounted || seq !== listenerStatusSeq) {
+            return;
+        }
         console.error(e);
     }
 }

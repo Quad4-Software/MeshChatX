@@ -344,7 +344,7 @@
                     </p>
                     <button
                         type="button"
-                        class="w-full px-4 py-3 bg-sem-surface text-white rounded-lg font-semibold hover:bg-sem-surface-muted transition active:scale-95"
+                        class="w-full px-4 py-3 bg-sem-action-danger text-sem-action-danger-text rounded-lg font-semibold hover:bg-sem-action-danger-hover transition active:scale-95"
                         @click="dropAnnounceQueues"
                     >
                         Purge All Queues

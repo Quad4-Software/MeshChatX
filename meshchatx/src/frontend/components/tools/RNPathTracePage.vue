@@ -165,7 +165,7 @@
                                         <!-- tooltip -->
                                         <div
                                             v-if="node.hash"
-                                            class="absolute -top-10 left-1/2 -translate-x-1/2 bg-sem-surface dark:bg-sem-surface text-white text-[10px] px-2 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all shadow-xl border border-sem-border pointer-events-none font-mono whitespace-nowrap z-20"
+                                            class="absolute -top-10 left-1/2 -translate-x-1/2 bg-sem-surface text-sem-fg text-[10px] px-2 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all shadow-xl border border-sem-border pointer-events-none font-mono whitespace-nowrap z-20"
                                         >
                                             {{ node.hash }}
                                         </div>

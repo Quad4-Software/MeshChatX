@@ -36,7 +36,7 @@
                     <div
                         v-for="drawing in drawings"
                         :key="drawing.id"
-                        class="group p-4 bg-sem-surface-muted/50 hover:bg-sem-info/15 dark:hover:bg-sem-info/15 rounded-2xl border border-transparent hover:border-sem-info dark:hover:border-sem-info transition-all cursor-pointer flex items-center justify-between"
+                        class="group p-4 bg-sem-surface-muted/50 hover:bg-sem-info/15 rounded-2xl border border-transparent hover:border-sem-info transition-all cursor-pointer flex items-center justify-between"
                         @click="emit('load', drawing)"
                     >
                         <div class="flex-1 min-w-0 mr-4">

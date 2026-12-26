@@ -223,7 +223,6 @@ import {
 import { copyValue } from "../js/app/appClipboard.js";
 import { startClientHeapMemoryWatch, stopClientHeapMemoryWatch } from "../js/app/shellHeapWatch.js";
 import { showDatabaseHealthIssuesToastIfNeeded, resetDatabaseHealthWarningState } from "../js/databaseHealthWarning.js";
-import QRCode from "qrcode";
 import CallOverlay from "./call/CallOverlay.vue";
 import CommandPalette from "./CommandPalette.vue";
 import IntegrityWarningModal from "./IntegrityWarningModal.vue";

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: 0BSD
 
-from .provider import DatabaseProvider
+from .provider import DatabaseProvider, clamp_limit_offset
 
 
 class TelephoneDAO:
@@ -43,6 +43,12 @@ class TelephoneDAO:
         )
 
     def get_call_history(self, search=None, limit=10, offset=0):
+        safe_limit, safe_offset = clamp_limit_offset(
+            limit,
+            offset,
+            default_limit=10,
+            max_limit=500,
+        )
         if search:
             return self.provider.fetchall(
                 """
@@ -50,11 +56,11 @@ class TelephoneDAO:
                 WHERE remote_identity_name LIKE ? OR remote_identity_hash LIKE ?
                 ORDER BY timestamp DESC LIMIT ? OFFSET ?
                 """,
-                (f"%{search}%", f"%{search}%", limit, offset),
+                (f"%{search}%", f"%{search}%", safe_limit, safe_offset),
             )
         return self.provider.fetchall(
             "SELECT * FROM call_history ORDER BY timestamp DESC LIMIT ? OFFSET ?",
-            (limit, offset),
+            (safe_limit, safe_offset),
         )
 
     def clear_call_history(self):
@@ -96,6 +102,12 @@ class TelephoneDAO:
         )
 
     def get_call_recordings(self, search=None, limit=10, offset=0):
+        safe_limit, safe_offset = clamp_limit_offset(
+            limit,
+            offset,
+            default_limit=10,
+            max_limit=500,
+        )
         if search:
             return self.provider.fetchall(
                 """
@@ -103,11 +115,11 @@ class TelephoneDAO:
                 WHERE remote_identity_name LIKE ? OR remote_identity_hash LIKE ?
                 ORDER BY timestamp DESC LIMIT ? OFFSET ?
                 """,
-                (f"%{search}%", f"%{search}%", limit, offset),
+                (f"%{search}%", f"%{search}%", safe_limit, safe_offset),
             )
         return self.provider.fetchall(
             "SELECT * FROM call_recordings ORDER BY timestamp DESC LIMIT ? OFFSET ?",
-            (limit, offset),
+            (safe_limit, safe_offset),
         )
 
     def get_call_recording(self, recording_id):

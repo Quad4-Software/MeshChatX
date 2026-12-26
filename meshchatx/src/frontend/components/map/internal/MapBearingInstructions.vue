@@ -5,7 +5,7 @@
         class="absolute top-[calc(0.5rem+2.75rem+0.5rem+2.75rem)] left-1/2 -translate-x-1/2 z-19 w-[min(100vw-2rem,24rem)] pointer-events-auto"
     >
         <div
-            class="bg-sem-surface dark:bg-sem-surface backdrop-blur-sm border border-sem-border rounded-xl shadow-lg px-3 py-2 text-xs text-sem-fg"
+            class="bg-sem-surface backdrop-blur-sm border border-sem-border rounded-xl shadow-lg px-3 py-2 text-xs text-sem-fg"
         >
             <p class="font-medium text-center" :class="showFromHere ? 'mb-2' : ''">
                 {{
@@ -19,7 +19,7 @@
             <button
                 v-if="showFromHere"
                 type="button"
-                class="w-full py-1.5 rounded-lg bg-sem-success hover:bg-sem-success text-white text-[11px] font-semibold transition-colors"
+                class="w-full py-1.5 rounded-lg bg-sem-action-success hover:bg-sem-action-success-hover text-sem-action-success-text text-[11px] font-semibold transition-colors"
                 @click="emit('use-my-location')"
             >
                 {{ $t("map.bearing_from_here") }}

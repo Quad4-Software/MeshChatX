@@ -58,7 +58,7 @@
                 class="min-h-11 min-w-11 p-1.5 sm:p-2 rounded-xl inline-flex items-center justify-center transition-all hover:scale-110 active:scale-90"
                 :class="
                     bearingMode
-                        ? 'bg-sem-success text-white shadow-lg shadow-teal-600/30'
+                        ? 'bg-sem-action-success text-sem-action-success-text shadow-lg shadow-teal-600/30'
                         : 'hover:bg-sem-surface-muted text-sem-fg-muted'
                 "
                 :title="$t('map.tool_bearing')"
@@ -67,7 +67,7 @@
                 <MaterialDesignIcon icon-name="compass-outline" class="size-[18px] sm:size-5!" />
             </button>
             <button
-                class="min-h-11 min-w-11 p-1.5 sm:p-2 rounded-xl inline-flex items-center justify-center hover:bg-sem-danger/15 dark:hover:bg-sem-danger/15 text-sem-danger transition-all hover:scale-110 active:scale-90"
+                class="min-h-11 min-w-11 p-1.5 sm:p-2 rounded-xl inline-flex items-center justify-center hover:bg-sem-danger/15 text-sem-danger transition-all hover:scale-110 active:scale-90"
                 :title="$t('map.tool_clear')"
                 @click="act('clear')"
             >
@@ -109,7 +109,7 @@
             </button>
             <div :class="separatorClass"></div>
             <button
-                class="min-h-11 min-w-11 p-1.5 sm:p-2 rounded-xl inline-flex items-center justify-center hover:bg-sem-info/15 dark:hover:bg-sem-info/15 text-sem-info transition-all hover:scale-110 active:scale-90"
+                class="min-h-11 min-w-11 p-1.5 sm:p-2 rounded-xl inline-flex items-center justify-center hover:bg-sem-info/15 text-sem-info transition-all hover:scale-110 active:scale-90"
                 :title="$t('map.go_to_my_location')"
                 @click="act('locate')"
             >

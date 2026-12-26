@@ -59,11 +59,20 @@ describe("RelayChatPage security and fuzz", () => {
         });
     });
 
+    const wrappers = [];
+
     afterEach(() => {
+        while (wrappers.length) {
+            wrappers.pop().unmount();
+        }
         delete window.api;
     });
 
-    const mountPage = () => mount(RelayChatPage, { global: mountToolsPageGlobals() });
+    const mountPage = () => {
+        const wrapper = mount(RelayChatPage, { global: mountToolsPageGlobals() });
+        wrappers.push(wrapper);
+        return wrapper;
+    };
 
     it("encodeRoom percent-encodes path segments", () => {
         const wrapper = mountPage();

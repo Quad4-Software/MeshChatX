@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from .provider import DatabaseProvider
+from .provider import DatabaseProvider, clamp_limit_offset
 
 
 class DebugLogsDAO:
@@ -80,8 +80,14 @@ class DebugLogsDAO:
             sql += " AND is_anomaly = ?"
             params.append(1 if is_anomaly else 0)
 
-        sql += " ORDER BY timestamp DESC LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
+        safe_limit, safe_offset = clamp_limit_offset(
+            limit,
+            offset,
+            default_limit=100,
+            max_limit=1000,
+        )
+        sql += " ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?"
+        params.extend([safe_limit, safe_offset])
 
         return self.provider.fetchall(sql, tuple(params))
 

@@ -19,6 +19,7 @@ from meshchatx.src.backend.http.errors import (
     http_unexpected,
     parse_int_param,
 )
+from meshchatx.src.backend.http.routes.lxmf_route_helpers import parse_hex_hash
 from meshchatx.src.backend.http.uploads import (
     PayloadTooLargeError,
     read_json_limited,
@@ -129,8 +130,25 @@ def register_contacts_routes(routes, app):
         is_telemetry_trusted = data.get("is_telemetry_trusted", 0)
         icon = data.get("icon")
 
-        if not name:
+        if not isinstance(name, str) or not name.strip() or "\x00" in name:
             return http_bad_request("Name is required")
+        name = name.strip()
+        parsed_hashes = {}
+        for field_name, field_value in (
+            ("remote_identity_hash", remote_identity_hash),
+            ("lxmf_address", lxmf_address),
+            ("lxst_address", lxst_address),
+        ):
+            if field_value in (None, ""):
+                parsed_hashes[field_name] = field_value
+                continue
+            parsed = parse_hex_hash(field_value, lengths=(32,))
+            if parsed is None:
+                return http_bad_request(f"{field_name} must be 32 hex characters")
+            parsed_hashes[field_name] = parsed
+        remote_identity_hash = parsed_hashes["remote_identity_hash"]
+        lxmf_address = parsed_hashes["lxmf_address"]
+        lxst_address = parsed_hashes["lxst_address"]
 
         # Normalize: chat UI often posts an LXMF destination hash as
         # remote_identity_hash. Prefer the real identity hash when known so

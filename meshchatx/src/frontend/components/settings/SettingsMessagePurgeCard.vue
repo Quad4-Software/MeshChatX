@@ -1,9 +1,7 @@
 <!-- SPDX-License-Identifier: 0BSD -->
 
 <template>
-    <div
-        class="rounded-2xl border border-sem-warning dark:border-sem-warning bg-sem-warning/15 dark:bg-sem-warning/15 p-4 space-y-3"
-    >
+    <div class="rounded-2xl border border-sem-warning bg-sem-warning/15 p-4 space-y-3">
         <div>
             <div class="text-sm font-bold text-sem-fg">
                 {{ $t("maintenance.purge_old_title") }}
@@ -18,7 +16,7 @@
                 class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition"
                 :class="
                     messageAgePurgeMode === 'days'
-                        ? 'border-sem-warning bg-sem-warning/15 text-sem-warning dark:text-sem-warning'
+                        ? 'border-sem-warning bg-sem-warning/15 text-sem-warning'
                         : 'border-sem-border text-sem-fg-muted'
                 "
                 @click="messageAgePurgeMode = 'days'"
@@ -30,7 +28,7 @@
                 class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition"
                 :class="
                     messageAgePurgeMode === 'date'
-                        ? 'border-sem-warning bg-sem-warning/15 text-sem-warning dark:text-sem-warning'
+                        ? 'border-sem-warning bg-sem-warning/15 text-sem-warning'
                         : 'border-sem-border text-sem-fg-muted'
                 "
                 @click="messageAgePurgeMode = 'date'"
@@ -86,7 +84,7 @@
             </button>
             <button
                 type="button"
-                class="px-3 py-2 rounded-xl text-sm font-semibold border border-sem-info dark:border-sem-info bg-sem-info/15 dark:bg-sem-info/15 text-sem-info hover:bg-sem-info/15 dark:hover:bg-sem-info/15 disabled:opacity-60"
+                class="px-3 py-2 rounded-xl text-sm font-semibold border border-sem-info bg-sem-info/15 text-sem-info hover:bg-sem-info/25 disabled:opacity-60"
                 :disabled="messageAgePurgeBusy"
                 @click="exportOldMessagesArchive"
             >
@@ -94,7 +92,7 @@
             </button>
             <button
                 type="button"
-                class="px-3 py-2 rounded-xl text-sm font-semibold border border-sem-danger dark:border-sem-danger bg-sem-action-danger text-sem-action-danger-text hover:bg-sem-danger disabled:opacity-60"
+                class="px-3 py-2 rounded-xl text-sm font-semibold border border-sem-danger bg-sem-action-danger text-sem-action-danger-text hover:bg-sem-action-danger-hover disabled:opacity-60"
                 :disabled="messageAgePurgeBusy"
                 @click="purgeOldMessages"
             >

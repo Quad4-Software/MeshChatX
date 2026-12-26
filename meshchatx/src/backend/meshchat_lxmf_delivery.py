@@ -477,6 +477,8 @@ class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
         if isinstance(lock, threading.Lock) and lock.locked():
 
             def _requeue_after_outbound_unlock():
+                if not getattr(ctx, "running", True):
+                    return
                 try:
                     router.handle_outbound(lxmf_message)
                 except Exception:

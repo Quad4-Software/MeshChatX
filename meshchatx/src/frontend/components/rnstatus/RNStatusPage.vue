@@ -483,6 +483,8 @@ const { t } = useI18n({ useScope: "global" });
 
 const isLoading = ref(false);
 const reloadingRns = ref(false);
+let statusLoadSeq = 0;
+let isUnmounted = false;
 const interfaces = ref([]);
 const linkCount = ref(null);
 const includeLinkStats = ref(false);
@@ -712,6 +714,7 @@ async function refreshStatus() {
     if (reloadingRns.value) {
         return;
     }
+    const seq = ++statusLoadSeq;
     isLoading.value = true;
     try {
         const params = {
@@ -732,11 +735,14 @@ async function refreshStatus() {
             }
         }
         const response = await rnstatusApi.listRnstatus({ params });
-        const data = response.data || {};
-        interfaces.value = data.interfaces || [];
+        if (isUnmounted || seq !== statusLoadSeq) {
+            return;
+        }
+        const data = response?.data && typeof response.data === "object" ? response.data : {};
+        interfaces.value = Array.isArray(data.interfaces) ? data.interfaces : [];
         linkCount.value = data.link_count;
         blackholeEnabled.value = data.blackhole_enabled;
-        blackholeSources.value = data.blackhole_sources || [];
+        blackholeSources.value = Array.isArray(data.blackhole_sources) ? data.blackhole_sources : [];
         blackholeCount.value = data.blackhole_count || 0;
         activeRemoteHash.value = data.remote || "";
         transportId.value = data.transport_id || "";
@@ -756,11 +762,16 @@ async function refreshStatus() {
             data.active_link_count === undefined || data.active_link_count === null ? null : data.active_link_count;
         rssStr.value = data.rss_str || "";
     } catch (e) {
+        if (isUnmounted || seq !== statusLoadSeq) {
+            return;
+        }
         console.error(e);
         const detail = e?.response?.data?.message || e?.message || "";
         ToastUtils.error(detail ? `${t("rnstatus.failed_refresh")}: ${detail}` : t("rnstatus.failed_refresh"));
     } finally {
-        isLoading.value = false;
+        if (!isUnmounted && seq === statusLoadSeq) {
+            isLoading.value = false;
+        }
     }
 }
 
@@ -783,12 +794,15 @@ watch(showAll, () => {
 });
 
 onMounted(() => {
+    isUnmounted = false;
     onWsEvent(WS_EVENTS.RETICULUM_RELOAD_STATUS, onReloadStatus);
     GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
     refreshStatus();
 });
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    statusLoadSeq += 1;
     offWsEvent(WS_EVENTS.RETICULUM_RELOAD_STATUS, onReloadStatus);
     GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
 });

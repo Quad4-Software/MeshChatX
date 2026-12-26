@@ -54,7 +54,7 @@
                                     <div class="flex items-center gap-2">
                                         <span
                                             v-if="contact.preferred_ringtone_id"
-                                            class="text-[9px] px-1.5 py-0.5 rounded-sm bg-sem-warning/15 text-sem-warning border border-sem-warning dark:border-sem-warning flex items-center gap-1"
+                                            class="text-[9px] px-1.5 py-0.5 rounded-sm bg-sem-warning/15 text-sem-warning border border-sem-warning flex items-center gap-1"
                                             :title="$t('call.custom_ringtone_set')"
                                         >
                                             <MaterialDesignIcon icon-name="music" class="size-2.5" />
@@ -115,7 +115,7 @@
                                     </div>
                                     <button
                                         type="button"
-                                        class="text-[10px] bg-sem-info/15 text-sem-info dark:bg-sem-info/15 dark:text-sem-info px-3 py-1 rounded-full font-bold uppercase tracking-wider hover:bg-sem-info/15 dark:hover:bg-sem-info/15 transition-colors shrink-0"
+                                        class="text-[10px] bg-sem-info/15 text-sem-info px-3 py-1 rounded-full font-bold uppercase tracking-wider hover:bg-sem-info/15 transition-colors shrink-0"
                                         @click="
                                             emit(
                                                 'call',

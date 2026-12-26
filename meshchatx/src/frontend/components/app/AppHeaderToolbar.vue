@@ -34,22 +34,22 @@
         <div class="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 mr-0 sm:mr-2">
             <button
                 type="button"
-                class="relative hidden sm:inline-flex rounded-full p-1.5 text-sem-fg-muted hover:bg-sem-surface-muted transition-colors"
+                class="relative hidden sm:inline-flex items-center justify-center rounded-full p-1.5 text-sem-fg-muted hover:bg-sem-surface-muted transition-colors"
                 :title="themeToggleTitle"
                 @click="toggleTheme"
             >
-                <MaterialDesignIcon :icon-name="themeToggleIcon" class="w-5 h-5" />
+                <MaterialDesignIcon :icon-name="themeToggleIcon" class="size-5 shrink-0" />
             </button>
             <LanguageSelector class="hidden sm:block" @language-change="onLanguageChange" />
             <button
                 type="button"
-                class="hidden sm:inline-flex rounded-full p-1.5 text-sem-fg-muted hover:bg-sem-surface-muted transition-colors"
+                class="hidden sm:inline-flex items-center justify-center rounded-full p-1.5 text-sem-fg-muted hover:bg-sem-surface-muted transition-colors"
                 :title="commandPaletteTitle"
                 :aria-label="commandPaletteTitle"
                 data-testid="header-command-palette"
                 @click="openCommandPalette"
             >
-                <MaterialDesignIcon icon-name="magnify" class="w-5 h-5" />
+                <MaterialDesignIcon icon-name="magnify" class="size-5 shrink-0" />
             </button>
             <template v-for="item in topNavItems" :key="item.id">
                 <LanguageSelector
@@ -92,7 +92,7 @@
                             }"
                         />
                     </span>
-                    <MaterialDesignIcon v-else :icon-name="item.icon" class="w-5 h-5" />
+                    <MaterialDesignIcon v-else :icon-name="item.icon" class="size-5 shrink-0" />
                     <span
                         v-if="navBadgeCount(item) > 0"
                         class="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-sem-action-danger px-1 text-[10px] font-bold leading-none text-sem-action-danger-text"
@@ -104,11 +104,11 @@
             <button
                 v-if="inboundDeliveryCount > 0"
                 type="button"
-                class="sm:hidden rounded-full p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-sem-warning hover:bg-sem-warning/15 dark:hover:bg-sem-warning/15 transition-colors"
+                class="sm:hidden rounded-full p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-sem-warning hover:bg-sem-warning/15 transition-colors"
                 :title="$t('app.cancel_inbound_deliveries')"
                 @click="cancelInboundDeliveries"
             >
-                <MaterialDesignIcon icon-name="close-circle-outline" class="w-5 h-5" />
+                <MaterialDesignIcon icon-name="close-circle-outline" class="size-5 shrink-0" />
             </button>
             <button
                 v-if="inboundDeliveryCount > 0"
@@ -117,10 +117,10 @@
                 @click="cancelInboundDeliveries"
             >
                 <span
-                    class="flex items-center text-sem-warning dark:text-sem-warning bg-sem-warning/15 border border-sem-warning dark:border-sem-warning hover:border-sem-warning dark:hover:border-amber-500/60 px-2.5 py-1.5 rounded-full shadow-xs transition"
+                    class="flex items-center gap-1.5 text-sem-warning bg-sem-warning/15 border border-sem-warning hover:border-sem-warning px-2.5 py-1.5 rounded-full shadow-xs transition"
                 >
-                    <MaterialDesignIcon icon-name="close-circle-outline" class="size-5" />
-                    <span class="hidden sm:inline-block my-auto mx-1 text-sm font-medium">{{
+                    <MaterialDesignIcon icon-name="close-circle-outline" class="size-5 shrink-0" />
+                    <span class="hidden sm:inline-block text-sm font-medium">{{
                         $t("app.cancel_inbound_deliveries_count", { count: inboundDeliveryCount })
                     }}</span>
                 </span>
@@ -134,12 +134,10 @@
                 @click="composeNewMessage"
             >
                 <span
-                    class="flex items-center rounded-full border border-sem-action-primary bg-sem-action-primary px-2.5 py-1.5 text-sem-action-primary-text shadow-xs transition hover:bg-sem-action-primary-hover"
+                    class="flex items-center gap-1.5 rounded-full border border-sem-action-primary bg-sem-action-primary px-2.5 py-1.5 text-sem-action-primary-text shadow-xs transition hover:bg-sem-action-primary-hover"
                 >
-                    <MaterialDesignIcon icon-name="email" class="size-5" />
-                    <span class="hidden sm:inline-block my-auto mx-1 text-sm font-semibold">{{
-                        $t("app.compose")
-                    }}</span>
+                    <MaterialDesignIcon icon-name="email" class="size-5 shrink-0" />
+                    <span class="hidden sm:inline-block text-sm font-semibold">{{ $t("app.compose") }}</span>
                 </span>
             </button>
         </div>

@@ -21,13 +21,13 @@
             <div class="flex items-center cursor-pointer min-w-0 group" @click="$emit('edit-display-name')">
                 <div
                     v-if="selectedPeer.custom_display_name != null"
-                    class="mr-1.5 text-sem-fg-muted group-hover:text-sem-fg dark:group-hover:text-sem-fg transition-colors"
+                    class="mr-1.5 text-sem-fg-muted group-hover:text-sem-fg transition-colors"
                     :title="$t('messages.custom_display_name')"
                 >
-                    <MaterialDesignIcon icon-name="tag-outline" class="size-4" />
+                    <MaterialDesignIcon icon-name="tag-outline" class="size-4 shrink-0" />
                 </div>
                 <div
-                    class="font-semibold text-sem-fg truncate max-w-[min(40vw,12rem)] sm:max-w-sm text-base"
+                    class="min-w-0 font-semibold text-sem-fg truncate max-w-[min(40vw,12rem)] sm:max-w-sm text-base"
                     :title="selectedPeer.custom_display_name ?? selectedPeer.display_name"
                 >
                     {{ selectedPeer.custom_display_name ?? selectedPeer.display_name }}
@@ -72,7 +72,7 @@
                         <span v-if="selectedPeerSignalMetrics?.snr != null" class="flex items-center gap-2 shrink-0">
                             <span class="text-sem-fg-muted opacity-50">•</span>
                             <span
-                                class="cursor-pointer hover:text-sem-fg hover:text-sem-fg"
+                                class="cursor-pointer hover:text-sem-fg"
                                 title="Signal quality"
                                 @click="$emit('signal-metrics-click', selectedPeerSignalMetrics)"
                                 >{{ $t("messages.snr", { snr: selectedPeerSignalMetrics.snr }) }}</span
@@ -101,7 +101,7 @@
                             />
                             <span
                                 v-if="selectedPeerLxmfStampInfo?.stamp_cost"
-                                class="cursor-pointer hover:text-sem-fg hover:text-sem-fg"
+                                class="cursor-pointer hover:text-sem-fg"
                                 title="LXMF stamp requirement"
                                 @click="$emit('stamp-info-click', selectedPeerLxmfStampInfo)"
                                 >{{ $t("messages.stamp_cost", { cost: selectedPeerLxmfStampInfo.stamp_cost }) }}</span
@@ -297,7 +297,7 @@ const peerPathRowLabel = computed(() => {
     return t("messages.path_no_route");
 });
 const peerPathRowClass = computed(() => {
-    const base = "cursor-pointer hover:text-sem-fg hover:text-sem-fg";
+    const base = "cursor-pointer hover:text-sem-fg";
     if (peerPathBusy.value) {
         return `${base} text-sem-accent`;
     }

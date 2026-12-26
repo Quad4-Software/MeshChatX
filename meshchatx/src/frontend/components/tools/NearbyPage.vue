@@ -596,6 +596,26 @@ let permListener = null;
 let joinPoll = null;
 let awarePoll = null;
 let nfcPoll = null;
+let isUnmounted = false;
+let nearbyLoadSeq = 0;
+let capabilitiesLoadSeq = 0;
+let scannerSeq = 0;
+
+function asObject(value) {
+    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+}
+
+function finiteCount(value) {
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function stopStreamTracks(stream) {
+    if (!stream || typeof stream.getTracks !== "function") {
+        return;
+    }
+    stream.getTracks().forEach((track) => track.stop());
+}
 
 const capabilityBadges = computed(() => {
     const caps = capabilities.value || {};
@@ -659,18 +679,25 @@ const joinConnected = computed(() => {
 });
 
 async function refreshAll() {
+    const seq = ++nearbyLoadSeq;
     loading.value = true;
     try {
         await Promise.all([loadCapabilities(), loadInterfaces()]);
     } finally {
-        loading.value = false;
+        if (!isUnmounted && seq === nearbyLoadSeq) {
+            loading.value = false;
+        }
     }
 }
 
 async function loadCapabilities() {
+    const seq = ++capabilitiesLoadSeq;
     try {
         const res = await window.api.get(apiPath("/locallink/capabilities"));
-        capabilities.value = res.data || {};
+        if (isUnmounted || seq !== capabilitiesLoadSeq) {
+            return;
+        }
+        capabilities.value = asObject(res.data) || { supported: false };
         if (capabilities.value.supported) {
             nearbyWifiGranted.value =
                 Boolean(capabilities.value.permission_nearby_wifi) ||
@@ -680,6 +707,9 @@ async function loadCapabilities() {
             await loadHotspotStatus();
         }
     } catch {
+        if (isUnmounted || seq !== capabilitiesLoadSeq) {
+            return;
+        }
         capabilities.value = { supported: false };
     }
 }
@@ -687,9 +717,13 @@ async function loadCapabilities() {
 async function loadHotspotStatus() {
     try {
         const res = await window.api.get(apiPath("/locallink/hotspot/status"));
-        hotspotActive.value = Boolean(res.data?.active);
+        if (isUnmounted) {
+            return;
+        }
+        const data = asObject(res.data) || {};
+        hotspotActive.value = Boolean(data.active);
         if (hotspotActive.value && !hotspotSsid.value) {
-            hotspotSsid.value = res.data?.ssid || null;
+            hotspotSsid.value = data.ssid || null;
         }
     } catch {
         // status is best effort
@@ -699,13 +733,19 @@ async function loadHotspotStatus() {
 async function loadInterfaces() {
     try {
         const res = await window.api.get(apiPath("/reticulum/interfaces"));
-        const interfaces = res.data?.interfaces || {};
+        if (isUnmounted) {
+            return;
+        }
+        const raw = res.data?.interfaces;
+        const interfaces = Array.isArray(raw) ? raw : asObject(raw) || {};
         const hasAuto = Object.values(interfaces).some(
             (iface) => iface && iface.type === "AutoInterface" && iface.enabled
         );
         autoInterfaceHint.value = !hasAuto;
     } catch {
-        autoInterfaceHint.value = false;
+        if (!isUnmounted) {
+            autoInterfaceHint.value = false;
+        }
     }
 }
 
@@ -713,6 +753,9 @@ async function requestNearbyPermission() {
     requestingPermission.value = true;
     try {
         const result = await androidBridge.requestPermission(AndroidBridge.PERM_NEARBY_WIFI);
+        if (isUnmounted) {
+            return;
+        }
         if (result === "granted") {
             nearbyWifiGranted.value = true;
             await loadCapabilities();
@@ -722,7 +765,9 @@ async function requestNearbyPermission() {
             ToastUtils.warning(t("tools.nearby.permission_failed"));
         }
     } finally {
-        requestingPermission.value = false;
+        if (!isUnmounted) {
+            requestingPermission.value = false;
+        }
     }
 }
 
@@ -730,7 +775,10 @@ async function startHotspot() {
     startingHotspot.value = true;
     try {
         const res = await window.api.post(apiPath("/locallink/hotspot/start"), {});
-        const data = res.data || {};
+        if (isUnmounted) {
+            return;
+        }
+        const data = asObject(res.data) || {};
         if (!data.ok) {
             ToastUtils.error(data.error || t("tools.nearby.hotspot_failed"));
             return;
@@ -739,24 +787,36 @@ async function startHotspot() {
         hotspotSsid.value = data.ssid;
         hotspotPassphrase.value = data.passphrase;
         await renderWifiQr();
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("tools.nearby.hotspot_started"));
     } catch (e) {
-        ToastUtils.error(e.response?.data?.error || t("tools.nearby.hotspot_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.error || t("tools.nearby.hotspot_failed"));
+        }
     } finally {
-        startingHotspot.value = false;
+        if (!isUnmounted) {
+            startingHotspot.value = false;
+        }
     }
 }
 
 async function stopHotspot() {
     try {
         await window.api.post(apiPath("/locallink/hotspot/stop"), {});
+        if (isUnmounted) {
+            return;
+        }
         hotspotActive.value = false;
         hotspotSsid.value = null;
         hotspotPassphrase.value = null;
         wifiQrDataUrl.value = null;
         ToastUtils.info(t("tools.nearby.hotspot_stopped"));
     } catch (e) {
-        ToastUtils.error(e.response?.data?.error || t("tools.nearby.hotspot_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.error || t("tools.nearby.hotspot_failed"));
+        }
     }
 }
 
@@ -770,16 +830,34 @@ async function renderWifiQr() {
         ssid: hotspotSsid.value,
         passphrase: hotspotPassphrase.value,
     });
-    wifiQrDataUrl.value = payload ? await QRCode.toDataURL(payload, { margin: 1, scale: 6 }) : null;
+    if (!payload) {
+        wifiQrDataUrl.value = null;
+        return;
+    }
+    try {
+        const dataUrl = await QRCode.toDataURL(payload, { margin: 1, scale: 6 });
+        if (isUnmounted) {
+            return;
+        }
+        wifiQrDataUrl.value = dataUrl;
+    } catch {
+        if (!isUnmounted) {
+            wifiQrDataUrl.value = null;
+        }
+    }
 }
 
 async function copyValue(value) {
     if (!value) return;
     try {
         await navigator.clipboard.writeText(value);
-        ToastUtils.success(t("common.copied"));
+        if (!isUnmounted) {
+            ToastUtils.success(t("common.copied"));
+        }
     } catch {
-        ToastUtils.error(t("common.failed_to_copy"));
+        if (!isUnmounted) {
+            ToastUtils.error(t("common.failed_to_copy"));
+        }
     }
 }
 
@@ -791,24 +869,49 @@ async function openScannerDialog() {
 }
 
 async function startScanner() {
+    const seq = ++scannerSeq;
     if (!cameraSupported) {
         scannerError.value = t("tools.nearby.camera_not_supported");
         return;
     }
     try {
         const stream = await startCameraStream();
+        if (isUnmounted || seq !== scannerSeq || !isScannerDialogOpen.value) {
+            stopStreamTracks(stream);
+            return;
+        }
         if (!stream.getVideoTracks().length) {
             scannerError.value = t("tools.nearby.camera_not_found");
-            stream.getTracks().forEach((track) => track.stop());
+            stopStreamTracks(stream);
             return;
+        }
+        if (scannerStream.value && scannerStream.value !== stream) {
+            stopStreamTracks(scannerStream.value);
         }
         scannerStream.value = stream;
         const video = scannerVideo.value;
         if (!(await attachStreamToVideo(stream, video))) {
+            if (scannerStream.value === stream) {
+                stopScanner();
+            } else {
+                stopStreamTracks(stream);
+            }
+            return;
+        }
+        if (isUnmounted || seq !== scannerSeq || !isScannerDialogOpen.value) {
+            if (scannerStream.value === stream) {
+                stopScanner();
+            } else {
+                stopStreamTracks(stream);
+            }
             return;
         }
         detectQrLoop();
     } catch (e) {
+        if (isUnmounted || seq !== scannerSeq) {
+            return;
+        }
+        stopScanner();
         scannerError.value = describeQrCameraError(e, {
             permissionDenied: t("tools.nearby.camera_denied"),
             notFound: t("tools.nearby.camera_not_found"),
@@ -859,6 +962,7 @@ function stopScanner() {
 }
 
 function closeScannerDialog() {
+    scannerSeq += 1;
     isScannerDialogOpen.value = false;
     stopScanner();
 }
@@ -882,7 +986,10 @@ async function joinNetwork(ssid, passphrase) {
             ssid,
             passphrase,
         });
-        const data = res.data || {};
+        if (isUnmounted) {
+            return;
+        }
+        const data = asObject(res.data) || {};
         if (!data.ok && data.status !== "requested") {
             ToastUtils.error(data.error || t("tools.nearby.join_failed"));
             return;
@@ -892,18 +999,33 @@ async function joinNetwork(ssid, passphrase) {
         startJoinPolling();
         await loadCapabilities();
     } catch (e) {
-        ToastUtils.error(e.response?.data?.error || t("tools.nearby.join_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.error || t("tools.nearby.join_failed"));
+        }
     } finally {
-        joining.value = false;
+        if (!isUnmounted) {
+            joining.value = false;
+        }
     }
 }
 
 function startJoinPolling() {
+    if (isUnmounted) {
+        return;
+    }
     stopJoinPolling();
     let attempts = 0;
     joinPoll = setInterval(async () => {
+        if (isUnmounted) {
+            stopJoinPolling();
+            return;
+        }
         attempts += 1;
         await loadCapabilities();
+        if (isUnmounted) {
+            stopJoinPolling();
+            return;
+        }
         if (joinConnected.value || attempts >= 10 || capabilities.value?.join_status === "idle") {
             stopJoinPolling();
         }
@@ -920,24 +1042,37 @@ function stopJoinPolling() {
 async function leaveNetwork() {
     try {
         await window.api.post(apiPath("/locallink/wifi/leave"), {});
+        if (isUnmounted) {
+            return;
+        }
         joinStatus.value = "idle";
         stopJoinPolling();
         await loadCapabilities();
-        ToastUtils.info(t("tools.nearby.left"));
+        if (!isUnmounted) {
+            ToastUtils.info(t("tools.nearby.left"));
+        }
     } catch (e) {
-        ToastUtils.error(e.response?.data?.error || t("tools.nearby.join_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.error || t("tools.nearby.join_failed"));
+        }
     }
 }
 
 async function loadP2pStatus() {
     try {
         const res = await window.api.get(apiPath("/locallink/p2p/status"));
-        p2pActive.value = Boolean(res.data?.active);
+        if (isUnmounted) {
+            return;
+        }
+        const data = asObject(res.data) || {};
+        p2pActive.value = Boolean(data.active);
         if (p2pActive.value && !p2pSsid.value) {
-            p2pSsid.value = res.data?.ssid || null;
+            p2pSsid.value = data.ssid || null;
         }
     } catch {
-        p2pActive.value = false;
+        if (!isUnmounted) {
+            p2pActive.value = false;
+        }
     }
 }
 
@@ -945,7 +1080,10 @@ async function startP2p() {
     startingP2p.value = true;
     try {
         const res = await window.api.post(apiPath("/locallink/p2p/start"), {});
-        const data = res.data || {};
+        if (isUnmounted) {
+            return;
+        }
+        const data = asObject(res.data) || {};
         if (!data.ok) {
             ToastUtils.error(data.error || t("tools.nearby.group_failed"));
             return;
@@ -957,40 +1095,70 @@ async function startP2p() {
             ssid: p2pSsid.value,
             passphrase: p2pPassphrase.value,
         });
-        p2pQrDataUrl.value = payload ? await QRCode.toDataURL(payload, { margin: 1, scale: 6 }) : null;
-        ToastUtils.success(t("tools.nearby.group_started"));
+        if (payload) {
+            try {
+                const dataUrl = await QRCode.toDataURL(payload, { margin: 1, scale: 6 });
+                if (isUnmounted) {
+                    return;
+                }
+                p2pQrDataUrl.value = dataUrl;
+            } catch {
+                if (!isUnmounted) {
+                    p2pQrDataUrl.value = null;
+                }
+            }
+        } else {
+            p2pQrDataUrl.value = null;
+        }
+        if (!isUnmounted) {
+            ToastUtils.success(t("tools.nearby.group_started"));
+        }
     } catch (e) {
-        ToastUtils.error(e.response?.data?.error || t("tools.nearby.group_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.error || t("tools.nearby.group_failed"));
+        }
     } finally {
-        startingP2p.value = false;
+        if (!isUnmounted) {
+            startingP2p.value = false;
+        }
     }
 }
 
 async function stopP2p() {
     try {
         await window.api.post(apiPath("/locallink/p2p/stop"), {});
+        if (isUnmounted) {
+            return;
+        }
         p2pActive.value = false;
         p2pSsid.value = null;
         p2pPassphrase.value = null;
         p2pQrDataUrl.value = null;
         ToastUtils.info(t("tools.nearby.group_stopped"));
     } catch (e) {
-        ToastUtils.error(e.response?.data?.error || t("tools.nearby.group_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.error || t("tools.nearby.group_failed"));
+        }
     }
 }
 
 async function loadAwareStatus() {
     try {
         const res = await window.api.get(apiPath("/locallink/aware/status"));
-        const data = res.data || {};
+        if (isUnmounted) {
+            return;
+        }
+        const data = asObject(res.data) || {};
         awareStatus.value = {
             role: data.role || "off",
             session: Boolean(data.session),
-            peers: data.peers || 0,
-            links: data.links || 0,
+            peers: finiteCount(data.peers),
+            links: finiteCount(data.links),
         };
     } catch {
-        awareStatus.value = { role: "off", session: false, peers: 0, links: 0 };
+        if (!isUnmounted) {
+            awareStatus.value = { role: "off", session: false, peers: 0, links: 0 };
+        }
     }
 }
 
@@ -1000,7 +1168,10 @@ async function startAware() {
         const res = await window.api.post(apiPath("/locallink/aware/start"), {
             mode: awareMode.value,
         });
-        const data = res.data || {};
+        if (isUnmounted) {
+            return;
+        }
+        const data = asObject(res.data) || {};
         if (!data.ok) {
             ToastUtils.error(data.error || t("tools.nearby.aware_failed"));
             return;
@@ -1010,20 +1181,29 @@ async function startAware() {
         ToastUtils.success(t("tools.nearby.aware_started"));
         startAwarePolling();
     } catch (e) {
-        ToastUtils.error(e.response?.data?.error || t("tools.nearby.aware_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.error || t("tools.nearby.aware_failed"));
+        }
     } finally {
-        startingAware.value = false;
+        if (!isUnmounted) {
+            startingAware.value = false;
+        }
     }
 }
 
 async function stopAware() {
     try {
         await window.api.post(apiPath("/locallink/aware/stop"), {});
+        if (isUnmounted) {
+            return;
+        }
         awareStatus.value = { role: "off", session: false, peers: 0, links: 0 };
         stopAwarePolling();
         ToastUtils.info(t("tools.nearby.aware_stopped"));
     } catch (e) {
-        ToastUtils.error(e.response?.data?.error || t("tools.nearby.aware_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.error || t("tools.nearby.aware_failed"));
+        }
     }
 }
 
@@ -1032,9 +1212,12 @@ let _nearbyResume = { last: null };
 let _nearbyVisibilityHandler = null;
 
 function startAwarePolling() {
+    if (isUnmounted) {
+        return;
+    }
     stopAwarePolling();
     awarePoll = setInterval(() => {
-        if (documentIsHidden()) {
+        if (isUnmounted || documentIsHidden()) {
             return;
         }
         loadAwareStatus();
@@ -1051,10 +1234,13 @@ function stopAwarePolling() {
 async function loadNfcStatus() {
     try {
         const res = await window.api.get(apiPath("/locallink/nfc/status"));
-        const data = res.data || {};
+        if (isUnmounted) {
+            return;
+        }
+        const data = asObject(res.data) || {};
         nfcSharing.value = Boolean(data.sharing);
         nfcReading.value = Boolean(data.reading);
-        if (data.last_payload) {
+        if (typeof data.last_payload === "string" && data.last_payload) {
             nfcLastPayload.value = data.last_payload;
         }
     } catch {
@@ -1067,7 +1253,10 @@ async function startNfcShare() {
         const res = await window.api.post(apiPath("/locallink/nfc/share"), {
             payload: nfcSharePayload.value,
         });
-        const data = res.data || {};
+        if (isUnmounted) {
+            return;
+        }
+        const data = asObject(res.data) || {};
         if (!data.ok) {
             ToastUtils.error(data.error || t("tools.nearby.nfc_failed"));
             return;
@@ -1075,23 +1264,33 @@ async function startNfcShare() {
         nfcSharing.value = true;
         ToastUtils.info(t("tools.nearby.nfc_sharing_note"));
     } catch (e) {
-        ToastUtils.error(e.response?.data?.error || t("tools.nearby.nfc_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.error || t("tools.nearby.nfc_failed"));
+        }
     }
 }
 
 async function stopNfcShare() {
     try {
         await window.api.post(apiPath("/locallink/nfc/share"), { payload: null });
+        if (isUnmounted) {
+            return;
+        }
         nfcSharing.value = false;
     } catch (e) {
-        ToastUtils.error(e.response?.data?.error || t("tools.nearby.nfc_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.error || t("tools.nearby.nfc_failed"));
+        }
     }
 }
 
 async function startNfcRead() {
     try {
         const res = await window.api.post(apiPath("/locallink/nfc/read/start"), {});
-        const data = res.data || {};
+        if (isUnmounted) {
+            return;
+        }
+        const data = asObject(res.data) || {};
         if (!data.ok) {
             ToastUtils.error(data.error || t("tools.nearby.nfc_failed"));
             return;
@@ -1100,24 +1299,34 @@ async function startNfcRead() {
         nfcLastPayload.value = null;
         startNfcPolling();
     } catch (e) {
-        ToastUtils.error(e.response?.data?.error || t("tools.nearby.nfc_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.error || t("tools.nearby.nfc_failed"));
+        }
     }
 }
 
 async function stopNfcRead() {
     try {
         await window.api.post(apiPath("/locallink/nfc/read/stop"), {});
+        if (isUnmounted) {
+            return;
+        }
         nfcReading.value = false;
         stopNfcPolling();
     } catch (e) {
-        ToastUtils.error(e.response?.data?.error || t("tools.nearby.nfc_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.error || t("tools.nearby.nfc_failed"));
+        }
     }
 }
 
 function startNfcPolling() {
+    if (isUnmounted) {
+        return;
+    }
     stopNfcPolling();
     nfcPoll = setInterval(() => {
-        if (documentIsHidden()) {
+        if (isUnmounted || documentIsHidden()) {
             return;
         }
         loadNfcStatus();
@@ -1139,7 +1348,11 @@ function joinFromNfc() {
 }
 
 onMounted(async () => {
+    isUnmounted = false;
     permListener = (event) => {
+        if (isUnmounted) {
+            return;
+        }
         if (event?.detail?.group === "nearby_wifi") {
             nearbyWifiGranted.value = Boolean(event.detail.granted);
             loadCapabilities();
@@ -1149,6 +1362,9 @@ onMounted(async () => {
     _nearbyVis = { hidden: documentIsHidden() };
     _nearbyResume = { last: null };
     _nearbyVisibilityHandler = () => {
+        if (isUnmounted) {
+            return;
+        }
         const edge = noteVisibilityEdge(_nearbyVis, documentIsHidden());
         if (!edge.changed || !edge.becameVisible) {
             return;
@@ -1167,10 +1383,17 @@ onMounted(async () => {
         document.addEventListener("visibilitychange", _nearbyVisibilityHandler);
     }
     await refreshAll();
+    if (isUnmounted) {
+        return;
+    }
     await Promise.all([loadP2pStatus(), loadAwareStatus(), loadNfcStatus()]);
 });
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    nearbyLoadSeq += 1;
+    capabilitiesLoadSeq += 1;
+    scannerSeq += 1;
     isScannerDialogOpen.value = false;
     stopScanner();
     stopJoinPolling();
@@ -1209,5 +1432,14 @@ defineExpose({
     nfcLastPayload,
     nfcPayloadJoinable,
     joinFromNfc,
+    startNfcRead,
+    loadAwareStatus,
+    openScannerDialog,
+    closeScannerDialog,
+    joinNetwork,
+    capabilities,
+    loadNfcStatus,
+    loadCapabilities,
+    refreshAll,
 });
 </script>

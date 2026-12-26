@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProfileIconPage from "@/components/profile/ProfileIconPage.vue";
+import { loadMdiCatalog } from "@/js/mdiIconNames.js";
 
 vi.mock("@/js/ToastUtils", () => ({
     default: {
@@ -67,6 +68,7 @@ describe("ProfileIconPage", () => {
 
     it("loads the profile icon form and saves exact icon changes", async () => {
         const wrapper = mountPage();
+        await loadMdiCatalog();
         await flushPromises();
 
         expect(window.api.get).toHaveBeenCalledWith("/api/v1/config");

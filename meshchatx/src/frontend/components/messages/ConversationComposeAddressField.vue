@@ -10,7 +10,7 @@
                 v-model="composeAddress"
                 :readonly="isTranslatingMessage"
                 type="text"
-                class="w-full bg-sem-surface border border-sem-border text-sem-fg text-sm rounded-xl focus:ring-2 focus:ring-sem-focus/30 focus:border-sem-focus pl-10 pr-4 py-2.5 transition-colors placeholder:text-sem-fg-muted dark:placeholder:text-sem-fg-muted"
+                class="w-full bg-sem-surface border border-sem-border text-sem-fg text-sm rounded-xl focus:ring-2 focus:ring-sem-focus/30 focus:border-sem-focus pl-10 pr-4 py-2.5 transition-colors placeholder:text-sem-fg-muted"
                 :placeholder="$t('messages.compose_address_placeholder')"
                 @keydown.enter.exact.prevent="onComposeEnterPressed"
                 @keydown.up.prevent="handleComposeInputUp"

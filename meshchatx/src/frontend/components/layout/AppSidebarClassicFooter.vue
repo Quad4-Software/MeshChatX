@@ -4,11 +4,11 @@
     <div v-if="config">
         <div class="bg-sem-surface border-t border-sem-border">
             <div
-                class="flex text-sem-fg cursor-pointer"
+                class="flex items-center gap-2 text-sem-fg cursor-pointer"
                 :class="isCollapsed ? 'justify-center p-2' : 'p-3'"
                 @click="isShowingMyIdentitySection = !isShowingMyIdentitySection"
             >
-                <div :class="isCollapsed ? 'shrink-0' : 'my-auto mr-2 shrink-0'">
+                <div class="shrink-0">
                     <RouterLink :to="{ name: 'profile.icon' }" @click.stop>
                         <LxmfUserIcon
                             :icon-name="config.lxmf_user_icon_name"
@@ -18,7 +18,7 @@
                         />
                     </RouterLink>
                 </div>
-                <div v-if="!isCollapsed" class="my-auto min-w-0 flex-1 text-sem-fg truncate" :title="identityLabel">
+                <div v-if="!isCollapsed" class="min-w-0 flex-1 text-sem-fg truncate" :title="identityLabel">
                     {{ identityLabel }}
                 </div>
             </div>
@@ -38,17 +38,17 @@
                         @blur="emit('save-identity')"
                     />
                 </div>
-                <div class="p-2 dark:border-sem-border overflow-hidden text-xs">
+                <div class="p-2 overflow-hidden text-xs">
                     <div>{{ $t("app.identity_hash") }}</div>
                     <div
-                        class="text-[10px] text-sem-fg-muted truncate font-mono cursor-pointer"
+                        class="min-w-0 text-[10px] text-sem-fg-muted truncate font-mono cursor-pointer"
                         :title="config.identity_hash"
                         @click="emit('copy-value', config.identity_hash, $t('app.identity_hash'))"
                     >
                         {{ config.identity_hash }}
                     </div>
                 </div>
-                <div class="p-2 dark:border-sem-border overflow-hidden text-xs">
+                <div class="p-2 overflow-hidden text-xs">
                     <div>{{ $t("app.lxmf_address") }}</div>
                     <div class="flex min-w-0 items-center gap-1">
                         <div
@@ -60,7 +60,7 @@
                         </div>
                         <button
                             type="button"
-                            class="shrink-0 rounded-lg p-1 text-sem-fg-muted hover:text-sem-info dark:hover:text-sem-info transition-colors"
+                            class="shrink-0 rounded-lg p-1 text-sem-fg-muted hover:text-sem-info transition-colors"
                             :title="$t('app.show_qr')"
                             @click.stop="emit('open-lxmf-qr')"
                         >
@@ -71,9 +71,9 @@
             </div>
         </div>
 
-        <div class="bg-sem-surface border-t border-sem-border dark:bg-sem-surface">
+        <div class="bg-sem-surface border-t border-sem-border">
             <div
-                class="flex text-sem-fg cursor-pointer dark:text-white"
+                class="flex items-center gap-2 text-sem-fg cursor-pointer"
                 :class="isCollapsed ? 'justify-center p-2' : 'p-3'"
                 data-testid="sidebar-announce-header"
                 @click="isShowingAnnounceSection = !isShowingAnnounceSection"
@@ -81,20 +81,19 @@
                 <button
                     type="button"
                     class="flex shrink-0 items-center justify-center rounded-md border-0 bg-transparent p-0 text-inherit cursor-pointer"
-                    :class="isCollapsed ? '' : 'my-auto mr-2'"
                     :title="$t('app.announce_now')"
                     data-testid="sidebar-announce-radio"
                     @click.stop="emit('send-announce')"
                 >
                     <MaterialDesignIcon icon-name="radio" class="size-6" />
                 </button>
-                <div v-if="!isCollapsed" class="my-auto truncate">
+                <div v-if="!isCollapsed" class="min-w-0 flex-1 truncate">
                     {{ $t("app.announce") }}
                 </div>
                 <div v-if="!isCollapsed" class="ml-auto shrink-0">
                     <button
                         type="button"
-                        class="my-auto inline-flex items-center gap-x-1 rounded-md bg-gray-500 px-2 py-1 text-sm font-semibold text-white shadow-xs hover:bg-gray-400 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-500 bg-sem-surface dark:text-white hover:bg-sem-surface-muted dark:focus-visible:outline-zinc-500"
+                        class="inline-flex items-center gap-x-1 rounded-md border border-sem-border bg-sem-surface-muted px-2 py-1 text-sm font-semibold text-sem-fg shadow-xs hover:bg-sem-surface-raised focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sem-focus"
                         @click.stop="emit('send-announce')"
                     >
                         {{ $t("app.announce_now") }}
@@ -103,12 +102,12 @@
             </div>
             <div
                 v-if="isShowingAnnounceSection && !isCollapsed"
-                class="divide-y divide-gray-200 text-sem-fg border-t border-sem-border dark:divide-zinc-800 text-sem-fg dark:border-sem-border"
+                class="divide-y divide-sem-border text-sem-fg border-t border-sem-border"
             >
-                <div class="p-2 dark:border-sem-border">
+                <div class="p-2">
                     <select
                         :value="config.auto_announce_interval_seconds"
-                        class="bg-sem-surface-muted border border-sem-border text-sem-fg text-sm rounded-lg focus:ring-sem-accent focus:border-sem-accent block w-full p-2.5 bg-sem-surface dark:border-sem-border text-sem-fg dark:focus:ring-sem-info dark:focus:border-sem-info"
+                        class="bg-sem-surface-muted border border-sem-border text-sem-fg text-sm rounded-lg focus:ring-sem-accent focus:border-sem-accent block w-full p-2.5 dark:focus:ring-sem-info dark:focus:border-sem-info"
                         @change="emit('announce-interval-change', Number($event.target.value))"
                     >
                         <option :value="0">{{ $t("app.disabled") }}</option>
@@ -120,10 +119,7 @@
                         <option :value="43200">{{ $t("app.announce_interval_12h") }}</option>
                         <option :value="86400">{{ $t("app.announce_interval_24h") }}</option>
                     </select>
-                    <div
-                        class="text-[10px] leading-snug text-sem-fg text-sem-fg mt-1"
-                        data-testid="sidebar-last-announced"
-                    >
+                    <div class="text-[10px] leading-snug text-sem-fg-muted mt-1" data-testid="sidebar-last-announced">
                         <span v-if="config.last_announced_at">
                             {{ $t("app.last_announced", { time: lastAnnouncedLabel }) }}
                         </span>

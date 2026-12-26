@@ -239,8 +239,13 @@ class DownloadUtils {
             DownloadUtils._androidSaveBase64(safeName, fileBytesBase64, options?.downloadId);
             return { filename: safeName };
         }
+        let byteCharacters;
+        try {
+            byteCharacters = atob(fileBytesBase64);
+        } catch {
+            throw new Error("invalid_base64");
+        }
         if (isDesktopSaveBridge()) {
-            const byteCharacters = atob(fileBytesBase64);
             const byteNumbers = new Array(byteCharacters.length);
             for (let i = 0; i < byteCharacters.length; i++) {
                 byteNumbers[i] = byteCharacters.charCodeAt(i);
@@ -248,7 +253,6 @@ class DownloadUtils {
             const blob = new Blob([new Uint8Array(byteNumbers)]);
             return DownloadUtils._desktopSaveBlob(safeName, blob);
         }
-        const byteCharacters = atob(fileBytesBase64);
         const byteNumbers = new Array(byteCharacters.length);
         for (let i = 0; i < byteCharacters.length; i++) {
             byteNumbers[i] = byteCharacters.charCodeAt(i);

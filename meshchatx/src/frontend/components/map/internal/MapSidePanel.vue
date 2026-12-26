@@ -11,7 +11,7 @@
                 :class="
                     activeTab === tab.id
                         ? 'text-sem-accent border-b-2 border-sem-accent'
-                        : 'text-sem-fg-muted hover:text-sem-fg hover:text-sem-fg'
+                        : 'text-sem-fg-muted hover:text-sem-fg'
                 "
                 @click="activeTab = tab.id"
             >

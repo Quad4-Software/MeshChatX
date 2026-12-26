@@ -136,7 +136,7 @@
                 <div class="flex gap-3 mt-8">
                     <button
                         type="button"
-                        class="flex-1 px-6 py-3 rounded-2xl bg-sem-surface-muted text-sem-fg-muted font-bold hover:bg-sem-surface-muted hover:bg-sem-surface-muted transition-all active:scale-95"
+                        class="flex-1 px-6 py-3 rounded-2xl bg-sem-surface-muted text-sem-fg-muted font-bold hover:bg-sem-surface-raised transition-all active:scale-95"
                         @click="$emit('update:isContactModalOpen', false)"
                     >
                         {{ $t("common.cancel") }}

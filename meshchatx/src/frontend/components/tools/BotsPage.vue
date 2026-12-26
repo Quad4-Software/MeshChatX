@@ -250,18 +250,19 @@
                                             <span class="font-mono break-all"
                                                 >{{ $t("bots.rrc_hub") }}: {{ bot.rrc.hub }}</span
                                             >
-                                            <span v-if="bot.rrc.rooms && bot.rrc.rooms.length">
+                                            <span v-if="rrcRoomsFor(bot).length">
                                                 &middot;
-                                                {{ bot.rrc.rooms.map((r) => "#" + r).join(", ") }}</span
+                                                {{
+                                                    rrcRoomsFor(bot)
+                                                        .map((r) => "#" + r)
+                                                        .join(", ")
+                                                }}</span
                                             >
                                         </div>
-                                        <div
-                                            v-if="bot.custom && bot.custom.commands && bot.custom.commands.length"
-                                            class="text-[11px] text-sem-fg-muted"
-                                        >
+                                        <div v-if="customCommandCount(bot)" class="text-[11px] text-sem-fg-muted">
                                             {{
                                                 $t("bots.custom_command_count", {
-                                                    count: bot.custom.commands.length,
+                                                    count: customCommandCount(bot),
                                                 })
                                             }}
                                         </div>
@@ -674,6 +675,9 @@ const loading = ref(true);
 let refreshInterval = null;
 const relativeTimerTick = ref(0);
 let relativeTimerInterval = null;
+let isUnmounted = false;
+let statusLoadSeq = 0;
+let processLogSeq = 0;
 const editingBotId = ref(null);
 const editingNameDraft = ref("");
 const processLogModalBot = ref(null);
@@ -702,6 +706,23 @@ const processLogDisplayText = computed(() => {
 });
 
 function onWebsocketReconnected() {
+    if (isUnmounted) {
+        return;
+    }
+    void getStatus();
+}
+
+function onIdentitySwitched() {
+    statusLoadSeq += 1;
+    processLogSeq += 1;
+    bots.value = [];
+    templates.value = [];
+    cancelEditName();
+    closeProcessLog();
+    closeIconEditor();
+    closeCustomEditor();
+    closeRrcEditor();
+    closeLxmfConfig();
     void getStatus();
 }
 
@@ -712,6 +733,9 @@ function startStatusPollInterval() {
     }
     const pollMs = networkStore.liveTransportReady ? 30000 : 5000;
     refreshInterval = setInterval(() => {
+        if (isUnmounted) {
+            return;
+        }
         if (typeof document !== "undefined" && document.hidden) {
             return;
         }
@@ -720,12 +744,23 @@ function startStatusPollInterval() {
 }
 
 async function getStatus() {
+    const seq = ++statusLoadSeq;
     try {
         const response = await window.api.get(apiPath("/bots/status"));
-        bots.value = response.data.status.bots || [];
-        templates.value = response.data.templates;
+        if (isUnmounted || seq !== statusLoadSeq) {
+            return;
+        }
+        const payload = response?.data && typeof response.data === "object" ? response.data : {};
+        const status = payload.status && typeof payload.status === "object" ? payload.status : {};
+        bots.value = Array.isArray(status.bots) ? status.bots.filter((bot) => bot && typeof bot === "object") : [];
+        templates.value = Array.isArray(payload.templates)
+            ? payload.templates.filter((item) => item && typeof item === "object")
+            : [];
         loading.value = false;
     } catch (e) {
+        if (isUnmounted || seq !== statusLoadSeq) {
+            return;
+        }
         console.error("[BotsPage] getStatus failed", e?.response?.data || e?.message || e);
         loading.value = false;
         ToastUtils.error(t("app.sync_error_generic"));
@@ -742,11 +777,16 @@ function openSetup(template) {
 async function stopBot(botId) {
     try {
         await window.api.post(apiPath("/bots/stop"), { bot_id: botId });
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("bots.bot_stopped"));
         getStatus();
     } catch (e) {
         console.error(e);
-        ToastUtils.error(t("bots.failed_to_stop"));
+        if (!isUnmounted) {
+            ToastUtils.error(t("bots.failed_to_stop"));
+        }
     }
 }
 
@@ -761,22 +801,32 @@ async function startExisting(bot) {
             payload.rrc = bot.rrc;
         }
         await window.api.post(apiPath("/bots/start"), payload);
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("bots.bot_started"));
         getStatus();
     } catch (e) {
         console.error(e);
-        ToastUtils.error(e.response?.data?.message || t("bots.failed_to_start"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.message || t("bots.failed_to_start"));
+        }
     }
 }
 
 async function restartExisting(bot) {
     try {
         await window.api.post(apiPath("/bots/restart"), { bot_id: bot.id });
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("bots.bot_started"));
         getStatus();
     } catch (e) {
         console.error(e);
-        ToastUtils.error(e.response?.data?.message || t("bots.failed_to_start"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.message || t("bots.failed_to_start"));
+        }
     }
 }
 
@@ -784,6 +834,9 @@ async function deleteBot(botId) {
     if (!(await DialogUtils.confirm(t("common.delete_confirm")))) return;
     try {
         await window.api.post(apiPath("/bots/delete"), { bot_id: botId });
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("bots.bot_deleted"));
         if (editingBotId.value === botId) {
             cancelEditName();
@@ -791,16 +844,23 @@ async function deleteBot(botId) {
         getStatus();
     } catch (e) {
         console.error(e);
-        ToastUtils.error(t("bots.failed_to_delete"));
+        if (!isUnmounted) {
+            ToastUtils.error(t("bots.failed_to_delete"));
+        }
     }
 }
 
 async function exportIdentity(botId) {
     try {
         const response = await botsApi.exportBots({ bot_id: botId }, { responseType: "arraybuffer" });
+        if (isUnmounted) {
+            return;
+        }
         await DownloadUtils.downloadFromApiResponse(response, `bot_${botId}_identity`);
     } catch (e) {
-        ToastUtils.error(e.response?.data?.message || t("bots.export_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.message || t("bots.export_failed"));
+        }
     }
 }
 
@@ -828,23 +888,33 @@ async function saveBotName(bot) {
             bot_id: bot.id,
             name,
         });
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("bots.bot_renamed"));
         cancelEditName();
         getStatus();
     } catch (e) {
         console.error(e);
-        ToastUtils.error(e.response?.data?.message || t("bots.rename_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.message || t("bots.rename_failed"));
+        }
     }
 }
 
 async function forceAnnounce(bot) {
     try {
         await window.api.post(apiPath("/bots/announce"), { bot_id: bot.id });
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("bots.announce_triggered"));
         getStatus();
     } catch (e) {
         console.error(e);
-        ToastUtils.error(e.response?.data?.message || t("bots.announce_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.message || t("bots.announce_failed"));
+        }
     }
 }
 
@@ -854,6 +924,7 @@ function botLastError(bot) {
 }
 
 function closeProcessLog() {
+    processLogSeq += 1;
     processLogModalBot.value = null;
     processLogText.value = "";
     processLogTruncated.value = false;
@@ -861,6 +932,7 @@ function closeProcessLog() {
 }
 
 async function openProcessLog(bot) {
+    const seq = ++processLogSeq;
     processLogModalBot.value = bot;
     processLogText.value = "";
     processLogTruncated.value = false;
@@ -869,25 +941,49 @@ async function openProcessLog(bot) {
         const response = await botsApi.getSubprocessLog({
             params: { bot_id: bot.id },
         });
-        processLogText.value =
-            response.data.log === null || response.data.log === undefined ? "" : String(response.data.log);
-        processLogTruncated.value = Boolean(response.data.truncated);
+        if (isUnmounted || seq !== processLogSeq || processLogModalBot.value?.id !== bot.id) {
+            return;
+        }
+        const payload = response?.data && typeof response.data === "object" ? response.data : {};
+        processLogText.value = payload.log === null || payload.log === undefined ? "" : String(payload.log);
+        processLogTruncated.value = Boolean(payload.truncated);
     } catch (e) {
         console.error(e);
+        if (isUnmounted || seq !== processLogSeq) {
+            return;
+        }
         ToastUtils.error(e.response?.data?.message || t("bots.process_log_failed"));
         closeProcessLog();
     } finally {
-        processLogLoading.value = false;
+        if (!isUnmounted && seq === processLogSeq) {
+            processLogLoading.value = false;
+        }
     }
 }
 
-function copyProcessLog() {
+async function copyProcessLog() {
     const trimmed = (processLogText.value || "").trim();
     if (!trimmed) {
         return;
     }
-    navigator.clipboard.writeText(processLogText.value);
-    ToastUtils.success(t("bots.process_log_copied"));
+    try {
+        await navigator.clipboard.writeText(processLogText.value);
+        if (!isUnmounted) {
+            ToastUtils.success(t("bots.process_log_copied"));
+        }
+    } catch {
+        if (!isUnmounted) {
+            ToastUtils.error(t("common.failed_to_copy"));
+        }
+    }
+}
+
+function rrcRoomsFor(bot) {
+    return Array.isArray(bot?.rrc?.rooms) ? bot.rrc.rooms : [];
+}
+
+function customCommandCount(bot) {
+    return Array.isArray(bot?.custom?.commands) ? bot.custom.commands.length : 0;
 }
 
 function displayIconFor(bot) {
@@ -898,7 +994,7 @@ function displayIconFor(bot) {
         return null;
     }
     const templateId = bot.template_id || bot.template;
-    const template = (templates.value || []).find((item) => item.id === templateId);
+    const template = (Array.isArray(templates.value) ? templates.value : []).find((item) => item.id === templateId);
     const spec = template && template.default_icon;
     return spec && spec.icon_name ? spec : null;
 }
@@ -922,13 +1018,21 @@ function openChatWithBot(bot) {
     resolveRouter()?.push?.({ name: routeName, params: { destinationHash: h } });
 }
 
-function copyLxmfAddress(bot) {
+async function copyLxmfAddress(bot) {
     const h = lxmfAddressFor(bot);
     if (!h) {
         return;
     }
-    navigator.clipboard.writeText(h);
-    ToastUtils.success(t("translator.copied_to_clipboard"));
+    try {
+        await navigator.clipboard.writeText(h);
+        if (!isUnmounted) {
+            ToastUtils.success(t("translator.copied_to_clipboard"));
+        }
+    } catch {
+        if (!isUnmounted) {
+            ToastUtils.error(t("common.failed_to_copy"));
+        }
+    }
 }
 
 function formatRelativeSince(iso) {
@@ -1008,6 +1112,9 @@ async function saveLxmfConfig() {
             bot_id: lxmfConfigModalBot.value.id,
             lxmf_config: patch,
         });
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("bots.lxmf_config_saved"));
         if (lxmfConfigModalBot.value.running) {
             ToastUtils.info(t("bots.lxmf_config_restart_hint"));
@@ -1016,9 +1123,13 @@ async function saveLxmfConfig() {
         getStatus();
     } catch (e) {
         console.error(e);
-        ToastUtils.error(e.response?.data?.message || t("bots.lxmf_config_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.message || t("bots.lxmf_config_failed"));
+        }
     } finally {
-        lxmfConfigSaving.value = false;
+        if (!isUnmounted) {
+            lxmfConfigSaving.value = false;
+        }
     }
 }
 
@@ -1043,6 +1154,9 @@ async function saveIcon() {
             bot_id: iconModalBot.value.id,
             icon: iconDraft.value,
         });
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("bots.icon_saved"));
         if (iconModalBot.value.running) {
             ToastUtils.info(t("bots.restart_hint_generic"));
@@ -1051,9 +1165,13 @@ async function saveIcon() {
         getStatus();
     } catch (e) {
         console.error(e);
-        ToastUtils.error(e.response?.data?.message || t("bots.icon_save_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.message || t("bots.icon_save_failed"));
+        }
     } finally {
-        iconSaving.value = false;
+        if (!isUnmounted) {
+            iconSaving.value = false;
+        }
     }
 }
 
@@ -1083,6 +1201,9 @@ async function saveCustom() {
             bot_id: customModalBot.value.id,
             custom: payload,
         });
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("bots.custom_saved"));
         if (customModalBot.value.running) {
             ToastUtils.info(t("bots.restart_hint_generic"));
@@ -1091,9 +1212,13 @@ async function saveCustom() {
         getStatus();
     } catch (e) {
         console.error(e);
-        ToastUtils.error(e.response?.data?.message || t("bots.custom_save_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.message || t("bots.custom_save_failed"));
+        }
     } finally {
-        customSaving.value = false;
+        if (!isUnmounted) {
+            customSaving.value = false;
+        }
     }
 }
 
@@ -1123,6 +1248,9 @@ async function saveRrc() {
             bot_id: rrcModalBot.value.id,
             rrc: payload,
         });
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("bots.rrc_saved"));
         if (rrcModalBot.value.running) {
             ToastUtils.info(t("bots.restart_hint_generic"));
@@ -1131,14 +1259,19 @@ async function saveRrc() {
         getStatus();
     } catch (e) {
         console.error(e);
-        ToastUtils.error(e.response?.data?.message || t("bots.rrc_save_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.message || t("bots.rrc_save_failed"));
+        }
     } finally {
-        rrcSaving.value = false;
+        if (!isUnmounted) {
+            rrcSaving.value = false;
+        }
     }
 }
 
 function formatUptime(seconds) {
-    let s = Math.max(0, Number(seconds) || 0);
+    const raw = Number(seconds);
+    let s = Number.isFinite(raw) ? Math.max(0, raw) : 0;
     const d = Math.floor(s / 86400);
     s -= d * 86400;
     const h = Math.floor(s / 3600);
@@ -1160,15 +1293,23 @@ function formatUptime(seconds) {
 watch(
     () => networkStore.liveTransportReady,
     () => {
+        if (isUnmounted) {
+            return;
+        }
         startStatusPollInterval();
     }
 );
 
 onMounted(() => {
+    isUnmounted = false;
     getStatus();
     startStatusPollInterval();
     GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     relativeTimerInterval = setInterval(() => {
+        if (isUnmounted) {
+            return;
+        }
         if (typeof document !== "undefined" && document.hidden) {
             return;
         }
@@ -1177,13 +1318,19 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    statusLoadSeq += 1;
+    processLogSeq += 1;
     if (refreshInterval) {
         clearInterval(refreshInterval);
+        refreshInterval = null;
     }
     if (relativeTimerInterval) {
         clearInterval(relativeTimerInterval);
+        relativeTimerInterval = null;
     }
     GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
+    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
 });
 
 defineExpose({
@@ -1194,6 +1341,13 @@ defineExpose({
     lxmfConfigModalBot,
     lxmfConfigDraft,
     saveLxmfConfig,
+    getStatus,
+    openProcessLog,
+    copyProcessLog,
+    copyLxmfAddress,
+    formatUptime,
+    processLogText,
+    processLogModalBot,
 });
 </script>
 

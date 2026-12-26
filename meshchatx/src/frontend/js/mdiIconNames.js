@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: 0BSD AND MIT
 
-import * as mdi from "@mdi/js";
+import { MDI_SHELL_PATHS } from "./mdiShellIcons.js";
 
 export const DEFAULT_RRC_HUB_ICON = "forum-outline";
 
@@ -17,6 +17,66 @@ const MATERIAL_SYMBOL_ALIASES = {
 };
 
 let cachedIconNames = null;
+let catalog = null;
+let catalogPromise = null;
+const catalogListeners = new Set();
+
+function pathTable() {
+    return catalog || MDI_SHELL_PATHS;
+}
+
+function iconNamesFromModule(mdi) {
+    return Object.keys(mdi).map((mdiIcon) =>
+        mdiIcon
+            .replace(/^mdi/, "")
+            .replace(/([a-z])([A-Z])/g, "$1-$2")
+            .toLowerCase()
+    );
+}
+
+function notifyCatalogListeners() {
+    for (const listener of catalogListeners) {
+        listener();
+    }
+}
+
+function requestCatalogLoad() {
+    if (catalog || catalogPromise) {
+        return;
+    }
+    void loadMdiCatalog().catch(() => {});
+}
+
+export function isMdiCatalogLoaded() {
+    return catalog != null;
+}
+
+export function subscribeMdiCatalog(listener) {
+    catalogListeners.add(listener);
+    return () => {
+        catalogListeners.delete(listener);
+    };
+}
+
+export async function loadMdiCatalog() {
+    if (catalog) {
+        return catalog;
+    }
+    if (!catalogPromise) {
+        catalogPromise = import("@mdi/js")
+            .then((mdi) => {
+                catalog = mdi;
+                cachedIconNames = iconNamesFromModule(mdi);
+                notifyCatalogListeners();
+                return catalog;
+            })
+            .catch((error) => {
+                catalogPromise = null;
+                throw error;
+            });
+    }
+    return catalogPromise;
+}
 
 function isKebabCaseIconName(name) {
     if (!name || name.length > 64) {
@@ -38,16 +98,21 @@ function isKebabCaseIconName(name) {
     return true;
 }
 
+function shellHasKebabName(name) {
+    const key = kebabToMdiKey(name);
+    const aliasKey = MDI_KEY_ALIASES[key] || key;
+    return Boolean(MDI_SHELL_PATHS[aliasKey]);
+}
+
 export function buildMdiIconNames() {
     if (cachedIconNames) {
         return cachedIconNames;
     }
-    cachedIconNames = Object.keys(mdi).map((mdiIcon) =>
-        mdiIcon
-            .replace(/^mdi/, "")
-            .replace(/([a-z])([A-Z])/g, "$1-$2")
-            .toLowerCase()
-    );
+    if (!catalog) {
+        requestCatalogLoad();
+        return iconNamesFromModule(MDI_SHELL_PATHS);
+    }
+    cachedIconNames = iconNamesFromModule(catalog);
     return cachedIconNames;
 }
 
@@ -59,7 +124,14 @@ export function isValidMdiIconName(name) {
     if (!isKebabCaseIconName(trimmed)) {
         return false;
     }
-    return buildMdiIconNames().includes(trimmed);
+    if (catalog) {
+        return buildMdiIconNames().includes(trimmed);
+    }
+    if (shellHasKebabName(trimmed)) {
+        return true;
+    }
+    requestCatalogLoad();
+    return false;
 }
 
 export function normalizeMdiIconName(name) {
@@ -67,7 +139,13 @@ export function normalizeMdiIconName(name) {
         return null;
     }
     const trimmed = String(name).trim().toLowerCase();
-    return isValidMdiIconName(trimmed) ? trimmed : null;
+    if (!isKebabCaseIconName(trimmed)) {
+        return null;
+    }
+    if (catalog) {
+        return isValidMdiIconName(trimmed) ? trimmed : null;
+    }
+    return trimmed;
 }
 
 function splitIconParts(name) {
@@ -108,24 +186,44 @@ export function resolveMdiKebabIconName(iconName) {
     return null;
 }
 
+function lookupIconPath(key) {
+    const paths = pathTable();
+    return paths[key] || "";
+}
+
 export function resolveMdiIconKey(iconName) {
     if (!iconName) {
         return "mdiAccountOutline";
     }
     if (iconName.startsWith("mdi") && /[A-Z]/.test(iconName)) {
         const aliasKey = MDI_KEY_ALIASES[iconName] || iconName;
-        return mdi[aliasKey] ? aliasKey : "mdiAccountOutline";
+        if (lookupIconPath(aliasKey)) {
+            return aliasKey;
+        }
+        if (!catalog) {
+            requestCatalogLoad();
+            return aliasKey;
+        }
+        return "mdiAccountOutline";
     }
     const resolvedKebab = resolveMdiKebabIconName(iconName);
     const lookupName = resolvedKebab || normalizeIconNameForLookup(iconName);
     const mdiKey = kebabToMdiKey(lookupName);
     const aliasKey = MDI_KEY_ALIASES[mdiKey] || mdiKey;
-    return mdi[aliasKey] ? aliasKey : "mdiAccountOutline";
+    if (lookupIconPath(aliasKey)) {
+        return aliasKey;
+    }
+    if (!catalog) {
+        requestCatalogLoad();
+        return aliasKey;
+    }
+    return "mdiAccountOutline";
 }
 
 export function getMdiIconPath(iconName) {
     const key = resolveMdiIconKey(iconName);
-    return mdi[key] || mdi.mdiHelpCircleOutline || mdi.mdiProgressQuestion || "";
+    const paths = pathTable();
+    return paths[key] || paths.mdiHelpCircleOutline || paths.mdiProgressQuestion || "";
 }
 
 export function getMdiPath(iconName) {

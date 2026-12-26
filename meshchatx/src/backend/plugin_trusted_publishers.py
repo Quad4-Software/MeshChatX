@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -75,27 +76,28 @@ def _ensure_settings_table(conn: sqlite3.Connection) -> None:
 
 
 def _get_digest(state_db_path: str) -> str:
-    with sqlite3.connect(state_db_path) as conn:
-        _ensure_settings_table(conn)
-        row = conn.execute(
-            "SELECT setting_value FROM plugin_settings WHERE setting_key = ?",
-            (TRUSTED_PUBLISHERS_DIGEST_KEY,),
-        ).fetchone()
+    with contextlib.closing(sqlite3.connect(state_db_path)) as conn:
+        with conn:
+            _ensure_settings_table(conn)
+            row = conn.execute(
+                "SELECT setting_value FROM plugin_settings WHERE setting_key = ?",
+                (TRUSTED_PUBLISHERS_DIGEST_KEY,),
+            ).fetchone()
     return (row[0] if row else "").strip()
 
 
 def _set_digest(state_db_path: str, digest: str) -> None:
-    with sqlite3.connect(state_db_path) as conn:
-        _ensure_settings_table(conn)
-        conn.execute(
-            """
+    with contextlib.closing(sqlite3.connect(state_db_path)) as conn:
+        with conn:
+            _ensure_settings_table(conn)
+            conn.execute(
+                """
             INSERT INTO plugin_settings (setting_key, setting_value)
             VALUES (?, ?)
             ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value
             """,
-            (TRUSTED_PUBLISHERS_DIGEST_KEY, digest),
-        )
-        conn.commit()
+                (TRUSTED_PUBLISHERS_DIGEST_KEY, digest),
+            )
 
 
 def init_trusted_publishers_integrity(state_db_path: str, plugins_root: str) -> None:

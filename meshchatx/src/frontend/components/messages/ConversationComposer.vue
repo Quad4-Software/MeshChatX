@@ -578,7 +578,7 @@
                     </div>
                     <button
                         type="button"
-                        class="p-1.5 hover:bg-sem-surface-muted hover:bg-sem-surface-muted rounded-lg transition-colors text-sem-fg-muted hover:text-sem-fg-muted hover:text-sem-fg"
+                        class="p-1.5 hover:bg-sem-surface-muted rounded-lg transition-colors text-sem-fg-muted hover:text-sem-fg"
                         @click="cancelReply"
                     >
                         <MaterialDesignIcon icon-name="close" class="w-4 h-4" />

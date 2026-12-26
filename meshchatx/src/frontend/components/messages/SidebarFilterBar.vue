@@ -24,7 +24,7 @@
             @drop.prevent="onChipDrop(def.id)"
             @dragend="onChipDragEnd"
         >
-            <MaterialDesignIcon :icon-name="def.icon" class="size-3.5 -translate-y-px" />
+            <MaterialDesignIcon :icon-name="def.icon" class="size-3.5 shrink-0" />
             <span>{{ def.label || $t(def.labelKey) }}</span>
         </button>
         <button
@@ -74,12 +74,12 @@
                         :class="activeSet.has(def.id) ? 'text-sem-accent' : 'text-sem-fg-muted'"
                         @click="$emit('toggle', def.id)"
                     >
-                        <MaterialDesignIcon :icon-name="def.icon" class="size-4" />
-                        <span class="flex-1 truncate text-left">{{ def.label || $t(def.labelKey) }}</span>
+                        <MaterialDesignIcon :icon-name="def.icon" class="size-4 shrink-0" />
+                        <span class="min-w-0 flex-1 truncate text-left">{{ def.label || $t(def.labelKey) }}</span>
                         <MaterialDesignIcon
                             v-if="activeSet.has(def.id)"
                             icon-name="check"
-                            class="size-4 text-sem-accent"
+                            class="size-4 shrink-0 text-sem-accent"
                         />
                     </button>
                     <div class="my-1 border-t border-sem-border"></div>
@@ -91,8 +91,8 @@
                             editModal.show = true;
                         "
                     >
-                        <MaterialDesignIcon icon-name="pencil-outline" class="size-4" />
-                        <span class="flex-1 text-left">{{ $t("messages.filters_edit") }}</span>
+                        <MaterialDesignIcon icon-name="pencil-outline" class="size-4 shrink-0" />
+                        <span class="min-w-0 flex-1 truncate text-left">{{ $t("messages.filters_edit") }}</span>
                     </button>
                 </div>
             </div>

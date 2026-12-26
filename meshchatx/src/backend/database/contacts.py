@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: 0BSD
 
-from .provider import DatabaseProvider
+from .provider import DatabaseProvider, clamp_limit_offset
 
 
 def _normalize_contact_hash(value):
@@ -65,6 +65,12 @@ class ContactsDAO:
         )
 
     def get_contacts(self, search=None, limit=100, offset=0):
+        safe_limit, safe_offset = clamp_limit_offset(
+            limit,
+            offset,
+            default_limit=100,
+            max_limit=500,
+        )
         if search:
             return self.provider.fetchall(
                 """
@@ -77,13 +83,13 @@ class ContactsDAO:
                     f"%{search}%",
                     f"%{search}%",
                     f"%{search}%",
-                    limit,
-                    offset,
+                    safe_limit,
+                    safe_offset,
                 ),
             )
         return self.provider.fetchall(
             "SELECT * FROM contacts ORDER BY name ASC LIMIT ? OFFSET ?",
-            (limit, offset),
+            (safe_limit, safe_offset),
         )
 
     def get_contacts_count(self, search=None):
@@ -184,25 +190,42 @@ class ContactsDAO:
         params = tuple(candidates)
         row = self.provider.fetchone(
             f"""
-            SELECT * FROM contacts WHERE remote_identity_hash IN ({placeholders})
-            UNION
+            SELECT * FROM contacts
+            WHERE remote_identity_hash IN ({placeholders})
+            LIMIT 1
+            """,
+            params,
+        )
+        if row:
+            return row
+        # Legacy mixed-case identity rows still match until a later write normalizes them.
+        row = self.provider.fetchone(
+            f"""
+            SELECT * FROM contacts
+            WHERE lower(remote_identity_hash) IN ({placeholders})
+            LIMIT 1
+            """,
+            params,
+        )
+        if row:
+            return row
+        row = self.provider.fetchone(
+            f"""
             SELECT * FROM contacts WHERE lxmf_address IN ({placeholders})
             UNION
             SELECT * FROM contacts WHERE lxst_address IN ({placeholders})
             LIMIT 1
             """,
-            params * 3,
+            params * 2,
         )
         if row:
             return row
-        # Legacy mixed-case rows still match until a later write normalizes them.
         return self.provider.fetchone(
             f"""
             SELECT * FROM contacts
-            WHERE lower(remote_identity_hash) IN ({placeholders})
-               OR lower(lxmf_address) IN ({placeholders})
+            WHERE lower(lxmf_address) IN ({placeholders})
                OR lower(lxst_address) IN ({placeholders})
             LIMIT 1
             """,
-            params * 3,
+            params * 2,
         )

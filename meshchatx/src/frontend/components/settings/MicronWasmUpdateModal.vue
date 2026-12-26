@@ -15,10 +15,7 @@
         </template>
 
         <div class="space-y-4 px-4 py-4 text-sem-fg sm:px-5">
-            <div
-                v-if="currentInfo"
-                class="rounded-lg border border-sem-border p-3 text-sm space-y-1 dark:border-sem-border"
-            >
+            <div v-if="currentInfo" class="rounded-lg border border-sem-border p-3 text-sm space-y-1">
                 <div class="font-medium">{{ $t("settings.micron_wasm_update_active_label") }}</div>
                 <div>
                     {{
@@ -99,7 +96,7 @@
 
             <div
                 v-if="formError"
-                class="rounded-lg border border-sem-danger bg-sem-danger/15 px-3 py-2 text-sm text-sem-danger dark:border-sem-danger dark:bg-sem-danger/15 dark:text-sem-danger"
+                class="rounded-lg border border-sem-danger bg-sem-danger/15 px-3 py-2 text-sm text-sem-danger"
             >
                 {{ formError }}
             </div>
@@ -172,12 +169,12 @@ const fileInput = ref(null);
 const dragActive = computed(() => dragDepth.value > 0);
 const dropzoneClass = computed(() => {
     if (busy.value) {
-        return "border-sem-border bg-sem-surface-muted/30 opacity-80 dark:border-sem-border";
+        return "border-sem-border bg-sem-surface-muted/30 opacity-80";
     }
     if (dragActive.value) {
-        return "border-sem-accent bg-sem-info/15 dark:border-sem-info dark:bg-sem-info/15";
+        return "border-sem-accent bg-sem-info/15 dark:border-sem-info";
     }
-    return "border-sem-border bg-sem-surface-muted/40 hover:border-sem-accent/70 dark:border-sem-border cursor-pointer";
+    return "border-sem-border bg-sem-surface-muted/40 hover:border-sem-accent/70 cursor-pointer";
 });
 
 watch(

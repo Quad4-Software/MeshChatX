@@ -234,7 +234,7 @@
                                 <div class="shrink-0 text-right text-xs tabular-nums">
                                     <div :class="row.direction === 'rx' ? 'text-sem-info' : 'text-sem-warning'">
                                         {{ row.direction === "rx" ? $t("traffic.download") : $t("traffic.upload") }}
-                                        {{ Math.round((row.progress || 0) * 100) }}%
+                                        {{ transferProgressPct(row) }}%
                                     </div>
                                     <div v-if="row.total" class="text-sem-fg-muted">
                                         {{ formatBytes(row.done) }} / {{ formatBytes(row.total) }}
@@ -245,7 +245,7 @@
                                 <div
                                     class="h-full transition-[width] duration-300"
                                     :class="row.direction === 'rx' ? 'bg-sem-info' : 'bg-sem-warning'"
-                                    :style="{ width: Math.round((row.progress || 0) * 100) + '%' }"
+                                    :style="{ width: transferProgressPct(row) + '%' }"
                                 ></div>
                             </div>
                         </li>
@@ -351,7 +351,7 @@
                             </thead>
                             <tbody>
                                 <tr
-                                    v-for="row in data?.interfaces || []"
+                                    v-for="row in interfaceRows"
                                     :key="row.name"
                                     class="border-t border-sem-border text-sem-fg"
                                 >
@@ -405,10 +405,47 @@ const isRefreshing = ref(false);
 const pollTimer = ref(null);
 const paused = ref(false);
 const sparkHover = ref(null);
+let isUnmounted = false;
+let trafficLoadSeq = 0;
+
+function asObject(value) {
+    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+}
+
+function asObjectArray(value) {
+    return Array.isArray(value) ? value.filter((row) => row && typeof row === "object") : [];
+}
+
+function finiteOrZero(value) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+}
+
+function normalizeTrafficPayload(raw) {
+    const payload = asObject(raw);
+    if (!payload) {
+        return null;
+    }
+    const updated = Number(payload.updated_at);
+    return {
+        ...payload,
+        totals: asObject(payload.totals) || {},
+        residual: asObject(payload.residual) || {},
+        history: asObjectArray(payload.history),
+        hints: asObjectArray(payload.hints),
+        components: asObjectArray(payload.components),
+        peers: asObjectArray(payload.peers),
+        transfers: asObjectArray(payload.transfers),
+        interfaces: asObjectArray(payload.interfaces),
+        peers_total: finiteOrZero(payload.peers_total),
+        updated_at: Number.isFinite(updated) ? updated : null,
+    };
+}
 
 const hints = computed(() => data.value?.hints || []);
 const componentRows = computed(() => data.value?.components || []);
 const peerRows = computed(() => data.value?.peers || []);
+const interfaceRows = computed(() => data.value?.interfaces || []);
 
 const sparkGeometry = computed(() => {
     const rows = data.value?.history || [];
@@ -417,13 +454,13 @@ const sparkGeometry = computed(() => {
     }
     let max = 1;
     for (const row of rows) {
-        max = Math.max(max, row.tx_bps || 0, row.rx_bps || 0);
+        max = Math.max(max, finiteOrZero(row.tx_bps), finiteOrZero(row.rx_bps));
     }
     const points = (field) =>
         rows
             .map((row, i) => {
                 const x = (i / (rows.length - 1)) * 320;
-                const y = 78 - ((row[field] || 0) / max) * 72;
+                const y = 78 - (finiteOrZero(row[field]) / max) * 72;
                 return `${x.toFixed(1)},${y.toFixed(1)}`;
             })
             .join(" ");
@@ -484,33 +521,51 @@ const sparkHoverRxPct = computed(() => `${((sparkHover.value?.yRx ?? 0) / 80) * 
 
 const lastUpdatedLabel = computed(() => {
     const updatedAt = data.value?.updated_at;
-    if (!updatedAt) return "";
+    if (!Number.isFinite(updatedAt)) return "";
     const ago = Math.max(0, Math.round(Date.now() / 1000 - updatedAt));
+    if (!Number.isFinite(ago)) return "";
     return t("traffic.updated_seconds_ago", { s: ago });
 });
 
 async function refresh(manual = false) {
-    if (isLoading.value) return;
+    if (isUnmounted || isLoading.value) return;
+    const seq = ++trafficLoadSeq;
     isLoading.value = true;
     if (manual) {
         isRefreshing.value = true;
     }
     try {
         const response = await window.api.get(apiPath("/reticulum/traffic"));
-        data.value = response?.data || null;
+        if (isUnmounted || seq !== trafficLoadSeq) {
+            return;
+        }
+        data.value = normalizeTrafficPayload(response?.data);
         error.value = null;
     } catch {
+        if (isUnmounted || seq !== trafficLoadSeq) {
+            return;
+        }
         error.value = t("traffic.load_failed");
     } finally {
-        isLoading.value = false;
-        isRefreshing.value = false;
+        if (!isUnmounted && seq === trafficLoadSeq) {
+            isLoading.value = false;
+            isRefreshing.value = false;
+        }
     }
 }
 
 function sparkPeak(field) {
     const rows = data.value?.history || [];
     if (!rows.length) return 0;
-    return Math.max(...rows.map((r) => r[field] || 0));
+    return Math.max(...rows.map((r) => finiteOrZero(r?.[field])));
+}
+
+function transferProgressPct(row) {
+    const progress = Number(row?.progress);
+    if (!Number.isFinite(progress)) {
+        return 0;
+    }
+    return Math.round(Math.min(1, Math.max(0, progress)) * 100);
 }
 
 function onSparkMove(event) {
@@ -536,16 +591,19 @@ function onSparkMove(event) {
         return;
     }
     const max = sparkGeometry.value.max;
-    const y = (value) => 78 - ((value || 0) / max) * 72;
-    const at = row.t ? new Date(row.t * 1000).toLocaleTimeString() : t("traffic.updated_seconds_ago", { s: 0 });
+    const y = (value) => 78 - (finiteOrZero(value) / max) * 72;
+    const ts = Number(row.t);
+    const at = Number.isFinite(ts)
+        ? new Date(ts * 1000).toLocaleTimeString()
+        : t("traffic.updated_seconds_ago", { s: 0 });
     sparkHover.value = {
         index,
         pct: ratio * 100,
         x: (index / (rows.length - 1)) * 320,
         yTx: y(row.tx_bps),
         yRx: y(row.rx_bps),
-        tx_bps: row.tx_bps || 0,
-        rx_bps: row.rx_bps || 0,
+        tx_bps: finiteOrZero(row.tx_bps),
+        rx_bps: finiteOrZero(row.rx_bps),
         time: at,
         topLabel: row.top ? componentLabel(row.top) : "",
     };
@@ -573,10 +631,10 @@ function dirRate(up, down) {
 }
 
 function dataRate(row, dir) {
-    const total = dir === "tx" ? row.tx_bps || 0 : row.rx_bps || 0;
+    const total = dir === "tx" ? finiteOrZero(row.tx_bps) : finiteOrZero(row.rx_bps);
     const overhead =
-        (dir === "tx" ? row.announce_tx_bps || 0 : row.announce_rx_bps || 0) +
-        (dir === "tx" ? row.propagated_tx_bps || 0 : row.propagated_rx_bps || 0);
+        (dir === "tx" ? finiteOrZero(row.announce_tx_bps) : finiteOrZero(row.announce_rx_bps)) +
+        (dir === "tx" ? finiteOrZero(row.propagated_tx_bps) : finiteOrZero(row.propagated_rx_bps));
     return Math.max(0, total - overhead);
 }
 
@@ -589,11 +647,11 @@ function peerComponentLabels(row) {
 }
 
 function formatBytes(value) {
-    return Utils.formatBytes(value || 0);
+    return Utils.formatBytes(Math.max(0, finiteOrZero(value)));
 }
 
 function formatRate(value) {
-    return Utils.formatBytesPerSecond(value || 0);
+    return Utils.formatBytesPerSecond(Math.max(0, finiteOrZero(value)));
 }
 
 function hintText(hint) {
@@ -604,9 +662,13 @@ function hintText(hint) {
 }
 
 onMounted(async () => {
+    isUnmounted = false;
     await refresh();
+    if (isUnmounted) {
+        return;
+    }
     pollTimer.value = setInterval(() => {
-        if (paused.value) {
+        if (isUnmounted || paused.value) {
             return;
         }
         if (typeof document !== "undefined" && document.hidden) {
@@ -617,6 +679,8 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    trafficLoadSeq += 1;
     if (pollTimer.value) {
         clearInterval(pollTimer.value);
         pollTimer.value = null;
@@ -640,6 +704,7 @@ defineExpose({
     sparkAreaTx,
     sparkAreaRx,
     transferRows,
+    interfaceRows,
     componentLabels,
     peersNote,
     sparkTooltipStyle,
@@ -659,5 +724,6 @@ defineExpose({
     formatBytes,
     formatRate,
     hintText,
+    transferProgressPct,
 });
 </script>

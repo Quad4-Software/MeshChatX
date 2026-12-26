@@ -79,7 +79,7 @@
             :class="[
                 newInterfaceType === type.id
                     ? 'bg-sem-info/10 border-sem-accent ring-1 ring-sem-info/50'
-                    : 'bg-sem-surface-muted/50 bg-sem-surface border-sem-border hover:border-sem-border dark:hover:border-sem-border',
+                    : 'bg-sem-surface-muted/50 bg-sem-surface border-sem-border hover:border-sem-border',
                 type.id === 'AwareInterface' && !awareInterfaceSupported
                     ? 'opacity-40 cursor-not-allowed saturate-50'
                     : '',
@@ -93,7 +93,7 @@
             />
             <span
                 class="text-[10px] font-bold uppercase tracking-tight"
-                :class="[newInterfaceType === type.id ? 'text-sem-info dark:text-sem-info' : 'text-sem-fg-muted']"
+                :class="[newInterfaceType === type.id ? 'text-sem-info' : 'text-sem-fg-muted']"
             >
                 {{ type.name }}
             </span>

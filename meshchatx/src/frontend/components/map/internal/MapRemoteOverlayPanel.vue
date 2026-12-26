@@ -145,7 +145,7 @@
                     </button>
                     <button
                         type="button"
-                        class="px-1.5 py-1 text-[9px] font-bold uppercase rounded bg-sem-danger/15 text-red-600 dark:bg-sem-danger/15 dark:text-sem-danger"
+                        class="px-1.5 py-1 text-[9px] font-bold uppercase rounded bg-sem-danger/15 text-red-600 dark:text-sem-danger"
                         :disabled="disabled"
                         @click="remove(overlay)"
                     >

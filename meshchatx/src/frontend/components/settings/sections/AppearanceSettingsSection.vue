@@ -456,7 +456,7 @@
                     <input
                         id="detailed-outbound-send-status"
                         type="checkbox"
-                        class="mt-1 rounded-sm border-sem-border dark:border-sem-border"
+                        class="mt-1 shrink-0 rounded-sm border-sem-border"
                         :checked="detailedOutboundSendStatus"
                         @change="$emit('detailed-outbound-send-status-change', $event)"
                     />
@@ -474,7 +474,7 @@
                     <input
                         id="outbound-transfer-progress-enabled"
                         type="checkbox"
-                        class="mt-1 rounded-sm border-sem-border dark:border-sem-border"
+                        class="mt-1 shrink-0 rounded-sm border-sem-border"
                         :checked="outboundTransferProgressEnabled"
                         @change="$emit('outbound-transfer-progress-enabled-change', $event)"
                     />
@@ -492,7 +492,7 @@
                     <input
                         id="message-timestamp-grouping"
                         type="checkbox"
-                        class="mt-1 rounded-sm border-sem-border dark:border-sem-border"
+                        class="mt-1 shrink-0 rounded-sm border-sem-border"
                         :checked="messageTimestampGroupingEnabled"
                         @change="$emit('message-timestamp-grouping-change', $event)"
                     />

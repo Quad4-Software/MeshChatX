@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: 0BSD
 
 import json
+import math
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
-from .provider import DatabaseProvider
+from .provider import DatabaseProvider, clamp_limit_offset
 
 _LXMF_UPSERT_FIELDS = (
     "hash",
@@ -71,10 +72,11 @@ _LXMF_RETENTION_CHUNK = 500
 
 def _lxmf_created_at_epoch(raw) -> float | None:
     """Epoch seconds for a created_at value, or None when unparseable."""
-    if raw is None or raw == "":
+    if raw is None or raw == "" or isinstance(raw, bool):
         return None
     if isinstance(raw, (int, float)):
-        return float(raw)
+        val = float(raw)
+        return val if math.isfinite(val) else None
     if isinstance(raw, datetime):
         dt = raw
     else:
@@ -84,20 +86,29 @@ def _lxmf_created_at_epoch(raw) -> float | None:
             return None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=UTC)
-    return dt.timestamp()
+    try:
+        epoch = dt.timestamp()
+    except (OverflowError, OSError, ValueError):
+        return None
+    return epoch if math.isfinite(epoch) else None
 
 
 def _lxmf_canonical_created_at(raw=None, *, fallback=None) -> str:
     """Return created_at as UTC ISO-8601 with microseconds and +00:00."""
     epoch = _lxmf_created_at_epoch(raw) if raw not in (None, "") else None
-    if epoch is None:
-        dt = fallback if isinstance(fallback, datetime) else datetime.now(UTC)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=UTC)
-        else:
-            dt = dt.astimezone(UTC)
-        return dt.strftime(_LXMF_CANONICAL_CREATED_AT_FMT)
-    return datetime.fromtimestamp(epoch, UTC).strftime(_LXMF_CANONICAL_CREATED_AT_FMT)
+    if epoch is not None:
+        try:
+            return datetime.fromtimestamp(epoch, UTC).strftime(
+                _LXMF_CANONICAL_CREATED_AT_FMT,
+            )
+        except (OverflowError, OSError, ValueError):
+            pass
+    dt = fallback if isinstance(fallback, datetime) else datetime.now(UTC)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    else:
+        dt = dt.astimezone(UTC)
+    return dt.strftime(_LXMF_CANONICAL_CREATED_AT_FMT)
 
 
 def _lxmf_created_at_cutoff_iso(cutoff_ts: float) -> str:
@@ -209,6 +220,11 @@ class MessageDAO:
     @staticmethod
     def _enrich_lxmf_message_list_cache(data: dict) -> dict:
         """Fill fields_meta and has_* so list/thread APIs avoid reading fields blobs."""
+        needs_flags = any(data.get(key) is None for key in _LXMF_ATTACHMENT_FLAG_KEYS)
+        needs_meta = not data.get("fields_meta")
+        if not needs_flags and not needs_meta:
+            return data
+
         from meshchatx.src.backend.lxmf_utils import (
             lxmf_fields_attachment_flags,
             lxmf_fields_without_attachment_bytes,
@@ -229,12 +245,13 @@ class MessageDAO:
         if fields_dict is None:
             fields_dict = {}
 
-        flags = lxmf_fields_attachment_flags(fields_dict)
-        for key, value in flags.items():
-            if data.get(key) is None:
-                data[key] = value
+        if needs_flags:
+            flags = lxmf_fields_attachment_flags(fields_dict)
+            for key, value in flags.items():
+                if data.get(key) is None:
+                    data[key] = value
 
-        if not data.get("fields_meta"):
+        if needs_meta:
             data["fields_meta"] = json.dumps(
                 lxmf_fields_without_attachment_bytes(fields_dict),
             )
@@ -783,33 +800,41 @@ class MessageDAO:
         cutoff_iso = _lxmf_created_at_cutoff_iso(cutoff_ts)
         if not cutoff_iso:
             return []
+        safe_limit, safe_offset = clamp_limit_offset(
+            limit,
+            offset,
+            default_limit=5000,
+            max_limit=10000,
+        )
+        if not isinstance(safe_limit, int) or safe_limit == 0:
+            return []
         out = []
         skipped = 0
         after_id = 0
-        while len(out) < limit:
-            batch = max(limit - len(out), 500)
+        batch_size = min(max(safe_limit, 500), 5000)
+        while len(out) < safe_limit:
             rows = self.provider.fetchall(
                 "SELECT * FROM lxmf_messages "
                 "WHERE created_at IS NOT NULL AND id > ? "
                 "AND (created_at < ? OR instr(created_at, 'T') = 0 "
                 "OR created_at NOT LIKE '%+00:00') "
                 "ORDER BY id LIMIT ?",
-                (after_id, cutoff_iso, batch),
+                (after_id, cutoff_iso, batch_size),
             )
             if not rows:
                 break
             after_id = int(rows[-1]["id"])
-            for r in rows:
-                if len(out) >= limit:
-                    break
-                ts = _lxmf_created_at_epoch(r.get("created_at"))
+            for row in rows:
+                ts = _lxmf_created_at_epoch(row.get("created_at"))
                 if ts is None or ts >= cutoff_ts:
                     continue
-                if skipped < offset:
+                if skipped < safe_offset:
                     skipped += 1
                     continue
-                out.append(r)
-            if len(rows) < batch:
+                out.append(row)
+                if len(out) >= safe_limit:
+                    break
+            if len(rows) < batch_size:
                 break
         return out
 
@@ -887,9 +912,15 @@ class MessageDAO:
             self.provider.execute("DELETE FROM lxmf_conversation_folders")
 
     def get_all_lxmf_messages(self, limit=5000, offset=0):
+        safe_limit, safe_offset = clamp_limit_offset(
+            limit,
+            offset,
+            default_limit=5000,
+            max_limit=10000,
+        )
         return self.provider.fetchall(
             "SELECT * FROM lxmf_messages ORDER BY id LIMIT ? OFFSET ?",
-            (limit, offset),
+            (safe_limit, safe_offset),
         )
 
     def count_lxmf_messages(self):
@@ -922,10 +953,16 @@ class MessageDAO:
         offset=0,
         include_fields=False,
     ):
+        safe_limit, safe_offset = clamp_limit_offset(
+            limit,
+            offset,
+            default_limit=100,
+            max_limit=1000,
+        )
         columns = self._conversation_page_columns(include_fields)
         return self.provider.fetchall(
             f"SELECT {columns} FROM lxmf_messages WHERE peer_hash = ? ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?",  # nosec: BAN-B608
-            (destination_hash, limit, offset),
+            (destination_hash, safe_limit, safe_offset),
         )
 
     def get_latest_user_facing_incoming_message(self, peer_hash, *, scan_limit=50):
@@ -941,6 +978,14 @@ class MessageDAO:
         """
         from meshchatx.src.backend.lxmf_utils import is_user_facing_lxmf_payload
 
+        safe_scan, _unused_offset = clamp_limit_offset(
+            scan_limit,
+            0,
+            default_limit=50,
+            max_limit=500,
+        )
+        if safe_scan == 0:
+            return None
         rows = self.provider.fetchall(
             "SELECT id, hash, peer_hash, source_hash, destination_hash, "
             "is_incoming, title, "
@@ -965,8 +1010,8 @@ class MessageDAO:
             "THEN 1 ELSE 0 END as has_files, "
             "timestamp, created_at "
             "FROM lxmf_messages WHERE peer_hash = ? AND is_incoming = 1 "
-            "ORDER BY timestamp DESC LIMIT ?",
-            (peer_hash, scan_limit),
+            "ORDER BY timestamp DESC, id DESC LIMIT ?",
+            (peer_hash, safe_scan),
         )
         for row in rows:
             row_dict = dict(row) if not isinstance(row, dict) else row
@@ -1370,41 +1415,61 @@ class MessageDAO:
         if not destination_hashes:
             return {}
 
-        placeholders = ", ".join(["?"] * len(destination_hashes))
-        query = f"""
-            SELECT m.peer_hash, m.created_at as latest_created_at,
-                m.timestamp as latest_ts, r.last_read_at
-            FROM lxmf_messages m
-            JOIN (
-                SELECT peer_hash, MAX(id) as max_id
-                FROM lxmf_messages
-                WHERE peer_hash IN ({placeholders}) AND is_incoming = 1
-                GROUP BY peer_hash
-            ) latest ON latest.max_id = m.id
-            LEFT JOIN lxmf_conversation_read_state r ON r.destination_hash = m.peer_hash
-        """
-        rows = self.provider.fetchall(query, destination_hashes)
+        unique = []
+        seen = set()
+        for raw in destination_hashes:
+            if not isinstance(raw, str):
+                continue
+            key = raw.strip()
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            unique.append(key)
+        if not unique:
+            return {}
 
         unread_states = {}
-        for row in rows:
-            peer_hash = row["peer_hash"]
-            latest_created_at = row["latest_created_at"]
-            last_read_at_str = row["last_read_at"]
+        chunk_size = 400
+        for start in range(0, len(unique), chunk_size):
+            chunk = unique[start : start + chunk_size]
+            placeholders = ", ".join(["?"] * len(chunk))
+            query = f"""
+                SELECT m.peer_hash, m.created_at as latest_created_at,
+                    m.timestamp as latest_ts, r.last_read_at
+                FROM lxmf_messages m
+                JOIN (
+                    SELECT peer_hash, MAX(id) as max_id
+                    FROM lxmf_messages
+                    WHERE peer_hash IN ({placeholders}) AND is_incoming = 1
+                    GROUP BY peer_hash
+                ) latest ON latest.max_id = m.id
+                LEFT JOIN lxmf_conversation_read_state r ON r.destination_hash = m.peer_hash
+            """
+            rows = self.provider.fetchall(query, chunk)
 
-            if not last_read_at_str:
-                unread_states[peer_hash] = True
-                continue
+            for row in rows:
+                peer_hash = row["peer_hash"]
+                latest_created_at = row["latest_created_at"]
+                last_read_at_str = row["last_read_at"]
 
-            last_read_at = datetime.fromisoformat(last_read_at_str)
-            if last_read_at.tzinfo is None:
-                last_read_at = last_read_at.replace(tzinfo=UTC)
+                if not last_read_at_str:
+                    unread_states[peer_hash] = True
+                    continue
 
-            arrival_ts = _lxmf_created_at_epoch(latest_created_at)
-            if arrival_ts is None:
-                arrival_ts = row["latest_ts"]
-            unread_states[peer_hash] = (
-                arrival_ts is not None and arrival_ts > last_read_at.timestamp()
-            )
+                try:
+                    last_read_at = datetime.fromisoformat(last_read_at_str)
+                except (TypeError, ValueError):
+                    unread_states[peer_hash] = True
+                    continue
+                if last_read_at.tzinfo is None:
+                    last_read_at = last_read_at.replace(tzinfo=UTC)
+
+                arrival_ts = _lxmf_created_at_epoch(latest_created_at)
+                if arrival_ts is None:
+                    arrival_ts = row["latest_ts"]
+                unread_states[peer_hash] = (
+                    arrival_ts is not None and arrival_ts > last_read_at.timestamp()
+                )
 
         return unread_states
 
@@ -1533,13 +1598,19 @@ class MessageDAO:
             unique.append(key)
         if not unique:
             return {}
-        placeholders = ", ".join(["?"] * len(unique))
-        rows = self.provider.fetchall(
-            "SELECT destination_hash, last_viewed_at FROM notification_viewed_state "  # nosec: BAN-B608
-            f"WHERE destination_hash IN ({placeholders})",
-            unique,
-        )
-        return {row["destination_hash"]: row["last_viewed_at"] for row in rows}
+        out = {}
+        chunk_size = 400
+        for start in range(0, len(unique), chunk_size):
+            chunk = unique[start : start + chunk_size]
+            placeholders = ", ".join(["?"] * len(chunk))
+            rows = self.provider.fetchall(
+                "SELECT destination_hash, last_viewed_at FROM notification_viewed_state "  # nosec: BAN-B608
+                f"WHERE destination_hash IN ({placeholders})",
+                chunk,
+            )
+            for row in rows:
+                out[row["destination_hash"]] = row["last_viewed_at"]
+        return out
 
     # Folders
     def get_all_folders(self):
@@ -1604,11 +1675,14 @@ class MessageDAO:
         now = datetime.now(UTC).isoformat()
         with self.provider:
             if folder_id is None:
-                placeholders = ", ".join(["?"] * len(peer_hashes))
-                self.provider.execute(
-                    f"DELETE FROM lxmf_conversation_folders WHERE peer_hash IN ({placeholders})",  # nosec: BAN-B608
-                    tuple(peer_hashes),
-                )
+                chunk_size = 400
+                for start in range(0, len(peer_hashes), chunk_size):
+                    chunk = peer_hashes[start : start + chunk_size]
+                    placeholders = ", ".join(["?"] * len(chunk))
+                    self.provider.execute(
+                        f"DELETE FROM lxmf_conversation_folders WHERE peer_hash IN ({placeholders})",  # nosec: BAN-B608
+                        tuple(chunk),
+                    )
             else:
                 self.provider.executemany(
                     """

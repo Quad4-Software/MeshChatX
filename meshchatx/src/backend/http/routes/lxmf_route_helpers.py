@@ -16,6 +16,34 @@ from meshchatx.src.backend.lxmf_message_fields import (
 from meshchatx.src.backend.sticker_utils import detect_image_format_from_magic
 from meshchatx.src.backend.telemetry_utils import Telemeter
 
+_HEX_HASH_MIN_LEN = 32
+_HEX_HASH_MAX_LEN = 64
+
+
+def parse_hex_hash(value, *, lengths=None):
+    """Return a lowercase hex hash, or None when the value is unusable.
+
+    Rejects non-strings, NUL bytes, odd lengths, and values outside the
+    allowed length set. Default lengths cover RNS destination hashes (32)
+    and LXMF message hashes (64).
+    """
+    if not isinstance(value, str):
+        return None
+    text = value.strip().lower()
+    if not text or "\x00" in text:
+        return None
+    allowed = (32, 64) if lengths is None else tuple(lengths)
+    if len(text) not in allowed:
+        return None
+    if len(text) < _HEX_HASH_MIN_LEN or len(text) > _HEX_HASH_MAX_LEN:
+        return None
+    try:
+        bytes.fromhex(text)
+    except ValueError:
+        return None
+    return text
+
+
 # Attachment bytes are content-addressed by message hash and never change, so
 # clients may keep them forever. "private" because they sit behind auth.
 LXMF_ATTACHMENT_CACHE_HEADERS = {

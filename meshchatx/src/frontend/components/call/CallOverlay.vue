@@ -20,7 +20,7 @@
                     @click="goToPhonePage"
                 >
                     <span
-                        class="text-[10px] font-bold text-sem-fg-muted uppercase tracking-wider group-hover:text-sem-fg dark:group-hover:text-sem-fg"
+                        class="text-[10px] font-bold text-sem-fg-muted uppercase tracking-wider group-hover:text-sem-fg"
                     >
                         {{
                             wasDeclined
@@ -47,7 +47,7 @@
                     </span>
                     <MaterialDesignIcon
                         icon-name="open-in-new"
-                        class="size-3 text-sem-fg-muted group-hover:text-sem-fg-secondary dark:group-hover:text-sem-fg-secondary"
+                        class="size-3 text-sem-fg-muted group-hover:text-sem-fg-secondary"
                     />
                 </button>
                 <div v-if="activeCall && activeCall.is_recording && !isEnded" class="flex items-center gap-1 ml-2">
@@ -58,7 +58,7 @@
             <button
                 v-if="!isEnded"
                 type="button"
-                class="p-1 hover:bg-sem-surface-muted hover:bg-sem-surface-muted rounded-lg transition-colors"
+                class="inline-flex items-center justify-center p-1 hover:bg-sem-surface-muted rounded-lg transition-colors"
                 @click="isMinimized = !isMinimized"
             >
                 <MaterialDesignIcon
@@ -186,7 +186,7 @@
                     v-if="activeCall && activeCall.status === 6"
                     type="button"
                     :title="localHalfDuplex ? $t('call.switch_to_full_duplex') : $t('call.switch_to_half_duplex')"
-                    class="p-2.5 rounded-full transition-all duration-200 bg-sem-surface-muted text-sem-fg-muted hover:bg-sem-surface-muted hover:bg-sem-surface-muted"
+                    class="p-2.5 rounded-full transition-all duration-200 bg-sem-surface-muted text-sem-fg-muted hover:bg-sem-surface-raised"
                     @click="toggleDuplexMode"
                 >
                     <MaterialDesignIcon
@@ -203,7 +203,7 @@
                     :class="
                         isMicMuted
                             ? 'bg-sem-action-danger text-sem-action-danger-text shadow-lg shadow-sem-action-danger/30'
-                            : 'bg-sem-surface-muted text-sem-fg-muted hover:bg-sem-surface-muted hover:bg-sem-surface-muted'
+                            : 'bg-sem-surface-muted text-sem-fg-muted hover:bg-sem-surface-raised'
                     "
                     @click="toggleMicrophone"
                 >
@@ -218,7 +218,7 @@
                     :class="
                         isSpeakerMuted
                             ? 'bg-sem-action-danger text-sem-action-danger-text shadow-lg shadow-sem-action-danger/30'
-                            : 'bg-sem-surface-muted text-sem-fg-muted hover:bg-sem-surface-muted hover:bg-sem-surface-muted'
+                            : 'bg-sem-surface-muted text-sem-fg-muted hover:bg-sem-surface-raised'
                     "
                     @click="toggleSpeaker"
                 >
@@ -265,8 +265,12 @@
             <button
                 v-if="activeCall && activeCall.status === 6 && localHalfDuplex && !isEnded"
                 type="button"
-                class="mt-3 w-full flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white select-none touch-none"
-                :class="localPttActive ? 'bg-sem-warning' : 'bg-sem-info'"
+                class="mt-3 w-full flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold select-none touch-none"
+                :class="
+                    localPttActive
+                        ? 'bg-sem-action-warning text-sem-action-warning-text'
+                        : 'bg-sem-action-info text-sem-action-info-text'
+                "
                 @pointerdown.prevent="setPttActive(true)"
                 @pointerup.prevent="setPttActive(false)"
                 @pointerleave="setPttActive(false)"
@@ -327,7 +331,7 @@
                 </button>
                 <button
                     type="button"
-                    class="p-1.5 hover:bg-sem-danger/15 dark:hover:bg-sem-danger/15 rounded-sm transition-colors"
+                    class="p-1.5 hover:bg-sem-danger/15 rounded-sm transition-colors"
                     @click="hangupCall"
                 >
                     <MaterialDesignIcon icon-name="phone-hangup" class="size-4 text-sem-danger rotate-135" />

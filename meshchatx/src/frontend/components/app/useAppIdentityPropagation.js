@@ -5,7 +5,6 @@ import GlobalEmitter from "../../js/GlobalEmitter";
 import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import DialogUtils from "../../js/DialogUtils";
 import ToastUtils from "../../js/ToastUtils";
-import QRCode from "qrcode";
 import { copyValue } from "../../js/app/appClipboard.js";
 import { showDatabaseHealthIssuesToastIfNeeded } from "../../js/databaseHealthWarning.js";
 import { shouldShowChannelPrompt } from "../../js/releaseChannel.js";
@@ -185,6 +184,8 @@ export function useAppIdentityPropagation(options = {}) {
         if (!config.value?.lxmf_address_hash) return;
         try {
             const uri = getMyIdentityUri();
+            const qrcode = await import("qrcode");
+            const QRCode = qrcode.default ?? qrcode;
             lxmfQrDataUrl.value = await QRCode.toDataURL(uri, {
                 margin: 1,
                 scale: 6,

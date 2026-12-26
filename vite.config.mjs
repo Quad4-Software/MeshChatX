@@ -9,19 +9,37 @@ import tailwindcss from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
 import vueDevTools from "vite-plugin-vue-devtools";
 const vendorChunkGroups = [
+    { test: /preload-helper/, name: "vite-preload", priority: 99, minSize: 0 },
     { test: /[/\\]node_modules[/\\](vis-network|vis-data)/, name: "vendor-vis", priority: 95 },
+    {
+        test: /[/\\]node_modules[/\\](maplibre-gl|@maplibre[/\\]|@protomaps[/\\]basemaps|pmtiles|mapbox-to-css-font)/,
+        name: "vendor-maplibre",
+        priority: 92,
+    },
+    {
+        test: /[/\\]node_modules[/\\](ol|ol-mapbox-style|rbush|quickselect|pbf)(?:[/\\]|$)/,
+        name: "vendor-ol",
+        priority: 91,
+    },
     { test: /[/\\]node_modules[/\\]vue-router/, name: "vendor-vue-router", priority: 90 },
     { test: /[/\\]node_modules[/\\](protobufjs|@protobufjs)/, name: "vendor-protobuf", priority: 85 },
     { test: /[/\\]node_modules[/\\]@mdi(?:\/|\\)js/, name: "vendor-mdi", priority: 75 },
+    { test: /[/\\]node_modules[/\\]jsqr(?:[/\\]|$)/, name: "vendor-jsqr", priority: 74 },
+    { test: /[/\\]node_modules[/\\](jszip|fflate)(?:[/\\]|$)/, name: "vendor-jszip", priority: 73 },
+    { test: /[/\\]node_modules[/\\]emoji-picker-element(?:[/\\]|$)/, name: "vendor-emoji", priority: 72 },
+    { test: /[/\\]node_modules[/\\]@browsermt[/\\]bergamot-translator/, name: "vendor-bergamot", priority: 71 },
     { test: /[/\\]node_modules[/\\]compressorjs/, name: "vendor-compressor", priority: 70 },
+    { test: /[/\\]node_modules[/\\]marked(?:[/\\]|$)/, name: "vendor-marked", priority: 68 },
+    { test: /[/\\]node_modules[/\\](qrcode|dijkstrajs)(?:[/\\]|$)/, name: "vendor-qrcode", priority: 66 },
+    { test: /[/\\]node_modules[/\\]dompurify(?:[/\\]|$)/, name: "vendor-dompurify", priority: 60 },
     { test: /[/\\]node_modules[/\\]micron-parser/, name: "vendor-micron", priority: 55 },
     { test: /MicronParser\.js/, name: "vendor-micron", priority: 55 },
     { test: /[/\\]node_modules[/\\].*vue/, name: "vendor-vue", priority: 45 },
     { test: /[/\\]node_modules[/\\]/, name: "vendor-other", priority: 10 },
 ];
 
-// Keep app-only IndexedDB stores out of shared-async. That chunk is also loaded
-// by the opaque Nomad crash-tab iframe (sandbox without allow-same-origin).
+// Keep app-only IndexedDB stores out of shared chunks that the opaque Nomad
+// crash-tab iframe (sandbox without allow-same-origin) might load.
 // Module load must stay free of indexedDB.open side effects (lazy init).
 const idbChunkGroups = [
     {
@@ -495,16 +513,7 @@ export default defineConfig(({ command }) => {
                 output: {
                     codeSplitting: {
                         minSize: 20_000,
-                        groups: [
-                            ...vendorChunkGroups,
-                            ...idbChunkGroups,
-                            {
-                                name: "shared-async",
-                                minShareCount: 2,
-                                minSize: 10_000,
-                                priority: 5,
-                            },
-                        ],
+                        groups: [...vendorChunkGroups, ...idbChunkGroups],
                     },
                 },
             },

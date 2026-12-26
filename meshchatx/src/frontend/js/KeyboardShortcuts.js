@@ -58,6 +58,9 @@ class KeyboardShortcuts {
     }
 
     handleKeyDown(e) {
+        if (!e || typeof e.key !== "string") {
+            return;
+        }
         // Always update modifier states regardless of other conditions
         this.updateModifiers(e);
 
@@ -86,10 +89,13 @@ class KeyboardShortcuts {
                 }
 
                 // Check if we should ignore because we're in an input
-                const isInput =
-                    ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName) ||
-                    document.activeElement.isContentEditable ||
-                    document.activeElement.closest(".v-input"); // Better Vuetify detection
+                const active = document.activeElement;
+                const isInput = Boolean(
+                    active &&
+                    (["INPUT", "TEXTAREA"].includes(active.tagName) ||
+                        active.isContentEditable ||
+                        active.closest?.(".v-input"))
+                );
 
                 const hasModifier = shortcut.keys.some((k) => ["control", "alt", "meta"].includes(k));
 
@@ -125,8 +131,12 @@ class KeyboardShortcuts {
     }
 
     handleKeyUp(e) {
-        const key = e.key.toLowerCase();
-        this.activeKeys.delete(key);
+        if (!e) {
+            return;
+        }
+        if (typeof e.key === "string") {
+            this.activeKeys.delete(e.key.toLowerCase());
+        }
 
         // Sync modifiers on keyup
         if (!e.ctrlKey) this.activeKeys.delete("control");
@@ -151,7 +161,10 @@ class KeyboardShortcuts {
         const isShiftPressed = e.shiftKey;
         const isMetaPressed = e.metaKey;
 
-        const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
+        const isMac =
+            typeof navigator !== "undefined" &&
+            typeof navigator.platform === "string" &&
+            navigator.platform.toUpperCase().indexOf("MAC") >= 0;
         const ctrlMatch = hasControl
             ? isControlPressed || (isMac && isMetaPressed)
             : !isControlPressed && !(isMac && isMetaPressed);
@@ -165,7 +178,7 @@ class KeyboardShortcuts {
         const mainKey = shortcutKeys.find((k) => !["control", "alt", "shift", "meta"].includes(k));
         if (!mainKey) return true; // Modifier-only shortcut (rare but possible)
 
-        const pressedKey = e.key.toLowerCase();
+        const pressedKey = typeof e?.key === "string" ? e.key.toLowerCase() : "";
 
         // Direct key match
         if (pressedKey === mainKey.toLowerCase()) return true;

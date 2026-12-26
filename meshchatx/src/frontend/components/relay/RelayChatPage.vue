@@ -26,7 +26,7 @@
                     :aria-label="ICON_ONLY_TAB_IDS.has(tab.id) ? $t(tab.label) : undefined"
                     :title="ICON_ONLY_TAB_IDS.has(tab.id) ? $t(tab.label) : undefined"
                     draggable="true"
-                    class="inline-flex items-center gap-1.5 px-3 sm:px-4 border-r border-sem-border text-sm transition-colors shrink-0"
+                    class="inline-flex items-center gap-1.5 px-2 sm:px-4 border-r border-sem-border text-sm transition-colors shrink-0"
                     :class="[
                         view === tab.id
                             ? 'bg-sem-canvas text-sem-fg font-medium'

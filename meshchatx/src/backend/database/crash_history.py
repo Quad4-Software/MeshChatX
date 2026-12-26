@@ -2,7 +2,7 @@
 
 import json
 
-from .provider import DatabaseProvider
+from .provider import DatabaseProvider, clamp_limit_offset
 
 
 class CrashHistoryDAO:
@@ -40,12 +40,24 @@ class CrashHistoryDAO:
         )
 
     def get_recent_crashes(self, limit=50):
+        safe_limit, _unused_offset = clamp_limit_offset(
+            limit,
+            0,
+            default_limit=50,
+            max_limit=500,
+        )
         return self.provider.fetchall(
             "SELECT * FROM crash_history ORDER BY timestamp DESC LIMIT ?",
-            (limit,),
+            (safe_limit,),
         )
 
     def get_cause_frequencies(self, limit=50, min_probability=None):
+        safe_limit, _unused_offset = clamp_limit_offset(
+            limit,
+            0,
+            default_limit=50,
+            max_limit=500,
+        )
         if min_probability is None:
             return self.provider.fetchall(
                 """
@@ -54,7 +66,7 @@ class CrashHistoryDAO:
                 GROUP BY diagnosed_cause
                 ORDER BY count DESC
                 """,
-                (limit,),
+                (safe_limit,),
             )
         return self.provider.fetchall(
             """
@@ -67,7 +79,7 @@ class CrashHistoryDAO:
             GROUP BY diagnosed_cause
             ORDER BY count DESC
             """,
-            (min_probability, limit),
+            (min_probability, safe_limit),
         )
 
     def cleanup_old(self, max_entries=200):

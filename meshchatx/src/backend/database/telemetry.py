@@ -3,7 +3,7 @@
 import json
 from datetime import UTC, datetime
 
-from .provider import DatabaseProvider
+from .provider import DatabaseProvider, clamp_limit_offset, iter_sql_chunks
 
 # Cap stored rows per peer so remote-controlled timestamps cannot grow
 # the table without bound.
@@ -81,9 +81,15 @@ class TelemetryDAO:
         )
 
     def get_telemetry_history(self, destination_hash, limit=100, offset=0):
+        safe_limit, safe_offset = clamp_limit_offset(
+            limit,
+            offset,
+            default_limit=100,
+            max_limit=1000,
+        )
         return self.provider.fetchall(
             "SELECT * FROM lxmf_telemetry WHERE destination_hash = ? ORDER BY timestamp DESC LIMIT ? OFFSET ?",
-            (destination_hash, limit, offset),
+            (destination_hash, safe_limit, safe_offset),
         )
 
     def get_all_latest_telemetry(self):
@@ -119,13 +125,17 @@ class TelemetryDAO:
             unique.append(destination_hash)
         if not unique:
             return {}
-        placeholders = ", ".join(["?"] * len(unique))
-        rows = self.provider.fetchall(
-            f"SELECT destination_hash, is_tracking FROM telemetry_tracking "  # nosec: BAN-B608
-            f"WHERE destination_hash IN ({placeholders})",
-            tuple(unique),
-        )
-        return {row["destination_hash"]: bool(row["is_tracking"]) for row in rows}
+        out = {}
+        for chunk in iter_sql_chunks(unique):
+            placeholders = ", ".join(["?"] * len(chunk))
+            rows = self.provider.fetchall(
+                f"SELECT destination_hash, is_tracking FROM telemetry_tracking "  # nosec: BAN-B608
+                f"WHERE destination_hash IN ({placeholders})",
+                tuple(chunk),
+            )
+            for row in rows:
+                out[row["destination_hash"]] = bool(row["is_tracking"])
+        return out
 
     def toggle_tracking(self, destination_hash, is_tracking=None):
         if is_tracking is None:

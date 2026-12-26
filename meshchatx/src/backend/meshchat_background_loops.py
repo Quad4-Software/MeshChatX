@@ -401,6 +401,7 @@ class ReticulumMeshChatBackgroundLoopsMixin:
             ),
         )
 
+        download_task = None
         try:
             download_task = asyncio.create_task(downloader.download())
             try:
@@ -409,12 +410,26 @@ class ReticulumMeshChatBackgroundLoopsMixin:
                 failure_reason[0] = "timeout"
                 downloader.cancel()
             await download_task
+        except asyncio.CancelledError:
+            with contextlib.suppress(Exception):
+                downloader.cancel()
+            if download_task is not None and not download_task.done():
+                download_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await download_task
+            raise
         except Exception as e:
             print(
                 f"Crawler: Error during download for {destination_hash}:{page_path}: {e}",
             )
             failure_reason[0] = str(e)
             done_event.set()
+            with contextlib.suppress(Exception):
+                downloader.cancel()
+            if download_task is not None and not download_task.done():
+                download_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await download_task
 
         elapsed_ms = (time.monotonic() - started) * 1000.0
         rtt_ms = None

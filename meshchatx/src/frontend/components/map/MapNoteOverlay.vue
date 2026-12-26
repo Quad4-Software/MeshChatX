@@ -23,14 +23,14 @@
             ></textarea>
             <div class="flex justify-between mt-3">
                 <button
-                    class="px-3 py-1.5 text-xs font-semibold text-sem-danger hover:bg-sem-danger/15 dark:hover:bg-sem-danger/15 rounded-lg transition-colors flex items-center gap-1"
+                    class="px-3 py-1.5 text-xs font-semibold text-sem-danger hover:bg-sem-danger/15 rounded-lg transition-colors flex items-center gap-1"
                     @click="deleteNote"
                 >
                     <MaterialDesignIcon icon-name="trash-can-outline" class="size-3.5" />
                     Delete
                 </button>
                 <button
-                    class="px-3 py-1.5 text-xs font-semibold bg-sem-warning text-white hover:bg-sem-warning rounded-lg shadow-xs transition-colors"
+                    class="px-3 py-1.5 text-xs font-semibold bg-sem-action-warning text-sem-action-warning-text hover:bg-sem-action-warning-hover rounded-lg shadow-xs transition-colors"
                     @click="saveNote"
                 >
                     Save
@@ -42,7 +42,7 @@
     <div ref="drawFeatureInfoElement" class="absolute z-45 pointer-events-none">
         <div
             v-show="drawFeatureInfoPayload"
-            class="info-popup pointer-events-auto min-w-52 max-w-[min(22rem,calc(100vw-2rem))] max-h-[min(22rem,calc(100vh-6rem))] overflow-y-auto rounded-xl border border-sem-border bg-sem-surface dark:bg-sem-surface backdrop-blur-sm shadow-xl px-3 py-2.5 transform -translate-x-1/2 -translate-y-full mb-2"
+            class="info-popup pointer-events-auto min-w-52 max-w-[min(22rem,calc(100vw-2rem))] max-h-[min(22rem,calc(100vh-6rem))] overflow-y-auto rounded-xl border border-sem-border bg-sem-surface backdrop-blur-sm shadow-xl px-3 py-2.5 transform -translate-x-1/2 -translate-y-full mb-2"
             @click.stop
             @mousedown.stop
             @pointerdown.stop

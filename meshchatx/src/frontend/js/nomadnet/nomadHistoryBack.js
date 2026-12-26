@@ -62,4 +62,12 @@ export function afterHistoryRewind(action) {
     const onPop = () => finish();
     window.addEventListener("popstate", onPop);
     timer = window.setTimeout(finish, HISTORY_REWIND_FALLBACK_MS);
+    return () => {
+        if (done) {
+            return;
+        }
+        done = true;
+        window.removeEventListener("popstate", onPop);
+        window.clearTimeout(timer);
+    };
 }

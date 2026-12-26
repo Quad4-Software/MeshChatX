@@ -332,6 +332,10 @@ const cardPreviewCache = ref({});
 const previewEpoch = ref(0);
 const pagination = ref({ page: 1, limit: 25, total_count: 0, total_pages: 0 });
 const nomadMicronWasmReady = ref(false);
+let archivesLoadSeq = 0;
+let isUnmounted = false;
+let stopWasmWatch = null;
+let stopEngineWatch = null;
 
 const rangeStart = computed(() => {
     if (!pagination.value.total_count) return 0;
@@ -378,6 +382,9 @@ watch(viewingArchive, (newVal) => {
     if (newVal && newVal.content != null) {
         renderedContent.value = t("archives.rendering");
         nextTick(() => {
+            if (isUnmounted || viewingArchive.value !== newVal) {
+                return;
+            }
             renderedContent.value = renderFullContent(newVal);
         });
     } else if (!newVal) {
@@ -390,6 +397,7 @@ watch(archives, () => {
 });
 
 onMounted(() => {
+    isUnmounted = false;
     updateWideSplit();
     window.addEventListener("resize", updateWideSplit);
     const q = resolveRoute().query?.q;
@@ -397,7 +405,7 @@ onMounted(() => {
         searchQuery.value = q;
     }
     getArchives();
-    watch(
+    stopWasmWatch = watch(
         () => useConfigStore().config?.nomad_micron_wasm_enabled,
         async (enabled) => {
             if (!isMicronWasmBundled()) {
@@ -409,7 +417,11 @@ onMounted(() => {
                 return;
             }
             invalidateNomadMicronWasmPreload();
-            nomadMicronWasmReady.value = await preloadNomadMicronWasm();
+            const ok = await preloadNomadMicronWasm();
+            if (isUnmounted) {
+                return;
+            }
+            nomadMicronWasmReady.value = ok;
             resetCardPreviews();
             const a = viewingArchive.value;
             if (a) {
@@ -417,7 +429,7 @@ onMounted(() => {
             }
         }
     );
-    watch(
+    stopEngineWatch = watch(
         () => useConfigStore().config?.nomad_micron_default_engine,
         () => {
             resetCardPreviews();
@@ -429,6 +441,9 @@ onMounted(() => {
     );
     if (isMicronWasmBundled() && useConfigStore().config?.nomad_micron_wasm_enabled === true) {
         preloadNomadMicronWasm().then((ok) => {
+            if (isUnmounted) {
+                return;
+            }
             nomadMicronWasmReady.value = ok === true;
             resetCardPreviews();
             const a = viewingArchive.value;
@@ -440,9 +455,21 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    archivesLoadSeq += 1;
+    archiveOpenSeq.value += 1;
     window.removeEventListener("resize", updateWideSplit);
     if (searchTimeout.value) {
         clearTimeout(searchTimeout.value);
+        searchTimeout.value = null;
+    }
+    if (typeof stopWasmWatch === "function") {
+        stopWasmWatch();
+        stopWasmWatch = null;
+    }
+    if (typeof stopEngineWatch === "function") {
+        stopEngineWatch();
+        stopEngineWatch = null;
     }
 });
 
@@ -542,6 +569,7 @@ function renderPreviewHtml(pagePath, content, destinationHash) {
 }
 
 async function getArchives() {
+    const seq = ++archivesLoadSeq;
     isLoading.value = true;
     isSearching.value = Boolean(searchQuery.value);
     loadError.value = false;
@@ -558,8 +586,12 @@ async function getArchives() {
             params.destination_hash = nodeFilter.value;
         }
         const response = await nomadnetApi.listArchives({ params });
-        archives.value = response.data.archives || [];
-        const pag = response.data.pagination || {};
+        if (isUnmounted || seq !== archivesLoadSeq) {
+            return;
+        }
+        const data = response?.data || {};
+        archives.value = Array.isArray(data.archives) ? data.archives : [];
+        const pag = data.pagination || {};
         pagination.value = {
             page: pag.page || pagination.value.page,
             limit: pag.limit || pagination.value.limit,
@@ -568,18 +600,26 @@ async function getArchives() {
         };
         refreshNodeOptions();
     } catch (e) {
+        if (isUnmounted || seq !== archivesLoadSeq) {
+            return;
+        }
         console.error("Failed to load archives:", e);
         loadError.value = true;
         ToastUtils.error(t("archives.search_failed"));
     } finally {
-        isLoading.value = false;
-        isSearching.value = false;
+        if (!isUnmounted && seq === archivesLoadSeq) {
+            isLoading.value = false;
+            isSearching.value = false;
+        }
     }
 }
 
 function refreshNodeOptions() {
     const map = new Map();
     for (const a of archives.value) {
+        if (!a || a.destination_hash == null) {
+            continue;
+        }
         if (!map.has(a.destination_hash)) {
             map.set(a.destination_hash, {
                 hash: a.destination_hash,
@@ -606,6 +646,10 @@ function onSearchInput() {
 }
 
 function clearSearch() {
+    if (searchTimeout.value) {
+        clearTimeout(searchTimeout.value);
+        searchTimeout.value = null;
+    }
     searchQuery.value = "";
     pagination.value.page = 1;
     getArchives();
@@ -629,21 +673,24 @@ async function openArchive(archive) {
     viewingArchive.value = { ...archive, content: archive.content || null };
     try {
         const response = await window.api.get(apiPath(`/nomadnet/archives/${archive.id}`));
-        if (seq !== archiveOpenSeq.value) {
+        if (isUnmounted || seq !== archiveOpenSeq.value) {
             return;
         }
-        const full = response.data.archive;
+        const full = response?.data?.archive;
+        if (!full || typeof full !== "object") {
+            throw new Error("Malformed archive response");
+        }
         viewingArchive.value = full;
         renderedContent.value = renderFullContent(full);
     } catch (e) {
-        if (seq !== archiveOpenSeq.value) {
+        if (isUnmounted || seq !== archiveOpenSeq.value) {
             return;
         }
         console.error("Failed to load archive:", e);
         ToastUtils.error(t("archives.failed_load"));
         viewingArchive.value = null;
     } finally {
-        if (seq === archiveOpenSeq.value) {
+        if (!isUnmounted && seq === archiveOpenSeq.value) {
             isLoadingViewer.value = false;
         }
     }
@@ -669,6 +716,9 @@ async function recrawlArchive(archive) {
             page_path: archive.page_path,
         });
         ToastUtils.dismiss(toastKey);
+        if (isUnmounted) {
+            return;
+        }
         const next = response.data.archive;
         ToastUtils.success(t("archives.recrawl_done"));
         if (next) {
@@ -704,11 +754,16 @@ async function recrawlArchive(archive) {
         }
     } catch (e) {
         ToastUtils.dismiss(toastKey);
+        if (isUnmounted) {
+            return;
+        }
         console.error("Recrawl failed:", e);
         const msg = e?.response?.data?.message || t("archives.recrawl_failed");
         ToastUtils.error(msg);
     } finally {
-        isRecrawling.value = false;
+        if (!isUnmounted) {
+            isRecrawling.value = false;
+        }
     }
 }
 
@@ -829,14 +884,22 @@ async function exportArchiveCard(archive) {
         let content = archive.content;
         if (content == null) {
             const response = await window.api.get(apiPath(`/nomadnet/archives/${archive.id}`));
+            if (isUnmounted) {
+                return;
+            }
             content = response.data.archive?.content ?? "";
         }
         await downloadTextAsFile(content, muExportFilename(archive));
     } catch (e) {
+        if (isUnmounted) {
+            return;
+        }
         console.error("Archive export failed:", e);
         ToastUtils.error(t("archives.export_failed"));
     } finally {
-        exportingArchiveId.value = null;
+        if (!isUnmounted) {
+            exportingArchiveId.value = null;
+        }
     }
 }
 
@@ -858,12 +921,20 @@ async function exportAllArchives() {
             responseType: "blob",
         });
         const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+        if (isUnmounted) {
+            return;
+        }
         await DownloadUtils.downloadFromApiResponse(response, `meshchatx-archives-${stamp}.zip`);
     } catch (e) {
+        if (isUnmounted) {
+            return;
+        }
         console.error("Export all archives failed:", e);
         ToastUtils.error(t("archives.export_all_failed"));
     } finally {
-        isExportingAll.value = false;
+        if (!isUnmounted) {
+            isExportingAll.value = false;
+        }
     }
 }
 

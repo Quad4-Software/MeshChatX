@@ -25,6 +25,7 @@ _WORKER: threading.Thread | None = None
 _LATEST: dict[bytes, bytes] = {}
 _LATEST_LOCK = threading.Lock()
 _QUEUE_MAX = 512
+_LATEST_MAX = 2048
 
 
 def _persist_one(destination_hash: bytes, ratchet: bytes) -> None:
@@ -139,6 +140,8 @@ def flush_pending(max_items: int = 2048) -> int:
 
 def _enqueue_persist(destination_hash: bytes, ratchet: bytes) -> None:
     with _LATEST_LOCK:
+        if destination_hash not in _LATEST and len(_LATEST) >= _LATEST_MAX:
+            _LATEST.pop(next(iter(_LATEST)))
         _LATEST[destination_hash] = ratchet
     q = _ensure_worker()
     try:

@@ -6,10 +6,10 @@
             <div class="space-y-0 w-full min-w-0 max-w-6xl xl:max-w-7xl 2xl:max-w-360 mx-auto flex-1">
                 <div
                     v-if="showRestartReminder"
-                    class="bg-sem-warning text-white border border-amber-500/30 p-4 sm:rounded-xl flex flex-wrap gap-3 items-center mb-3 sm:mb-4"
+                    class="bg-sem-action-warning text-sem-action-warning-text border border-sem-warning/40 p-4 sm:rounded-xl flex flex-wrap gap-3 items-center mb-3 sm:mb-4"
                 >
                     <div class="flex items-center gap-3">
-                        <MaterialDesignIcon icon-name="alert" class="w-6 h-6" />
+                        <MaterialDesignIcon icon-name="alert" class="w-6 h-6 shrink-0" />
                         <div>
                             <div class="text-lg font-semibold">{{ $t("interfaces.restart_required") }}</div>
                             <div class="text-sm">{{ $t("interfaces.restart_description") }}</div>
@@ -18,10 +18,10 @@
                     <button
                         v-if="isDesktop"
                         type="button"
-                        class="ml-auto inline-flex items-center gap-2 rounded-full bg-sem-surface px-4 py-1.5 text-sm font-bold text-sem-warning hover:bg-sem-surface transition shadow-xs"
+                        class="ml-auto inline-flex items-center gap-2 rounded-full bg-sem-surface px-4 py-1.5 text-sm font-bold text-sem-warning hover:bg-sem-surface-muted transition shadow-xs"
                         @click="relaunch"
                     >
-                        <MaterialDesignIcon icon-name="restart" class="w-4 h-4" />
+                        <MaterialDesignIcon icon-name="restart" class="w-4 h-4 shrink-0" />
                         {{ $t("interfaces.restart_now") }}
                     </button>
                 </div>
@@ -1325,13 +1325,13 @@ defineExpose({
 <style scoped>
 @reference "../../style.css";
 .interfaces-section {
-    @apply w-full border-b border-sem-border dark:border-sem-border py-4 sm:py-6;
+    @apply w-full border-b border-sem-border py-4 sm:py-6;
 }
 .interfaces-section--hero {
-    @apply border-b border-sem-border dark:border-sem-border py-4 sm:py-6;
+    @apply border-b border-sem-border py-4 sm:py-6;
 }
 .interfaces-subpanel {
-    @apply mt-4 pt-4 border-t border-sem-border dark:border-sem-border first:mt-0 first:pt-0 first:border-0;
+    @apply mt-4 pt-4 border-t border-sem-border first:mt-0 first:pt-0 first:border-0;
 }
 .fill-up::before {
     content: "";

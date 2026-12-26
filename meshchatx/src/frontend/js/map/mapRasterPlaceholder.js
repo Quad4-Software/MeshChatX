@@ -61,15 +61,28 @@ export async function fastApplyBlobToTile(tile, blob) {
     }
     const el = tile.getImage();
     if (el && "src" in el) {
+        const previousUrl = el.dataset?.meshchatxBlobUrl;
+        if (previousUrl) {
+            URL.revokeObjectURL(previousUrl);
+        }
         const url = URL.createObjectURL(blob);
+        if (el.dataset) {
+            el.dataset.meshchatxBlobUrl = url;
+        }
         const prev = el.onload;
-        el.onload = () => {
+        const revoke = () => {
             URL.revokeObjectURL(url);
+            if (el.dataset?.meshchatxBlobUrl === url) {
+                delete el.dataset.meshchatxBlobUrl;
+            }
+        };
+        el.onload = () => {
+            revoke();
             el.onload = prev;
             tile.setState(TileState.LOADED);
         };
         el.onerror = () => {
-            URL.revokeObjectURL(url);
+            revoke();
             el.onerror = null;
             tile.setState(TileState.ERROR);
         };

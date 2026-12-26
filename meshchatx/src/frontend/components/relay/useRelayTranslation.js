@@ -1001,7 +1001,7 @@ export function useRelayTranslation(options = {}) {
         }
         const timer = setTimeout(() => {
             relayChatInternal._readMarkTimers.delete(key);
-            if (!(exposedSetupState?.isRoomGone ?? isRoomGone)(hubHash, room)) {
+            if (!(exposedSetupState?.isRoomGone ?? isRoomGone)(hubHash, room) && window.api) {
                 window.api
                     .post(
                         apiPath(

@@ -71,9 +71,9 @@
             </div>
             <div
                 v-if="showWindowsScreenSecurity"
-                class="p-4 rounded-2xl border border-sem-warning dark:border-sem-warning bg-sem-warning/15 dark:bg-sem-warning/15 space-y-3"
+                class="p-4 rounded-2xl border border-sem-warning bg-sem-warning/15 space-y-3"
             >
-                <div class="text-xs font-semibold uppercase tracking-wider text-sem-warning dark:text-sem-warning">
+                <div class="text-xs font-semibold uppercase tracking-wider text-sem-warning">
                     {{ $t("app.screen_security_drm_eyebrow") }}
                 </div>
                 <label class="setting-toggle">

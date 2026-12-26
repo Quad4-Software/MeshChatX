@@ -106,6 +106,14 @@ class WebTransportLiveSession {
             throw new Error("destroyed");
         }
         const stream = await transport.createBidirectionalStream();
+        if (this.destroyed) {
+            try {
+                transport.close();
+            } catch {
+                // ignore
+            }
+            throw new Error("destroyed");
+        }
         this._writer = stream.writable.getWriter();
         this._reader = stream.readable.getReader();
         this._sessionReady = true;
@@ -137,7 +145,9 @@ class WebTransportLiveSession {
             // closed
         }
         this._sessionReady = false;
-        this.emit("disconnected");
+        if (!this.destroyed) {
+            this.emit("disconnected");
+        }
     }
 
     isOpen() {
@@ -174,6 +184,11 @@ class WebTransportLiveSession {
     destroy() {
         this.destroyed = true;
         this._sessionReady = false;
+        try {
+            void this._reader?.cancel?.()?.catch?.(() => {});
+        } catch {
+            // ignore
+        }
         try {
             this._transport?.close();
         } catch {

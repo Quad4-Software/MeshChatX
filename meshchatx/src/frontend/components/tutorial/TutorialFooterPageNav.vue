@@ -12,7 +12,7 @@
                 :disabled="tutorialNavBusy"
                 @click="previousStep"
             >
-                <MaterialDesignIcon icon-name="arrow-left" class="size-4" />
+                <MaterialDesignIcon icon-name="arrow-left" class="size-4 shrink-0" />
                 {{ $t("tutorial.back") }}
             </button>
             <div v-else></div>
@@ -38,7 +38,7 @@
                     @click="handlePrimaryAction"
                 >
                     {{ $t("tutorial.continue") }}
-                    <MaterialDesignIcon icon-name="arrow-right" class="size-4" />
+                    <MaterialDesignIcon icon-name="arrow-right" class="size-4 shrink-0" />
                 </button>
 
                 <button

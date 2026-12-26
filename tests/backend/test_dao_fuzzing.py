@@ -106,6 +106,7 @@ class TestContactsDAOFuzzing:
         max_examples=60,
     )
     def test_add_contact_roundtrip(self, db, name, identity_hash, lxmf_addr, lxst_addr):
+        db.provider.execute("DELETE FROM contacts")
         db.contacts.add_contact(
             name=name,
             remote_identity_hash=identity_hash,
@@ -139,6 +140,7 @@ class TestContactsDAOFuzzing:
         max_examples=40,
     )
     def test_update_contact_never_crashes(self, db, name, identity_hash):
+        db.provider.execute("DELETE FROM contacts")
         db.contacts.add_contact(name="orig", remote_identity_hash=identity_hash)
         row = db.contacts.get_contact_by_identity_hash(identity_hash)
         assert row is not None

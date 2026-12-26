@@ -215,7 +215,7 @@
                             :href="localDocsUrl"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="inline-flex items-center px-2 py-1 bg-sem-surface dark:bg-sem-surface text-white dark:text-sem-fg rounded-lg hover:opacity-90 transition-opacity font-bold text-[10px] shadow-xs"
+                            class="inline-flex items-center px-2 py-1 bg-sem-surface text-sem-fg rounded-lg hover:opacity-90 transition-opacity font-bold text-[10px] shadow-xs"
                         >
                             <MaterialDesignIcon icon-name="open-in-new" class="w-3 h-3 mr-1" />
                             {{ $t("docs.open_external") }}
@@ -507,7 +507,7 @@
                         <div class="text-sm opacity-80">{{ status.last_error }}</div>
                         <div class="flex flex-col gap-4 mt-6">
                             <label
-                                class="w-full px-6 py-2.5 bg-sem-surface dark:bg-sem-surface text-white dark:text-sem-fg rounded-xl text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer flex items-center justify-center gap-2"
+                                class="w-full px-6 py-2.5 bg-sem-action-primary text-sem-action-primary-text rounded-xl text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer flex items-center justify-center gap-2"
                             >
                                 <MaterialDesignIcon icon-name="upload" class="w-3.5 h-3.5" />
                                 <span>{{ $t("docs.btn_upload") }}</span>
@@ -739,6 +739,11 @@ const docsFrame = ref(null);
 const docContentScroller = ref(null);
 let searchTimeout = null;
 let statusInterval = null;
+let statusInFlight = false;
+let docSelectSeq = 0;
+let docsListSeq = 0;
+let searchSeq = 0;
+let isUnmounted = false;
 
 const currentLang = computed(() => {
     return reticulumDocsLang.value;
@@ -803,9 +808,19 @@ const firstDocPath = computed(() => {
 });
 
 async function fetchStatus() {
+    if (isUnmounted || statusInFlight) {
+        return;
+    }
+    statusInFlight = true;
     try {
         const response = await window.api.get(apiPath("/docs/status"));
-        status.value = response.data;
+        if (isUnmounted) {
+            return;
+        }
+        status.value = response?.data && typeof response.data === "object" ? response.data : status.value;
+        if (!status.value || typeof status.value !== "object") {
+            return;
+        }
 
         if (!status.value.has_docs && status.value.has_meshchatx_docs && activeTab.value === "reticulum") {
             activeTab.value = "meshchatx";
@@ -814,8 +829,10 @@ async function fetchStatus() {
         }
     } catch (error) {
         console.error("Failed to fetch docs status:", error);
+    } finally {
+        statusInFlight = false;
     }
-    if (reticulumDocsQueryParam.value) {
+    if (!isUnmounted && reticulumDocsQueryParam.value) {
         applyDocumentationRouteQuery();
     }
 }
@@ -825,25 +842,33 @@ function dismissError() {
 }
 
 async function fetchMeshChatXDocs() {
+    const seq = ++docsListSeq;
     meshchatxListError.value = null;
     manifestWarning.value = null;
     try {
         const response = await meshchatxDocsApi.getList({
             params: { lang: meshchatxDocsLang.value },
         });
-        const data = response.data;
+        if (isUnmounted || seq !== docsListSeq) {
+            return;
+        }
+        const data = response?.data;
         if (Array.isArray(data)) {
             meshchatxDocs.value = data;
             docSections.value = [];
             docLanguages.value = [{ code: "en", name: "English" }];
-        } else {
-            meshchatxDocs.value = data.docs || [];
-            docSections.value = data.sections || [];
-            docLanguages.value = data.languages || [{ code: "en", name: "English" }];
+        } else if (data && typeof data === "object") {
+            meshchatxDocs.value = Array.isArray(data.docs) ? data.docs : [];
+            docSections.value = Array.isArray(data.sections) ? data.sections : [];
+            docLanguages.value = Array.isArray(data.languages) ? data.languages : [{ code: "en", name: "English" }];
             defaultDocsLanguage.value = data.default_language || "en";
             if (data.manifest_error) {
                 manifestWarning.value = t("docs.manifest_warning");
             }
+        } else {
+            meshchatxDocs.value = [];
+            docSections.value = [];
+            docLanguages.value = [{ code: "en", name: "English" }];
         }
         if (!docLanguages.value.some((l) => l.code === meshchatxDocsLang.value)) {
             meshchatxDocsLang.value = defaultDocsLanguage.value || "en";
@@ -857,6 +882,9 @@ async function fetchMeshChatXDocs() {
             }
         }
     } catch (error) {
+        if (isUnmounted || seq !== docsListSeq) {
+            return;
+        }
         console.error("Failed to fetch MeshChatX docs list:", error);
         meshchatxDocs.value = [];
         docSections.value = [];
@@ -879,18 +907,25 @@ async function selectDoc(path) {
     if (!path) {
         return;
     }
+    const seq = ++docSelectSeq;
     selectedDocPath.value = path;
     docLoadError.value = null;
     try {
         const response = await meshchatxDocsApi.getContent({
             params: { path },
         });
+        if (isUnmounted || seq !== docSelectSeq) {
+            return;
+        }
         if (!response.data?.html && !response.data?.content) {
             throw new Error("Empty document response");
         }
         selectedDocContent.value = response.data;
         docToc.value = extractDocToc(selectedDocContent.value?.html || "");
     } catch (error) {
+        if (isUnmounted || seq !== docSelectSeq) {
+            return;
+        }
         console.error("Failed to fetch doc content:", error);
         docLoadError.value = error.response?.data?.error || t("docs.load_doc_failed");
         selectedDocContent.value = null;
@@ -941,6 +976,9 @@ function onReticulumFrameLoad() {
 async function switchVersion(version) {
     try {
         await window.api.post(apiPath("/docs/switch"), { version });
+        if (isUnmounted) {
+            return;
+        }
         showVersions.value = false;
         selectedReticulumPath.value = null;
         fetchStatus();
@@ -962,6 +1000,9 @@ async function deleteVersion(version) {
 
     try {
         await window.api.delete(apiPath(`/docs/version/${encodeURIComponent(version)}`));
+        if (isUnmounted) {
+            return;
+        }
         fetchStatus();
         ToastUtils.success(`Version ${version} deleted`);
     } catch (error) {
@@ -991,6 +1032,9 @@ async function handleZipUpload(event) {
                 "Content-Type": "multipart/form-data",
             },
         });
+        if (isUnmounted) {
+            return;
+        }
         fetchStatus();
         reticulumDocsCacheBust.value = Date.now();
         ToastUtils.success(t("docs.upload_success"));
@@ -1019,7 +1063,9 @@ async function setLanguage(langCode) {
 function debounceSearch() {
     if (searchTimeout) clearTimeout(searchTimeout);
     if (!searchQuery.value) {
+        searchSeq += 1;
         searchResults.value = [];
+        isSearching.value = false;
         return;
     }
     searchTimeout = setTimeout(() => {
@@ -1029,6 +1075,7 @@ function debounceSearch() {
 
 async function performSearch() {
     if (!searchQuery.value) return;
+    const seq = ++searchSeq;
     isSearching.value = true;
     searchError.value = null;
     try {
@@ -1038,20 +1085,34 @@ async function performSearch() {
                 lang: currentLang.value,
             },
         });
-        searchResults.value = response.data?.results || [];
+        if (isUnmounted || seq !== searchSeq) {
+            return;
+        }
+        searchResults.value = Array.isArray(response.data?.results) ? response.data.results : [];
     } catch (error) {
+        if (isUnmounted || seq !== searchSeq) {
+            return;
+        }
         console.error("Search failed:", error);
         searchResults.value = [];
         searchError.value = error.response?.data?.error || t("docs.search_failed");
     } finally {
-        isSearching.value = false;
+        if (!isUnmounted && seq === searchSeq) {
+            isSearching.value = false;
+        }
     }
 }
 
 function clearSearch() {
+    if (searchTimeout) {
+        clearTimeout(searchTimeout);
+        searchTimeout = null;
+    }
+    searchSeq += 1;
     searchQuery.value = "";
     searchResults.value = [];
     searchError.value = null;
+    isSearching.value = false;
 }
 
 function applyDocumentationRouteQuery() {
@@ -1165,15 +1226,22 @@ watch(reticulumDocsQueryParam, () => {
 });
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    docSelectSeq += 1;
+    docsListSeq += 1;
+    searchSeq += 1;
     if (statusInterval) {
         clearInterval(statusInterval);
+        statusInterval = null;
     }
     if (searchTimeout) {
         clearTimeout(searchTimeout);
+        searchTimeout = null;
     }
 });
 
 onMounted(() => {
+    isUnmounted = false;
     exposedSetupState = getCurrentInstance()?.setupState ?? null;
     fetchStatus();
     fetchMeshChatXDocs();

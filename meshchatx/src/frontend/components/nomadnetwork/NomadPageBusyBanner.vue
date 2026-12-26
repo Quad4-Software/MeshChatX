@@ -4,7 +4,7 @@
     <div class="flex min-w-0" role="status" aria-live="polite">
         <div class="my-auto">
             <svg
-                class="animate-spin mr-3 h-5 w-5 text-white"
+                class="animate-spin mr-3 h-5 w-5 shrink-0"
                 xmlns="http://www.w3.org/2000/svg"
                 fill="none"
                 viewBox="0 0 24 24"
@@ -21,7 +21,7 @@
         <div class="my-auto min-w-0 flex-1 truncate">{{ pageBusyBannerLine }}</div>
         <button
             type="button"
-            class="my-auto text-white bg-sem-danger hover:bg-sem-danger dark:bg-sem-danger dark:hover:bg-sem-danger rounded-sm px-3 py-1 text-sm font-semibold cursor-pointer ml-3"
+            class="my-auto shrink-0 bg-sem-action-danger hover:bg-sem-action-danger-hover rounded-sm px-3 py-1 text-sm font-semibold text-sem-action-danger-text cursor-pointer ml-3"
             @click="cancelPageBusy"
         >
             {{ $t("common.cancel") }}

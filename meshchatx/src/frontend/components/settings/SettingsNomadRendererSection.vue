@@ -63,7 +63,7 @@
                     <span class="setting-toggle__description">
                         {{ $t("settings.nomad_micron_wasm_desc_before_link") }}
                         <a
-                            class="text-sem-accent hover:text-sem-info dark:hover:text-sem-info underline underline-offset-2"
+                            class="text-sem-accent hover:text-sem-info underline underline-offset-2"
                             href="https://github.com/Quad4-Software/micron-parser-go"
                             target="_blank"
                             rel="noopener noreferrer"

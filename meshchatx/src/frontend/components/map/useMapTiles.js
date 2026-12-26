@@ -37,7 +37,8 @@ import TileState from "ol/TileState";
 import VectorSource from "ol/source/Vector";
 import Feature from "ol/Feature";
 import Point from "ol/geom/Point";
-import { getMdiIconPath } from "../../js/mdiIconNames.js";
+import { getMdiIconPath, loadMdiCatalog, subscribeMdiCatalog } from "../../js/mdiIconNames.js";
+import { serializeFeatures } from "../../js/map/mapFeatureSerialize.js";
 import { Style, Fill, Stroke, Circle as CircleStyle } from "ol/style";
 import { shared as olIconCache } from "ol/style/IconImageCache";
 import { fromLonLat, toLonLat, transformExtent } from "ol/proj";
@@ -364,7 +365,6 @@ export function useMapTiles(options = {}) {
         useTabToolbar,
         sharedPmtilesState,
         exposedSetupState,
-        serializeFeatures,
         onContextMenu,
         handleGlobalClick,
         handleMapPointerMove,
@@ -379,6 +379,7 @@ export function useMapTiles(options = {}) {
     let _pluginMapProviderId = null;
     let _persistedDrawings = null;
     let _unmounted = null;
+    let stopMdiCatalog = null;
 
     function startTelemetryReloadInterval() {
         if (reloadInterval) {
@@ -623,6 +624,16 @@ export function useMapTiles(options = {}) {
             _mapBooted = false;
             console.error("Map initialization failed", e);
             return;
+        }
+        try {
+            await loadMdiCatalog();
+        } catch (e) {
+            console.error("MDI catalog load failed", e);
+        }
+        if (!stopMdiCatalog) {
+            stopMdiCatalog = subscribeMdiCatalog(() => {
+                updateMarkers();
+            });
         }
         if (telemetryList.value.length > 0) {
             updateMarkers();
@@ -1320,6 +1331,10 @@ export function useMapTiles(options = {}) {
     }
 
     function disposeMapTilesTimers() {
+        if (stopMdiCatalog) {
+            stopMdiCatalog();
+            stopMdiCatalog = null;
+        }
         clearTelemetryReloadInterval();
         if (_prefetchTimer) {
             clearTimeout(_prefetchTimer);

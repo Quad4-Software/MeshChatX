@@ -45,9 +45,7 @@
                         <div
                             class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-white/10 backdrop-blur-[2px] rounded-2xl pointer-events-none"
                         >
-                            <div
-                                class="p-2 bg-sem-surface dark:bg-sem-surface rounded-xl shadow-xl border border-sem-border"
-                            >
+                            <div class="p-2 bg-sem-surface rounded-xl shadow-xl border border-sem-border">
                                 <MaterialDesignIcon icon-name="magnify-plus-outline" class="size-6 text-sem-accent" />
                             </div>
                         </div>
@@ -88,7 +86,7 @@
                             </button>
                             <button
                                 type="button"
-                                class="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-sem-success hover:bg-sem-success text-white rounded-xl font-bold shadow-lg shadow-emerald-500/20 transition-all active:scale-[0.98] text-sm"
+                                class="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-sem-action-success hover:bg-sem-action-success-hover text-sem-action-success-text rounded-xl font-bold shadow-lg shadow-emerald-500/20 transition-all active:scale-[0.98] text-sm"
                                 :disabled="isSending"
                                 @click="sendPaperMessage"
                             >
@@ -140,7 +138,7 @@
                             </button>
                             <button
                                 type="button"
-                                class="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-sem-surface-muted hover:bg-sem-surface-muted hover:bg-sem-surface-muted text-sem-fg-secondary rounded-xl font-bold transition-all active:scale-[0.98] text-sm"
+                                class="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-sem-surface-muted hover:bg-sem-surface-raised text-sem-fg-secondary rounded-xl font-bold transition-all active:scale-[0.98] text-sm"
                                 @click="downloadQRCode"
                             >
                                 <MaterialDesignIcon icon-name="download" class="size-4" />
@@ -160,7 +158,7 @@
                     </p>
                     <button
                         type="button"
-                        class="mt-6 py-2.5 px-6 bg-sem-surface-muted text-sem-fg-secondary rounded-xl font-bold hover:bg-sem-surface-muted hover:bg-sem-surface-muted transition-all"
+                        class="mt-6 py-2.5 px-6 bg-sem-surface-muted text-sem-fg-secondary rounded-xl font-bold hover:bg-sem-surface-raised transition-all"
                         @click="close"
                     >
                         Close

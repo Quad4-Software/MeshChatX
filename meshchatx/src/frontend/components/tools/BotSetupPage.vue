@@ -140,7 +140,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance, onMounted, ref } from "vue";
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ToastUtils from "../../js/ToastUtils";
 import { apiPath } from "../../js/constants";
@@ -183,6 +183,8 @@ const iconDraft = ref<any>(null);
 const customDraft = ref<any>(defaultCustomDraft());
 const rrcDraft = ref<any>(defaultRrcDraft());
 const isStarting = ref(false);
+let isUnmounted = false;
+let templatesLoadSeq = 0;
 
 const selectedTemplate = computed(
     () => templates.value.find((template) => template.id === selectedTemplateId.value) || null
@@ -201,17 +203,27 @@ const canCreate = computed(() => {
 });
 
 async function loadTemplates() {
+    const seq = ++templatesLoadSeq;
     try {
         const response = await window.api.get(apiPath("/bots/status"));
-        templates.value = response.data.templates || [];
+        if (isUnmounted || seq !== templatesLoadSeq) {
+            return;
+        }
+        const raw = response?.data?.templates;
+        templates.value = Array.isArray(raw) ? raw.filter((template) => template && typeof template === "object") : [];
         const wanted = resolveRoute()?.query.template;
         const found = templates.value.find((template) => template.id === wanted);
         selectTemplate(found || templates.value[0] || null);
     } catch (e) {
         console.error("[BotSetupPage] status failed", e?.response?.data || e?.message || e);
+        if (isUnmounted || seq !== templatesLoadSeq) {
+            return;
+        }
         ToastUtils.error(t("bots.failed_to_load"));
     } finally {
-        loading.value = false;
+        if (!isUnmounted && seq === templatesLoadSeq) {
+            loading.value = false;
+        }
     }
 }
 
@@ -266,13 +278,20 @@ async function createBot() {
             payload.rrc = buildRrcPayload(rrcDraft.value);
         }
         await window.api.post(apiPath("/bots/start"), payload);
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("bots.bot_started"));
         resolveRouter()?.push("/bots");
     } catch (e) {
         console.error(e);
-        ToastUtils.error(e.response?.data?.message || t("bots.failed_to_start"));
+        if (!isUnmounted) {
+            ToastUtils.error(e.response?.data?.message || t("bots.failed_to_start"));
+        }
     } finally {
-        isStarting.value = false;
+        if (!isUnmounted) {
+            isStarting.value = false;
+        }
     }
 }
 
@@ -281,7 +300,13 @@ function goBack() {
 }
 
 onMounted(() => {
+    isUnmounted = false;
     loadTemplates();
+});
+
+onBeforeUnmount(() => {
+    isUnmounted = true;
+    templatesLoadSeq += 1;
 });
 
 defineExpose({

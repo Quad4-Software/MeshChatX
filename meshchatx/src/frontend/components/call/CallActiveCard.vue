@@ -130,7 +130,7 @@
                             :class="[
                                 isMicMuted
                                     ? 'bg-sem-action-danger text-sem-action-danger-text shadow-sem-danger/20'
-                                    : 'bg-sem-surface-muted text-sem-fg-secondary hover:bg-sem-surface-muted hover:bg-sem-surface-muted shadow-sem-surface-muted/20 dark:shadow-sem-fg/20',
+                                    : 'bg-sem-surface-muted text-sem-fg-secondary hover:bg-sem-surface-raised shadow-sem-surface-muted/20 dark:shadow-sem-fg/20',
                             ]"
                             class="p-4 rounded-full shadow-lg transition-all duration-200"
                             @click="toggleMicrophone"
@@ -148,7 +148,7 @@
                             :class="[
                                 isSpeakerMuted
                                     ? 'bg-sem-action-danger text-sem-action-danger-text shadow-sem-danger/20'
-                                    : 'bg-sem-surface-muted text-sem-fg-secondary hover:bg-sem-surface-muted hover:bg-sem-surface-muted shadow-sem-surface-muted/20 dark:shadow-sem-fg/20',
+                                    : 'bg-sem-surface-muted text-sem-fg-secondary hover:bg-sem-surface-raised shadow-sem-surface-muted/20 dark:shadow-sem-fg/20',
                             ]"
                             class="p-4 rounded-full shadow-lg transition-all duration-200"
                             @click="toggleSpeaker"
@@ -216,7 +216,7 @@
                 <!-- minimize call -->
                 <button
                     type="button"
-                    class="flex items-center justify-center gap-2 rounded-2xl bg-sem-surface-muted py-3 px-4 text-sm font-bold text-sem-fg-muted hover:bg-sem-surface-muted hover:bg-sem-surface-muted transition-all duration-200"
+                    class="flex items-center justify-center gap-2 rounded-2xl bg-sem-surface-muted py-3 px-4 text-sm font-bold text-sem-fg-muted hover:bg-sem-surface-raised transition-all duration-200"
                     @click="callMinimized = true"
                 >
                     <MaterialDesignIcon icon-name="chevron-down" class="size-5" />

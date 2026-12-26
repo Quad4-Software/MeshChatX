@@ -24,6 +24,7 @@ from meshchatx.src.backend.http.errors import (
     http_payload_too_large,
     http_unexpected,
 )
+from meshchatx.src.backend.http.routes.lxmf_route_helpers import parse_hex_hash
 from meshchatx.src.backend.http.uploads import (
     PayloadTooLargeError,
     read_json_limited,
@@ -51,7 +52,14 @@ def register_archives_routes(routes, app):
     @routes.get(API_V1_PREFIX + "/nomadnet/archives")
     async def get_all_archived_pages(request):
         query = request.query.get("q", "").strip()
-        destination_hash = request.query.get("destination_hash", "").strip() or None
+        destination_hash_raw = request.query.get("destination_hash", "").strip()
+        destination_hash = None
+        if destination_hash_raw:
+            destination_hash = parse_hex_hash(destination_hash_raw, lengths=(32,))
+            if destination_hash is None:
+                return http_bad_request(
+                    "destination_hash must be 32 hex characters",
+                )
         include_content_raw = request.query.get("include_content")
         if include_content_raw is None:
             include_content = False
@@ -140,7 +148,14 @@ def register_archives_routes(routes, app):
     async def export_archived_pages(request):
         """Download the filtered archive set as a single zip bundle."""
         query = request.query.get("q", "").strip()
-        destination_hash = request.query.get("destination_hash", "").strip() or None
+        destination_hash_raw = request.query.get("destination_hash", "").strip()
+        destination_hash = None
+        if destination_hash_raw:
+            destination_hash = parse_hex_hash(destination_hash_raw, lengths=(32,))
+            if destination_hash is None:
+                return http_bad_request(
+                    "destination_hash must be 32 hex characters",
+                )
         rows = app.database.misc.get_archived_pages_paginated(
             destination_hash=destination_hash,
             query=query or None,

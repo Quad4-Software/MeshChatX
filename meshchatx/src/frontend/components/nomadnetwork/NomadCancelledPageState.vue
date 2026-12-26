@@ -15,7 +15,7 @@
         <button
             v-if="pageRenderAborted && canRetryCrashTabRender"
             type="button"
-            class="my-auto text-white bg-sem-info hover:bg-sem-info dark:bg-sem-info dark:hover:bg-sem-info rounded-sm px-3 py-1 text-sm font-semibold cursor-pointer ml-3"
+            class="my-auto shrink-0 bg-sem-action-info hover:bg-sem-action-info-hover rounded-sm px-3 py-1 text-sm font-semibold text-sem-action-info-text cursor-pointer ml-3"
             @click="retryCrashTabRender"
         >
             {{ $t("nomadnet.crash_tab_reload") }}
@@ -23,7 +23,7 @@
         <button
             v-else-if="selectedNode?.destination_hash && nodePagePath"
             type="button"
-            class="my-auto text-white bg-sem-info hover:bg-sem-info dark:bg-sem-info dark:hover:bg-sem-info rounded-sm px-3 py-1 text-sm font-semibold cursor-pointer ml-3"
+            class="my-auto shrink-0 bg-sem-action-info hover:bg-sem-action-info-hover rounded-sm px-3 py-1 text-sm font-semibold text-sem-action-info-text cursor-pointer ml-3"
             @click="reloadNodePage"
         >
             {{ $t("common.refresh") }}

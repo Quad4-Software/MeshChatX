@@ -316,6 +316,9 @@ try {
 }
 
 const routerHolder = { current: null };
+let isUnmounted = false;
+let imagesLoadSeq = 0;
+let contentLoadSeq = 0;
 
 function pushRoute(payload) {
     const r = routerHolder.current ?? inst?.proxy?.$router;
@@ -478,6 +481,13 @@ async function addImageFiles(files) {
         } catch (error) {
             console.warn("Failed to persist editor image:", error);
         }
+        if (isUnmounted) {
+            return;
+        }
+        const previousUrl = localImages.value[path]?.objectUrl;
+        if (previousUrl) {
+            URL.revokeObjectURL(previousUrl);
+        }
         localImages.value = {
             ...localImages.value,
             [path]: { ...record, objectUrl: URL.createObjectURL(file) },
@@ -575,9 +585,13 @@ function applyLocalImagesToPreview() {
 }
 
 async function loadLocalImages() {
+    const seq = ++imagesLoadSeq;
     const map = {};
     try {
         const records = await micronStorage.loadImages();
+        if (isUnmounted || seq !== imagesLoadSeq) {
+            return;
+        }
         for (const rec of records || []) {
             if (!rec?.path || !rec?.blob) {
                 continue;
@@ -592,8 +606,20 @@ async function loadLocalImages() {
             };
         }
     } catch (error) {
+        if (isUnmounted || seq !== imagesLoadSeq) {
+            return;
+        }
         console.warn("Failed to load editor images:", error);
     }
+    if (isUnmounted || seq !== imagesLoadSeq) {
+        for (const asset of Object.values(map)) {
+            if (asset?.objectUrl) {
+                URL.revokeObjectURL(asset.objectUrl);
+            }
+        }
+        return;
+    }
+    revokeLocalImageUrls();
     localImages.value = map;
 }
 
@@ -746,8 +772,12 @@ async function saveContent() {
 }
 
 async function loadContent() {
+    const seq = ++contentLoadSeq;
     try {
         const savedTabs = await micronStorage.loadTabs();
+        if (isUnmounted || seq !== contentLoadSeq) {
+            return;
+        }
         if (savedTabs && savedTabs.length > 0) {
             tabs.value = savedTabs;
         } else {
@@ -769,8 +799,14 @@ async function loadContent() {
             }
         }
     } catch (error) {
+        if (isUnmounted || seq !== contentLoadSeq) {
+            return;
+        }
         console.warn("Failed to load content from IndexedDB:", error);
         tabs.value = [createDefaultTab(), createGuideTab(Date.now() + 1)];
+    }
+    if (isUnmounted || seq !== contentLoadSeq) {
+        return;
     }
     activeTabIndex.value = 0;
 }
@@ -965,15 +1001,25 @@ async function onIdentitySwitched() {
 }
 
 onMounted(async () => {
+    isUnmounted = false;
     GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     await loadContent();
+    if (isUnmounted) {
+        return;
+    }
     await loadLocalImages();
+    if (isUnmounted) {
+        return;
+    }
     handleResize();
     window.addEventListener("resize", handleResize);
     renderActiveTab();
 });
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    imagesLoadSeq += 1;
+    contentLoadSeq += 1;
     GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     window.removeEventListener("resize", handleResize);
     revokeLocalImageUrls();

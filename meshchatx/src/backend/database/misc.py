@@ -4,7 +4,7 @@ import threading
 import unicodedata
 from datetime import UTC, datetime, timedelta
 
-from .provider import DatabaseProvider
+from .provider import DatabaseProvider, clamp_limit_offset, iter_sql_chunks
 
 
 def _normalize_spam_text(text):
@@ -134,11 +134,16 @@ class MiscDAO:
     def get_user_icons(self, destination_hashes):
         if not destination_hashes:
             return []
-        placeholders = ", ".join(["?"] * len(destination_hashes))
-        return self.provider.fetchall(
-            f"SELECT * FROM lxmf_user_icons WHERE destination_hash IN ({placeholders})",  # nosec: BAN-B608
-            tuple(destination_hashes),
-        )
+        rows = []
+        for chunk in iter_sql_chunks(destination_hashes):
+            placeholders = ", ".join(["?"] * len(chunk))
+            rows.extend(
+                self.provider.fetchall(
+                    f"SELECT * FROM lxmf_user_icons WHERE destination_hash IN ({placeholders})",  # nosec: BAN-B608
+                    tuple(chunk),
+                ),
+            )
+        return rows
 
     def delete_user_icon(self, destination_hash):
         self.provider.execute(
@@ -244,11 +249,17 @@ class MiscDAO:
 
         sql += " ORDER BY created_at DESC, id DESC"
         if limit is not None:
+            safe_limit, safe_offset = clamp_limit_offset(
+                limit,
+                0 if offset is None else offset,
+                default_limit=25,
+                max_limit=500,
+            )
             sql += " LIMIT ?"
-            params.append(int(limit))
+            params.append(safe_limit)
             if offset is not None:
                 sql += " OFFSET ?"
-                params.append(int(offset))
+                params.append(safe_offset)
         return self.provider.fetchall(sql, params)
 
     def count_archived_pages(self, destination_hash=None, query=None):
@@ -268,11 +279,12 @@ class MiscDAO:
 
     def delete_archived_pages(self, destination_hash=None, page_path=None, ids=None):
         if ids:
-            placeholders = ", ".join(["?"] * len(ids))
-            self.provider.execute(
-                f"DELETE FROM archived_pages WHERE id IN ({placeholders})",  # nosec: BAN-B608
-                tuple(ids),
-            )
+            for chunk in iter_sql_chunks(ids):
+                placeholders = ", ".join(["?"] * len(chunk))
+                self.provider.execute(
+                    f"DELETE FROM archived_pages WHERE id IN ({placeholders})",  # nosec: BAN-B608
+                    tuple(chunk),
+                )
         elif destination_hash and page_path:
             self.provider.execute(
                 "DELETE FROM archived_pages WHERE destination_hash = ? AND page_path = ?",
@@ -558,21 +570,28 @@ class MiscDAO:
         )
 
     def get_notifications(self, filter_unread=False, limit=50):
+        safe_limit, _unused_offset = clamp_limit_offset(
+            limit,
+            0,
+            default_limit=50,
+            max_limit=500,
+        )
         query = "SELECT * FROM notifications"
         params = []
         if filter_unread:
             query += " WHERE is_viewed = 0"
         query += " ORDER BY timestamp DESC, id DESC LIMIT ?"
-        params.append(limit)
+        params.append(safe_limit)
         return self.provider.fetchall(query, params)
 
     def mark_notifications_as_viewed(self, notification_ids=None):
         if notification_ids:
-            placeholders = ", ".join(["?"] * len(notification_ids))
-            self.provider.execute(
-                f"UPDATE notifications SET is_viewed = 1 WHERE id IN ({placeholders})",  # nosec: BAN-B608
-                notification_ids,
-            )
+            for chunk in iter_sql_chunks(notification_ids):
+                placeholders = ", ".join(["?"] * len(chunk))
+                self.provider.execute(
+                    f"UPDATE notifications SET is_viewed = 1 WHERE id IN ({placeholders})",  # nosec: BAN-B608
+                    chunk,
+                )
         else:
             self.provider.execute("UPDATE notifications SET is_viewed = 1")
 

@@ -8,7 +8,7 @@ from typing import Any
 
 from meshchatx.src.backend.constants import API_V1_PREFIX
 
-from .provider import DatabaseProvider
+from .provider import DatabaseProvider, clamp_limit_offset
 
 LOGIN_PATH = f"{API_V1_PREFIX}/auth/login"
 SETUP_PATH = f"{API_V1_PREFIX}/auth/setup"
@@ -195,8 +195,14 @@ class AccessAttemptsDAO:
         if outcome:
             sql += " AND outcome = ?"
             params.append(outcome)
-        sql += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
+        safe_limit, safe_offset = clamp_limit_offset(
+            limit,
+            offset,
+            default_limit=100,
+            max_limit=1000,
+        )
+        sql += " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+        params.extend([safe_limit, safe_offset])
         rows = self.provider.fetchall(sql, tuple(params))
         return [dict(r) for r in rows]
 

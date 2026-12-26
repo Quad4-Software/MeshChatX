@@ -48,7 +48,16 @@ export function androidLocationPermissionGranted(win = globalThis) {
 
 function normalizePosition(raw) {
     if (!raw) return null;
-    const loc = typeof raw === "string" ? JSON.parse(raw) : raw;
+    let loc;
+    if (typeof raw === "string") {
+        try {
+            loc = JSON.parse(raw);
+        } catch {
+            return null;
+        }
+    } else {
+        loc = raw;
+    }
     const lat = Number(loc?.latitude);
     const lon = Number(loc?.longitude);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;

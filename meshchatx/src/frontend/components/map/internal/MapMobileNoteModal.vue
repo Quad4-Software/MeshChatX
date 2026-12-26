@@ -33,14 +33,14 @@
                 </div>
                 <div class="p-4 bg-sem-surface-muted/50 flex justify-between gap-3">
                     <button
-                        class="flex-1 px-4 py-3 text-sm font-bold text-sem-danger hover:bg-sem-danger/15 dark:hover:bg-sem-danger/15 rounded-xl transition-colors flex items-center justify-center gap-2"
+                        class="flex-1 px-4 py-3 text-sm font-bold text-sem-danger hover:bg-sem-danger/15 rounded-xl transition-colors flex items-center justify-center gap-2"
                         @click="emit('delete')"
                     >
                         <MaterialDesignIcon icon-name="trash-can-outline" class="size-5" />
                         Delete
                     </button>
                     <button
-                        class="flex-2 px-4 py-3 text-sm font-bold bg-sem-warning text-white hover:bg-sem-warning rounded-xl shadow-lg shadow-amber-500/30 transition-colors"
+                        class="flex-2 px-4 py-3 text-sm font-bold bg-sem-action-warning text-sem-action-warning-text hover:bg-sem-action-warning-hover rounded-xl shadow-lg shadow-amber-500/30 transition-colors"
                         @click="emit('save')"
                     >
                         Save Note

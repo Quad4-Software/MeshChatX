@@ -57,10 +57,9 @@
                                 class="rounded-sm border-sem-border text-sem-accent focus:ring-sem-focus shrink-0"
                                 @change="onShowTelemetryChange"
                             />
-                            <span
-                                class="text-xs font-medium text-sem-fg-muted group-hover:text-sem-fg dark:group-hover:text-sem-fg"
-                                >{{ $t("messages.telemetry_show_in_chat") }}</span
-                            >
+                            <span class="text-xs font-medium text-sem-fg-muted group-hover:text-sem-fg">{{
+                                $t("messages.telemetry_show_in_chat")
+                            }}</span>
                         </label>
                         <button
                             type="button"

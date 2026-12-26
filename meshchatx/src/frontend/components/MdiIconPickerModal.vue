@@ -70,7 +70,7 @@
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import MaterialDesignIcon from "./MaterialDesignIcon.vue";
 import SearchInput from "./SearchInput.vue";
-import { buildMdiIconNames } from "../js/mdiIconNames.js";
+import { buildMdiIconNames, loadMdiCatalog } from "../js/mdiIconNames.js";
 
 const BTN_SECONDARY =
     "inline-flex items-center justify-center gap-1.5 rounded-lg border border-sem-border bg-sem-surface-muted px-3 py-2 text-sm font-medium text-sem-fg transition hover:bg-sem-surface-raised";
@@ -106,11 +106,20 @@ const searchedIconNames = computed(() => {
     return list.slice(0, maxSearchResults);
 });
 
+async function ensureIconNames() {
+    if (iconNames.value.length > 0) {
+        return;
+    }
+    await loadMdiCatalog();
+    iconNames.value = buildMdiIconNames();
+}
+
 watch(
     () => props.open,
     (isOpen) => {
         if (isOpen) {
             search.value = "";
+            void ensureIconNames();
             nextTick(() => {
                 searchInput.value?.focus?.();
             });
@@ -119,7 +128,9 @@ watch(
 );
 
 onMounted(() => {
-    iconNames.value = buildMdiIconNames();
+    if (props.open) {
+        void ensureIconNames();
+    }
 });
 
 function pick(iconName: string) {

@@ -9,10 +9,10 @@
     background-color: rgb(24 24 27);
 }
 .attachment-card__preview {
-    @apply w-24 h-24 overflow-hidden rounded-xl bg-sem-surface-muted cursor-pointer;
+    @apply w-24 h-24 shrink-0 overflow-hidden rounded-xl bg-sem-surface-muted cursor-pointer;
 }
 .attachment-card__body {
-    @apply flex-1;
+    @apply min-w-0 flex-1;
 }
 .attachment-card__title {
     @apply text-sm font-semibold text-sem-fg;
@@ -21,7 +21,7 @@
     @apply text-xs text-sem-fg-muted;
 }
 .attachment-card__remove {
-    @apply absolute top-2 right-2 inline-flex items-center justify-center w-6 h-6 rounded-full bg-sem-surface-muted dark:bg-sem-surface-muted text-sem-fg-muted  hover:bg-sem-danger/10 hover:text-sem-danger;
+    @apply absolute top-2 right-2 inline-flex items-center justify-center w-6 h-6 rounded-full bg-sem-surface-muted text-sem-fg-muted hover:bg-sem-danger/10 hover:text-sem-danger;
 }
 .attachment-chip {
     @apply flex items-center justify-between gap-2 border border-sem-border rounded-full px-3 py-1 text-xs shadow-sm;
@@ -36,7 +36,7 @@
 
 .compose-emoji-picker {
     width: 100%;
-    height: min(320px, 50vh);
+    height: min(320px, 50dvh);
     min-height: 220px;
     --border-radius: 0.75rem;
 }

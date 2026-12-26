@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: 0BSD
 
-from .provider import DatabaseProvider
+from .provider import DatabaseProvider, clamp_limit_offset
 
 
 class VoicemailDAO:
@@ -40,6 +40,12 @@ class VoicemailDAO:
         )
 
     def get_voicemails(self, search=None, limit=50, offset=0):
+        safe_limit, safe_offset = clamp_limit_offset(
+            limit,
+            offset,
+            default_limit=50,
+            max_limit=500,
+        )
         if search:
             return self.provider.fetchall(
                 """
@@ -47,11 +53,11 @@ class VoicemailDAO:
                 WHERE remote_identity_name LIKE ? OR remote_identity_hash LIKE ?
                 ORDER BY timestamp DESC LIMIT ? OFFSET ?
                 """,
-                (f"%{search}%", f"%{search}%", limit, offset),
+                (f"%{search}%", f"%{search}%", safe_limit, safe_offset),
             )
         return self.provider.fetchall(
             "SELECT * FROM voicemails ORDER BY timestamp DESC LIMIT ? OFFSET ?",
-            (limit, offset),
+            (safe_limit, safe_offset),
         )
 
     def get_voicemail(self, voicemail_id):

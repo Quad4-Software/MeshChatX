@@ -84,6 +84,14 @@ class ReticulumMeshChatHttpLifecycleMixin:
                 loop = asyncio.get_running_loop()
                 tasks = list(getattr(self, "_propagation_node_request_tasks", ()))
                 tasks.extend(list(getattr(self, "_telemetry_request_tasks", ())))
+                mem_diag_task = getattr(self, "_mem_diag_task", None)
+                if mem_diag_task is not None:
+                    tasks.append(mem_diag_task)
+                rns_link_tasks = getattr(self, "_rns_link_tasks", None)
+                if isinstance(rns_link_tasks, dict):
+                    for bucket in list(rns_link_tasks.values()):
+                        tasks.extend(list(bucket))
+                    rns_link_tasks.clear()
                 for task in tasks:
                     if task.done():
                         continue
@@ -95,6 +103,8 @@ class ReticulumMeshChatHttpLifecycleMixin:
                             owner.call_soon_threadsafe(task.cancel)
                 while any(not task.done() for task in tasks):
                     await asyncio.sleep(0.05)
+                if mem_diag_task is not None:
+                    self._mem_diag_task = None
 
             await shutdown_progress.run_step_async(
                 progress,
@@ -102,6 +112,15 @@ class ReticulumMeshChatHttpLifecycleMixin:
                 _cancel_requests,
                 timeout=1.0,
             )
+
+            cancel_timers = getattr(
+                self,
+                "_cancel_config_change_announce_timers",
+                None,
+            )
+            if callable(cancel_timers):
+                with contextlib.suppress(Exception):
+                    cancel_timers()
 
             # Flush pending coalesced websocket updates before any teardown so
             # the last state changes are not dropped for connected clients.
@@ -197,6 +216,7 @@ class ReticulumMeshChatHttpLifecycleMixin:
             # client cannot serialize seconds of wait behind every other one.
             async def _close_ws_clients():
                 clients = list(self.websocket_clients)
+                self.websocket_clients.clear()
                 if clients:
                     await asyncio.gather(
                         *(

@@ -128,10 +128,10 @@
                 </button>
                 <button
                     :disabled="saving || loading"
-                    class="px-6 py-2 bg-sem-surface dark:bg-sem-surface text-white dark:text-sem-fg rounded-xl text-sm font-bold shadow-lg transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                    class="px-6 py-2 bg-sem-action-primary text-sem-action-primary-text rounded-xl text-sm font-bold shadow-lg transition-all hover:bg-sem-action-primary-hover disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                     @click="save"
                 >
-                    <MaterialDesignIcon v-if="saving" icon-name="loading" class="size-4 animate-spin" />
+                    <MaterialDesignIcon v-if="saving" icon-name="loading" class="size-4 shrink-0 animate-spin" />
                     {{ saving ? "Saving..." : "Save Audio" }}
                 </button>
             </div>

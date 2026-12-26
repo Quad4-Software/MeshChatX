@@ -15,10 +15,10 @@
                 <MaterialDesignIcon icon-name="arrow-left" class="size-5" />
             </button>
             <MaterialDesignIcon icon-name="pound" class="size-5 shrink-0 text-sem-accent" />
-            <div class="min-w-0">
-                <div class="font-semibold truncate leading-tight">{{ selectedRoom }}</div>
+            <div class="min-w-0 flex-1">
+                <div class="min-w-0 font-semibold truncate leading-tight">{{ selectedRoom }}</div>
                 <div
-                    class="text-xs text-sem-fg-muted truncate"
+                    class="min-w-0 text-xs text-sem-fg-muted truncate"
                     :title="
                         selectedHub.motd
                             ? `${hubDisplayName(selectedHub)} - ${selectedHub.motd}`

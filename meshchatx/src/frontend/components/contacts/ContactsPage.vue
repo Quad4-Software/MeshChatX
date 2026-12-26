@@ -581,6 +581,9 @@ const importError = ref(null);
 const importFileInput = ref(null);
 let searchDebounceTimeout = null;
 let lxmaImportTimeout = null;
+let contactsLoadSeq = 0;
+let configLoadSeq = 0;
+let isUnmounted = false;
 
 const cameraSupported = computed(() => {
     return isCameraSupported();
@@ -593,6 +596,9 @@ const hasMoreContacts = computed(() => {
 const mergedContacts = computed(() => {
     const map = new Map();
     for (const c of contacts.value) {
+        if (!c || typeof c !== "object") {
+            continue;
+        }
         const key = c.name?.toLowerCase() || "";
         if (!map.has(key)) {
             map.set(key, { ...c });
@@ -612,22 +618,48 @@ const mergedContacts = computed(() => {
 async function onIdentitySwitched() {
     // Contacts, the share URI, and its QR all belong to the old
     // identity. Drop them before the new identity's data lands.
+    contactsLoadSeq += 1;
+    configLoadSeq += 1;
+    if (searchDebounceTimeout) {
+        clearTimeout(searchDebounceTimeout);
+        searchDebounceTimeout = null;
+    }
+    if (lxmaImportTimeout) {
+        clearTimeout(lxmaImportTimeout);
+        lxmaImportTimeout = null;
+    }
+    pendingLxmaImport.value = false;
+    isSubmitting.value = false;
     contacts.value = [];
     totalContactsCount.value = 0;
+    contactsOffset.value = 0;
     myQrDataUrl.value = null;
     myIdentityUri.value = null;
     closeContextMenu();
     await getConfig();
-    await getContacts();
+    if (!isUnmounted) {
+        await getContacts();
+    }
 }
 
 async function getConfig() {
+    const seq = ++configLoadSeq;
     try {
         const response = await window.api.get(apiPath("/config"));
-        config.value = response.data.config;
-        myIdentityUri.value = buildMyIdentityUri();
-        if (myIdentityUri.value) {
-            myQrDataUrl.value = await QRCode.toDataURL(myIdentityUri.value, { margin: 1, scale: 6 });
+        if (isUnmounted || seq !== configLoadSeq) {
+            return;
+        }
+        config.value = response?.data?.config || null;
+        const uri = buildMyIdentityUri();
+        myIdentityUri.value = uri;
+        if (uri) {
+            const dataUrl = await QRCode.toDataURL(uri, { margin: 1, scale: 6 });
+            if (isUnmounted || seq !== configLoadSeq) {
+                return;
+            }
+            myQrDataUrl.value = dataUrl;
+        } else {
+            myQrDataUrl.value = null;
         }
     } catch (e) {
         console.log(e);
@@ -645,6 +677,7 @@ function buildMyIdentityUri() {
 }
 
 async function getContacts(append = false) {
+    const seq = ++contactsLoadSeq;
     if (append) {
         isLoadingMore.value = true;
     } else {
@@ -659,8 +692,15 @@ async function getContacts(append = false) {
                 offset: contactsOffset.value,
             },
         });
-        const list = response.data?.contacts ?? (Array.isArray(response.data) ? response.data : []);
-        totalContactsCount.value = response.data?.total_count ?? list.length;
+        if (isUnmounted || seq !== contactsLoadSeq) {
+            return;
+        }
+        const list = Array.isArray(response?.data?.contacts)
+            ? response.data.contacts
+            : Array.isArray(response?.data)
+              ? response.data
+              : [];
+        totalContactsCount.value = response?.data?.total_count ?? list.length;
         if (append) {
             contacts.value = [...contacts.value, ...list];
         } else {
@@ -668,11 +708,16 @@ async function getContacts(append = false) {
         }
         contactsOffset.value += list.length;
     } catch (e) {
+        if (isUnmounted || seq !== contactsLoadSeq) {
+            return;
+        }
         console.log(e);
         ToastUtils.error(t("contacts.failed_load_contacts"));
     } finally {
-        isLoading.value = false;
-        isLoadingMore.value = false;
+        if (!isUnmounted && seq === contactsLoadSeq) {
+            isLoading.value = false;
+            isLoadingMore.value = false;
+        }
     }
 }
 
@@ -711,6 +756,9 @@ function onImportFileChange(event) {
     importError.value = null;
     const reader = new FileReader();
     reader.onload = (e) => {
+        if (isUnmounted) {
+            return;
+        }
         try {
             const json = JSON.parse(e.target?.result || "{}");
             const contacts = json.contacts ?? (Array.isArray(json) ? json : []);
@@ -723,6 +771,12 @@ function onImportFileChange(event) {
             importError.value = t("contacts.import_failed");
         }
     };
+    reader.onerror = () => {
+        if (isUnmounted) {
+            return;
+        }
+        importError.value = t("contacts.import_failed");
+    };
     reader.readAsText(file);
     event.target.value = "";
 }
@@ -732,11 +786,17 @@ async function importContacts(contacts) {
         const response = await window.api.post(apiPath("/telephone/contacts/import"), {
             contacts,
         });
+        if (isUnmounted) {
+            return;
+        }
         const added = response.data?.added ?? 0;
         ToastUtils.success(t("contacts.import_success", { added }));
         closeImportDialog();
         await getContacts();
     } catch (e) {
+        if (isUnmounted) {
+            return;
+        }
         importError.value = e?.response?.data?.message || t("contacts.import_failed");
     }
 }
@@ -744,7 +804,7 @@ async function importContacts(contacts) {
 async function exportContacts() {
     try {
         const response = await window.api.get(apiPath("/telephone/contacts/export"));
-        const contacts = response.data?.contacts ?? [];
+        const contacts = Array.isArray(response.data?.contacts) ? response.data.contacts : [];
         const blob = new Blob([JSON.stringify({ contacts }, null, 2)], {
             type: "application/json",
         });
@@ -758,6 +818,10 @@ async function exportContacts() {
 function closeAddDialog() {
     isAddDialogOpen.value = false;
     pendingLxmaImport.value = false;
+    if (lxmaImportTimeout) {
+        clearTimeout(lxmaImportTimeout);
+        lxmaImportTimeout = null;
+    }
 }
 
 function openMyIdentityDialog() {
@@ -790,7 +854,7 @@ function extractDestinationHash(input) {
 }
 
 async function submitAddContact() {
-    if (!newContactInput.value || isSubmitting.value) return;
+    if (!newContactInput.value || isSubmitting.value || pendingLxmaImport.value) return;
     isSubmitting.value = true;
     try {
         const lxmaData = parseLxmaUri(newContactInput.value);
@@ -812,6 +876,10 @@ async function submitAddContact() {
             // the wait instead of leaving the submit button spinning.
             clearTimeout(lxmaImportTimeout);
             lxmaImportTimeout = setTimeout(() => {
+                lxmaImportTimeout = null;
+                if (isUnmounted) {
+                    return;
+                }
                 if (pendingLxmaImport.value) {
                     pendingLxmaImport.value = false;
                     isSubmitting.value = false;
@@ -827,6 +895,9 @@ async function submitAddContact() {
         }
 
         const existing = await window.api.get(apiPath(`/telephone/contacts/check/${destinationHash}`));
+        if (isUnmounted) {
+            return;
+        }
         if (existing.data?.is_contact || existing.data?.contact?.id) {
             ToastUtils.info(t("contacts.contact_already_exists"));
             return;
@@ -836,18 +907,33 @@ async function submitAddContact() {
             name: newContactName.value?.trim() || `Contact ${destinationHash.slice(0, 8)}`,
             lxmf_address: destinationHash,
         });
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("contacts.contact_added"));
         closeAddDialog();
         await getContacts();
     } catch (e) {
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.error(e.response?.data?.message || t("contacts.failed_add_contact"));
     } finally {
-        isSubmitting.value = false;
+        if (!isUnmounted && !pendingLxmaImport.value) {
+            isSubmitting.value = false;
+        }
     }
 }
 
 async function onLxmIngestUriResult(json) {
-    if (!pendingLxmaImport.value) {
+    if (isUnmounted || !pendingLxmaImport.value) {
+        return;
+    }
+    if (!json || typeof json !== "object") {
+        pendingLxmaImport.value = false;
+        isSubmitting.value = false;
+        clearTimeout(lxmaImportTimeout);
+        lxmaImportTimeout = null;
         return;
     }
     pendingLxmaImport.value = false;
@@ -962,7 +1048,12 @@ async function fetchContactLxmaUri(contact) {
         const announce = response.data?.announces?.[0];
         const publicKeyBase64 = announce?.identity_public_key;
         if (!publicKeyBase64) return null;
-        const binary = atob(publicKeyBase64);
+        let binary;
+        try {
+            binary = atob(publicKeyBase64);
+        } catch {
+            return null;
+        }
         const publicKeyHex = Array.from(binary)
             .map((c) => c.charCodeAt(0).toString(16).padStart(2, "0"))
             .join("");
@@ -1060,19 +1151,27 @@ function onScannerQrScanned(qr) {
 }
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    contactsLoadSeq += 1;
+    configLoadSeq += 1;
     offWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, onLxmIngestUriResult);
     GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     clearTimeout(lxmaImportTimeout);
+    lxmaImportTimeout = null;
     if (searchDebounceTimeout) {
         clearTimeout(searchDebounceTimeout);
+        searchDebounceTimeout = null;
     }
 });
 
 onMounted(async () => {
+    isUnmounted = false;
     onWsEvent(WS_EVENTS.LXM_INGEST_URI_RESULT, onLxmIngestUriResult);
     GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     await getConfig();
-    await getContacts();
+    if (!isUnmounted) {
+        await getContacts();
+    }
 });
 
 defineExpose({

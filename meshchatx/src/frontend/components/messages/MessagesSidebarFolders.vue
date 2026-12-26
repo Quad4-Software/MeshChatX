@@ -87,8 +87,8 @@
                 @dragleave="onDragLeave"
                 @drop="onDropOnFolder($event, null)"
             >
-                <MaterialDesignIcon icon-name="inbox-outline" class="size-4" />
-                <span class="truncate flex-1">{{ $t("messages.all_messages") }}</span>
+                <MaterialDesignIcon icon-name="inbox-outline" class="size-4 shrink-0" />
+                <span class="min-w-0 truncate flex-1">{{ $t("messages.all_messages") }}</span>
             </div>
             <div
                 class="px-3 py-1.5 flex items-center gap-2 cursor-pointer transition-colors text-sm"
@@ -103,8 +103,8 @@
                 @dragleave="onDragLeave"
                 @drop="onDropOnFolder($event, 0)"
             >
-                <MaterialDesignIcon icon-name="folder-outline" class="size-4" />
-                <span class="truncate flex-1">{{ $t("messages.uncategorized") }}</span>
+                <MaterialDesignIcon icon-name="folder-outline" class="size-4 shrink-0" />
+                <span class="min-w-0 truncate flex-1">{{ $t("messages.uncategorized") }}</span>
             </div>
             <div
                 v-for="folder in folders"
@@ -121,8 +121,8 @@
                 @dragleave="onDragLeave"
                 @drop="onDropOnFolder($event, folder.id)"
             >
-                <MaterialDesignIcon icon-name="folder" class="size-4" />
-                <span class="truncate flex-1">{{ folder.name }}</span>
+                <MaterialDesignIcon icon-name="folder" class="size-4 shrink-0" />
+                <span class="min-w-0 truncate flex-1">{{ folder.name }}</span>
                 <div class="hidden group-hover:flex items-center gap-0.5">
                     <button
                         type="button"

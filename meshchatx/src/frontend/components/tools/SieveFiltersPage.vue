@@ -200,7 +200,7 @@
                             <div class="flex flex-wrap gap-2 pt-2">
                                 <button
                                     type="button"
-                                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-sem-surface text-white dark:bg-zinc-100 dark:text-sem-fg hover:opacity-90"
+                                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-sem-action-primary text-sem-action-primary-text hover:bg-sem-action-primary-hover"
                                     :disabled="isSaving"
                                     @click="save"
                                 >

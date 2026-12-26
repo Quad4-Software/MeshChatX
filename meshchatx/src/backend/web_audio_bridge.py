@@ -242,11 +242,64 @@ class WebAudioSink(LocalSink):
     def __init__(self, loop: asyncio.AbstractEventLoop, send_bytes):
         self.loop = loop
         self.send_bytes = send_bytes
+        self._tasks: set[asyncio.Task] = set()
+        self._closed = False
 
     def can_receive(self, from_source=None):
         return True
 
+    def close(self):
+        self._closed = True
+        loop = self.loop
+
+        def _cancel_tasks() -> None:
+            for task in list(self._tasks):
+                if not task.done():
+                    task.cancel()
+            self._tasks.clear()
+
+        if loop is None or loop.is_closed():
+            self._tasks.clear()
+            return
+        try:
+            running = loop.is_running()
+        except RuntimeError:
+            self._tasks.clear()
+            return
+        if running:
+            try:
+                loop.call_soon_threadsafe(_cancel_tasks)
+            except RuntimeError:
+                self._tasks.clear()
+            return
+        _cancel_tasks()
+
+    def _schedule_send(self, pcm: bytes) -> None:
+        if self._closed:
+            return
+        task = asyncio.create_task(self.send_bytes(pcm))
+        self._tasks.add(task)
+        if self._closed:
+            task.cancel()
+            self._tasks.discard(task)
+            return
+
+        def _done(finished: asyncio.Task) -> None:
+            self._tasks.discard(finished)
+            if not finished.cancelled():
+                with contextlib.suppress(Exception):
+                    exc = finished.exception()
+                    if exc is not None:
+                        RNS.log(
+                            f"WebAudioSink: send failed: {exc}",
+                            RNS.LOG_ERROR,
+                        )
+
+        task.add_done_callback(_done)
+
     def handle_frame(self, frame, source):
+        if self._closed:
+            return
         try:
             # frame is expected to be numpy float PCM from receive mixer
             if hasattr(frame, "astype"):
@@ -254,7 +307,11 @@ class WebAudioSink(LocalSink):
                 pcm = (samples * 32767.0).astype(np.int16).tobytes()
             else:
                 pcm = frame
-            self.loop.call_soon_threadsafe(asyncio.create_task, self.send_bytes(pcm))
+            if self.loop is None or self.loop.is_closed():
+                return
+            self.loop.call_soon_threadsafe(self._schedule_send, pcm)
+        except RuntimeError:
+            return
         except Exception as exc:
             RNS.log(f"WebAudioSink: failed to handle frame: {exc}", RNS.LOG_ERROR)
 
@@ -314,14 +371,18 @@ class WebAudioBridge:
 
     def get_diagnostics(self):
         """Return a small status snapshot for /api/v1/telephone/status."""
+        with self.lock:
+            client_count = len(self.clients)
+            has_tx_source = self.tx_source is not None
+            has_rx_sink = self.rx_sink is not None
         tele = self._tele()
         return {
             "force_enabled": self.force_enabled,
             "config_enabled": bool(self.config_enabled()),
             "hostless_backends": hostless_lxst_audio_installed(),
-            "client_count": len(self.clients),
-            "has_tx_source": self.tx_source is not None,
-            "has_rx_sink": self.rx_sink is not None,
+            "client_count": client_count,
+            "has_tx_source": has_tx_source,
+            "has_rx_sink": has_rx_sink,
             "has_active_call": bool(tele and getattr(tele, "active_call", None)),
         }
 
@@ -397,25 +458,30 @@ class WebAudioBridge:
 
     async def _send_bytes_to_all(self, pcm_bytes: bytes):
         stale = []
-        for ws in list(self.clients):
+        with self.lock:
+            clients = list(self.clients)
+        for ws in clients:
             # Backpressure: if a send is still in flight for this client, keep
             # only the newest frame. Audio tolerates drops. a slow socket must
             # not serialize the 60fps feed or pile up tasks.
-            st = self._pcm_state.setdefault(id(ws), {})
-            if st.get("inflight"):
-                st["pending"] = pcm_bytes
-                continue
-            st["inflight"] = True
+            with self.lock:
+                st = self._pcm_state.setdefault(id(ws), {})
+                if st.get("inflight"):
+                    st["pending"] = pcm_bytes
+                    continue
+                st["inflight"] = True
             try:
                 pending = pcm_bytes
                 while pending is not None:
                     await ws.send_bytes(pending)
-                    pending = st.get("pending")
-                    st["pending"] = None
+                    with self.lock:
+                        pending = st.get("pending")
+                        st["pending"] = None
             except Exception:
                 stale.append(ws)
             finally:
-                st["inflight"] = False
+                with self.lock:
+                    st["inflight"] = False
         for ws in stale:
             self.detach_client(ws)
 
@@ -450,8 +516,12 @@ class WebAudioBridge:
         # Same reattachment check: audio_output can be replaced by LXST.
         if self.rx_sink and getattr(tele, "audio_output", None) is self.rx_tee:
             return
+        old_sink = self.rx_sink
         self.rx_sink = None
         self.rx_tee = None
+        if old_sink is not None:
+            with contextlib.suppress(Exception):
+                old_sink.close()
         try:
             if not self.loop:
                 return
@@ -497,14 +567,22 @@ class WebAudioBridge:
                     sink=tele.audio_output,
                 )
                 tele.receive_pipeline.start()
+        old_sink = self.rx_sink
         self.tx_source = None
         self.rx_sink = None
         self.rx_tee = None
+        if old_sink is not None:
+            with contextlib.suppress(Exception):
+                old_sink.close()
 
     def on_call_ended(self):
         with self.lock:
+            rx_sink = self.rx_sink
             self.clients.clear()
             self._pcm_state.clear()
             self.tx_source = None
             self.rx_sink = None
             self.rx_tee = None
+        if rx_sink is not None:
+            with contextlib.suppress(Exception):
+                rx_sink.close()

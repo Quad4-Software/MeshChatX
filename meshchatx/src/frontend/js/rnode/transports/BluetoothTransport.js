@@ -187,6 +187,13 @@ export default class BluetoothTransport extends Transport {
                 // ignore
             }
         }
+        if (this._readableController) {
+            try {
+                this._readableController.close();
+            } catch {
+                // controller already closed
+            }
+        }
         await this._safeDisconnect();
         this.readable = null;
         this.writable = null;

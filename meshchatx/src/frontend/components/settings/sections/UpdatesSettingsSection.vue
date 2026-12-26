@@ -212,7 +212,7 @@
                 <div class="text-xs text-sem-fg-muted break-all">{{ checkResult.update.artifact.name }}</div>
                 <button
                     type="button"
-                    class="px-3 py-1.5 rounded-lg bg-sem-success text-white text-sm font-medium hover:opacity-90 disabled:opacity-50"
+                    class="px-3 py-1.5 rounded-lg bg-sem-action-success text-sem-action-success-text text-sm font-medium hover:opacity-90 disabled:opacity-50"
                     :disabled="busy || !settings.enabled"
                     @click="download"
                 >
@@ -246,7 +246,7 @@
                 <button
                     v-if="canApplyPending"
                     type="button"
-                    class="px-3 py-1.5 rounded-lg bg-sem-warning text-white text-sm font-medium hover:opacity-90 disabled:opacity-50"
+                    class="px-3 py-1.5 rounded-lg bg-sem-action-warning text-sem-action-warning-text text-sm font-medium hover:opacity-90 disabled:opacity-50"
                     :disabled="busy"
                     @click="applyPending"
                 >
@@ -277,7 +277,7 @@
         <div class="flex flex-wrap gap-2">
             <button
                 type="button"
-                class="px-3 py-1.5 rounded-lg bg-sem-accent text-white text-sm font-medium hover:opacity-90 disabled:opacity-50"
+                class="px-3 py-1.5 rounded-lg bg-sem-action-primary text-sem-action-primary-text text-sm font-medium hover:opacity-90 disabled:opacity-50"
                 :disabled="busy || !settings.enabled"
                 @click="check"
             >

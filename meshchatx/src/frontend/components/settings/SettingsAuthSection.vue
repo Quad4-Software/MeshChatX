@@ -95,7 +95,7 @@
                             <button
                                 v-if="config.oidc_client_secret_set && !config.oidc_env_managed"
                                 type="button"
-                                class="px-2 py-1 text-xs rounded border border-sem-danger dark:border-sem-danger text-sem-danger hover:bg-sem-danger/15 dark:hover:bg-sem-danger/15"
+                                class="px-2 py-1 text-xs rounded border border-sem-danger text-sem-danger hover:bg-sem-danger/15"
                                 @click="clearOidcSecret"
                             >
                                 {{ $t("app.oidc_client_secret_clear") }}

@@ -10,7 +10,7 @@
     >
         <span class="h-px w-10 shrink-0 bg-sem-surface-raised/85 sm:w-14 dark:bg-zinc-600/70" aria-hidden="true" />
         <span
-            class="max-w-[min(100%,18rem)] text-center text-[11px] font-medium leading-snug tracking-wide text-sem-fg-muted/95 text-sem-fg-muted/95"
+            class="max-w-[min(100%,18rem)] text-center text-[11px] font-medium leading-snug tracking-wide text-sem-fg-muted/95"
         >
             {{ cv.formatDateDividerLabel(entry.dayKey) }}
         </span>

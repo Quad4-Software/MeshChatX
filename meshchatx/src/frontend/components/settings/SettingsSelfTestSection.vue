@@ -28,11 +28,7 @@
                     v-for="check in selfTestChecks"
                     :key="check.key"
                     class="flex flex-col p-3 rounded-xl border bg-sem-surface"
-                    :class="
-                        check.passed
-                            ? 'border-sem-success dark:border-sem-success'
-                            : 'border-sem-danger dark:border-sem-danger'
-                    "
+                    :class="check.passed ? 'border-sem-success' : 'border-sem-danger'"
                 >
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2 font-semibold text-sm min-w-0">
@@ -47,7 +43,7 @@
                             <button
                                 v-if="!check.passed && check.reason"
                                 type="button"
-                                class="inline-flex items-center justify-center rounded-lg p-1 text-sem-danger hover:bg-sem-danger/15 dark:text-sem-danger dark:hover:bg-red-950/40"
+                                class="inline-flex items-center justify-center rounded-lg p-1 text-sem-danger hover:bg-sem-danger/15 dark:hover:bg-red-950/40"
                                 :aria-expanded="isSelfTestReasonExpanded(check.key)"
                                 :aria-label="
                                     isSelfTestReasonExpanded(check.key)
@@ -70,8 +66,8 @@
                                 class="px-2 py-0.5 text-xs font-bold rounded-md"
                                 :class="
                                     check.passed
-                                        ? 'bg-sem-success/15 dark:bg-sem-success/15 text-sem-success'
-                                        : 'bg-sem-danger/15 dark:bg-sem-danger/15 text-sem-danger'
+                                        ? 'bg-sem-success/15 text-sem-success'
+                                        : 'bg-sem-danger/15 text-sem-danger'
                                 "
                             >
                                 {{ check.passed ? $t("selftest.passed") : $t("selftest.failed") }}
@@ -80,7 +76,7 @@
                     </div>
                     <div
                         v-if="!check.passed && check.reason && isSelfTestReasonExpanded(check.key)"
-                        class="text-xs text-sem-danger dark:text-sem-danger mt-2 pl-6 whitespace-pre-wrap wrap-break-word"
+                        class="text-xs text-sem-danger mt-2 pl-6 whitespace-pre-wrap wrap-break-word"
                     >
                         <span class="font-semibold">{{ $t("selftest.reason_label") }}:</span>
                         {{ check.reason }}

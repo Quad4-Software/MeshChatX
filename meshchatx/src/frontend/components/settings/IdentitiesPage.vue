@@ -52,7 +52,7 @@
                         <div
                             v-for="i in 4"
                             :key="'skel-' + i"
-                            class="flex items-center gap-3 border-b border-sem-border px-1 py-3 dark:border-sem-border"
+                            class="flex items-center gap-3 border-b border-sem-border px-1 py-3"
                         >
                             <div class="size-10 sm:size-12 rounded-full bg-sem-surface-muted animate-pulse shrink-0" />
                             <div class="flex-1 min-w-0 space-y-2">
@@ -203,7 +203,7 @@
                                     </button>
                                     <button
                                         type="button"
-                                        class="p-2 rounded-xl text-sem-fg-muted hover:text-sem-danger hover:bg-sem-danger/15 dark:hover:bg-sem-danger/15 dark:hover:text-sem-danger transition"
+                                        class="p-2 rounded-xl text-sem-fg-muted hover:text-sem-danger hover:bg-sem-danger/15 transition"
                                         :title="$t('identities.delete')"
                                         @click="deleteIdentity(identity)"
                                     >
@@ -469,9 +469,16 @@ const identityRestoreError = ref("");
 const identityRestoreFile = ref(null);
 const expandedAddressHashes = ref({});
 const identityFileInput = ref(null);
+let isUnmounted = false;
+let identitiesLoadSeq = 0;
+let reloadTimer = null;
 
 const currentIdentity = computed(() => identities.value.find((i) => i.is_current) || null);
 const otherIdentities = computed(() => identities.value.filter((i) => !i.is_current));
+
+function asIdentityList(value) {
+    return Array.isArray(value) ? value.filter((item) => item && typeof item === "object") : [];
+}
 
 function closeCreateModal() {
     showCreateModal.value = false;
@@ -482,10 +489,17 @@ function closeImportModal() {
 }
 
 function onIdentitySwitchAborted() {
+    if (isUnmounted) {
+        return;
+    }
     isCreating.value = false;
 }
 
 function onIdentitySwitched() {
+    if (isUnmounted) {
+        return;
+    }
+    identitiesLoadSeq += 1;
     void getIdentities();
     isCreating.value = false;
 }
@@ -501,22 +515,35 @@ async function copyAddress(value) {
     if (!value) return;
     try {
         await navigator.clipboard.writeText(value);
-        ToastUtils.success(t("common.copied"));
+        if (!isUnmounted) {
+            ToastUtils.success(t("common.copied"));
+        }
     } catch {
-        ToastUtils.error(t("identities.identity_copy_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(t("identities.identity_copy_failed"));
+        }
     }
 }
 
 async function getIdentities() {
+    const seq = ++identitiesLoadSeq;
     isLoading.value = true;
     try {
         const response = await window.api.get(apiPath("/identities"));
-        identities.value = response.data?.identities ?? [];
+        if (isUnmounted || seq !== identitiesLoadSeq) {
+            return;
+        }
+        identities.value = asIdentityList(response.data?.identities);
     } catch (e) {
         console.error(e);
+        if (isUnmounted || seq !== identitiesLoadSeq) {
+            return;
+        }
         ToastUtils.error(t("identities.failed_load"));
     } finally {
-        isLoading.value = false;
+        if (!isUnmounted && seq === identitiesLoadSeq) {
+            isLoading.value = false;
+        }
     }
 }
 
@@ -528,25 +555,39 @@ async function downloadIdentityFile() {
                 responseType: "arraybuffer",
             }
         );
+        if (isUnmounted) {
+            return;
+        }
         await DownloadUtils.downloadFromApiResponse(response, "identity");
-        ToastUtils.success(t("identities.identity_exported"));
+        if (!isUnmounted) {
+            ToastUtils.success(t("identities.identity_exported"));
+        }
     } catch {
-        ToastUtils.error(t("identities.identity_export_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(t("identities.identity_export_failed"));
+        }
     }
 }
 
 async function copyIdentityBase32() {
     try {
         const response = await window.api.post(apiPath("/identity/backup/base32"));
-        const base32 = response.data?.identity_base32 ?? "";
+        if (isUnmounted) {
+            return;
+        }
+        const base32 = typeof response.data?.identity_base32 === "string" ? response.data.identity_base32 : "";
         if (!base32) {
             ToastUtils.error(t("identities.no_identity_available"));
             return;
         }
         await navigator.clipboard.writeText(base32);
-        ToastUtils.success(t("identities.identity_copied"));
+        if (!isUnmounted) {
+            ToastUtils.success(t("identities.identity_copied"));
+        }
     } catch {
-        ToastUtils.error(t("identities.identity_copy_failed"));
+        if (!isUnmounted) {
+            ToastUtils.error(t("identities.identity_copy_failed"));
+        }
     }
 }
 
@@ -558,10 +599,19 @@ async function downloadAllIdentities() {
                 responseType: "arraybuffer",
             }
         );
+        if (isUnmounted) {
+            return;
+        }
         await DownloadUtils.downloadFromApiResponse(response, "identities_export.zip");
-        ToastUtils.success(t("identities.export_all_success"));
+        if (!isUnmounted) {
+            ToastUtils.success(t("identities.export_all_success"));
+        }
     } catch (e) {
-        const msg = e?.response?.data?.message || t("identities.export_all_failed");
+        if (isUnmounted) {
+            return;
+        }
+        const raw = e?.response?.data?.message;
+        const msg = typeof raw === "string" && raw ? raw : t("identities.export_all_failed");
         ToastUtils.error(msg);
     }
 }
@@ -605,7 +655,7 @@ async function maybeSwitchToRestoredIdentity(identity) {
             name: identity.display_name || identity.hash,
         })
     );
-    if (!switchNow) {
+    if (!switchNow || isUnmounted) {
         return;
     }
     await switchIdentity({
@@ -626,19 +676,30 @@ async function restoreIdentityFile() {
         const response = await identityApi.restoreIdentity(formData, {
             headers: { "Content-Type": "multipart/form-data" },
         });
+        if (isUnmounted) {
+            return;
+        }
         const message = response.data?.message ?? t("identities.identity_restored");
         identityRestoreMessage.value = message;
         identityRestoreFile.value = null;
         ToastUtils.success(message);
         await getIdentities();
+        if (isUnmounted) {
+            return;
+        }
         showImportModal.value = false;
         await maybeSwitchToRestoredIdentity(response.data?.identity);
     } catch (e) {
+        if (isUnmounted) {
+            return;
+        }
         const msg = e?.response?.data?.message || t("identities.identity_restore_failed");
         identityRestoreError.value = msg;
         ToastUtils.error(msg);
     } finally {
-        identityRestoreInProgress.value = false;
+        if (!isUnmounted) {
+            identityRestoreInProgress.value = false;
+        }
     }
 }
 
@@ -652,23 +713,37 @@ async function restoreIdentityBase32() {
         const response = await window.api.post(apiPath("/identity/restore"), {
             base32: normalized,
         });
+        if (isUnmounted) {
+            return;
+        }
         const message = response.data?.message ?? t("identities.identity_restored");
         identityRestoreMessage.value = message;
         identityRestoreBase32.value = "";
         ToastUtils.success(message);
         await getIdentities();
+        if (isUnmounted) {
+            return;
+        }
         showImportModal.value = false;
         await maybeSwitchToRestoredIdentity(response.data?.identity);
     } catch (e) {
+        if (isUnmounted) {
+            return;
+        }
         const msg = e?.response?.data?.message || t("identities.identity_restore_failed");
         identityRestoreError.value = msg;
         ToastUtils.error(msg);
     } finally {
-        identityRestoreInProgress.value = false;
+        if (!isUnmounted) {
+            identityRestoreInProgress.value = false;
+        }
     }
 }
 
 async function createIdentity() {
+    if (isCreating.value) {
+        return;
+    }
     if (!newIdentityName.value) {
         ToastUtils.warning(t("identities.enter_display_name_warning"));
         return;
@@ -679,15 +754,22 @@ async function createIdentity() {
         await window.api.post(apiPath("/identities/create"), {
             display_name: newIdentityName.value,
         });
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("identities.created"));
         showCreateModal.value = false;
         newIdentityName.value = "";
         await getIdentities();
     } catch (e) {
         console.error(e);
-        ToastUtils.error(t("identities.failed_create"));
+        if (!isUnmounted) {
+            ToastUtils.error(t("identities.failed_create"));
+        }
     } finally {
-        isCreating.value = false;
+        if (!isUnmounted) {
+            isCreating.value = false;
+        }
     }
 }
 
@@ -705,23 +787,34 @@ async function switchIdentity(identity) {
         const response = await window.api.post(apiPath("/identities/switch"), {
             identity_hash: identity.hash,
         });
+        if (isUnmounted) {
+            return;
+        }
+        const payload = response?.data && typeof response.data === "object" ? response.data : {};
 
-        if (response.data.hotswapped) {
+        if (payload.hotswapped) {
             GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED_APPLY, {
-                identity_hash: response.data.identity_hash ?? identity.hash,
-                display_name: response.data.display_name ?? identity.display_name ?? "",
-                requires_reauth: Boolean(response.data.requires_reauth),
+                identity_hash: payload.identity_hash ?? identity.hash,
+                display_name: payload.display_name ?? identity.display_name ?? "",
+                requires_reauth: Boolean(payload.requires_reauth),
             });
         } else {
             ToastUtils.info(t("identities.switch_scheduled"));
             isCreating.value = false;
             GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT);
-            setTimeout(() => {
+            if (reloadTimer) {
+                clearTimeout(reloadTimer);
+            }
+            reloadTimer = setTimeout(() => {
+                reloadTimer = null;
                 window.location.reload();
             }, 2000);
         }
     } catch (e) {
         console.error(e);
+        if (isUnmounted) {
+            return;
+        }
         const errorMsg = e.response?.data?.message || t("identities.failed_switch") || "Failed to switch identity";
         ToastUtils.error(errorMsg);
         isCreating.value = false;
@@ -736,21 +829,33 @@ async function deleteIdentity(identity) {
 
     try {
         await window.api.delete(apiPath(`/identities/${identity.hash}`));
+        if (isUnmounted) {
+            return;
+        }
         ToastUtils.success(t("identities.deleted"));
         await getIdentities();
     } catch (e) {
         console.error(e);
-        ToastUtils.error(t("identities.failed_delete"));
+        if (!isUnmounted) {
+            ToastUtils.error(t("identities.failed_delete"));
+        }
     }
 }
 
 onMounted(() => {
+    isUnmounted = false;
     void getIdentities();
     GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT, onIdentitySwitchAborted);
 });
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    identitiesLoadSeq += 1;
+    if (reloadTimer) {
+        clearTimeout(reloadTimer);
+        reloadTimer = null;
+    }
     GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
     GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHING_ABORT, onIdentitySwitchAborted);
 });
@@ -790,9 +895,9 @@ defineExpose({
 <style scoped>
 @reference "../../style.css";
 .identities-section {
-    @apply w-full border-b border-sem-border dark:border-sem-border py-4 sm:py-6;
+    @apply w-full border-b border-sem-border py-4 sm:py-6;
 }
 .identities-section--hero {
-    @apply border-b border-sem-border dark:border-sem-border py-4 sm:py-6;
+    @apply border-b border-sem-border py-4 sm:py-6;
 }
 </style>

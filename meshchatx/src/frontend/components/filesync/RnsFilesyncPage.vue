@@ -446,6 +446,10 @@ const directoryBrowserOpen = ref(false);
 const wsHandlers = ref([]);
 
 const fileManager = ref(null);
+let isUnmounted = false;
+let statusSeq = 0;
+let peersSeq = 0;
+let aclSeq = 0;
 
 const lastProgressLabel = computed(() => {
     const payload = lastProgress.value;
@@ -510,12 +514,17 @@ const aclRows = computed(() => {
 });
 
 onMounted(async () => {
+    isUnmounted = false;
     bindWs();
     GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
     await refreshAll();
 });
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    statusSeq += 1;
+    peersSeq += 1;
+    aclSeq += 1;
     GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
     for (const [type, handler] of wsHandlers.value) {
         offWsEvent(type, handler);
@@ -639,7 +648,13 @@ async function openSyncFolder() {
 }
 
 async function refreshAll() {
+    if (isUnmounted) {
+        return;
+    }
     await Promise.all([refreshStatus(), refreshPeers(), refreshAcl()]);
+    if (isUnmounted) {
+        return;
+    }
     await refreshFileManager();
 }
 
@@ -651,9 +666,13 @@ async function refreshFileManager() {
 }
 
 async function refreshStatus() {
+    const seq = ++statusSeq;
     try {
         const response = await window.api.get(apiPath("/filesync/status"));
-        const nextStatus = response?.data || {};
+        if (isUnmounted || seq !== statusSeq) {
+            return;
+        }
+        const nextStatus = response?.data && typeof response.data === "object" ? response.data : {};
         Object.assign(status, nextStatus);
         if (nextStatus.sync_directory) {
             syncDirectory.value = nextStatus.sync_directory;
@@ -665,27 +684,44 @@ async function refreshStatus() {
             monitor.value = nextStatus.monitor;
         }
     } catch (err) {
+        if (isUnmounted || seq !== statusSeq) {
+            return;
+        }
         ToastUtils.error(err?.message || t("rns_filesync.error"));
     }
 }
 
 async function refreshPeers() {
+    const seq = ++peersSeq;
     try {
         const response = await window.api.get(apiPath("/filesync/peers"));
-        const data = response?.data || {};
+        if (isUnmounted || seq !== peersSeq) {
+            return;
+        }
+        const data = response?.data && typeof response.data === "object" ? response.data : {};
         peers.value = Array.isArray(data.peers) ? data.peers : [];
     } catch (err) {
+        if (isUnmounted || seq !== peersSeq) {
+            return;
+        }
         ToastUtils.error(err?.message || t("rns_filesync.error"));
     }
 }
 
 async function refreshAcl() {
+    const seq = ++aclSeq;
     try {
         const response = await window.api.get(apiPath("/filesync/acl"));
-        const data = response?.data || {};
+        if (isUnmounted || seq !== aclSeq) {
+            return;
+        }
+        const data = response?.data && typeof response.data === "object" ? response.data : {};
         aclEnforce.value = Boolean(data.enforce);
-        aclRules.value = data.rules || {};
+        aclRules.value = data.rules && typeof data.rules === "object" ? data.rules : {};
     } catch (err) {
+        if (isUnmounted || seq !== aclSeq) {
+            return;
+        }
         ToastUtils.error(err?.message || t("rns_filesync.error"));
     }
 }

@@ -21,14 +21,14 @@
         ></textarea>
         <div class="flex justify-between mt-3">
             <button
-                class="px-3 py-1.5 text-xs font-semibold text-sem-danger hover:bg-sem-danger/15 dark:hover:bg-sem-danger/15 rounded-lg transition-colors flex items-center gap-1"
+                class="px-3 py-1.5 text-xs font-semibold text-sem-danger hover:bg-sem-danger/15 rounded-lg transition-colors flex items-center gap-1"
                 @click="deleteNote"
             >
                 <MaterialDesignIcon icon-name="trash-can-outline" class="size-3.5" />
                 Delete
             </button>
             <button
-                class="px-3 py-1.5 text-xs font-semibold bg-sem-warning text-white hover:bg-sem-warning rounded-lg shadow-xs transition-colors"
+                class="px-3 py-1.5 text-xs font-semibold bg-sem-action-warning text-sem-action-warning-text hover:bg-sem-action-warning-hover rounded-lg shadow-xs transition-colors"
                 @click="saveNote"
             >
                 Save

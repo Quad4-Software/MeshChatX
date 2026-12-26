@@ -102,7 +102,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { onBeforeUnmount, ref, watch } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToastUtils from "../../js/ToastUtils";
 import { apiPath } from "../../js/constants";
@@ -141,6 +141,12 @@ const directories = ref<DirectoryEntry[]>([]);
 const newFolderName = ref("");
 
 let loadSeq = 0;
+let isUnmounted = false;
+
+onBeforeUnmount(() => {
+    isUnmounted = true;
+    loadSeq += 1;
+});
 
 async function load(path?: string): Promise<boolean> {
     const requestId = (loadSeq = loadSeq + 1);
@@ -150,7 +156,7 @@ async function load(path?: string): Promise<boolean> {
             ? apiPath(`/filesync/directories?path=${encodeURIComponent(path)}`)
             : apiPath("/filesync/directories");
         const response = await window.api.get(url);
-        if (requestId !== loadSeq) {
+        if (isUnmounted || requestId !== loadSeq) {
             return false;
         }
         const data = response?.data || {};
@@ -160,12 +166,12 @@ async function load(path?: string): Promise<boolean> {
         directories.value = Array.isArray(data.directories) ? data.directories : [];
         return true;
     } catch (err: any) {
-        if (requestId === loadSeq) {
+        if (!isUnmounted && requestId === loadSeq) {
             ToastUtils.error(err?.message || t("rns_filesync.error"));
         }
         return false;
     } finally {
-        if (requestId === loadSeq) {
+        if (!isUnmounted && requestId === loadSeq) {
             busy.value = false;
         }
     }
@@ -221,6 +227,8 @@ watch(
     () => props.open,
     async (isOpen) => {
         if (!isOpen) {
+            loadSeq += 1;
+            busy.value = false;
             return;
         }
         newFolderName.value = "";

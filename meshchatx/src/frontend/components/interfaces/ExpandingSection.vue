@@ -1,22 +1,20 @@
 <!-- SPDX-License-Identifier: 0BSD AND MIT -->
 
 <template>
-    <div
-        class="bg-sem-surface rounded-sm shadow-sm divide-y divide-gray-300 dark:divide-zinc-700 dark:bg-sem-surface overflow-hidden"
-    >
+    <div class="bg-sem-surface rounded-sm shadow-sm divide-y divide-sem-border overflow-hidden">
         <div
-            class="flex p-2 justify-between cursor-pointer hover:bg-sem-surface-muted"
+            class="flex items-center justify-between gap-2 p-2 cursor-pointer hover:bg-sem-surface-muted"
             @click="isExpanded = !isExpanded"
         >
-            <div class="my-auto mr-auto">
-                <div class="font-bold dark:text-white">
+            <div class="min-w-0 flex-1">
+                <div class="font-bold text-sem-fg">
                     <slot name="title" />
                 </div>
                 <div class="text-sm text-sem-fg-muted">
                     <slot name="subtitle" />
                 </div>
             </div>
-            <div class="my-auto ml-2">
+            <div class="shrink-0">
                 <div
                     class="w-5 h-5 text-sem-fg-muted transform transition-transform duration-200"
                     :class="{ 'rotate-90': isExpanded }"
@@ -31,7 +29,7 @@
                 </div>
             </div>
         </div>
-        <div v-if="isExpanded" class="divide-y divide-gray-200 dark:text-white">
+        <div v-if="isExpanded" class="divide-y divide-sem-border text-sem-fg">
             <slot name="content" />
         </div>
     </div>

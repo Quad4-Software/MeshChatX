@@ -19,6 +19,7 @@ from meshchatx.src.backend.http.errors import (
     http_not_found,
     http_payload_too_large,
     http_unavailable,
+    parse_int_param,
 )
 from meshchatx.src.backend.http.uploads import (
     PayloadTooLargeError,
@@ -578,12 +579,18 @@ def register_path_probe_routes(routes, app):
 
         # apply pagination if requested
         if limit is not None or offset is not None:
-            try:
-                start = int(offset) if offset else 0
-                end = (start + int(limit)) if limit else total_count
-                paginated_paths = all_paths[start:end]
-            except (ValueError, TypeError):
-                paginated_paths = all_paths
+            start = parse_int_param(offset, 0, minimum=0)
+            page = (
+                parse_int_param(limit, None, minimum=0, maximum=10000)
+                if limit is not None
+                else None
+            )
+            if start is None or (limit is not None and page is None):
+                return http_bad_request(
+                    "limit and offset must be non-negative integers",
+                )
+            end = total_count if page is None else start + page
+            paginated_paths = all_paths[start:end]
         else:
             paginated_paths = all_paths
 

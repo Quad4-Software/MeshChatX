@@ -153,7 +153,7 @@
                                         <div v-if="newInterfaceType === '__external__'" class="space-y-4">
                                             <AddInterfaceExternalIntro />
                                             <div
-                                                class="rounded-xl border border-sem-warning dark:border-sem-warning bg-sem-warning/15 dark:bg-sem-warning/15 p-3 space-y-2"
+                                                class="rounded-xl border border-sem-warning bg-sem-warning/15 p-3 space-y-2"
                                             >
                                                 <AddInterfaceExternalInstallCopy
                                                     :interface-modules-path="interfaceModulesPath"
@@ -1295,10 +1295,10 @@ defineExpose({
 <style scoped>
 @reference "../../style.css";
 .glass-card {
-    @apply bg-sem-surface dark:bg-sem-surface backdrop-blur-sm border border-sem-border rounded-3xl shadow-xl p-6;
+    @apply bg-sem-surface backdrop-blur-sm border border-sem-border rounded-3xl shadow-xl p-6;
 }
 .input-field {
-    @apply bg-sem-surface-muted/90 dark:bg-sem-surface border border-sem-border text-sm rounded-2xl focus:ring-2 focus:ring-sem-info focus:border-sem-info dark:focus:ring-sem-focus dark:focus:border-sem-accent block w-full p-2.5 text-sem-fg text-sem-fg transition;
+    @apply bg-sem-surface-muted/90 dark:bg-sem-surface border border-sem-border text-sm rounded-2xl focus:ring-2 focus:ring-sem-info focus:border-sem-info dark:focus:ring-sem-focus dark:focus:border-sem-accent block w-full min-w-0 p-2.5 text-sem-fg transition;
 }
 .glass-label {
     @apply mb-1.5 block text-xs uppercase font-bold text-sem-fg-muted tracking-wider;

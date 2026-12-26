@@ -17,6 +17,8 @@ import ToastUtils from "../ToastUtils";
 
 const BUFFER_MAX_BYTES = 16 * 1024 * 1024;
 const FINISHED_CAP = 30;
+const RETIRED_IDS_CAP = 100;
+const TRACKED_CANCEL_IDS_CAP = 200;
 const ETA_MIN_PROGRESS = 0.01;
 const ETA_MIN_ELAPSED_S = 1;
 
@@ -83,15 +85,23 @@ function sendCancel(downloadId, requestId) {
     }
 }
 
-function rememberRetired(downloadId) {
-    if (downloadId == null) {
+function addBoundedSetEntry(set, value, cap) {
+    if (value == null) {
         return;
     }
-    retiredDownloadIds.add(String(downloadId));
-    if (retiredDownloadIds.size > 100) {
-        retiredDownloadIds.clear();
-        retiredDownloadIds.add(String(downloadId));
+    const key = String(value);
+    if (set.has(key)) {
+        set.delete(key);
     }
+    set.add(key);
+    while (set.size > cap) {
+        const oldest = set.values().next().value;
+        set.delete(oldest);
+    }
+}
+
+function rememberRetired(downloadId) {
+    addBoundedSetEntry(retiredDownloadIds, downloadId, RETIRED_IDS_CAP);
 }
 
 function ensureClock() {
@@ -210,29 +220,37 @@ function applyByteStats(item, body) {
 }
 
 function decodeBase64ToBytes(base64) {
-    const binary = atob(base64 || "");
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
+    try {
+        const binary = atob(base64 || "");
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        return bytes;
+    } catch {
+        return null;
     }
-    return bytes;
 }
 
 function appendChunk(downloadId, chunkPayload) {
     if (downloadId == null) {
-        return false;
+        return "invalid";
     }
     const key = String(downloadId);
-    const entry = chunkBuffers.get(key) || { chunks: [], bytes: 0 };
     const chunk = decodeBase64ToBytes(chunkPayload?.chunk_b64);
+    if (!chunk) {
+        chunkBuffers.delete(key);
+        return "invalid";
+    }
+    const entry = chunkBuffers.get(key) || { chunks: [], bytes: 0 };
     if (entry.bytes + chunk.length > BUFFER_MAX_BYTES) {
         chunkBuffers.delete(key);
-        return false;
+        return "too_large";
     }
     entry.chunks.push(chunk);
     entry.bytes += chunk.length;
     chunkBuffers.set(key, entry);
-    return true;
+    return "ok";
 }
 
 function consumeChunksAsBase64(downloadId) {
@@ -291,6 +309,7 @@ function failItem(item, reason, options = {}) {
     item.finishedAt = Date.now();
     item.updatedAt = item.finishedAt;
     if (item.downloadId != null) {
+        chunkBuffers.delete(String(item.downloadId));
         AndroidDownloadBridge.notifyFailed(item.downloadId, item.fileName);
         endAndroidSession(item.downloadId);
     }
@@ -384,7 +403,7 @@ function onFileEvent(json) {
 
     if (requestId != null && cancelOnStart.has(String(requestId))) {
         if ((status === "started" || status === "progress" || status === "chunk") && downloadId != null) {
-            abandonDownloadIds.add(String(downloadId));
+            addBoundedSetEntry(abandonDownloadIds, downloadId, TRACKED_CANCEL_IDS_CAP);
             sendCancel(downloadId, requestId);
         }
         if (status === "started" || status === "success" || status === "failure") {
@@ -409,17 +428,22 @@ function onFileEvent(json) {
     }
 
     if (status === "chunk") {
-        if (!appendChunk(downloadId, body)) {
+        const chunkStatus = appendChunk(downloadId, body);
+        if (chunkStatus !== "ok") {
             rememberRetired(downloadId);
             sendCancel(downloadId, item.requestId);
-            chunkBuffers.delete(String(downloadId));
-            failItem(item, "file_too_large");
+            if (downloadId != null) {
+                chunkBuffers.delete(String(downloadId));
+            }
+            failItem(item, chunkStatus === "too_large" ? "file_too_large" : "request_failed");
             return;
         }
         if (Number(body.total) > 0) {
             item.bytesTotal = Number(body.total);
             const buffered = chunkBuffers.get(String(downloadId))?.bytes || 0;
-            item.bytesReceived = Math.min(item.bytesTotal, Number(body.offset || 0) + buffered);
+            const rawOffset = Number(body.offset);
+            const safeOffset = Number.isFinite(rawOffset) && rawOffset >= 0 ? rawOffset : 0;
+            item.bytesReceived = Math.min(item.bytesTotal, safeOffset + buffered);
         }
         item.updatedAt = Date.now();
         return;
@@ -776,12 +800,12 @@ function requestNomadDownloadsMenu() {
 function abandonNomadDownload(requestId, downloadId) {
     ensureListening();
     if (downloadId != null) {
-        abandonDownloadIds.add(String(downloadId));
+        addBoundedSetEntry(abandonDownloadIds, downloadId, TRACKED_CANCEL_IDS_CAP);
         sendCancel(downloadId, requestId);
         return;
     }
     if (requestId != null) {
-        cancelOnStart.add(String(requestId));
+        addBoundedSetEntry(cancelOnStart, requestId, TRACKED_CANCEL_IDS_CAP);
     }
 }
 

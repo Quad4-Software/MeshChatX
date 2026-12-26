@@ -80,12 +80,12 @@
 </template>
 
 <script setup lang="ts">
-import * as mdi from "@mdi/js";
 import { computed, onMounted, ref } from "vue";
 import ColourPickerDropdown from "./ColourPickerDropdown.vue";
 import LxmfUserIcon from "./LxmfUserIcon.vue";
 import SearchInput from "./SearchInput.vue";
 import { type BotIconDraft } from "./lxmfIconDraft";
+import { buildMdiIconNames, loadMdiCatalog } from "../js/mdiIconNames.js";
 
 const DEFAULT_FG = "#6b7280";
 const DEFAULT_BG = "#e5e7eb";
@@ -123,13 +123,9 @@ const searchedIconNames = computed(() => {
     return iconNames.value.filter((name) => name.toLowerCase().includes(q)).slice(0, maxSearchResults);
 });
 
-onMounted(() => {
-    iconNames.value = Object.keys(mdi).map((name) =>
-        name
-            .replace(/^mdi/, "")
-            .replace(/([a-z])([A-Z])/g, "$1-$2")
-            .toLowerCase()
-    );
+onMounted(async () => {
+    await loadMdiCatalog();
+    iconNames.value = buildMdiIconNames();
 });
 
 function patchDraft(patch: Partial<BotIconDraft>) {

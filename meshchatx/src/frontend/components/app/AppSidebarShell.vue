@@ -19,7 +19,7 @@
             <div class="sm:hidden flex items-center justify-between gap-2 px-3 py-2 border-b border-sem-border">
                 <button
                     type="button"
-                    class="flex items-center gap-2 flex-1 rounded-lg px-2 py-1.5 text-sm font-medium text-sem-fg hover:bg-sem-surface-muted transition-colors"
+                    class="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-sem-fg hover:bg-sem-surface-muted transition-colors"
                     :title="themeToggleTitle"
                     @click="toggleTheme"
                 >
@@ -89,7 +89,7 @@
                 <div v-if="appInfo?.version" class="shrink-0 border-t border-sem-border bg-sem-canvas">
                     <RouterLink
                         :to="{ name: 'about' }"
-                        class="flex items-center gap-2 py-2 text-[10px] font-mono text-sem-fg-muted transition-colors hover:text-sem-fg text-sem-fg-muted dark:hover:text-sem-fg-secondary focus-ring-inset"
+                        class="flex items-center gap-2 py-2 text-[10px] font-mono text-sem-fg-muted transition-colors hover:text-sem-fg dark:hover:text-sem-fg-secondary focus-ring-inset"
                         :class="isSidebarCollapsed ? 'justify-center px-0' : 'justify-start px-3'"
                         data-testid="sidebar-app-version"
                         :title="sidebarVersionTitle"

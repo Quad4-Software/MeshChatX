@@ -128,6 +128,9 @@ export function unregisterMapProvider(id) {
             // Map may already be torn down.
         }
     }
+    rec.listeners.length = 0;
+    rec.entries.clear();
+    rec.layerMeta.clear();
     providers.delete(rec.id);
 }
 
@@ -150,7 +153,10 @@ function dispatchMapEvent(event, payload) {
 
 function sanitizeFeatureProperties(properties) {
     const out = {};
-    for (const [key, value] of Object.entries(properties || {})) {
+    if (!properties || typeof properties !== "object") {
+        return out;
+    }
+    for (const [key, value] of Object.entries(properties)) {
         if (key === "geometry") {
             continue;
         }

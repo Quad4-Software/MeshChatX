@@ -55,7 +55,7 @@
     @apply text-xs text-sem-fg-muted wrap-break-word;
 }
 :deep(.info-callout) {
-    @apply rounded-2xl border border-sem-info dark:border-sem-info bg-sem-info/15 dark:bg-sem-info/15 px-3 py-3 text-blue-900 dark:text-blue-100;
+    @apply rounded-2xl border border-sem-info bg-sem-info/15 px-3 py-3 text-blue-900 dark:text-blue-100;
 }
 :deep(.monospace-field) {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Roboto Mono", monospace;

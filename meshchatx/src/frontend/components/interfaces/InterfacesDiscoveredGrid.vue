@@ -38,19 +38,19 @@
                             </span>
                             <span
                                 v-if="isDiscoveredConnected(iface)"
-                                class="inline-flex items-center rounded-full bg-sem-success/15 text-sem-success px-2 py-0.5 text-[10px] font-semibold dark:bg-sem-success/15 text-sem-success shrink-0"
+                                class="inline-flex items-center rounded-full bg-sem-success/15 text-sem-success px-2 py-0.5 text-[10px] font-semibold shrink-0"
                             >
                                 Connected
                             </span>
                             <span
                                 v-if="iface.is_blacklisted"
-                                class="inline-flex items-center rounded-full bg-sem-danger/15 text-sem-danger px-2 py-0.5 text-[10px] font-semibold dark:bg-sem-danger/15 text-sem-danger shrink-0"
+                                class="inline-flex items-center rounded-full bg-sem-danger/15 text-sem-danger px-2 py-0.5 text-[10px] font-semibold shrink-0"
                             >
                                 Blocked
                             </span>
                             <span
                                 v-else-if="iface.is_allowed === false"
-                                class="inline-flex items-center rounded-full bg-sem-warning/15 text-sem-warning px-2 py-0.5 text-[10px] font-semibold dark:bg-sem-warning/15 dark:text-sem-warning shrink-0"
+                                class="inline-flex items-center rounded-full bg-sem-warning/15 text-sem-warning px-2 py-0.5 text-[10px] font-semibold shrink-0"
                             >
                                 Not allowed
                             </span>
@@ -174,7 +174,7 @@
                         >
                             <button
                                 type="button"
-                                class="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-sem-info/15 dark:hover:bg-sem-info/15 text-sem-info"
+                                class="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-sem-info/15 text-sem-info"
                                 data-testid="use-discovered-interface"
                                 @click="useDiscoveredInterface(iface)"
                             >
@@ -191,7 +191,7 @@
                             </button>
                             <button
                                 type="button"
-                                class="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-sem-success/15 dark:hover:bg-sem-success/15 text-sem-success"
+                                class="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-sem-success/15 text-sem-success"
                                 :disabled="savingDiscoveryAction"
                                 @click="addDiscoveredInterfaceToList(iface, 'allow')"
                             >
@@ -199,7 +199,7 @@
                             </button>
                             <button
                                 type="button"
-                                class="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-sem-danger/15 dark:hover:bg-sem-danger/15 text-sem-danger"
+                                class="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-sem-danger/15 text-sem-danger"
                                 :disabled="savingDiscoveryAction"
                                 @click="addDiscoveredInterfaceToList(iface, 'block')"
                             >

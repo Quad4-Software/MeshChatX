@@ -264,31 +264,41 @@ class RRCHubServer:
         return True
 
     def _cancel_announce_timer(self):
-        timer = self._announce_timer
-        self._announce_timer = None
+        with self._lock:
+            timer = self._announce_timer
+            self._announce_timer = None
         if timer is not None:
             with contextlib.suppress(Exception):
                 timer.cancel()
 
     def _sync_announce_timer(self):
-        self._cancel_announce_timer()
-        if not self.running or not self.announce:
-            return
-        interval = normalize_announce_interval_seconds(
-            self.announce_interval_seconds,
-            default=0,
-        )
-        if interval <= 0:
-            return
-        timer = threading.Timer(interval, self._announce_timer_fire)
-        timer.daemon = True
-        self._announce_timer = timer
-        timer.start()
+        with self._lock:
+            old_timer = self._announce_timer
+            self._announce_timer = None
+            if not self.running or not self.announce:
+                timer = None
+            else:
+                interval = normalize_announce_interval_seconds(
+                    self.announce_interval_seconds,
+                    default=0,
+                )
+                if interval <= 0:
+                    timer = None
+                else:
+                    timer = threading.Timer(interval, self._announce_timer_fire)
+                    timer.daemon = True
+                    self._announce_timer = timer
+        if old_timer is not None:
+            with contextlib.suppress(Exception):
+                old_timer.cancel()
+        if timer is not None:
+            timer.start()
 
     def _announce_timer_fire(self):
-        self._announce_timer = None
-        if not self.running or not self.announce:
-            return
+        with self._lock:
+            self._announce_timer = None
+            if not self.running or not self.announce:
+                return
         with contextlib.suppress(Exception):
             self.announce_now()
         self._sync_announce_timer()
@@ -303,7 +313,6 @@ class RRCHubServer:
         self._sync_announce_timer()
 
     def stop(self):
-        self._cancel_announce_timer()
         with self._lock:
             links = list(self._sessions.keys())
             self._sessions.clear()
@@ -312,6 +321,7 @@ class RRCHubServer:
             self.destination = None
             self.running = False
             self._started_at = None
+        self._cancel_announce_timer()
         for link in links:
             with contextlib.suppress(Exception):
                 link.teardown()

@@ -6,13 +6,26 @@ export default class ToneGenerator {
         this.oscillator = null;
         this.gainNode = null;
         this.timeoutId = null;
+        this._timers = new Set();
+        this._playGen = 0;
         this.currentTone = null; // 'ringback', 'busy', or null
         this.volume = 0.1; // Default volume (0.0 to 1.0 real gain)
     }
 
+    _scheduleTimer(fn, ms) {
+        const id = setTimeout(() => {
+            this._timers.delete(id);
+            fn();
+        }, ms);
+        this._timers.add(id);
+        return id;
+    }
+
     setVolume(volumePercent) {
         // volumePercent is 0-100
-        this.volume = (volumePercent / 100) * 0.2; // Cap at 0.2 real gain for safety
+        const numeric = Number(volumePercent);
+        const clamped = Number.isFinite(numeric) ? Math.max(0, Math.min(100, numeric)) : 0;
+        this.volume = (clamped / 100) * 0.2; // Cap at 0.2 real gain for safety
         if (this.gainNode && this.audioCtx) {
             this.gainNode.gain.setTargetAtTime(this.volume, this.audioCtx.currentTime, 0.1);
         }
@@ -44,13 +57,22 @@ export default class ToneGenerator {
         if (this.currentTone === "ringback") return;
         this._initAudioContext();
         this.stop();
+        const gen = this._playGen;
         this.currentTone = "ringback";
         if (!(await ensureAudioContextRunning(this.audioCtx))) {
-            this.currentTone = null;
+            if (gen === this._playGen) {
+                this.currentTone = null;
+            }
+            return;
+        }
+        if (gen !== this._playGen || this.currentTone !== "ringback") {
             return;
         }
 
         const play = () => {
+            if (gen !== this._playGen || this.currentTone !== "ringback" || !this.audioCtx) {
+                return;
+            }
             const osc1 = this.audioCtx.createOscillator();
             const osc2 = this.audioCtx.createOscillator();
             const sub = this.audioCtx.createOscillator();
@@ -97,12 +119,11 @@ export default class ToneGenerator {
             this.gainNode = gain;
 
             // Stop after 2 seconds with a smooth fade-out
-            setTimeout(() => {
-                if (Array.isArray(this.oscillator) && this.oscillator.includes(osc1)) {
+            this._scheduleTimer(() => {
+                if (gen === this._playGen && Array.isArray(this.oscillator) && this.oscillator.includes(osc1)) {
                     gain.gain.exponentialRampToValueAtTime(0.001, this.audioCtx.currentTime + 0.5);
-                    setTimeout(() => {
-                        // stop() may have run during the fade window; the
-                        // nodes are then already stopped/disconnected.
+                    this._scheduleTimer(() => {
+                        // stop() may have run during the fade window
                         try {
                             osc1.stop();
                             osc2.stop();
@@ -122,7 +143,7 @@ export default class ToneGenerator {
             }, 2000);
 
             // Repeat every 6 seconds
-            this.timeoutId = setTimeout(play, 6000);
+            this.timeoutId = this._scheduleTimer(play, 6000);
         };
 
         play();
@@ -132,13 +153,22 @@ export default class ToneGenerator {
         if (this.currentTone === "busy") return;
         this._initAudioContext();
         this.stop();
+        const gen = this._playGen;
         this.currentTone = "busy";
         if (!(await ensureAudioContextRunning(this.audioCtx))) {
-            this.currentTone = null;
+            if (gen === this._playGen) {
+                this.currentTone = null;
+            }
+            return;
+        }
+        if (gen !== this._playGen || this.currentTone !== "busy") {
             return;
         }
 
         const play = () => {
+            if (gen !== this._playGen || this.currentTone !== "busy" || !this.audioCtx) {
+                return;
+            }
             const osc = this.audioCtx.createOscillator();
             const sub = this.audioCtx.createOscillator();
             const gain = this.audioCtx.createGain();
@@ -167,12 +197,11 @@ export default class ToneGenerator {
             this.gainNode = gain;
 
             // Stop after 0.5 seconds with a short fade
-            setTimeout(() => {
-                if (Array.isArray(this.oscillator) && this.oscillator.includes(osc)) {
+            this._scheduleTimer(() => {
+                if (gen === this._playGen && Array.isArray(this.oscillator) && this.oscillator.includes(osc)) {
                     gain.gain.exponentialRampToValueAtTime(0.001, this.audioCtx.currentTime + 0.1);
-                    setTimeout(() => {
-                        // stop() may have run during the fade window; the
-                        // nodes are then already stopped/disconnected.
+                    this._scheduleTimer(() => {
+                        // stop() may have run during the fade window
                         try {
                             osc.stop();
                             sub.stop();
@@ -188,21 +217,31 @@ export default class ToneGenerator {
             }, 500);
 
             // Repeat every 1 second
-            this.timeoutId = setTimeout(play, 1000);
+            this.timeoutId = this._scheduleTimer(play, 1000);
         };
 
         play();
 
         // Auto-stop busy tone after 4 seconds (4 cycles)
-        setTimeout(() => this.stop(), 4000);
+        this._scheduleTimer(() => {
+            if (gen === this._playGen && this.currentTone === "busy") {
+                this.stop();
+            }
+        }, 4000);
     }
 
     stop() {
+        this._playGen += 1;
         this.currentTone = null;
         if (this.timeoutId) {
             clearTimeout(this.timeoutId);
+            this._timers.delete(this.timeoutId);
             this.timeoutId = null;
         }
+        for (const id of this._timers) {
+            clearTimeout(id);
+        }
+        this._timers.clear();
 
         if (this.oscillator) {
             if (Array.isArray(this.oscillator)) {

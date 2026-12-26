@@ -48,7 +48,7 @@
                 <MaterialDesignIcon icon-name="download" class="relative size-4 min-[900px]:size-5" />
                 <span
                     v-if="activeCount > 1"
-                    class="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-sem-accent px-1 text-center text-[9px] font-semibold leading-4 text-white"
+                    class="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-sem-action-primary px-1 text-center text-[9px] font-semibold leading-4 text-sem-action-primary-text"
                 >
                     {{ activeCount }}
                 </span>

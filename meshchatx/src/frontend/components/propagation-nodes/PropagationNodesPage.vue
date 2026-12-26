@@ -590,6 +590,9 @@ defineOptions({ name: "PropagationNodesPage" });
 const t = useTranslateUi();
 
 let exposedSetupState = null;
+let isUnmounted = false;
+let configLoadSeq = 0;
+let nodesLoadSeq = 0;
 
 const searchTerm = ref("");
 const sortBy = ref("preferred");
@@ -745,12 +748,20 @@ function onConfigEvent(json) {
     syncManualHashDraftFromConfig();
 }
 async function getConfig() {
+    const seq = ++configLoadSeq;
     try {
         const response = await window.api.get(apiPath("/config"));
-        config.value = response.data.config;
+        if (isUnmounted || seq !== configLoadSeq) {
+            return;
+        }
+        config.value =
+            response?.data?.config && typeof response.data.config === "object" ? response.data.config : config.value;
         syncManagerInputsFromConfig();
         syncManualHashDraftFromConfig();
     } catch (e) {
+        if (isUnmounted || seq !== configLoadSeq) {
+            return;
+        }
         console.log(e);
         ToastUtils.error(t("common.save_failed"));
     }
@@ -758,25 +769,40 @@ async function getConfig() {
 async function updateConfig(configPatch) {
     try {
         const response = await window.api.patch(apiPath("/config"), configPatch);
-        config.value = response.data.config;
+        if (isUnmounted) {
+            return false;
+        }
+        config.value =
+            response?.data?.config && typeof response.data.config === "object" ? response.data.config : config.value;
         syncManagerInputsFromConfig();
         return true;
     } catch (e) {
+        if (isUnmounted) {
+            return false;
+        }
         ToastUtils.error(t("common.save_failed"));
         console.log(e);
         return false;
     }
 }
 async function loadPropagationNodes() {
+    const seq = ++nodesLoadSeq;
     try {
         const response = await lxmfApi.listPropagationNodes({
             params: {
                 limit: 500,
             },
         });
-        propagationNodes.value = response.data.lxmf_propagation_nodes || [];
+        if (isUnmounted || seq !== nodesLoadSeq) {
+            return;
+        }
+        const nodes = response?.data?.lxmf_propagation_nodes;
+        propagationNodes.value = Array.isArray(nodes) ? nodes : [];
         await refreshPriorityNodePaths();
     } catch {
+        if (isUnmounted || seq !== nodesLoadSeq) {
+            return;
+        }
         ToastUtils.error(t("tools.propagation_nodes.load_failed"));
     }
 }
@@ -996,11 +1022,17 @@ async function requestPathForNode(destinationHash) {
         const response = await postDestinationPath(window.api, hash, {
             timeout: 4,
         });
+        if (isUnmounted) {
+            return;
+        }
         nodePathsByHash.value = {
             ...nodePathsByHash.value,
             [hash]: response.data.path || null,
         };
     } catch {
+        if (isUnmounted) {
+            return;
+        }
         nodePathsByHash.value = {
             ...nodePathsByHash.value,
             [hash]: null,
@@ -1129,6 +1161,9 @@ function formatStorageUsage(stats) {
 }
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    configLoadSeq += 1;
+    nodesLoadSeq += 1;
     offWsEvent(WS_EVENTS.CONFIG, onConfigEvent);
     GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
     for (const timeoutKey of Object.keys(saveTimeouts)) {
@@ -1139,6 +1174,7 @@ onBeforeUnmount(() => {
 });
 
 onMounted(() => {
+    isUnmounted = false;
     exposedSetupState = getCurrentInstance()?.setupState ?? null;
     onWsEvent(WS_EVENTS.CONFIG, onConfigEvent);
     GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);

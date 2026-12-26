@@ -102,7 +102,7 @@ export function useVisualiserIconQueue(options = {}) {
             }
         } finally {
             iconQueueRunning.value = false;
-            if (iconQueue.value.length > 0 && currentLOD.value !== "low") {
+            if (!isAborted() && iconQueue.value.length > 0 && currentLOD.value !== "low") {
                 scheduleIconQueue();
             }
         }

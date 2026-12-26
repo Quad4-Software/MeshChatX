@@ -194,7 +194,7 @@
                                         <div class="bg-sem-accent rounded-full p-1"></div>
                                     </div>
                                     <div v-else-if="conversation.failed_messages_count" class="my-auto ml-1">
-                                        <div class="bg-sem-danger dark:bg-sem-danger rounded-full p-1"></div>
+                                        <div class="bg-sem-danger rounded-full p-1"></div>
                                     </div>
                                 </div>
                                 <button
@@ -329,7 +329,7 @@
                                     <div class="bg-sem-accent rounded-full p-1"></div>
                                 </div>
                                 <div v-else-if="conversation.failed_messages_count" class="my-auto ml-1">
-                                    <div class="bg-sem-danger dark:bg-sem-danger rounded-full p-1"></div>
+                                    <div class="bg-sem-danger rounded-full p-1"></div>
                                 </div>
                             </div>
                             <button

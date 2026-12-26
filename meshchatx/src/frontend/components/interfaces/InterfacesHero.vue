@@ -19,15 +19,15 @@
                     :to="{ name: 'interfaces.add' }"
                     class="primary-chip px-4 py-2 text-sm min-h-[44px] sm:min-h-0 items-center justify-center hidden sm:inline-flex"
                 >
-                    <MaterialDesignIcon icon-name="plus" class="w-4 h-4" />
+                    <MaterialDesignIcon icon-name="plus" class="w-4 h-4 shrink-0" />
                     {{ $t("interfaces.add_interface") }}
                 </RouterLink>
                 <button type="button" class="secondary-chip text-sm" @click="showImportInterfacesModal">
-                    <MaterialDesignIcon icon-name="import" class="w-4 h-4" />
+                    <MaterialDesignIcon icon-name="import" class="w-4 h-4 shrink-0" />
                     {{ $t("interfaces.import") }}
                 </button>
                 <button type="button" class="secondary-chip text-sm" @click="exportInterfaces">
-                    <MaterialDesignIcon icon-name="export" class="w-4 h-4" />
+                    <MaterialDesignIcon icon-name="export" class="w-4 h-4 shrink-0" />
                     {{ $t("interfaces.export_all") }}
                 </button>
                 <button
@@ -41,7 +41,7 @@
                     :disabled="reloadingRns"
                     @click="reloadRns"
                 >
-                    <MaterialDesignIcon icon-name="restart" class="w-4 h-4" />
+                    <MaterialDesignIcon icon-name="restart" class="w-4 h-4 shrink-0" />
                     <span>{{ reloadingRns ? $t("app.reloading_rns") : "Restart RNS" }}</span>
                 </button>
             </div>

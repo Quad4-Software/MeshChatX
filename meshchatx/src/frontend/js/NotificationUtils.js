@@ -1,8 +1,30 @@
 // SPDX-License-Identifier: 0BSD
 
+const MAX_WEB_NOTIFICATIONS_PER_PEER = 20;
+
 class NotificationUtils {
     /** @type {Map<string, { close: () => void }[]>} */
     static _webMessageNotifications = new Map();
+
+    static _requestWebNotification(create) {
+        if (
+            typeof Notification === "undefined" ||
+            typeof Notification.requestPermission !== "function" ||
+            typeof window === "undefined" ||
+            typeof window.Notification !== "function"
+        ) {
+            return;
+        }
+        Promise.resolve(Notification.requestPermission())
+            .then((result) => {
+                if (result === "granted") {
+                    create();
+                }
+            })
+            .catch(() => {
+                // ignore denied or unsupported notification requests
+            });
+    }
 
     static _isAndroid() {
         return Boolean(
@@ -41,6 +63,14 @@ class NotificationUtils {
             NotificationUtils._webMessageNotifications.set(key, list);
         }
         list.push(notification);
+        while (list.length > MAX_WEB_NOTIFICATIONS_PER_PEER) {
+            const oldest = list.shift();
+            try {
+                oldest?.close?.();
+            } catch {
+                // ignore
+            }
+        }
     }
 
     static showIncomingCallNotification(callerName) {
@@ -58,13 +88,11 @@ class NotificationUtils {
             window.MeshChatXAndroid.showIncomingCallNotification(callerName || "Someone");
             return;
         }
-        Notification.requestPermission().then((result) => {
-            if (result === "granted") {
-                new window.Notification("Incoming Call", {
-                    body: callerName ? `${callerName} is calling you.` : "Someone is calling you.",
-                    tag: "incoming_telephone_call",
-                });
-            }
+        NotificationUtils._requestWebNotification(() => {
+            new window.Notification("Incoming Call", {
+                body: callerName ? `${callerName} is calling you.` : "Someone is calling you.",
+                tag: "incoming_telephone_call",
+            });
         });
     }
 
@@ -80,13 +108,11 @@ class NotificationUtils {
             window.MeshChatXAndroid.showMissedCallNotification("Missed Call", `You missed a call from ${from}.`);
             return;
         }
-        Notification.requestPermission().then((result) => {
-            if (result === "granted") {
-                new window.Notification("Missed Call", {
-                    body: `You missed a call from ${from}.`,
-                    tag: "missed_call",
-                });
-            }
+        NotificationUtils._requestWebNotification(() => {
+            new window.Notification("Missed Call", {
+                body: `You missed a call from ${from}.`,
+                tag: "missed_call",
+            });
         });
     }
 
@@ -99,13 +125,11 @@ class NotificationUtils {
             window.MeshChatXAndroid.showNotification("New Voicemail", `You have a new voicemail from ${from}.`);
             return;
         }
-        Notification.requestPermission().then((result) => {
-            if (result === "granted") {
-                new window.Notification("New Voicemail", {
-                    body: `You have a new voicemail from ${from}.`,
-                    tag: "new_voicemail",
-                });
-            }
+        NotificationUtils._requestWebNotification(() => {
+            new window.Notification("New Voicemail", {
+                body: `You have a new voicemail from ${from}.`,
+                tag: "new_voicemail",
+            });
         });
     }
 
@@ -129,10 +153,7 @@ class NotificationUtils {
             return;
         }
 
-        Notification.requestPermission().then((result) => {
-            if (result !== "granted") {
-                return;
-            }
+        NotificationUtils._requestWebNotification(() => {
             const notification = new window.Notification("New Message", {
                 body,
                 tag: NotificationUtils._messageTag(hash),

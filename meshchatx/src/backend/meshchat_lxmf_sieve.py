@@ -54,6 +54,17 @@ class ReticulumMeshChatLxmfSieveMixin:
         if ctx.config.lxmf_local_propagation_node_enabled.get():
             ctx.message_router.announce_propagation_node()
 
+    def _cancel_config_change_announce_timers(self) -> None:
+        """Cancel pending debounced config-change announce timers."""
+        lock, _last, pending, timers = self._config_change_announce_state()
+        with lock:
+            active_timers = list(timers.values())
+            timers.clear()
+            pending.clear()
+        for timer in active_timers:
+            with contextlib.suppress(Exception):
+                timer.cancel()
+
     def _flush_config_change_announce(self, key) -> None:
         lock, last, pending, timers = self._config_change_announce_state()
         with lock:

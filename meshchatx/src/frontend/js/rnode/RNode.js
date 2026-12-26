@@ -82,6 +82,8 @@ export default class RNode {
         this.reader = serialPort.readable.getReader();
         this.writable = serialPort.writable;
         this.callbacks = {};
+        this._commandTimers = new Map();
+        this._closed = false;
         this.readLoop();
     }
 
@@ -94,6 +96,16 @@ export default class RNode {
     }
 
     async close() {
+        this._closed = true;
+        for (const [command, entry] of this._commandTimers.entries()) {
+            clearTimeout(entry.timer);
+            if (this.callbacks[command] === entry.onResponse) {
+                delete this.callbacks[command];
+            }
+            entry.reject(new Error("RNode closed"));
+        }
+        this._commandTimers.clear();
+        this.callbacks = {};
         try {
             this.reader.releaseLock();
         } catch {
@@ -171,8 +183,8 @@ export default class RNode {
             if (!callback) {
                 return;
             }
-            callback(bytes);
             delete this.callbacks[command];
+            callback(bytes);
         } catch (e) {
             console.log("failed to handle received command", data, e);
         }
@@ -222,24 +234,42 @@ export default class RNode {
     }
 
     async sendCommand(command, data) {
+        if (this._closed) {
+            throw new Error("RNode closed");
+        }
         return new Promise((resolve, reject) => {
-            const timer = setTimeout(() => {
-                if (this.callbacks[command] === onResponse) {
-                    delete this.callbacks[command];
+            const previous = this._commandTimers.get(command);
+            if (previous) {
+                clearTimeout(previous.timer);
+                this._commandTimers.delete(command);
+                previous.reject(new Error(`RNode command 0x${command.toString(16)} superseded`));
+            }
+            const clearEntry = () => {
+                const current = this._commandTimers.get(command);
+                if (current?.onResponse === onResponse) {
+                    clearTimeout(current.timer);
+                    this._commandTimers.delete(command);
                 }
-                reject(new Error(`RNode command 0x${command.toString(16)} timed out`));
-            }, 5000);
+            };
             const onResponse = (response) => {
-                clearTimeout(timer);
+                clearEntry();
                 if (this.callbacks[command] === onResponse) {
                     delete this.callbacks[command];
                 }
                 resolve(response);
             };
+            const timer = setTimeout(() => {
+                clearEntry();
+                if (this.callbacks[command] === onResponse) {
+                    delete this.callbacks[command];
+                }
+                reject(new Error(`RNode command 0x${command.toString(16)} timed out`));
+            }, 5000);
+            this._commandTimers.set(command, { timer, onResponse, reject });
             this.callbacks[command] = onResponse;
 
             this.sendKissCommand([command, ...data]).catch((e) => {
-                clearTimeout(timer);
+                clearEntry();
                 if (this.callbacks[command] === onResponse) {
                     delete this.callbacks[command];
                 }
@@ -266,6 +296,7 @@ export default class RNode {
                     resolve(isRnode);
                 })
                 .catch(() => {
+                    clearTimeout(timeout);
                     resolve(false);
                 });
         });

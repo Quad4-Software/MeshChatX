@@ -40,7 +40,7 @@
         <div v-if="status.status === 'completed'" class="flex flex-col gap-2">
             <a
                 :href="`/api/v1/map/export/${exportId}/download`"
-                class="flex items-center justify-center space-x-2 w-full py-2 bg-sem-success hover:bg-sem-success text-white rounded-lg font-bold transition-colors shadow-md text-xs"
+                class="flex items-center justify-center space-x-2 w-full py-2 bg-sem-action-success hover:bg-sem-action-success-hover text-sem-action-success-text rounded-lg font-bold transition-colors shadow-md text-xs"
             >
                 <MaterialDesignIcon icon-name="download" class="size-4" />
                 <span>{{ $t("map.download_now") }}</span>
@@ -54,10 +54,7 @@
             </button>
         </div>
 
-        <div
-            v-if="status.status === 'failed'"
-            class="text-xs text-sem-danger bg-sem-danger/15 dark:bg-sem-danger/15 p-2 rounded-lg"
-        >
+        <div v-if="status.status === 'failed'" class="text-xs text-sem-danger bg-sem-danger/15 p-2 rounded-lg">
             {{ status.error }}
         </div>
     </div>

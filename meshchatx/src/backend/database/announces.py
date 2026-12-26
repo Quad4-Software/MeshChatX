@@ -8,7 +8,7 @@ from meshchatx.src.backend.favourites_layout import (
     normalize_favourites_layout,
 )
 
-from .provider import DatabaseProvider
+from .provider import DatabaseProvider, clamp_limit_offset
 
 
 class AnnounceDAO:
@@ -142,8 +142,14 @@ class AnnounceDAO:
             query += " WHERE aspect = ?"
             params.append(aspect)
         if limit is not None:
-            query += " ORDER BY updated_at DESC LIMIT ? OFFSET ?"
-            params.extend([int(limit), int(offset or 0)])
+            safe_limit, safe_offset = clamp_limit_offset(
+                limit,
+                offset,
+                default_limit=2500,
+                max_limit=10000,
+            )
+            query += " ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?"
+            params.extend([safe_limit, safe_offset])
         return self.provider.fetchall(query, params)
 
     def get_announces_for_identity_hashes(self, identity_hashes, aspects=None):
@@ -249,11 +255,17 @@ class AnnounceDAO:
             like_term = f"%{search_term}%"
             params.extend([like_term, like_term])
 
-        query += " ORDER BY updated_at DESC"
+        query += " ORDER BY updated_at DESC, id DESC"
 
-        if limit:
+        if limit is not None:
+            safe_limit, safe_offset = clamp_limit_offset(
+                limit,
+                offset,
+                default_limit=2500,
+                max_limit=10000,
+            )
             query += " LIMIT ? OFFSET ?"
-            params.extend([limit, offset])
+            params.extend([safe_limit, safe_offset])
 
         return self.provider.fetchall(query, params)
 

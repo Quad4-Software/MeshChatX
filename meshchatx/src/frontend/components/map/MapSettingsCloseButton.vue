@@ -3,7 +3,7 @@
 <template>
     <button
         type="button"
-        class="p-1 hover:bg-sem-surface-muted hover:bg-sem-surface-muted rounded-lg transition-colors text-gray-500 dark:text-sem-fg-secondary cursor-pointer"
+        class="inline-flex items-center justify-center p-1 hover:bg-sem-surface-muted rounded-lg transition-colors text-sem-fg-muted dark:text-sem-fg-secondary cursor-pointer"
         @pointerdown.stop
         @click="isSettingsOpen = false"
     >

@@ -62,6 +62,7 @@ _FORBIDDEN_RECEIVED_NAMES = frozenset(
 TERMINAL_TRANSFER_STATUSES = frozenset({"completed", "failed", "error", "cancelled"})
 MAX_RETAINED_TRANSFERS = 32
 MAX_CANCELLED_TRANSFER_IDS = 128
+FETCH_REQUEST_TIMEOUT_S = 120.0
 
 
 class RNCPHandler:
@@ -467,17 +468,23 @@ class RNCPHandler:
             return False
 
         if target_link:
+            handle = None
             try:
                 metadata = {"name": os.path.basename(file_path).encode("utf-8")}
+                handle = open(file_path, "rb")
                 RNS.Resource(
-                    open(file_path, "rb"),
+                    handle,
                     target_link,
                     metadata=metadata,
                     auto_compress=self.fetch_auto_compress,
                     app_flag=True,
                 )
+                handle = None
                 return True
             except Exception:
+                if handle is not None:
+                    with contextlib.suppress(OSError):
+                        handle.close()
                 return False
 
         return None
@@ -587,113 +594,128 @@ class RNCPHandler:
         )
 
         link = RNS.Link(receiver_destination)
-        timeout_after = time.time() + link_establishment_window(
-            link,
-            destination_hash,
-            self.reticulum,
-        )
-        while link.status != RNS.Link.ACTIVE and time.time() < timeout_after:
-            await asyncio.sleep(0.1)
+        transfer_id: str | None = None
+        handle = None
+        try:
+            timeout_after = time.time() + link_establishment_window(
+                link,
+                destination_hash,
+                self.reticulum,
+            )
+            while link.status != RNS.Link.ACTIVE and time.time() < timeout_after:
+                await asyncio.sleep(0.1)
 
-        if link.status != RNS.Link.ACTIVE:
-            msg = "Could not establish link to destination"
-            raise TimeoutError(msg)
+            if link.status != RNS.Link.ACTIVE:
+                msg = "Could not establish link to destination"
+                raise TimeoutError(msg)
 
-        link.identify(self.identity)
+            link.identify(self.identity)
 
-        auto_compress = not no_compress
-        metadata = {"name": os.path.basename(file_path).encode("utf-8")}
+            auto_compress = not no_compress
+            metadata = {"name": os.path.basename(file_path).encode("utf-8")}
 
-        transfer_ref: dict[str, str | None] = {"id": None}
-        send_label = os.path.basename(file_path)
+            transfer_ref: dict[str, str | None] = {"id": None}
+            send_label = os.path.basename(file_path)
 
-        def progress_callback(resource):
-            progress = resource.get_progress()
-            if on_progress:
-                on_progress(progress)
-            transfer_id = transfer_ref["id"]
-            if transfer_id:
-                total = getattr(resource, "total_size", None)
-                done = int(progress * total) if total else None
-                traffic_stats.get_meter().transfer_progress(
-                    transfer_id,
-                    kind=traffic_stats.COMPONENT_RNCP,
-                    direction="tx",
-                    peer=destination_hash.hex(),
-                    done=done,
-                    total=total,
-                    label=send_label,
-                )
+            def progress_callback(resource):
+                progress = resource.get_progress()
+                if on_progress:
+                    on_progress(progress)
+                tid = transfer_ref["id"]
+                if tid:
+                    total = getattr(resource, "total_size", None)
+                    done = int(progress * total) if total else None
+                    traffic_stats.get_meter().transfer_progress(
+                        tid,
+                        kind=traffic_stats.COMPONENT_RNCP,
+                        direction="tx",
+                        peer=destination_hash.hex(),
+                        done=done,
+                        total=total,
+                        label=send_label,
+                    )
 
-        resource = RNS.Resource(
-            await asyncio.to_thread(open, file_path, "rb"),
-            link,
-            metadata=metadata,
-            callback=progress_callback,
-            progress_callback=progress_callback,
-            auto_compress=auto_compress,
-            app_flag=True,
-        )
+            handle = await asyncio.to_thread(open, file_path, "rb")
+            resource = RNS.Resource(
+                handle,
+                link,
+                metadata=metadata,
+                callback=progress_callback,
+                progress_callback=progress_callback,
+                auto_compress=auto_compress,
+                app_flag=True,
+            )
+            handle = None
 
-        transfer_id = resource.hash.hex()
-        transfer_ref["id"] = transfer_id
-        self.active_transfers[transfer_id] = {
-            "resource": resource,
-            "status": "sending",
-            "started_at": time.time(),
-            "file_path": file_path,
-        }
-        if on_transfer_started:
-            try:
-                on_transfer_started(transfer_id)
-            except Exception:
-                pass
-
-        while resource.status < RNS.Resource.COMPLETE:
-            if self._is_cancelled(transfer_id):
-                with contextlib.suppress(Exception):
-                    link.teardown()
-                if transfer_id in self.active_transfers:
-                    self.active_transfers[transfer_id]["status"] = "cancelled"
-                    self._on_transfer_terminal(transfer_id)
-                traffic_stats.get_meter().transfer_finished(transfer_id)
-                msg = "Transfer cancelled"
-                raise InterruptedError(msg)
-            await asyncio.sleep(0.1)
-            if resource.status > RNS.Resource.COMPLETE:
-                msg = "File was not accepted by destination"
-                raise Exception(msg)
-
-        if resource.status == RNS.Resource.COMPLETE:
-            if transfer_id in self.active_transfers:
-                self.active_transfers[transfer_id]["status"] = "completed"
-                self._on_transfer_terminal(transfer_id)
-            meter = traffic_stats.get_meter()
-            total = getattr(resource, "total_size", None)
-            if total:
-                meter.transfer_progress(
-                    transfer_id,
-                    kind=traffic_stats.COMPONENT_RNCP,
-                    direction="tx",
-                    peer=destination_hash.hex(),
-                    done=total,
-                    total=total,
-                    label=send_label,
-                )
-            meter.transfer_finished(transfer_id)
-            link.teardown()
-            return {
-                "transfer_id": transfer_id,
-                "status": "completed",
+            transfer_id = resource.hash.hex()
+            transfer_ref["id"] = transfer_id
+            self.active_transfers[transfer_id] = {
+                "resource": resource,
+                "status": "sending",
+                "started_at": time.time(),
                 "file_path": file_path,
             }
-        if transfer_id in self.active_transfers:
-            self.active_transfers[transfer_id]["status"] = "failed"
-            self._on_transfer_terminal(transfer_id)
-        traffic_stats.get_meter().transfer_finished(transfer_id)
-        link.teardown()
-        msg = "Transfer failed"
-        raise Exception(msg)
+            if on_transfer_started:
+                try:
+                    on_transfer_started(transfer_id)
+                except Exception:
+                    pass
+
+            while resource.status < RNS.Resource.COMPLETE:
+                if self._is_cancelled(transfer_id):
+                    if transfer_id in self.active_transfers:
+                        self.active_transfers[transfer_id]["status"] = "cancelled"
+                        self._on_transfer_terminal(transfer_id)
+                    traffic_stats.get_meter().transfer_finished(transfer_id)
+                    msg = "Transfer cancelled"
+                    raise InterruptedError(msg)
+                await asyncio.sleep(0.1)
+                if resource.status > RNS.Resource.COMPLETE:
+                    msg = "File was not accepted by destination"
+                    raise Exception(msg)
+
+            if resource.status == RNS.Resource.COMPLETE:
+                if transfer_id in self.active_transfers:
+                    self.active_transfers[transfer_id]["status"] = "completed"
+                    self._on_transfer_terminal(transfer_id)
+                meter = traffic_stats.get_meter()
+                total = getattr(resource, "total_size", None)
+                if total:
+                    meter.transfer_progress(
+                        transfer_id,
+                        kind=traffic_stats.COMPONENT_RNCP,
+                        direction="tx",
+                        peer=destination_hash.hex(),
+                        done=total,
+                        total=total,
+                        label=send_label,
+                    )
+                meter.transfer_finished(transfer_id)
+                return {
+                    "transfer_id": transfer_id,
+                    "status": "completed",
+                    "file_path": file_path,
+                }
+            if transfer_id in self.active_transfers:
+                self.active_transfers[transfer_id]["status"] = "failed"
+                self._on_transfer_terminal(transfer_id)
+            traffic_stats.get_meter().transfer_finished(transfer_id)
+            msg = "Transfer failed"
+            raise Exception(msg)
+        except BaseException:
+            if handle is not None:
+                with contextlib.suppress(OSError):
+                    handle.close()
+            if transfer_id is not None:
+                entry = self.active_transfers.get(transfer_id)
+                if entry is not None and entry.get("status") == "sending":
+                    entry["status"] = "cancelled"
+                    self._on_transfer_terminal(transfer_id)
+                traffic_stats.get_meter().transfer_finished(transfer_id)
+            raise
+        finally:
+            with contextlib.suppress(Exception):
+                link.teardown()
 
     async def fetch_file(
         self,
@@ -732,171 +754,172 @@ class RNCPHandler:
         )
 
         link = RNS.Link(listener_destination)
-        timeout_after = time.time() + link_establishment_window(
-            link,
-            destination_hash,
-            self.reticulum,
-        )
-        while link.status != RNS.Link.ACTIVE and time.time() < timeout_after:
-            await asyncio.sleep(0.1)
+        try:
+            timeout_after = time.time() + link_establishment_window(
+                link,
+                destination_hash,
+                self.reticulum,
+            )
+            while link.status != RNS.Link.ACTIVE and time.time() < timeout_after:
+                await asyncio.sleep(0.1)
 
-        if link.status != RNS.Link.ACTIVE:
-            msg = "Could not establish link to destination"
-            raise TimeoutError(msg)
+            if link.status != RNS.Link.ACTIVE:
+                msg = "Could not establish link to destination"
+                raise TimeoutError(msg)
 
-        link.identify(self.identity)
+            link.identify(self.identity)
 
-        request_resolved = False
-        request_status = "unknown"
-        resource_resolved = False
-        resource_status = "unrequested"
-        current_resource = None
-
-        def request_response(request_receipt):
-            nonlocal request_resolved, request_status
-            if not request_receipt.response:
-                request_status = "not_found"
-            elif request_receipt.response is None:
-                request_status = "remote_error"
-            elif request_receipt.response == self.REQ_FETCH_NOT_ALLOWED:
-                request_status = "fetch_not_allowed"
-            else:
-                request_status = "found"
-            request_resolved = True
-
-        def request_failed(request_receipt):
-            nonlocal request_resolved, request_status
+            request_resolved = False
             request_status = "unknown"
-            request_resolved = True
+            resource_resolved = False
+            resource_status = "unrequested"
+            current_resource = None
 
-        def fetch_resource_started(resource):
-            nonlocal resource_status, current_resource
-            current_resource = resource
-            if on_transfer_started and hasattr(resource, "hash") and resource.hash:
+            def request_response(request_receipt):
+                nonlocal request_resolved, request_status
+                if not request_receipt.response:
+                    request_status = "not_found"
+                elif request_receipt.response is None:
+                    request_status = "remote_error"
+                elif request_receipt.response == self.REQ_FETCH_NOT_ALLOWED:
+                    request_status = "fetch_not_allowed"
+                else:
+                    request_status = "found"
+                request_resolved = True
+
+            def request_failed(request_receipt):
+                nonlocal request_resolved, request_status
+                request_status = "unknown"
+                request_resolved = True
+
+            def fetch_resource_started(resource):
+                nonlocal resource_status, current_resource
+                current_resource = resource
+                if on_transfer_started and hasattr(resource, "hash") and resource.hash:
+                    try:
+                        on_transfer_started(resource.hash.hex())
+                    except Exception:
+                        pass
+
+                def progress_callback(resource):
+                    if on_progress:
+                        progress = resource.get_progress()
+                        on_progress(progress)
+
+                current_resource.progress_callback(progress_callback)
+                resource_status = "started"
+
+            saved_filename = None
+            save_error = None
+            if isinstance(save_path, str) and save_path.strip():
                 try:
-                    on_transfer_started(resource.hash.hex())
-                except Exception:
-                    pass
+                    effective_save_path = self._resolve_fetch_save_dir(save_path)
+                except (OSError, PermissionError, ValueError) as exc:
+                    raise PermissionError(str(exc)) from exc
+            else:
+                effective_save_path = self._default_fetch_save_dir()
 
-            def progress_callback(resource):
-                if on_progress:
-                    progress = resource.get_progress()
-                    on_progress(progress)
-
-            current_resource.progress_callback(progress_callback)
-            resource_status = "started"
-
-        saved_filename = None
-        save_error = None
-        if isinstance(save_path, str) and save_path.strip():
-            try:
-                effective_save_path = self._resolve_fetch_save_dir(save_path)
-            except (OSError, PermissionError, ValueError) as exc:
-                link.teardown()
-                raise PermissionError(str(exc)) from exc
-        else:
-            effective_save_path = self._default_fetch_save_dir()
-
-        def fetch_resource_concluded(resource):
-            nonlocal resource_resolved, resource_status, saved_filename, save_error
-            try:
-                if resource.status == RNS.Resource.COMPLETE:
-                    if resource.metadata:
-                        try:
-                            filename = self._safe_received_filename(
-                                resource.metadata["name"],
-                            )
-                            save_dir = effective_save_path
-                            os.makedirs(save_dir, exist_ok=True)
-                            saved_filename = self._path_under_dir(save_dir, filename)
-
-                            counter = 0
-                            if allow_overwrite:
-                                if os.path.isfile(saved_filename):
-                                    try:
-                                        os.unlink(saved_filename)
-                                    except OSError:
-                                        pass
-
-                            while os.path.isfile(saved_filename):
-                                counter += 1
-                                base, ext = os.path.splitext(filename)
+            def fetch_resource_concluded(resource):
+                nonlocal resource_resolved, resource_status, saved_filename, save_error
+                try:
+                    if resource.status == RNS.Resource.COMPLETE:
+                        if resource.metadata:
+                            try:
+                                filename = self._safe_received_filename(
+                                    resource.metadata["name"],
+                                )
+                                save_dir = effective_save_path
+                                os.makedirs(save_dir, exist_ok=True)
                                 saved_filename = self._path_under_dir(
-                                    save_dir,
-                                    f"{base}.{counter}{ext}",
+                                    save_dir, filename
                                 )
 
-                            shutil.move(resource.data.name, saved_filename)
-                            resource_status = "completed"
-                        except Exception as e:
+                                counter = 0
+                                if allow_overwrite:
+                                    if os.path.isfile(saved_filename):
+                                        try:
+                                            os.unlink(saved_filename)
+                                        except OSError:
+                                            pass
+
+                                while os.path.isfile(saved_filename):
+                                    counter += 1
+                                    base, ext = os.path.splitext(filename)
+                                    saved_filename = self._path_under_dir(
+                                        save_dir,
+                                        f"{base}.{counter}{ext}",
+                                    )
+
+                                shutil.move(resource.data.name, saved_filename)
+                                resource_status = "completed"
+                            except Exception as e:
+                                resource_status = "error"
+                                save_error = str(e)
+                        else:
                             resource_status = "error"
-                            save_error = str(e)
+                            save_error = "missing resource metadata"
                     else:
-                        resource_status = "error"
-                        save_error = "missing resource metadata"
-                else:
-                    resource_status = "failed"
-            finally:
-                resource_resolved = True
+                        resource_status = "failed"
+                finally:
+                    resource_resolved = True
 
-        link.set_resource_strategy(RNS.Link.ACCEPT_ALL)
-        link.set_resource_started_callback(fetch_resource_started)
-        link.set_resource_concluded_callback(fetch_resource_concluded)
-        link.request(
-            "fetch_file",
-            data=file_path,
-            response_callback=request_response,
-            failed_callback=request_failed,
-        )
+            link.set_resource_strategy(RNS.Link.ACCEPT_ALL)
+            link.set_resource_started_callback(fetch_resource_started)
+            link.set_resource_concluded_callback(fetch_resource_concluded)
+            link.request(
+                "fetch_file",
+                data=file_path,
+                response_callback=request_response,
+                failed_callback=request_failed,
+            )
 
-        while not request_resolved:
-            await asyncio.sleep(0.1)
+            request_deadline = (
+                asyncio.get_running_loop().time() + FETCH_REQUEST_TIMEOUT_S
+            )
+            while not request_resolved:
+                if asyncio.get_running_loop().time() > request_deadline:
+                    msg = "Timed out waiting for fetch request"
+                    raise TimeoutError(msg)
+                await asyncio.sleep(0.1)
 
-        if request_status == "fetch_not_allowed":
-            link.teardown()
-            msg = "Fetch request not allowed by remote"
-            raise PermissionError(msg)
-        if request_status == "not_found":
-            link.teardown()
-            msg = f"File not found on remote: {file_path}"
-            raise FileNotFoundError(msg)
-        if request_status == "remote_error":
-            link.teardown()
-            msg = "Remote error during fetch request"
+            if request_status == "fetch_not_allowed":
+                msg = "Fetch request not allowed by remote"
+                raise PermissionError(msg)
+            if request_status == "not_found":
+                msg = f"File not found on remote: {file_path}"
+                raise FileNotFoundError(msg)
+            if request_status == "remote_error":
+                msg = "Remote error during fetch request"
+                raise Exception(msg)
+            if request_status == "unknown":
+                msg = "Unknown error during fetch request"
+                raise Exception(msg)
+
+            resolve_deadline = asyncio.get_running_loop().time() + 120.0
+            while not resource_resolved:
+                if asyncio.get_running_loop().time() > resolve_deadline:
+                    msg = "Timed out waiting for remote resource"
+                    raise TimeoutError(msg)
+                if current_resource is not None and hasattr(current_resource, "hash"):
+                    tid = getattr(current_resource, "hash", None)
+                    if tid is not None and self._is_cancelled(tid.hex()):
+                        msg = "Transfer cancelled"
+                        raise InterruptedError(msg)
+                await asyncio.sleep(0.1)
+
+            if resource_status == "completed":
+                return {
+                    "status": "completed",
+                    "file_path": saved_filename,
+                }
+            if save_error:
+                msg = f"Transfer failed: {resource_status}: {save_error}"
+            else:
+                msg = f"Transfer failed: {resource_status}"
             raise Exception(msg)
-        if request_status == "unknown":
-            link.teardown()
-            msg = "Unknown error during fetch request"
-            raise Exception(msg)
-
-        resolve_deadline = asyncio.get_running_loop().time() + 120.0
-        while not resource_resolved:
-            if asyncio.get_running_loop().time() > resolve_deadline:
-                with contextlib.suppress(Exception):
-                    link.teardown()
-                msg = "Timed out waiting for remote resource"
-                raise TimeoutError(msg)
-            if current_resource is not None and hasattr(current_resource, "hash"):
-                tid = getattr(current_resource, "hash", None)
-                if tid is not None and self._is_cancelled(tid.hex()):
-                    with contextlib.suppress(Exception):
-                        link.teardown()
-                    msg = "Transfer cancelled"
-                    raise InterruptedError(msg)
-            await asyncio.sleep(0.1)
-
-        if resource_status == "completed":
-            link.teardown()
-            return {
-                "status": "completed",
-                "file_path": saved_filename,
-            }
-        link.teardown()
-        if save_error:
-            msg = f"Transfer failed: {resource_status}: {save_error}"
-        else:
-            msg = f"Transfer failed: {resource_status}"
-        raise Exception(msg)
+        finally:
+            with contextlib.suppress(Exception):
+                link.teardown()
 
     def get_transfer_status(self, transfer_id: str):
         if transfer_id in self.active_transfers:

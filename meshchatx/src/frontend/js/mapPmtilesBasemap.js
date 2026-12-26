@@ -205,9 +205,23 @@ export async function buildLocalPmtilesBaseMapLayer(sourceUrl) {
                     }
                     const blob = new Blob([result.data], { type: mime });
                     const img = tile.getImage();
+                    if (!img) {
+                        tile.setState(TileState.ERROR);
+                        return;
+                    }
+                    const previousUrl = img.dataset?.meshchatxBlobUrl;
+                    if (previousUrl) {
+                        URL.revokeObjectURL(previousUrl);
+                    }
                     const url = URL.createObjectURL(blob);
+                    if (img.dataset) {
+                        img.dataset.meshchatxBlobUrl = url;
+                    }
                     const revokeBlobUrl = () => {
                         URL.revokeObjectURL(url);
+                        if (img.dataset?.meshchatxBlobUrl === url) {
+                            delete img.dataset.meshchatxBlobUrl;
+                        }
                     };
                     img.onload = revokeBlobUrl;
                     img.onerror = () => {

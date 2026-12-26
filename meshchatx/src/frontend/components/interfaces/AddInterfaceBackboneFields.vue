@@ -76,7 +76,7 @@
                         v-for="iface in hostKernelInterfaces"
                         :key="'bb-' + iface.name"
                         type="button"
-                        class="px-2.5 py-1.5 text-left text-xs rounded-lg border border-sem-border bg-sem-surface dark:bg-sem-surface hover:border-sem-accent dark:hover:border-sem-accent transition-colors max-w-full"
+                        class="px-2.5 py-1.5 text-left text-xs rounded-lg border border-sem-border bg-sem-surface hover:border-sem-accent transition-colors max-w-full"
                         @click="newInterfaceBackboneListenDevice = iface.name"
                     >
                         <span class="font-mono font-medium text-sem-fg">{{ iface.name }}</span>

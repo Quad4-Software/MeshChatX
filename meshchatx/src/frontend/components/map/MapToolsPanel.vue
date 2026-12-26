@@ -3,7 +3,7 @@
 <template>
     <div
         v-if="isMapToolsOpen"
-        class="absolute z-20 bg-sem-surface dark:bg-sem-surface backdrop-blur-xs rounded-xl shadow-2xl border border-sem-border overflow-hidden flex flex-col min-h-0"
+        class="absolute z-20 bg-sem-surface backdrop-blur-xs rounded-xl shadow-2xl border border-sem-border overflow-hidden flex flex-col min-h-0"
         :class="
             isMobileScreen
                 ? 'left-0 right-0 bottom-0 w-auto max-h-[70dvh] rounded-b-none pb-[env(safe-area-inset-bottom,0px)]'
@@ -16,7 +16,7 @@
             </h3>
             <button
                 type="button"
-                class="p-1 hover:bg-sem-surface-muted hover:bg-sem-surface-muted rounded-lg"
+                class="inline-flex items-center justify-center p-1 hover:bg-sem-surface-muted rounded-lg"
                 @click="isMapToolsOpen = false"
             >
                 <MaterialDesignIcon icon-name="close" class="size-4" />

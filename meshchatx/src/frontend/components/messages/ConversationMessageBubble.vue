@@ -67,7 +67,7 @@
                     :class="
                         chatItem.is_outbound
                             ? cv.isThemeOutboundBubble(chatItem)
-                                ? 'text-sem-warning dark:text-sem-warning'
+                                ? 'text-sem-warning'
                                 : 'text-sem-warning'
                             : 'text-sem-warning'
                     "
@@ -239,7 +239,7 @@
                     <!-- audio is not yet loaded -->
                     <div
                         v-else
-                        class="flex items-center justify-center p-2 rounded-xl bg-sem-surface-muted/50 dark:bg-sem-surface-muted/50 border border-sem-border min-h-[54px]"
+                        class="flex items-center justify-center p-2 rounded-xl bg-sem-surface-muted/50 border border-sem-border min-h-[54px]"
                     >
                         <div class="flex items-center gap-2">
                             <div

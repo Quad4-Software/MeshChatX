@@ -219,11 +219,23 @@ export function expandTileUrl(template, z, x, y) {
 
 export async function fetchWithTimeout(resource, init = {}, timeoutMs = TILE_FETCH_TIMEOUT_MS) {
     const controller = new AbortController();
+    const parent = init?.signal;
+    const onParentAbort = () => controller.abort();
+    if (parent) {
+        if (parent.aborted) {
+            controller.abort();
+        } else {
+            parent.addEventListener("abort", onParentAbort, { once: true });
+        }
+    }
     const id = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        return await fetch(resource, { ...init, signal: controller.signal });
+        const rest = { ...(init || {}) };
+        delete rest.signal;
+        return await fetch(resource, { ...rest, signal: controller.signal });
     } finally {
         clearTimeout(id);
+        parent?.removeEventListener?.("abort", onParentAbort);
     }
 }
 
@@ -233,6 +245,9 @@ export async function fetchTileBlobWithRetry(url, init = {}, options = {}) {
     const baseDelay = options.retryBaseDelayMs ?? TILE_FETCH_RETRY_BASE_DELAY_MS;
     let lastErr;
     for (let attempt = 0; attempt <= retries; attempt++) {
+        if (init?.signal?.aborted) {
+            return { ok: false, error: Object.assign(new Error("Aborted"), { name: "AbortError" }) };
+        }
         if (attempt > 0) await delay(baseDelay * attempt);
         try {
             const response = await fetchWithTimeout(url, init, timeoutMs);
@@ -255,6 +270,9 @@ export async function fetchJsonWithRetry(url, init = {}, options = {}) {
     let lastErr;
     let skipLeadDelay = false;
     for (let attempt = 0; attempt <= retries; attempt++) {
+        if (init?.signal?.aborted) {
+            return { ok: false, error: Object.assign(new Error("Aborted"), { name: "AbortError" }) };
+        }
         if (attempt > 0 && !skipLeadDelay) await delay(baseDelay * attempt);
         skipLeadDelay = false;
         try {

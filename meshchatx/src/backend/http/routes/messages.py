@@ -16,6 +16,7 @@ from meshchatx.src.backend.http.errors import (
     http_error,
     http_payload_too_large,
 )
+from meshchatx.src.backend.http.routes.lxmf_route_helpers import parse_hex_hash
 from meshchatx.src.backend.http.uploads import (
     PayloadTooLargeError,
     read_json_limited,
@@ -44,7 +45,12 @@ def register_messages_routes(routes, app):
     @routes.get(API_V1_PREFIX + "/destination/{destination_hash}/custom-display-name")
     async def destination_custom_display_name_get(request):
         # get path params
-        destination_hash = request.match_info.get("destination_hash", "")
+        destination_hash = parse_hex_hash(
+            request.match_info.get("destination_hash", ""),
+            lengths=(32,),
+        )
+        if destination_hash is None:
+            return http_bad_request("destination_hash must be 32 hex characters")
 
         return web.json_response(
             {
@@ -62,7 +68,12 @@ def register_messages_routes(routes, app):
     )
     async def destination_custom_display_name_update(request):
         # get path params
-        destination_hash = request.match_info.get("destination_hash", "")
+        destination_hash = parse_hex_hash(
+            request.match_info.get("destination_hash", ""),
+            lengths=(32,),
+        )
+        if destination_hash is None:
+            return http_bad_request("destination_hash must be 32 hex characters")
 
         # get request data
         try:
@@ -103,13 +114,13 @@ def register_messages_routes(routes, app):
     @routes.get(API_V1_PREFIX + "/destination/{destination_hash}/lxmf-stamp-info")
     async def destination_lxmf_stamp_info(request):
         # get path params
-        destination_hash = request.match_info.get("destination_hash", "")
-
-        # convert destination hash to bytes
-        try:
-            destination_hash_bytes = bytes.fromhex(destination_hash)
-        except (TypeError, ValueError):
+        destination_hash = parse_hex_hash(
+            request.match_info.get("destination_hash", ""),
+            lengths=(32,),
+        )
+        if destination_hash is None:
             return http_bad_request("invalid destination_hash")
+        destination_hash_bytes = bytes.fromhex(destination_hash)
 
         # get lxmf stamp cost from announce in database
         lxmf_stamp_cost = None
@@ -140,9 +151,12 @@ def register_messages_routes(routes, app):
 
     @routes.get(API_V1_PREFIX + "/destination/{destination_hash}/delivery-diagnostics")
     async def destination_delivery_diagnostics(request):
-        destination_hash = request.match_info.get("destination_hash", "")
-        if not destination_hash:
-            return http_bad_request("destination_hash is required")
+        destination_hash = parse_hex_hash(
+            request.match_info.get("destination_hash", ""),
+            lengths=(32,),
+        )
+        if destination_hash is None:
+            return http_bad_request("destination_hash must be 32 hex characters")
         return web.json_response(
             build_delivery_diagnostics(app, destination_hash),
         )
@@ -165,6 +179,27 @@ def register_messages_routes(routes, app):
             return http_bad_request(
                 "destination_hashes and notification_ids must be lists",
             )
+
+        parsed_destination_hashes = []
+        for raw_hash in destination_hashes:
+            parsed = parse_hex_hash(raw_hash, lengths=(32,))
+            if parsed is None:
+                return http_bad_request(
+                    "destination_hashes must contain 32 hex characters",
+                )
+            parsed_destination_hashes.append(parsed)
+        destination_hashes = parsed_destination_hashes
+
+        parsed_notification_ids = []
+        for raw_id in notification_ids:
+            try:
+                parsed_id = int(raw_id)
+            except (TypeError, ValueError):
+                return http_bad_request("notification_ids must be integers")
+            if parsed_id < 1:
+                return http_bad_request("notification_ids must be integers")
+            parsed_notification_ids.append(parsed_id)
+        notification_ids = parsed_notification_ids
 
         if destination_hashes:
             # mark LXMF conversations as viewed

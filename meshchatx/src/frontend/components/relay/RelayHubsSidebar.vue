@@ -33,7 +33,7 @@
         >
             <div v-if="!effectiveSidebarCollapsed" class="flex items-center gap-2 min-w-0">
                 <MaterialDesignIcon icon-name="forum" class="size-5 shrink-0 text-sem-accent" />
-                <span class="font-semibold truncate">{{ $t("relay_chat.title") }}</span>
+                <span class="min-w-0 font-semibold truncate">{{ $t("relay_chat.title") }}</span>
             </div>
             <button
                 type="button"
@@ -69,7 +69,7 @@
                 <MaterialDesignIcon :icon-name="hubIconName(hub)" class="size-6" :class="statusIconColor(hub.status)" />
                 <span
                     v-if="showUnreadBadges && hubTotalUnread(hub) > 0"
-                    class="absolute -top-0.5 -right-0.5 min-w-[14px] rounded-full bg-sem-danger px-0.5 text-[9px] font-bold leading-tight text-white"
+                    class="absolute -top-0.5 -right-0.5 min-w-[14px] rounded-full bg-sem-action-danger px-0.5 text-[9px] font-bold leading-tight text-sem-action-danger-text"
                 >
                     {{ formatUnreadBadge(hubTotalUnread(hub)) }}
                 </span>
@@ -167,7 +167,7 @@
                     </div>
                     <span
                         v-if="showUnreadBadges && hubTotalUnread(hub) > 0"
-                        class="shrink-0 min-w-[1.25rem] rounded-full bg-sem-danger px-1.5 py-0.5 text-center text-xs font-bold text-white"
+                        class="shrink-0 min-w-[1.25rem] rounded-full bg-sem-action-danger px-1.5 py-0.5 text-center text-xs font-bold text-sem-action-danger-text"
                     >
                         {{ formatUnreadBadge(hubTotalUnread(hub)) }}
                     </span>
@@ -255,7 +255,7 @@
                             </span>
                             <span
                                 v-if="showUnreadBadges && roomUnreadCount(hub, roomName) > 0"
-                                class="shrink-0 min-w-[1.125rem] rounded-full bg-sem-danger px-1 text-center text-[10px] font-bold leading-4 text-white"
+                                class="shrink-0 min-w-[1.125rem] rounded-full bg-sem-action-danger px-1 text-center text-[10px] font-bold leading-4 text-sem-action-danger-text"
                             >
                                 {{ formatUnreadBadge(roomUnreadCount(hub, roomName)) }}
                             </span>

@@ -253,6 +253,16 @@ def test_get_filtered_announces_uses_clamped_fetch_limit(mock_db, mock_config):
     assert 100_000 in params
 
 
+def test_get_filtered_announces_rejects_negative_limit_and_offset(mock_db, mock_config):
+    manager = _make_manager(mock_db, mock_config)
+    manager.get_filtered_announces(aspect="lxmf.delivery", limit=-1, offset=-8)
+
+    args, _ = mock_db.provider.fetchall.call_args
+    sql, params = args
+    assert "LIMIT ? OFFSET ?" in sql
+    assert params[-2:] == [0, 0]
+
+
 def test_announce_handles_none_packet_hash(mock_db):
     manager = AnnounceManager(mock_db)
     reticulum = MagicMock()

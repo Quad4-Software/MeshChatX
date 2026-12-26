@@ -159,7 +159,7 @@
 
                 <div class="border-t border-sem-border pt-3">
                     <button
-                        class="w-full py-2 bg-sem-surface-muted hover:bg-sem-surface-muted hover:bg-sem-surface-muted text-sem-fg-muted rounded-lg font-bold transition-all text-sm flex items-center justify-center gap-2 mb-2"
+                        class="w-full py-2 bg-sem-surface-muted hover:bg-sem-surface-raised text-sem-fg-muted rounded-lg font-bold transition-all text-sm flex items-center justify-center gap-2 mb-2"
                         @click="$emit('toggle-mini-chat')"
                     >
                         <MaterialDesignIcon :icon-name="miniChatOpen ? 'chevron-up' : 'message-text'" class="size-4" />

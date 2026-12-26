@@ -168,7 +168,12 @@ export function installWsLiveSync(options) {
         persist();
         if (typeof options.onMessagePayload === "function") {
             Promise.resolve()
-                .then(() => options.onMessagePayload(payload))
+                .then(() => {
+                    if (disposed) {
+                        return;
+                    }
+                    return options.onMessagePayload(payload);
+                })
                 .catch(() => {});
         }
     }
@@ -213,7 +218,12 @@ export function installWsLiveSync(options) {
         if (pendingSyncRequestId != null) {
             releaseSyncRequest(replyRequestId ?? pendingSyncRequestId);
         }
-        if (typeof payload?.current_seq === "number" && payload.current_seq < lastSeq) {
+        if (
+            typeof payload?.current_seq === "number" &&
+            Number.isFinite(payload.current_seq) &&
+            payload.current_seq >= 0 &&
+            payload.current_seq < lastSeq
+        ) {
             // The server restarted and its seq began again from zero. The
             // stored cursor is from a previous epoch and must be dropped or
             // gap recovery stays permanently disabled.
@@ -226,10 +236,17 @@ export function installWsLiveSync(options) {
         try {
             await onNeedsResync();
         } catch {
-            // A failed resync must not surface as an unhandled rejection;
-            // the next subscribe or watchdog will retry gap recovery.
+            // A failed resync must not surface as an unhandled rejection.
+            // The next subscribe or watchdog will retry gap recovery.
         }
-        if (typeof payload?.current_seq === "number") {
+        if (disposed) {
+            return;
+        }
+        if (
+            typeof payload?.current_seq === "number" &&
+            Number.isFinite(payload.current_seq) &&
+            payload.current_seq >= 0
+        ) {
             lastSeq = Math.max(lastSeq, Math.floor(payload.current_seq));
             persist();
         }

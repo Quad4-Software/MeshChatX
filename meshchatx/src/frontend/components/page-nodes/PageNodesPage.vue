@@ -502,6 +502,8 @@ const router = useRouter();
 const fileInput = ref(null);
 const nodes = ref([]);
 const loading = ref(true);
+let nodesLoadSeq = 0;
+let isUnmounted = false;
 const selectedNode = ref(null);
 const detailTab = ref("pages");
 const showCreateDialog = ref(false);
@@ -548,10 +550,15 @@ function onWebsocketReconnected() {
 }
 
 async function loadNodes() {
+    const seq = ++nodesLoadSeq;
     loading.value = true;
     try {
         const response = await window.api.get(apiPath("/page-nodes"));
-        nodes.value = response.data;
+        if (isUnmounted || seq !== nodesLoadSeq) {
+            return;
+        }
+        const data = response?.data;
+        nodes.value = Array.isArray(data) ? data : Array.isArray(data?.nodes) ? data.nodes : [];
         if (selectedNode.value) {
             const updated = nodes.value.find((n) => n.node_id === selectedNode.value.node_id);
             if (updated) {
@@ -561,9 +568,14 @@ async function loadNodes() {
             }
         }
     } catch {
+        if (isUnmounted || seq !== nodesLoadSeq) {
+            return;
+        }
         ToastUtils.error(t("tools.mesh_server.failed_load"));
     } finally {
-        loading.value = false;
+        if (!isUnmounted && seq === nodesLoadSeq) {
+            loading.value = false;
+        }
     }
 }
 
@@ -835,11 +847,14 @@ function formatMeshUptime(seconds) {
 }
 
 onMounted(async () => {
+    isUnmounted = false;
     GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
     await loadNodes();
 });
 
 onBeforeUnmount(() => {
+    isUnmounted = true;
+    nodesLoadSeq += 1;
     GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
 });
 

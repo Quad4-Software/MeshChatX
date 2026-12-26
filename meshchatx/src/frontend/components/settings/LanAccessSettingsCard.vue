@@ -81,7 +81,9 @@
         <div v-if="status && status.enabled && status.urls.length" class="space-y-1.5" data-testid="lan-access-urls">
             <div class="text-xs font-semibold">{{ $t("settings.lan_access_urls_heading") }}</div>
             <div v-for="url in status.urls" :key="url" class="flex items-center gap-2">
-                <code class="flex-1 truncate rounded-sm bg-sem-surface-muted/60 px-2 py-1 text-xs">{{ url }}</code>
+                <code class="min-w-0 flex-1 truncate rounded-sm bg-sem-surface-muted/60 px-2 py-1 text-xs">{{
+                    url
+                }}</code>
                 <button
                     type="button"
                     class="shrink-0 rounded-sm border border-sem-border px-2 py-1 text-xs hover:bg-sem-surface-muted"

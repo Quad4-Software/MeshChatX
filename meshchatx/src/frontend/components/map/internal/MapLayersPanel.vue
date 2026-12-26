@@ -12,7 +12,7 @@
             <label class="flex items-center gap-2 text-[11px] text-sem-fg cursor-pointer select-none">
                 <input
                     type="checkbox"
-                    class="rounded-sm border-sem-border dark:border-sem-border"
+                    class="rounded-sm border-sem-border"
                     :checked="announceListenEnabled"
                     :disabled="announceListenBusy"
                     @change="onToggleListen"

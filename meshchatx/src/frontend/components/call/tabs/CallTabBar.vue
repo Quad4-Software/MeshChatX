@@ -24,7 +24,7 @@
             Voicemail
             <span
                 v-if="unreadVoicemailsCount > 0"
-                class="bg-sem-danger text-white text-[10px] px-1.5 py-0.5 rounded-full animate-pulse"
+                class="bg-sem-action-danger text-sem-action-danger-text text-[10px] px-1.5 py-0.5 rounded-full animate-pulse"
                 >{{ unreadVoicemailsCount }}</span
             >
         </button>

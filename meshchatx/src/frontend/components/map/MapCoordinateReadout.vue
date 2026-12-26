@@ -4,7 +4,7 @@
     <!-- Coordinate readout -->
     <div
         data-testid="map-coord-readout"
-        class="bg-sem-surface dark:bg-sem-surface backdrop-blur-sm border border-sem-border p-2 rounded-lg text-xs text-sem-fg-muted pointer-events-auto shadow-xs flex flex-col space-y-0.5 min-w-[11rem] max-sm:min-w-0 max-sm:max-w-[72vw] max-sm:flex-row max-sm:items-center max-sm:gap-1.5 max-sm:space-y-0 max-sm:p-1.5"
+        class="bg-sem-surface backdrop-blur-sm border border-sem-border p-2 rounded-lg text-xs text-sem-fg-muted pointer-events-auto shadow-xs flex flex-col space-y-0.5 min-w-[11rem] max-sm:min-w-0 max-sm:max-w-[72vw] max-sm:flex-row max-sm:items-center max-sm:gap-1.5 max-sm:space-y-0 max-sm:p-1.5"
     >
         <div class="flex items-center justify-between gap-2 mb-0.5 max-sm:mb-0 max-sm:shrink-0">
             <label class="opacity-50 uppercase tracking-tighter shrink-0 max-sm:hidden" for="map-coord-format">{{

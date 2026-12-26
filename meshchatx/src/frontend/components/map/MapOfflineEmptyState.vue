@@ -7,7 +7,7 @@
         class="absolute inset-0 z-15 flex items-center justify-center p-4 pointer-events-none"
     >
         <div
-            class="pointer-events-auto max-w-sm w-full bg-sem-surface dark:bg-sem-surface backdrop-blur-sm border border-sem-border rounded-2xl shadow-2xl p-5 text-center space-y-3"
+            class="pointer-events-auto max-w-sm w-full bg-sem-surface backdrop-blur-sm border border-sem-border rounded-2xl shadow-2xl p-5 text-center space-y-3"
         >
             <MaterialDesignIcon icon-name="map-outline" class="size-10 mx-auto text-sem-fg-muted" />
             <p class="text-sm text-sem-fg leading-snug">

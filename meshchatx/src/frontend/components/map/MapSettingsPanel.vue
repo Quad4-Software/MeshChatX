@@ -5,7 +5,7 @@
     <div
         v-if="isSettingsOpen"
         ref="settingsPanel"
-        class="absolute z-20 bg-sem-surface dark:bg-sem-surface backdrop-blur-xs rounded-xl shadow-2xl border border-sem-border overflow-hidden flex flex-col min-h-0 animate-in fade-in zoom-in-95 duration-200"
+        class="absolute z-20 bg-sem-surface backdrop-blur-xs rounded-xl shadow-2xl border border-sem-border overflow-hidden flex flex-col min-h-0 animate-in fade-in zoom-in-95 duration-200"
         :class="
             settingsPanelPos
                 ? 'w-96 max-w-[min(100vw-2rem,28rem)] max-h-full'
@@ -24,14 +24,17 @@
             @pointercancel="onSettingsPanelPointerUp"
         >
             <div class="flex items-center space-x-2">
-                <MaterialDesignIcon icon-name="cog" class="size-4 text-gray-500 dark:text-sem-fg-secondary" />
+                <MaterialDesignIcon
+                    icon-name="cog"
+                    class="size-4 shrink-0 text-sem-fg-muted dark:text-sem-fg-secondary"
+                />
                 <h3 class="font-bold text-sem-fg text-xs uppercase tracking-widest">
                     {{ $t("app.settings") }}
                 </h3>
             </div>
             <button
                 type="button"
-                class="p-1 hover:bg-sem-surface-muted hover:bg-sem-surface-muted rounded-lg transition-colors text-gray-500 dark:text-sem-fg-secondary cursor-pointer"
+                class="inline-flex items-center justify-center p-1 hover:bg-sem-surface-muted rounded-lg transition-colors text-sem-fg-muted dark:text-sem-fg-secondary cursor-pointer"
                 @pointerdown.stop
                 @click="isSettingsOpen = false"
             >

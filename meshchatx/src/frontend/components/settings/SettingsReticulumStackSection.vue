@@ -17,13 +17,13 @@
             <div class="grid grid-cols-1 gap-3">
                 <button
                     type="button"
-                    class="btn-maintenance border-sem-info dark:border-sem-info text-sem-info text-sem-info bg-sem-info/15 dark:bg-sem-info/15 hover:bg-sem-info/15 dark:hover:bg-sem-info/15 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-sem-info/15 dark:disabled:hover:bg-sem-info/15"
+                    class="btn-maintenance border-sem-info text-sem-info bg-sem-info/15 hover:bg-sem-info/25 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-sem-info/15"
                     :disabled="reloadingRns"
                     @click="reloadRns"
                 >
                     <div class="flex flex-col items-start text-left">
                         <div class="font-bold flex items-center gap-2">
-                            <MaterialDesignIcon icon-name="restart" class="size-4" />
+                            <MaterialDesignIcon icon-name="restart" class="size-4 shrink-0" />
                             {{ $t("app.reload_rns") }}
                         </div>
                     </div>

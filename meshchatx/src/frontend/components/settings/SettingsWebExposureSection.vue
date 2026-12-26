@@ -75,7 +75,7 @@
                 v-if="serverSecurity.is_loopback_bind === false"
                 class="rounded-md border border-amber-500/40 bg-sem-warning/15 p-4 space-y-3"
             >
-                <div class="text-sm font-semibold text-sem-warning dark:text-sem-warning">
+                <div class="text-sm font-semibold text-sem-warning">
                     {{ $t("app.web_exposure_warning_title") }}
                 </div>
                 <p class="text-sm text-sem-warning dark:text-amber-100/90">

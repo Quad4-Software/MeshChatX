@@ -311,7 +311,6 @@ class TileCache {
             clearTimeout(this._accessFlushTimer);
             this._accessFlushTimer = null;
         }
-        await this._flushAccess();
         this._memCache.clear();
         this._pendingAccess.clear();
         await this._ensureInit();

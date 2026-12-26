@@ -9,7 +9,7 @@
         <div class="space-y-4">
             <div
                 class="rounded-xl border-2 border-dashed border-sem-border bg-sem-surface-muted/40 p-6 text-center transition-colors"
-                :class="dragActive ? 'border-sem-accent bg-sem-info/15 dark:bg-sem-info/15' : ''"
+                :class="dragActive ? 'border-sem-accent bg-sem-info/15' : ''"
                 @dragenter.prevent="dragActive = true"
                 @dragover.prevent="dragActive = true"
                 @dragleave.prevent="dragActive = false"
@@ -59,8 +59,8 @@
                                 class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide"
                                 :class="
                                     plugin.enabled
-                                        ? 'bg-sem-success/15 text-sem-success dark:bg-sem-success/15 text-sem-success'
-                                        : 'bg-sem-surface-muted text-sem-fg dark:bg-sem-surface text-sem-fg-muted'
+                                        ? 'bg-sem-success/15 text-sem-success'
+                                        : 'bg-sem-surface-muted text-sem-fg-muted'
                                 "
                             >
                                 {{
@@ -71,49 +71,49 @@
                             </span>
                             <span
                                 v-if="plugin.has_frontend"
-                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-info/15 text-sky-800 dark:bg-sem-info/15 text-sem-info"
+                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-info/15 text-sem-info"
                             >
                                 {{ $t("plugins.settings.badge_frontend") }}
                             </span>
                             <span
                                 v-if="plugin.has_backend && plugin.backend_type === 'python'"
-                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-success/15 text-sem-success dark:bg-sem-success/15 text-sem-success"
+                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-success/15 text-sem-success"
                             >
                                 {{ $t("plugins.settings.badge_python") }}
                             </span>
                             <span
                                 v-else-if="plugin.has_backend"
-                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-info/15 text-violet-800 dark:bg-sem-info/15 text-sem-info"
+                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-info/15 text-sem-info"
                             >
                                 {{ $t("plugins.settings.badge_wasm") }}
                             </span>
                             <span
                                 v-if="plugin.requires_network_fetch"
-                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-warning/15 text-sem-warning dark:bg-sem-warning/15 dark:text-sem-warning"
+                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-warning/15 text-sem-warning"
                             >
                                 {{ $t("plugins.settings.badge_network") }}
                             </span>
                             <span
                                 v-if="plugin.signature?.trusted"
-                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-success/15 text-sem-success dark:bg-sem-success/15 text-sem-success"
+                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-success/15 text-sem-success"
                             >
                                 {{ $t("plugins.settings.badge_trusted") }}
                             </span>
                             <span
                                 v-else-if="plugin.signature?.valid"
-                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-info/15 text-sky-800 dark:bg-sem-info/15 text-sem-info"
+                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-info/15 text-sem-info"
                             >
                                 {{ $t("plugins.settings.badge_signed") }}
                             </span>
                             <span
                                 v-else-if="plugin.signature?.present && !plugin.signature?.valid"
-                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-danger/15 text-sem-danger dark:bg-sem-danger/15 text-sem-danger"
+                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-danger/15 text-sem-danger"
                             >
                                 {{ $t("plugins.settings.badge_invalid_signature") }}
                             </span>
                             <span
                                 v-if="plugin.tampered"
-                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-danger/15 text-sem-danger dark:bg-sem-danger/15 text-sem-danger"
+                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-sem-danger/15 text-sem-danger"
                             >
                                 {{ $t("plugins.settings.badge_tampered") }}
                             </span>
@@ -134,7 +134,7 @@
                         <button
                             v-else
                             type="button"
-                            class="px-3 py-1.5 rounded-md bg-zinc-600 text-white text-sm"
+                            class="px-3 py-1.5 rounded-md bg-sem-surface-muted text-sem-fg text-sm hover:bg-sem-surface-raised"
                             :disabled="busyPluginId === plugin.id"
                             @click="disablePlugin(plugin.id)"
                         >
@@ -173,7 +173,7 @@
                 </p>
             </div>
 
-            <section class="rounded-lg border border-sem-warning dark:border-sem-warning p-4 space-y-3">
+            <section class="rounded-lg border border-sem-warning p-4 space-y-3">
                 <div>
                     <h3 class="text-sm font-semibold text-sem-fg">
                         {{ $t("plugins.sideband.title") }}

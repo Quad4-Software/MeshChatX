@@ -50,7 +50,7 @@
             </div>
             <button
                 type="button"
-                class="my-auto shrink-0 cursor-pointer rounded-sm bg-sem-danger px-3 py-1 text-sm font-semibold text-white"
+                class="my-auto shrink-0 cursor-pointer rounded-sm bg-sem-action-danger px-3 py-1 text-sm font-semibold text-sem-action-danger-text"
                 @click="cancelNomadDownload(item.id)"
             >
                 {{ $t("common.cancel") }}

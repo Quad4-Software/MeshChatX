@@ -22,11 +22,11 @@
 
         <div
             v-if="status === 'hung' || status === 'crashed'"
-            class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/80 px-4 text-center text-sem-fg"
+            class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/80 px-4 text-center text-white"
             role="alert"
         >
             <div class="text-lg font-semibold">{{ $t("nomadnet.crash_tab_title") }}</div>
-            <div class="max-w-md text-sm text-sem-fg-secondary">{{ $t("nomadnet.crash_tab_body") }}</div>
+            <div class="max-w-md text-sm text-white/80">{{ $t("nomadnet.crash_tab_body") }}</div>
             <div class="flex flex-wrap items-center justify-center gap-2">
                 <button
                     type="button"
@@ -37,14 +37,14 @@
                 </button>
                 <button
                     type="button"
-                    class="rounded-lg bg-sem-surface-muted px-3 py-1.5 text-sm font-semibold text-white hover:bg-zinc-600"
+                    class="rounded-lg bg-sem-surface-muted px-3 py-1.5 text-sm font-semibold text-sem-fg hover:bg-sem-surface-raised"
                     @click="$emit('view-source')"
                 >
                     {{ $t("nomadnet.view_source") }}
                 </button>
                 <button
                     type="button"
-                    class="rounded-lg bg-sem-danger px-3 py-1.5 text-sm font-semibold text-white hover:bg-sem-danger"
+                    class="rounded-lg bg-sem-action-danger px-3 py-1.5 text-sm font-semibold text-sem-action-danger-text hover:bg-sem-action-danger-hover"
                     @click="abortRender"
                 >
                     {{ $t("common.cancel") }}

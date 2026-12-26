@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: 0BSD
 
 import { getCurrentInstance } from "vue";
+import enMessages from "../locales/en.json";
 
-const localeModules = import.meta.glob("../locales/*.json");
+const localeModules = import.meta.glob(["../locales/*.json", "!../locales/en.json"]);
 
 /**
  * Real vue-i18n Composer registered at app boot.
@@ -135,6 +136,7 @@ function buildFileIndex() {
         return;
     }
     canonicalToStem = new Map();
+    canonicalToStem.set("en", "en");
     for (const filePath of Object.keys(localeModules)) {
         const match = filePath.match(/\/([^/]+)\.json$/);
         if (!match) {
@@ -311,6 +313,10 @@ export async function ensureLocaleMessages(i18nOrComposer, code) {
     }
     if (typeof composer.setLocaleMessage !== "function") {
         return false;
+    }
+    if (canonical === "en") {
+        composer.setLocaleMessage("en", enMessages);
+        return true;
     }
     const loader = localeModules[`../locales/${stem}.json`];
     if (!loader) {

@@ -3,28 +3,24 @@
 <template>
     <!-- I2P Interface -->
     <div v-if="newInterfaceType === 'I2PInterface'" class="space-y-4">
-        <div
-            class="bg-sem-warning/15 dark:bg-sem-warning/15 p-3 rounded-2xl border border-sem-warning dark:border-sem-warning text-xs text-sem-warning dark:text-sem-warning space-y-1"
-        >
+        <div class="bg-sem-warning/15 p-3 rounded-2xl border border-sem-warning text-xs text-sem-warning space-y-1">
             <div class="font-semibold">
                 {{ $t("interfaces.i2p_requirements_title") }}
             </div>
             <p>{{ $t("interfaces.i2p_requirements_body") }}</p>
         </div>
-        <div
-            class="bg-sem-info/5 dark:bg-sem-info/15 p-3 rounded-2xl border border-sem-info dark:border-sem-info text-xs text-blue-800"
-        >
+        <div class="bg-sem-info/5 dark:bg-sem-info/15 p-3 rounded-2xl border border-sem-info text-xs text-sem-info">
             {{ $t("interfaces.i2p_sam_required") }}
         </div>
         <div
             v-if="!transportEnabled"
-            class="bg-sem-danger/15 dark:bg-sem-danger/15 p-3 rounded-2xl border border-sem-danger dark:border-sem-danger text-xs text-sem-danger text-sem-danger"
+            class="bg-sem-danger/15 p-3 rounded-2xl border border-sem-danger text-xs text-sem-danger"
         >
             {{ $t("interfaces.i2p_transport_required") }}
         </div>
         <div
             v-else-if="hasExistingI2PInterface && !isEditingInterface"
-            class="bg-sem-danger/15 dark:bg-sem-danger/15 p-3 rounded-2xl border border-sem-danger dark:border-sem-danger text-xs text-sem-danger text-sem-danger"
+            class="bg-sem-danger/15 p-3 rounded-2xl border border-sem-danger text-xs text-sem-danger"
         >
             {{ $t("interfaces.i2p_already_exists") }}
         </div>
@@ -39,7 +35,7 @@
         </p>
         <div
             v-if="newInterfaceConnectable"
-            class="bg-sem-warning/15 dark:bg-sem-warning/15 p-3 rounded-2xl border border-sem-warning dark:border-sem-warning text-xs text-sem-warning dark:text-sem-warning"
+            class="bg-sem-warning/15 p-3 rounded-2xl border border-sem-warning text-xs text-sem-warning"
         >
             {{ $t("interfaces.i2p_connectable_warning") }}
         </div>

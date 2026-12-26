@@ -39,7 +39,7 @@
                 </button>
                 <button
                     type="button"
-                    class="size-8 flex items-center justify-center rounded-full hover:bg-sem-danger/10 dark:hover:bg-sem-danger/10 transition-colors text-sem-danger"
+                    class="size-8 flex items-center justify-center rounded-full hover:bg-sem-danger/10 transition-colors text-sem-danger"
                     title="Hangup"
                     @click="hangupCall"
                 >

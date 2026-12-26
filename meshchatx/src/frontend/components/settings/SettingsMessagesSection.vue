@@ -86,7 +86,7 @@
                     {{ $t("app.inbound_stamp_description") }}
                 </div>
             </div>
-            <hr class="border-sem-border dark:border-sem-border" />
+            <hr class="border-sem-border" />
             <div>
                 <div class="text-sm font-medium text-sem-fg mb-1">
                     {{ $t("app.flood_protection") }}

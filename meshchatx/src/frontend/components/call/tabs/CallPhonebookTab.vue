@@ -74,7 +74,7 @@
                                     </div>
                                     <button
                                         type="button"
-                                        class="text-[10px] bg-sem-info/15 text-sem-info dark:bg-sem-info/15 dark:text-sem-info px-3 py-1 rounded-full font-bold uppercase tracking-wider hover:bg-sem-info/15 dark:hover:bg-sem-info/15 transition-colors shrink-0"
+                                        class="text-[10px] bg-sem-info/15 text-sem-info px-3 py-1 rounded-full font-bold uppercase tracking-wider hover:bg-sem-info/15 transition-colors shrink-0"
                                         @click="emit('call', announce.destination_hash)"
                                     >
                                         Call

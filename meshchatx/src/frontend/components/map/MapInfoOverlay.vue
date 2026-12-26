@@ -6,7 +6,7 @@
         class="absolute bottom-4 left-4 z-10 flex flex-col gap-2 pointer-events-none max-w-[min(100vw-2rem,22rem)] max-sm:max-w-[60vw] max-sm:left-2 max-sm:gap-1 max-sm:bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
     >
         <div
-            class="flex flex-col items-center justify-end text-sem-fg bg-sem-surface dark:bg-sem-surface border border-sem-border rounded-lg px-2 py-1 shadow-xs pointer-events-auto w-fit"
+            class="flex flex-col items-center justify-end text-sem-fg bg-sem-surface border border-sem-border rounded-lg px-2 py-1 shadow-xs pointer-events-auto w-fit"
             :title="$t('map.north_up')"
         >
             <div class="flex flex-col items-center justify-end origin-center" :style="northIndicatorRotateStyle">
@@ -16,7 +16,7 @@
         </div>
         <div
             v-if="showMetadataBadge"
-            class="bg-sem-surface dark:bg-sem-surface backdrop-blur-sm border border-sem-border p-2 rounded-lg text-xs text-sem-fg-muted pointer-events-auto shadow-xs"
+            class="bg-sem-surface backdrop-blur-sm border border-sem-border p-2 rounded-lg text-xs text-sem-fg-muted pointer-events-auto shadow-xs"
         >
             <div class="font-semibold text-sem-fg mb-1">
                 {{ metadata.name }}
@@ -33,7 +33,7 @@
         <!-- Coordinate readout -->
         <div
             data-testid="map-coord-readout"
-            class="bg-sem-surface dark:bg-sem-surface backdrop-blur-sm border border-sem-border p-2 rounded-lg text-xs text-sem-fg-muted pointer-events-auto shadow-xs flex flex-col space-y-0.5 min-w-[11rem] max-sm:min-w-0 max-sm:max-w-[72vw] max-sm:flex-row max-sm:items-center max-sm:gap-1.5 max-sm:space-y-0 max-sm:p-1.5"
+            class="bg-sem-surface backdrop-blur-sm border border-sem-border p-2 rounded-lg text-xs text-sem-fg-muted pointer-events-auto shadow-xs flex flex-col space-y-0.5 min-w-[11rem] max-sm:min-w-0 max-sm:max-w-[72vw] max-sm:flex-row max-sm:items-center max-sm:gap-1.5 max-sm:space-y-0 max-sm:p-1.5"
         >
             <div class="flex items-center justify-between gap-2 mb-0.5 max-sm:mb-0 max-sm:shrink-0">
                 <label class="opacity-50 uppercase tracking-tighter shrink-0 max-sm:hidden" for="map-coord-format">{{

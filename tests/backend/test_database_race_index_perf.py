@@ -215,6 +215,13 @@ def test_contact_lookup_after_lowercase_write_normalization(tmp_path):
     legacy = contacts.get_contact_by_identity_hash("dd" * 16)
     assert legacy is not None
     assert legacy["name"] == "Legacy"
+
+    shared = "ab" * 16
+    contacts.add_contact("Owner", shared)
+    contacts.add_contact("Other", "cd" * 16, lxmf_address=shared)
+    preferred = contacts.get_contact_by_identity_hash(shared)
+    assert preferred is not None
+    assert preferred["name"] == "Owner"
     _close(provider)
 
 

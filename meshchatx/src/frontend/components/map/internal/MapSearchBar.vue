@@ -77,7 +77,7 @@
                     v-for="(result, index) in results"
                     :key="index"
                     type="button"
-                    class="w-full px-4 py-3 text-left hover:bg-sem-surface-muted/50 border-b border-sem-border dark:border-sem-border last:border-b-0 transition-all"
+                    class="w-full px-4 py-3 text-left hover:bg-sem-surface-muted/50 border-b border-sem-border last:border-b-0 transition-all"
                     @mousedown.prevent
                     @click="emit('select', result)"
                 >

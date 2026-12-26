@@ -81,6 +81,11 @@
 - Map: a PMTiles tile blob URL is revoked if the image fails to load. The network visualiser cache saves with structuredClone.
 - Translation: the cache hydrates in batches and indexes rows by updatedAt.
 - Frontend: deep watchers on chat items, conversations, and the relay timeline were replaced with cheaper watches.
+- Runtime: announce list reads clamp a negative limit or offset, so SQLite no longer treats that request as unlimited. Message retention pages by row id again. Database list queries reject a negative limit. HTTP hash and pagination checks return 400 for a bad value.
+- Map: saving map state no longer fails because the drawing serializer was not passed into the tile loader.
+- Nearby: closing the scanner stops a camera stream that arrives after the page is gone. Traffic, Bots, and Identities drop a late reply after unmount or an identity switch.
+- UI: light mode no longer paints white text on a surface background in Docs, RNPath, Sieve Filters, and RNPath Trace. Header, sidebar, and narrow layouts keep icons aligned and labels from overflowing.
+- Contacts: looking up a peer by identity hash returns that contact before another contact whose LXMF or LXST address happens to use the same hash.
 
 ### Changed
 
@@ -93,6 +98,7 @@
 - About: the Monero donation address is updated.
 - Power: a hidden window, or a page you are not looking at, stops the status polls and the network visualiser animation that only update the screen. An active call still checks call status on its normal interval. Opening the page again refreshes once. Battery saver is separate and still slows those timers further when it is on. The desktop window heartbeat is 15 seconds.
 - Frontend: page components now use Vue script setup. The screens and controls are the same.
+- Frontend: the first screen no longer downloads the full icon catalog or the QR library. Those load when a screen needs them. Map and OpenLayers code stay off the first load.
 - App structure: Messages, the map, calls, settings, Nomad Network, relay chat, interfaces, about, the micron editor, and the network visualiser were split into smaller pieces. The sidebar and header moved out of the main window shell. Backend startup, delivery, config, and pages were split the same way. The screens work as before.
 - Dependencies and toolchains: frontend packages are Vite 8.4.4, Vue 3.5.48, Vue Router 5.7.6, vue-i18n 11.5.2, Vitest 5.1.2, ESLint 10.17.0, Prettier 3.10.3, MapLibre GL 6.23.0, DOMPurify 3.5.1, ol-mapbox-style 13.11.0, and pnpm 12.30.1. The lockfile overrides postcss-selector-parser to >= 7.1.8 (resolved 7.2.1) for CVE-2026-144684. Python packages include cryptography 51.0.1, bcrypt 5.1.0, bleak 3.1.0, wasmtime 51.0.0, aiohttp 3.14.5, aioquic 1.10.0, LXST 0.6.2, and miniaudio 1.73. Go is 1.27.5 and TinyGo is 0.45.0. Android uses Gradle 9.9.4, AGP 9.5.3, Chaquopy 17.2.0, compileSdk 37, and AndroidX core 1.20.0, with Chaquopy HTTP wheels pinned separately where vendor builds require it. CI uses Node 26.15.1, uv 0.14.0, and Task 3.55.0. Container images use Python 3.15.3 and Node 26.15.1 with refreshed base image digests. GitHub Actions security pins include Cosign 3.1.7 and Trivy 0.77.0. Compose and Ansible defaults pin the published stable container image digest when you use the stock image name.
 - CI: the global pnpm install runs its postinstall so Task steps that call pnpm exec work on hosted runners.

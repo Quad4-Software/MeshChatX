@@ -116,6 +116,8 @@ EXECUTABLE_PAGE_TIMEOUT_SECONDS = 15
 EXECUTABLE_PAGE_MAX_CONCURRENT = 4
 EXECUTABLE_PAGE_MAX_OUTPUT_BYTES = 4 * 1024 * 1024
 MAX_UNIQUE_REMOTE_HASHES = 4096
+MAX_ACTIVE_LINKS = 512
+MAX_FILE_ACCESS_GRANTS = 4096
 
 # How often a running node rescans its content directories so pages and
 # files dropped in externally (Finder, editors) become reachable without
@@ -156,6 +158,7 @@ class PageNode:
         self.identity_path = identity_path or os.path.join(base_dir, "identity")
         self.destination = None
         self.active_links = []
+        self._links_lock = threading.Lock()
         self.running = False
         self._registered_page_paths = set()
         self._registered_file_paths = set()
@@ -187,6 +190,7 @@ class PageNode:
         self._announce_timer = None
         self._startup_announce_timer = None
         self._announce_send_lock = threading.Lock()
+        self._timer_lock = threading.Lock()
         self._scan_timer = None
 
     def setup(self, initial_announce_delay=0.0):
@@ -235,19 +239,25 @@ class PageNode:
         self._cancel_startup_announce_timer()
         timer = threading.Timer(float(delay), self._startup_announce_fire)
         timer.daemon = True
-        self._startup_announce_timer = timer
+        with self._timer_lock:
+            if not self.running:
+                return
+            self._startup_announce_timer = timer
         timer.start()
 
     def _cancel_startup_announce_timer(self):
-        timer = self._startup_announce_timer
-        self._startup_announce_timer = None
+        with self._timer_lock:
+            timer = self._startup_announce_timer
+            self._startup_announce_timer = None
         if timer is not None:
             with contextlib.suppress(Exception):
                 timer.cancel()
 
     def _startup_announce_fire(self):
-        self._startup_announce_timer = None
-        if self.running and self.announce_enabled:
+        with self._timer_lock:
+            self._startup_announce_timer = None
+            should_announce = self.running and self.announce_enabled
+        if should_announce:
             with contextlib.suppress(Exception):
                 self.announce()
 
@@ -280,32 +290,43 @@ class PageNode:
 
     def _cancel_announce_timer(self):
         """Cancel the pending periodic announce timer, if any."""
-        timer = self._announce_timer
-        self._announce_timer = None
+        with self._timer_lock:
+            timer = self._announce_timer
+            self._announce_timer = None
         if timer is not None:
             with contextlib.suppress(Exception):
                 timer.cancel()
 
     def _sync_announce_timer(self):
         """Reschedule the periodic announce timer to match current settings."""
-        self._cancel_announce_timer()
-        if not self.running or not self.announce_enabled:
-            return
-        interval = normalize_announce_interval_seconds(
-            self.announce_interval_seconds,
-            default=0,
-        )
-        if interval <= 0:
-            return
-        timer = threading.Timer(interval, self._announce_timer_fire)
-        timer.daemon = True
-        self._announce_timer = timer
-        timer.start()
+        with self._timer_lock:
+            old_timer = self._announce_timer
+            self._announce_timer = None
+            if not self.running or not self.announce_enabled:
+                timer = None
+            else:
+                interval = normalize_announce_interval_seconds(
+                    self.announce_interval_seconds,
+                    default=0,
+                )
+                if interval <= 0:
+                    timer = None
+                else:
+                    timer = threading.Timer(interval, self._announce_timer_fire)
+                    timer.daemon = True
+                    self._announce_timer = timer
+        if old_timer is not None:
+            with contextlib.suppress(Exception):
+                old_timer.cancel()
+        if timer is not None:
+            timer.start()
 
     def _announce_timer_fire(self):
         """Timer callback: announce then reschedule for the next interval."""
-        self._announce_timer = None
-        if not self.running or not self.announce_enabled:
+        with self._timer_lock:
+            self._announce_timer = None
+            should_announce = self.running and self.announce_enabled
+        if not should_announce:
             return
         with contextlib.suppress(Exception):
             self.announce()
@@ -313,29 +334,39 @@ class PageNode:
 
     def _cancel_scan_timer(self):
         """Cancel the pending content rescan timer, if any."""
-        timer = self._scan_timer
-        self._scan_timer = None
+        with self._timer_lock:
+            timer = self._scan_timer
+            self._scan_timer = None
         if timer is not None:
             with contextlib.suppress(Exception):
                 timer.cancel()
 
     def _sync_scan_timer(self):
         """Reschedule the periodic content rescan timer."""
-        self._cancel_scan_timer()
-        if not self.running:
-            return
-        timer = threading.Timer(
-            CONTENT_SCAN_INTERVAL_SECONDS,
-            self._scan_timer_fire,
-        )
-        timer.daemon = True
-        self._scan_timer = timer
-        timer.start()
+        with self._timer_lock:
+            old_timer = self._scan_timer
+            self._scan_timer = None
+            if not self.running:
+                timer = None
+            else:
+                timer = threading.Timer(
+                    CONTENT_SCAN_INTERVAL_SECONDS,
+                    self._scan_timer_fire,
+                )
+                timer.daemon = True
+                self._scan_timer = timer
+        if old_timer is not None:
+            with contextlib.suppress(Exception):
+                old_timer.cancel()
+        if timer is not None:
+            timer.start()
 
     def _scan_timer_fire(self):
         """Timer callback: rescan content dirs then reschedule."""
-        self._scan_timer = None
-        if not self.running:
+        with self._timer_lock:
+            self._scan_timer = None
+            running = self.running
+        if not running:
             return
         with contextlib.suppress(Exception):
             self._rescan_content()
@@ -371,7 +402,8 @@ class PageNode:
         self._cancel_announce_timer()
         self._cancel_scan_timer()
         self._serve_started_at = None
-        self._unique_remote_hashes.clear()
+        with self._links_lock:
+            self._unique_remote_hashes.clear()
         if self.destination:
             for rpath in list(self._registered_page_paths):
                 self.destination.deregister_request_handler(rpath)
@@ -384,12 +416,14 @@ class PageNode:
             RNS.Transport.deregister_destination(self.destination)
             self.destination = None
 
-        for link in list(self.active_links):
+        with self._links_lock:
+            links = list(self.active_links)
+            self.active_links.clear()
+        for link in links:
             try:
                 link.teardown()
             except Exception:
                 pass
-        self.active_links.clear()
 
     def _note_remote_identity(self, remote_identity):
         if remote_identity is None:
@@ -397,14 +431,24 @@ class PageNode:
         try:
             h = getattr(remote_identity, "hash", None)
             if h is not None:
-                if len(self._unique_remote_hashes) >= MAX_UNIQUE_REMOTE_HASHES:
-                    return
-                self._unique_remote_hashes.add(h.hex())
+                with self._links_lock:
+                    if len(self._unique_remote_hashes) >= MAX_UNIQUE_REMOTE_HASHES:
+                        return
+                    self._unique_remote_hashes.add(h.hex())
         except Exception:
             pass
 
     def _link_established(self, link):
-        self.active_links.append(link)
+        stale = []
+        with self._links_lock:
+            self.active_links.append(link)
+            overflow = len(self.active_links) - MAX_ACTIVE_LINKS
+            if overflow > 0:
+                stale = self.active_links[:overflow]
+                del self.active_links[:overflow]
+        for old in stale:
+            with contextlib.suppress(Exception):
+                old.teardown()
         self._stats["links_established"] += 1
         try:
             self._note_remote_identity(link.get_remote_identity())
@@ -417,8 +461,9 @@ class PageNode:
             self._rescan_content()
 
     def _link_closed(self, link):
-        if link in self.active_links:
-            self.active_links.remove(link)
+        with self._links_lock:
+            if link in self.active_links:
+                self.active_links.remove(link)
 
     def _ensure_local_path(self):
         """Register this identity in RNS.Identity.known_destinations.
@@ -657,14 +702,25 @@ class PageNode:
             drain_thread.start()
             timed_out = False
             try:
-                proc.wait(timeout=EXECUTABLE_PAGE_TIMEOUT_SECONDS)
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                with contextlib.suppress(Exception):
-                    proc.kill()
-                with contextlib.suppress(Exception):
-                    proc.wait(timeout=5)
-            drain_thread.join(timeout=5)
+                try:
+                    proc.wait(timeout=EXECUTABLE_PAGE_TIMEOUT_SECONDS)
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+                    with contextlib.suppress(Exception):
+                        proc.kill()
+                    with contextlib.suppress(Exception):
+                        proc.wait(timeout=5)
+                except BaseException:
+                    with contextlib.suppress(Exception):
+                        if proc.poll() is None:
+                            proc.kill()
+                            proc.wait(timeout=5)
+                    raise
+                drain_thread.join(timeout=5)
+            finally:
+                if proc.stdout is not None:
+                    with contextlib.suppress(OSError):
+                        proc.stdout.close()
             if len(out) > EXECUTABLE_PAGE_MAX_OUTPUT_BYTES:
                 return _page_generation_error_bytes(
                     "The page script produced too much output.",
@@ -721,6 +777,14 @@ class PageNode:
         ]
         for rid in expired_identities:
             del self._file_access_grants_by_identity[rid]
+        overflow = len(self._file_access_grants) - MAX_FILE_ACCESS_GRANTS
+        if overflow > 0:
+            for lid in list(self._file_access_grants)[:overflow]:
+                del self._file_access_grants[lid]
+        overflow = len(self._file_access_grants_by_identity) - MAX_FILE_ACCESS_GRANTS
+        if overflow > 0:
+            for rid in list(self._file_access_grants_by_identity)[:overflow]:
+                del self._file_access_grants_by_identity[rid]
 
     def _grant_file_access(self, link_id, remote_identity, ttl=None):
         if not link_id:
@@ -1266,6 +1330,14 @@ class PageNode:
             return self.destination.hash.hex()
         return None
 
+    def _active_link_count(self) -> int:
+        with self._links_lock:
+            return len(self.active_links)
+
+    def _unique_connection_count(self) -> int:
+        with self._links_lock:
+            return len(self._unique_remote_hashes)
+
     def get_status(self):
         """Return current node status dict."""
         uptime_seconds = 0
@@ -1277,8 +1349,8 @@ class PageNode:
             "running": self.running,
             "destination_hash": self.get_destination_hash(),
             "identity_hash": self.identity.hash.hex() if self.identity else None,
-            "active_links": len(self.active_links),
-            "unique_connections": len(self._unique_remote_hashes),
+            "active_links": self._active_link_count(),
+            "unique_connections": self._unique_connection_count(),
             "uptime_seconds": uptime_seconds,
             "pages": self.list_pages(),
             "files": self.list_files(),

@@ -96,7 +96,7 @@
                                     :class="
                                         autoInterfaceChipActive('newInterfaceDevices', iface.name)
                                             ? 'border-sem-info bg-sem-info/10 text-sem-info dark:border-sem-accent dark:bg-sem-info/15'
-                                            : 'border-sem-border bg-sem-surface text-sem-fg hover:border-sem-info  dark:bg-sem-surface text-sem-fg dark:hover:border-sem-accent'
+                                            : 'border-sem-border bg-sem-surface text-sem-fg hover:border-sem-info dark:hover:border-sem-accent'
                                     "
                                     @click="toggleAutoInterfaceCommaToken('newInterfaceDevices', iface.name)"
                                 >
@@ -135,8 +135,8 @@
                                     class="max-w-full truncate px-1.5 py-0.5 text-[10px] rounded border font-mono transition-colors"
                                     :class="
                                         autoInterfaceChipActive('newInterfaceIgnoredDevices', iface.name)
-                                            ? 'border-sem-warning bg-sem-warning/15 text-sem-warning dark:border-sem-warning dark:bg-sem-warning/15 dark:text-sem-warning'
-                                            : 'border-sem-border bg-sem-surface text-sem-fg hover:border-sem-warning  dark:bg-sem-surface text-sem-fg dark:hover:border-sem-warning'
+                                            ? 'border-sem-warning bg-sem-warning/15 text-sem-warning'
+                                            : 'border-sem-border bg-sem-surface text-sem-fg hover:border-sem-warning'
                                     "
                                     @click="toggleAutoInterfaceCommaToken('newInterfaceIgnoredDevices', iface.name)"
                                 >

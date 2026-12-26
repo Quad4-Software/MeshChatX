@@ -10,6 +10,7 @@ from typing import ClassVar
 from meshchatx.src.backend.meshchat_utils import normalize_hex_identifier
 
 from .database import Database
+from .database.provider import clamp_limit_offset
 
 MAX_ANNOUNCE_APP_DATA_BYTES = 2048
 
@@ -37,6 +38,11 @@ ANNOUNCE_JOURNAL_FLUSH_SECONDS = 30.0
 # Safety bound for the in-memory deferred journal. Beyond this, the oldest
 # pending entries are dropped. Peers simply re-announce later.
 ANNOUNCE_JOURNAL_MAX_PENDING = 2000
+
+# Safety bound for deferred duplicate announce count increments.
+# Transient peers that re-announce identically once and vanish must not
+# retain entries in memory indefinitely.
+ANNOUNCE_PENDING_COUNTS_MAX = 4096
 
 # How long cached contact/favourite/conversation/block sets stay valid.
 # Mutations can force an early rebuild via invalidate_peer_sets().
@@ -109,12 +115,14 @@ class AnnounceManager:
         self._peer_sets_lock = threading.RLock()
         self._peer_sets_loaded_at = 0.0
         self._peer_sets_retry_at = 0.0
+        self._peer_sets_reloading = False
         self._priority_hashes: set = set()
         self._blocked_hashes: set = set()
         self._pending_lock = threading.RLock()
         self._pending: dict = {}
         self._pending_aspects: set = set()
         self._flush_stop = threading.Event()
+        self._flush_lock = threading.Lock()
         self._flush_thread: threading.Thread | None = None
         # aspect -> time.monotonic() of the last immediate-path trim.
         self._trim_lock = threading.Lock()
@@ -175,24 +183,31 @@ class AnnounceManager:
 
     def start(self):
         """Start the periodic journal flush thread."""
-        if self._flush_thread is not None:
-            return
-        self._flush_stop.clear()
-        self._flush_thread = threading.Thread(
-            target=self._flush_loop,
-            name="meshchatx-announce-flush",
-            daemon=True,
-        )
-        self._flush_thread.start()
+        with self._flush_lock:
+            if self._flush_thread is not None and self._flush_thread.is_alive():
+                return
+            self._flush_stop.clear()
+            thread = threading.Thread(
+                target=self._flush_loop,
+                name="meshchatx-announce-flush",
+                daemon=True,
+            )
+            self._flush_thread = thread
+            thread.start()
         AnnounceManager._live.add(self)
 
     def stop(self):
         """Stop the flush thread and commit any pending journal rows."""
-        self._flush_stop.set()
-        thread = self._flush_thread
+        with self._flush_lock:
+            self._flush_stop.set()
+            thread = self._flush_thread
         if thread is not None:
             thread.join(timeout=5)
-        self._flush_thread = None
+        with self._flush_lock:
+            if self._flush_thread is thread and (
+                thread is None or not thread.is_alive()
+            ):
+                self._flush_thread = None
         self.flush_pending()
         AnnounceManager._live.discard(self)
 
@@ -243,11 +258,19 @@ class AnnounceManager:
 
     def _ensure_peer_sets(self):
         now = time.time()
-        if now - self._peer_sets_loaded_at < PEER_SETS_REFRESH_SECONDS:
-            return
-        if now < self._peer_sets_retry_at:
-            return
-        self._reload_peer_sets()
+        with self._peer_sets_lock:
+            if now - self._peer_sets_loaded_at < PEER_SETS_REFRESH_SECONDS:
+                return
+            if now < self._peer_sets_retry_at:
+                return
+            if self._peer_sets_reloading:
+                return
+            self._peer_sets_reloading = True
+        try:
+            self._reload_peer_sets()
+        finally:
+            with self._peer_sets_lock:
+                self._peer_sets_reloading = False
 
     def _reload_peer_sets(self):
         db = self.db
@@ -301,7 +324,8 @@ class AnnounceManager:
             # would silently unblock every peer. Back off retries so a
             # sustained DB failure does not retry the reload on every
             # announce classification.
-            self._peer_sets_retry_at = time.time() + PEER_SETS_RETRY_BACKOFF_SECONDS
+            with self._peer_sets_lock:
+                self._peer_sets_retry_at = time.time() + PEER_SETS_RETRY_BACKOFF_SECONDS
             return
         for raw in raw_blocked:
             h = _norm_hash(raw)
@@ -515,6 +539,13 @@ class AnnounceManager:
         if age is None or age >= ANNOUNCE_SKIP_IDENTICAL_SECONDS:
             return False
         with self._count_reconcile_lock:
+            if (
+                destination_key not in self._pending_announce_counts
+                and len(self._pending_announce_counts) >= ANNOUNCE_PENDING_COUNTS_MAX
+            ):
+                self._pending_announce_counts.pop(
+                    next(iter(self._pending_announce_counts))
+                )
             self._pending_announce_counts[destination_key] = (
                 self._pending_announce_counts.get(destination_key, 0) + 1
             )
@@ -546,6 +577,12 @@ class AnnounceManager:
     ):
         if limit is None:
             limit = self._get_fetch_limit_for_aspect(aspect)
+        limit, offset = clamp_limit_offset(
+            limit,
+            offset,
+            default_limit=2500,
+            max_limit=100_000,
+        )
 
         sql = f"""
             SELECT a.*, {_CONTACT_IMAGE_SQL} as contact_image

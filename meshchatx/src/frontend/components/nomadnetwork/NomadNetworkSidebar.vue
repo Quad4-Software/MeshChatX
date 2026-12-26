@@ -35,7 +35,7 @@
                 </div>
                 <button
                     type="button"
-                    class="hidden sm:flex shrink-0 items-center border-b-2 border-transparent px-1.5 text-sem-fg-muted hover:bg-sem-surface-muted text-sem-fg-muted dark:hover:bg-sem-surface transition-colors focus-ring-inset"
+                    class="hidden sm:flex shrink-0 items-center border-b-2 border-transparent px-1.5 text-sem-fg-muted hover:bg-sem-surface-muted dark:hover:bg-sem-surface transition-colors focus-ring-inset"
                     @click="$emit('toggle-collapse')"
                 >
                     <MaterialDesignIcon icon-name="chevron-left" class="size-5" />
@@ -128,7 +128,7 @@
                     <div class="flex items-center gap-1 min-w-0">
                         <button
                             type="button"
-                            class="shrink-0 inline-flex items-center justify-center p-0.5 rounded-sm text-sem-fg-muted hover:text-sem-info dark:hover:text-sem-info transition-colors leading-none"
+                            class="shrink-0 inline-flex items-center justify-center p-0.5 rounded-sm text-sem-fg-muted hover:text-sem-info transition-colors leading-none"
                             :title="$t('nomadnet.sidebar_selection_mode')"
                             :class="{ 'text-sem-info': favouritesSelectionMode }"
                             @click.stop="toggleFavouritesSelectionMode"
@@ -141,7 +141,7 @@
                     </div>
                     <button
                         type="button"
-                        class="inline-flex items-center gap-1 text-xs font-medium text-sem-accent hover:text-sem-info dark:hover:text-sem-info"
+                        class="inline-flex items-center gap-1 text-xs font-medium text-sem-accent hover:text-sem-info"
                         @click="createSection"
                     >
                         <MaterialDesignIcon icon-name="plus" class="size-4" />
@@ -172,12 +172,8 @@
                             :key="section.id"
                             class="rounded-xl"
                             :class="[
-                                dragOverSectionId === section.id
-                                    ? 'ring-1 ring-sem-info dark:ring-sem-info bg-sem-info/15 dark:bg-sem-info/15'
-                                    : '',
-                                draggingSectionOverId === section.id
-                                    ? 'ring-1 ring-sem-info dark:ring-sem-info bg-sem-info/15 dark:bg-sem-info/15'
-                                    : '',
+                                dragOverSectionId === section.id ? 'ring-1 ring-sem-info bg-sem-info/15' : '',
+                                draggingSectionOverId === section.id ? 'ring-1 ring-sem-info bg-sem-info/15' : '',
                             ]"
                             @dragover.prevent="onSectionDragOver(section.id)"
                             @dragleave="onSectionDragLeave"
@@ -290,13 +286,13 @@
                                     </div>
                                     <div class="min-w-0 flex-1">
                                         <div
-                                            class="text-sm font-semibold text-sem-fg truncate"
+                                            class="min-w-0 text-sm font-semibold text-sem-fg truncate"
                                             :title="favouriteDisplayName(favourite)"
                                         >
                                             {{ favouriteDisplayName(favourite) }}
                                         </div>
                                         <div
-                                            class="text-xs text-sem-fg-muted hover:text-sem-info dark:hover:text-sem-info cursor-pointer inline-flex items-center"
+                                            class="text-xs text-sem-fg-muted hover:text-sem-info cursor-pointer inline-flex items-center"
                                             :title="$t('common.copy_to_clipboard')"
                                             @click.stop="copyToClipboard(favourite.destination_hash, 'Address')"
                                         >
@@ -1315,19 +1311,19 @@ const formatDestinationHash = (destinationHash) => Utils.formatDestinationHash(d
     @apply flex h-full w-1/2 items-center justify-center text-sm font-medium text-sem-fg-muted border-b-2 border-transparent transition;
 }
 .sidebar-tab--active {
-    @apply text-sem-info border-sem-accent dark:text-sem-info dark:border-sem-info;
+    @apply text-sem-info border-sem-accent dark:border-sem-info;
 }
 .favourite-card {
     @apply flex items-center gap-3 rounded-lg px-2 py-1.5 cursor-pointer hover:bg-sem-surface-muted/80 hover:z-10;
 }
 .favourite-card--active {
-    @apply bg-sem-info/15 dark:bg-sem-info/15;
+    @apply bg-sem-info/15;
 }
 .favourite-card__icon {
     @apply w-9 h-9 rounded-lg bg-sem-surface-muted flex items-center justify-center text-gray-500 dark:text-sem-fg-secondary;
 }
 .favourite-card--dragging {
-    @apply opacity-60 ring-1 ring-sem-info dark:ring-sem-info;
+    @apply opacity-60 ring-1 ring-sem-info;
 }
 .empty-state {
     @apply flex flex-col items-center justify-center text-center gap-2 text-sem-fg-muted;

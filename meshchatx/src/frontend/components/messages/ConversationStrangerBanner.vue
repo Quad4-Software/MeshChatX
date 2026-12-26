@@ -21,7 +21,7 @@
             </button>
             <button
                 type="button"
-                class="min-h-[36px] sm:min-h-0 px-2.5 py-1 text-xs text-sem-warning hover:text-sem-warning dark:hover:text-sem-warning transition-colors"
+                class="min-h-[36px] sm:min-h-0 px-2.5 py-1 text-xs text-sem-warning hover:text-sem-warning transition-colors"
                 @click="strangerBannerDismissed = true"
             >
                 {{ $t("messages.dismiss") }}

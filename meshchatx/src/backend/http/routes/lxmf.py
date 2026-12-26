@@ -36,6 +36,7 @@ from meshchatx.src.backend.http.routes.lxmf_route_helpers import (
     LXMF_ATTACHMENT_CACHE_HEADERS,
     _claim_manual_propagation_sync_slot,
     _lxmf_fields_to_send_parts,
+    parse_hex_hash,
 )
 from meshchatx.src.backend.http.routes.lxmf_route_helpers import (
     reset_manual_propagation_sync_cooldown_for_tests as reset_manual_propagation_sync_cooldown_for_tests,
@@ -435,66 +436,6 @@ def register_lxmf_routes(routes, app):
             },
         )
 
-    # get path to destination
-    async def path_table(request):
-        limit = request.query.get("limit", None)
-        offset = request.query.get("offset", None)
-        destination_hashes = None
-        if request.method == "POST" and request.can_read_body:
-            try:
-                body = await read_json_limited(request)
-                destination_hashes = body.get("destination_hashes")
-                if destination_hashes and not isinstance(destination_hashes, list):
-                    destination_hashes = None
-            except PayloadTooLargeError:
-                return http_payload_too_large()
-            except Exception:
-                return http_bad_request("invalid json")
-
-        all_paths = []
-        if hasattr(app, "reticulum") and app.reticulum:
-            try:
-                all_paths = await app._reticulum_rpc("get_path_table")
-            except Exception:
-                pass
-
-        if destination_hashes:
-            hash_set = {h.lower() for h in destination_hashes if isinstance(h, str)}
-            all_paths = [p for p in all_paths if p["hash"].hex().lower() in hash_set]
-
-        total_count = len(all_paths)
-
-        # apply pagination if requested
-        if limit is not None or offset is not None:
-            try:
-                start = int(offset) if offset else 0
-                end = (start + int(limit)) if limit else total_count
-                paginated_paths = all_paths[start:end]
-            except (ValueError, TypeError):
-                paginated_paths = all_paths
-        else:
-            paginated_paths = all_paths
-
-        path_table = []
-        for path in paginated_paths:
-            path["hash"] = path["hash"].hex()
-            path["via"] = path["via"].hex()
-            interface_hash = path.get("interface_hash")
-            if interface_hash is not None:
-                path["interface_hash"] = (
-                    interface_hash.hex()
-                    if hasattr(interface_hash, "hex")
-                    else str(interface_hash)
-                )
-            path_table.append(path)
-
-        return web.json_response(
-            {
-                "path_table": path_table,
-                "total_count": total_count,
-            },
-        )
-
     # send lxmf message
     @routes.post(API_V1_PREFIX + "/lxmf-messages/send")
     async def lxmf_messages_send(request):
@@ -530,6 +471,10 @@ def register_lxmf_routes(routes, app):
             return http_bad_request("destination_hash and content are required")
         if not isinstance(destination_hash, str):
             return http_bad_request("destination_hash must be a string")
+        parsed_destination = parse_hex_hash(destination_hash, lengths=(32,))
+        if parsed_destination is None:
+            return http_bad_request("destination_hash must be 32 hex characters")
+        destination_hash = parsed_destination
         if not isinstance(content, (str, bytes)):
             return http_bad_request("content must be a string")
 
@@ -646,8 +591,14 @@ def register_lxmf_routes(routes, app):
             data = await read_json_limited(request)
         except PayloadTooLargeError:
             return http_payload_too_large()
-        destination_hash = data.get("destination_hash")
-        target_message_hash = data.get("target_message_hash")
+        destination_hash = parse_hex_hash(
+            data.get("destination_hash"),
+            lengths=(32,),
+        )
+        target_message_hash = parse_hex_hash(
+            data.get("target_message_hash"),
+            lengths=(32, 64),
+        )
         emoji = data.get("emoji", "")
         if not destination_hash or not target_message_hash or not emoji:
             return http_error(
@@ -691,13 +642,13 @@ def register_lxmf_routes(routes, app):
     @routes.post(API_V1_PREFIX + "/lxmf-messages/{hash}/cancel")
     async def lxmf_messages_cancel(request):
         # get path params
-        message_hash = request.match_info.get("hash", None)
-
-        # convert hash to bytes
-        try:
-            hash_as_bytes = bytes.fromhex(message_hash)
-        except (TypeError, ValueError):
+        message_hash = parse_hex_hash(
+            request.match_info.get("hash", None),
+            lengths=(32, 64),
+        )
+        if message_hash is None:
             return http_bad_request("Invalid message hash")
+        hash_as_bytes = bytes.fromhex(message_hash)
 
         # cancel outbound message by lxmf message hash. Forwarded sends are
         # queued on per-alias routers, not the main one
@@ -907,7 +858,12 @@ def register_lxmf_routes(routes, app):
     @routes.get(API_V1_PREFIX + "/lxmf-messages/conversation/{destination_hash}")
     async def lxmf_messages_conversation(request):
         # get path params
-        destination_hash = request.match_info.get("destination_hash", "")
+        destination_hash = parse_hex_hash(
+            request.match_info.get("destination_hash", ""),
+            lengths=(32,),
+        )
+        if destination_hash is None:
+            return http_bad_request("destination_hash must be 32 hex characters")
         order = request.query.get("order", "asc")
         count = request.query.get("count")
         after_id = request.query.get("after_id")
@@ -1106,7 +1062,12 @@ def register_lxmf_routes(routes, app):
     @routes.delete(API_V1_PREFIX + "/lxmf-messages/conversation/{destination_hash}")
     async def lxmf_messages_conversation_delete(request):
         # get path params
-        destination_hash = request.match_info.get("destination_hash", "")
+        destination_hash = parse_hex_hash(
+            request.match_info.get("destination_hash", ""),
+            lengths=(32,),
+        )
+        if destination_hash is None:
+            return http_bad_request("destination_hash must be 32 hex characters")
 
         # get source hash from local lxmf destination
         local_hash = app.local_lxmf_destination.hash.hex()
@@ -1144,9 +1105,10 @@ def register_lxmf_routes(routes, app):
         destination_hash = (
             data.get("destination_hash") if isinstance(data, dict) else None
         )
-        if not destination_hash:
-            return http_bad_request("missing destination_hash")
-        pinned = app.database.messages.toggle_peer_pin(destination_hash)
+        parsed_destination = parse_hex_hash(destination_hash, lengths=(32,))
+        if parsed_destination is None:
+            return http_bad_request("destination_hash must be 32 hex characters")
+        pinned = app.database.messages.toggle_peer_pin(parsed_destination)
         return web.json_response(
             {
                 "peer_hashes": app.database.messages.get_pinned_peer_hashes(),
@@ -1202,7 +1164,7 @@ def register_lxmf_routes(routes, app):
         if folder_id is not None:
             try:
                 folder_id = int(folder_id)
-            except ValueError:
+            except (TypeError, ValueError):
                 folder_id = None
 
         # get pagination params
@@ -1216,7 +1178,7 @@ def register_lxmf_routes(routes, app):
         try:
             offset = request.query.get("offset")
             offset = max(0, int(offset)) if offset is not None else 0
-        except ValueError:
+        except (TypeError, ValueError):
             offset = 0
 
         try:

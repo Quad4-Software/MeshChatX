@@ -49,7 +49,7 @@
                                         class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset"
                                         :class="
                                             rawMessageData.state === 'delivered'
-                                                ? 'bg-sem-success/15 text-sem-success ring-green-600/20 dark:bg-sem-success/15 dark:text-sem-success'
+                                                ? 'bg-sem-success/15 text-sem-success ring-green-600/20'
                                                 : 'bg-sem-info/5 text-sem-info ring-sem-info/10 dark:bg-sem-info/15'
                                         "
                                     >
@@ -197,7 +197,7 @@
                             >
                             <div
                                 v-if="!isRawMessageBodyOversized"
-                                class="text-xs font-mono bg-sem-surface p-3 rounded-sm border border-sem-border whitespace-pre-wrap break-all text-sem-fg text-sem-fg-muted"
+                                class="text-xs font-mono bg-sem-surface p-3 rounded-sm border border-sem-border whitespace-pre-wrap break-all text-sem-fg"
                             >
                                 {{ rawMessageData.content }}
                             </div>

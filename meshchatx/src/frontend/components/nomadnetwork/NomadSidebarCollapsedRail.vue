@@ -5,7 +5,7 @@
         <div class="hidden sm:flex h-10 shrink-0 items-center justify-center border-b border-sem-border px-2">
             <button
                 type="button"
-                class="p-1.5 rounded-lg text-sem-fg-muted hover:bg-sem-surface-muted text-sem-fg-muted dark:hover:bg-sem-surface transition-colors focus-ring-inset"
+                class="p-1.5 rounded-lg text-sem-fg-muted hover:bg-sem-surface-muted dark:hover:bg-sem-surface transition-colors focus-ring-inset"
                 @click="$emit('toggle-collapse')"
             >
                 <MaterialDesignIcon icon-name="chevron-right" class="size-5" />
