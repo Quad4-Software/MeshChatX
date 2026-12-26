@@ -22,6 +22,7 @@ from meshchatx.src.backend.lxmf_utils import (
     LXMF_APP_EXTENSIONS_FIELD,
     convert_lxmf_message_to_dict,
     extract_sideband_command_entries,
+    lxmf_fields_dict,
 )
 from meshchatx.src.backend.meshchat_lxmf_send import (
     ReticulumMeshChatLxmfSendMixin,
@@ -57,7 +58,7 @@ class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
             destination_hash = lxmf_message.destination_hash.hex()
 
             # extract fields for potential forwarding
-            lxmf_fields = lxmf_message.get_fields()
+            lxmf_fields = lxmf_fields_dict(lxmf_message)
             image_field = None
             audio_field = None
             file_attachments_field = None

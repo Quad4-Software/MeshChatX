@@ -495,6 +495,17 @@ def lxmf_message_solving_stamps(
     return False
 
 
+def lxmf_fields_dict(lxmf_message):
+    """Return inbound LXMF fields as a dict, or {} if the payload is unusable."""
+    try:
+        message_fields = lxmf_message.get_fields() or {}
+    except Exception:
+        return {}
+    if not isinstance(message_fields, dict):
+        return {}
+    return message_fields
+
+
 def convert_lxmf_message_to_dict(
     lxmf_message: LXMF.LXMessage,
     include_attachments: bool = True,
@@ -505,12 +516,7 @@ def convert_lxmf_message_to_dict(
 ):
     # handle fields
     fields = {}
-    try:
-        message_fields = lxmf_message.get_fields() or {}
-    except Exception:
-        message_fields = {}
-    if not isinstance(message_fields, dict):
-        message_fields = {}
+    message_fields = lxmf_fields_dict(lxmf_message)
     is_reaction = False
     reaction_to = None
     reaction_emoji = None

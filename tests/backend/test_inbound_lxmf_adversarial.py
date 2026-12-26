@@ -90,6 +90,7 @@ def test_inbound_get_fields_raises(mock_app):
     msg = _make()
     msg.get_fields = MagicMock(side_effect=ValueError("corrupt msgpack"))
     _deliver(app, msg)
+    app.handle_forwarding(msg, context=app.current_context)
     row = stored_message(app, msg)
     assert row is not None
     assert row.get("hash") == msg.hash.hex()
@@ -106,6 +107,7 @@ def test_inbound_get_fields_returns_non_dict(mock_app):
     msg = _make()
     msg.get_fields = lambda: "not-a-dict"
     _deliver(app, msg)
+    app.handle_forwarding(msg, context=app.current_context)
     row = stored_message(app, msg)
     assert row is not None
     assert row.get("hash") == msg.hash.hex()

@@ -25,6 +25,7 @@ from meshchatx.src.backend.lxmf_utils import (
     build_lxmf_reaction_field,
     convert_lxmf_message_to_dict,
     extract_sideband_command_entries,
+    lxmf_fields_dict,
     lxmf_is_reaction_only_delivery,
 )
 from meshchatx.src.backend.memory_pressure import prune_lxmf_incoming_timestamps
@@ -567,12 +568,7 @@ class ReticulumMeshChatLxmfSendMixin:
                 return
 
             is_sideband_telemetry_request = False
-            try:
-                lxmf_fields = lxmf_message.get_fields()
-            except Exception:
-                lxmf_fields = {}
-            if not isinstance(lxmf_fields, dict):
-                lxmf_fields = {}
+            lxmf_fields = lxmf_fields_dict(lxmf_message)
 
             # FIELD_COMMANDS (9) is the LXMF-standard command slot.
             # Field 0x01 is FIELD_EMBEDDED_LXMS on the wire. Sideband also put
@@ -780,7 +776,7 @@ class ReticulumMeshChatLxmfSendMixin:
             # handle telemetry
             try:
                 if lxmf_signature_validated(lxmf_message):
-                    message_fields = lxmf_message.get_fields()
+                    message_fields = lxmf_fields_dict(lxmf_message)
 
                     # Single telemetry entry
                     if LXMF.FIELD_TELEMETRY in message_fields:
@@ -874,7 +870,7 @@ class ReticulumMeshChatLxmfSendMixin:
             # update lxmf user icon if icon appearance field is available
             try:
                 if lxmf_signature_validated(lxmf_message):
-                    message_fields = lxmf_message.get_fields()
+                    message_fields = lxmf_fields_dict(lxmf_message)
                     icon_appearance = parse_lxmf_icon_appearance(
                         message_fields.get(LXMF.FIELD_ICON_APPEARANCE),
                     )
