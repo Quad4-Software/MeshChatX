@@ -4,6 +4,8 @@ import RelayChatPage from "@/components/relay/RelayChatPage.vue";
 import ConversationViewer from "@/components/messages/ConversationViewer.vue";
 import { mountToolsPageGlobals } from "./testI18n.js";
 import { useConfigStore } from "@/js/stores/configStore";
+import GlobalEmitter from "@/js/GlobalEmitter";
+import { EMITTER_EVENTS } from "@/js/constants";
 
 vi.mock("@/js/DialogUtils", () => ({
     default: {
@@ -19,14 +21,6 @@ vi.mock("@/js/NotificationUtils", () => ({
         clearAllMessageNotifications: vi.fn(),
         showNewMessageNotification: vi.fn(),
         syncAndroidNotificationContext: vi.fn(),
-    },
-}));
-
-vi.mock("@/js/GlobalEmitter", () => ({
-    default: {
-        on: vi.fn(),
-        off: vi.fn(),
-        emit: vi.fn(),
     },
 }));
 
@@ -135,7 +129,7 @@ describe("identity switch and stale-response regressions", () => {
         const queue = wrapper.vm._outboundQueue;
         expect(queue).toBeTruthy();
         const clearSpy = vi.spyOn(queue, "clear");
-        wrapper.vm.onIdentitySwitched({ identity_hash: "new-identity" });
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "new-identity" });
         expect(clearSpy).toHaveBeenCalled();
         wrapper.unmount();
     });
@@ -199,7 +193,7 @@ describe("identity switch and stale-response regressions", () => {
         const wrapper = mountRelayPage();
         await vi.waitFor(() => expect(wrapper.vm.hubs.length).toBe(1));
         const seq = wrapper.vm.roomSelectSequence;
-        wrapper.vm.onIdentitySwitched();
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
         expect(wrapper.vm.roomSelectSequence).toBeGreaterThan(seq);
         wrapper.unmount();
     });
@@ -215,7 +209,7 @@ describe("identity switch and stale-response regressions", () => {
         axiosMock.get.mockImplementationOnce(() => deferred);
 
         const pending = wrapper.vm.selectRoom(HUB_HASH, "roomA");
-        wrapper.vm.onIdentitySwitched();
+        GlobalEmitter.emit(EMITTER_EVENTS.IDENTITY_SWITCHED, { identity_hash: "id-b" });
         resolveLoad({
             data: {
                 messages: [{ kind: "msg", room: "roomA", src: "aa", nick: "x", text: "stale", ts: 1 }],

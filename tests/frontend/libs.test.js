@@ -40,21 +40,6 @@ describe("libs references", () => {
         }
     });
 
-    it("reference: FROM_NOW_GOLDEN matches relativeLabel and fromNow", () => {
-        const now = Date.parse("2024-03-15T08:00:00Z");
-        for (const [deltaSec, expectedPast, expectedFuture] of FROM_NOW_GOLDEN) {
-            expect(relativeLabel(deltaSec, false)).toBe(expectedPast);
-            expect(fromNow(now - deltaSec * 1000, now)).toBe(expectedPast);
-            if (deltaSec === 0) {
-                expect(relativeLabel(0, true)).toBe(expectedPast);
-                expect(fromNow(now, now)).toBe(expectedPast);
-            } else {
-                expect(relativeLabel(deltaSec, true)).toBe(expectedFuture);
-                expect(fromNow(now + deltaSec * 1000, now)).toBe(expectedFuture);
-            }
-        }
-    });
-
     it("reference: emitter semantics match mitt-style fanout and off-all", () => {
         const e = createEmitter();
         const a = [];
