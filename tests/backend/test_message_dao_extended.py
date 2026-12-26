@@ -562,3 +562,40 @@ def test_is_conversation_unread_tolerates_malformed_last_read_at(real_db):
         [{"destination_hash": peer, "last_read_at": "not-a-date"}],
     )
     assert real_db.messages.is_conversation_unread(peer) is True
+
+
+def test_failed_message_count_and_list_are_peer_scoped(real_db):
+    peer = "b" * 32
+    other = "c" * 32
+    _insert_message(real_db, "1" * 32, is_incoming=0, state="failed")
+    _insert_message(real_db, "2" * 32, is_incoming=0, state="failed")
+    _insert_message(real_db, "3" * 32, is_incoming=0, state="delivered")
+    real_db.messages.upsert_lxmf_message(
+        {
+            "hash": "4" * 32,
+            "source_hash": other,
+            "destination_hash": other,
+            "peer_hash": other,
+            "state": "failed",
+            "progress": 0.0,
+            "is_incoming": 0,
+            "method": "direct",
+            "delivery_attempts": 0,
+            "next_delivery_attempt_at": None,
+            "title": "t",
+            "content": "c",
+            "fields": None,
+            "timestamp": time.time(),
+            "rssi": None,
+            "snr": None,
+            "quality": None,
+            "is_spam": 0,
+            "reply_to_hash": None,
+            "attachments_stripped": 0,
+        },
+    )
+
+    assert real_db.messages.get_failed_messages_count(peer) == 2
+    failed = real_db.messages.get_failed_messages_for_destination(peer)
+    assert [row["hash"] for row in failed] == ["1" * 32, "2" * 32]
+    assert real_db.messages.get_failed_messages_count(other) == 1
