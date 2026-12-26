@@ -90,7 +90,10 @@ def test_inbound_get_fields_raises(mock_app):
     msg = _make()
     msg.get_fields = MagicMock(side_effect=ValueError("corrupt msgpack"))
     _deliver(app, msg)
-    stored_message(app, msg)
+    row = stored_message(app, msg)
+    assert row is not None
+    assert row.get("hash") == msg.hash.hex()
+    assert not _stored_fields(row).get("file_attachments")
     control = _make(content="control-after-get-fields-raise")
     _deliver(app, control)
     stored_control = stored_message(app, control)
@@ -103,7 +106,10 @@ def test_inbound_get_fields_returns_non_dict(mock_app):
     msg = _make()
     msg.get_fields = lambda: "not-a-dict"
     _deliver(app, msg)
-    stored_message(app, msg)
+    row = stored_message(app, msg)
+    assert row is not None
+    assert row.get("hash") == msg.hash.hex()
+    assert not _stored_fields(row).get("file_attachments")
     control = _make(content="control-after-non-dict-fields")
     _deliver(app, control)
     stored_control = stored_message(app, control)
@@ -154,8 +160,9 @@ def test_inbound_huge_attachment_list(mock_app):
     assert row is not None
     files = _stored_fields(row).get("file_attachments") or []
     assert isinstance(files, list)
-    assert len(files) <= MAX_LXMF_FILE_ATTACHMENTS
-    assert len(files) < 5000
+    assert len(files) == MAX_LXMF_FILE_ATTACHMENTS
+    assert files[0]["file_name"] == "f0.bin"
+    assert files[-1]["file_name"] == f"f{MAX_LXMF_FILE_ATTACHMENTS - 1}.bin"
 
 
 def test_inbound_duplicate_hash_twice(mock_app):

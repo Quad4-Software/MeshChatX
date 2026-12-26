@@ -114,6 +114,10 @@ def test_find_docs_file_rejects_traversal(tmp_path):
     assert dm.find_docs_file("../../secret.txt") is None
     assert dm.find_docs_file("..") is None
     assert dm.find_docs_file("missing.html") is None
+    if os.name != "nt":
+        link = bundled / "escape.html"
+        os.symlink(tmp_path / "secret.txt", link)
+        assert dm.find_docs_file("escape.html") is None
 
 
 def test_docs_manager_readonly_public_dir_handling(tmp_path):
@@ -388,7 +392,11 @@ def test_extract_docs_fuzzing(
     try:
         docs_manager._extract_docs(zip_path, "fuzz")
     except (ValueError, OSError, zipfile.BadZipFile, IndexError):
-        pass
+        extracted = os.path.join(docs_manager.versions_dir, "fuzz")
+        assert not os.path.isdir(extracted) or not os.listdir(extracted)
+    else:
+        extracted = os.path.join(docs_manager.versions_dir, "fuzz")
+        assert os.path.isdir(extracted)
     _assert_extract_stayed_in_tree(docs_manager, tmp_path, before)
     if os.path.exists(zip_path):
         os.remove(zip_path)

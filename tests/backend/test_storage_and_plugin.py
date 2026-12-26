@@ -174,11 +174,7 @@ def test_docs_zip_absolute_and_dotdot_leave_bait(tmp_path):
         for name in files:
             before.add(os.path.realpath(os.path.join(base, name)))
 
-    extract_error = None
-    try:
-        dm._extract_docs(str(zip_path), "slip")
-    except Exception as exc:
-        extract_error = exc
+    dm._extract_docs(str(zip_path), "slip")
 
     assert bait.read_text(encoding="utf-8") == "safe"
     if slip_existed:
@@ -199,8 +195,6 @@ def test_docs_zip_absolute_and_dotdot_leave_bait(tmp_path):
                 continue
             escaped.append(path)
     assert escaped == []
-    if extract_error is not None:
-        assert bait.read_text(encoding="utf-8") == "safe"
 
 
 def test_dispatch_hook_skips_when_plugins_disabled(tmp_path):
