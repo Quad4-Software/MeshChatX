@@ -132,16 +132,15 @@ def test_explain_retention_contacts_and_crawl_plans(tmp_path):
         )
     provider.execute("ANALYZE")
 
-    cutoff = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f+00:00")
     retention_plan = _plan_text(
         provider,
         "SELECT id, hash, created_at FROM lxmf_messages "
-        "WHERE created_at IS NOT NULL AND created_at < ? "
-        "AND (created_at > ? OR (created_at = ? AND id > ?)) "
-        "ORDER BY created_at ASC, id ASC LIMIT ?",
-        (cutoff, "", "", 0, 500),
+        "WHERE created_at IS NOT NULL AND id > ? "
+        "AND (instr(created_at, 'T') = 0 OR created_at NOT LIKE '%+00:00') "
+        "ORDER BY id LIMIT ?",
+        (0, 500),
     )
-    assert "idx_lxmf_messages_created_at" in retention_plan
+    assert "idx_lxmf_messages_noncanonical_created_at" in retention_plan
 
     contact_plan = _plan_text(
         provider,

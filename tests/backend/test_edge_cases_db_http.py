@@ -304,14 +304,13 @@ def test_explain_hot_query_plans_use_indexes(tmp_path):
 
     retention_plan = _plan_text(
         provider,
-        "SELECT id FROM lxmf_messages "
+        "SELECT id, hash, created_at FROM lxmf_messages "
         "WHERE created_at IS NOT NULL AND id > ? "
-        "AND (created_at < ? OR instr(created_at, 'T') = 0 "
-        "OR created_at NOT LIKE '%+00:00') "
+        "AND (instr(created_at, 'T') = 0 OR created_at NOT LIKE '%+00:00') "
         "ORDER BY id LIMIT ?",
-        (0, now.strftime("%Y-%m-%dT%H:%M:%S.%f+00:00"), 50),
+        (0, 50),
     )
-    assert "lxmf_messages" in retention_plan
+    assert "idx_lxmf_messages_noncanonical_created_at" in retention_plan
 
     noncanon_plan = _plan_text(
         provider,
@@ -344,7 +343,8 @@ def test_explain_hot_query_plans_use_indexes(tmp_path):
         "SELECT id FROM archived_pages ORDER BY created_at DESC, id DESC LIMIT ?",
         (10,),
     )
-    assert "scan archived_pages" not in archive_all_plan or "index" in archive_all_plan
+    assert "idx_archived_pages_created" in archive_all_plan
+    assert "scan archived_pages" not in archive_all_plan or "using" in archive_all_plan
 
     notif_unread_plan = _plan_text(
         provider,
@@ -359,10 +359,8 @@ def test_explain_hot_query_plans_use_indexes(tmp_path):
         "SELECT * FROM notifications ORDER BY timestamp DESC, id DESC LIMIT ?",
         (10,),
     )
-    assert (
-        "idx_notifications_ts_id" in notif_all_plan
-        or "idx_notifications_timestamp" in notif_all_plan
-    )
+    assert "idx_notifications" in notif_all_plan
+    assert "scan notifications" not in notif_all_plan or "using" in notif_all_plan
 
     debug_level_plan = _plan_text(
         provider,

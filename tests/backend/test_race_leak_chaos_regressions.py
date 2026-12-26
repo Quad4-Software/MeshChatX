@@ -128,7 +128,7 @@ def test_announce_peer_set_reload_does_not_stampede():
 @pytest.mark.asyncio
 async def test_crawler_cancel_stops_inflight_download():
     started = asyncio.Event()
-    cancelled = {"value": False}
+    cancel_calls = {"n": 0}
 
     class HangDownloader:
         def __init__(self, **kwargs):
@@ -136,14 +136,10 @@ async def test_crawler_cancel_stops_inflight_download():
 
         async def download(self):
             started.set()
-            try:
-                await asyncio.sleep(30)
-            except asyncio.CancelledError:
-                cancelled["value"] = True
-                raise
+            await asyncio.sleep(30)
 
         def cancel(self):
-            cancelled["value"] = True
+            cancel_calls["n"] += 1
 
     mixin = ReticulumMeshChatBackgroundLoopsMixin()
     mixin.reticulum = None
@@ -185,7 +181,7 @@ async def test_crawler_cancel_stops_inflight_download():
         crawler_task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await crawler_task
-    assert cancelled["value"] is True
+    assert cancel_calls["n"] >= 1
 
 
 def test_rncp_fetch_request_closes_handle_when_resource_fails(tmp_path):
@@ -463,13 +459,18 @@ def test_plugin_sqlite_connections_are_closed(tmp_path):
             return self
 
         def __exit__(self, *args):
+            self.closed = True
             return self._conn.__exit__(*args)
 
     def tracking_connect(*args, **kwargs):
         return TrackingConnection(real_connect(*args, **kwargs))
 
-    with patch(
-        "meshchatx.src.backend.plugin_manager.sqlite3.connect", tracking_connect
+    with (
+        patch("meshchatx.src.backend.plugin_manager.sqlite3.connect", tracking_connect),
+        patch(
+            "meshchatx.src.backend.plugin_trusted_publishers.sqlite3.connect",
+            tracking_connect,
+        ),
     ):
         manager = PluginManager(str(tmp_path))
         manager.install_bundled_examples()

@@ -27,20 +27,27 @@ async def test_get_archives_returns_json_for_edge_case_queries(mock_app):
     assert handler is not None
 
     edge_queries = [
-        {},
-        {"q": "", "page": "1", "limit": "100"},
-        {"q": "%00%3Cscript%3E", "page": "not-a-number", "limit": "not-a-number"},
-        {"page": "-5", "limit": "0"},
-        {"limit": "99999"},
+        ({}, 1, 25),
+        ({"q": "", "page": "1", "limit": "100"}, 1, 100),
+        (
+            {"q": "%00%3Cscript%3E", "page": "not-a-number", "limit": "not-a-number"},
+            1,
+            25,
+        ),
+        ({"page": "-5", "limit": "0"}, 1, 1),
+        ({"limit": "99999"}, 1, 100),
+        ({"page": "1", "limit": "-1"}, 1, 1),
     ]
-    for query in edge_queries:
+    for query, expected_page, expected_limit in edge_queries:
         request = MagicMock()
         request.query = query
         response = await handler(request)
         assert response.status == 200
         payload = json.loads(response.body)
         assert isinstance(payload.get("archives"), list)
-        assert "pagination" in payload
+        pagination = payload.get("pagination") or {}
+        assert pagination.get("page") == expected_page
+        assert pagination.get("limit") == expected_limit
 
 
 @settings(

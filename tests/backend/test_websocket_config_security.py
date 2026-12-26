@@ -76,6 +76,24 @@ async def test_websocket_session_authorized_uses_attached_request(mock_app):
 
 
 @pytest.mark.asyncio
+async def test_websocket_session_authorized_rejects_mismatched_identity(mock_app):
+    mock_app.config.auth_enabled.set(True)
+    mock_app.identity = MagicMock()
+    mock_app.identity.hash.hex.return_value = "aa" * 16
+
+    client = MagicMock(spec=["send_str", "_meshchatx_request"])
+    client._meshchatx_request = MagicMock()
+    session = {
+        "authenticated": True,
+        "identity_hash": "bb" * 16,
+        "session_epoch": mock_app._current_auth_session_epoch(),
+    }
+
+    with patch("meshchatx.meshchat.get_session", AsyncMock(return_value=session)):
+        assert await mock_app._websocket_session_authorized(client) is False
+
+
+@pytest.mark.asyncio
 async def test_websocket_session_authorized_false_without_attached_request(mock_app):
     mock_app.config.auth_enabled.set(True)
     client = MagicMock(spec=["send_str"])
