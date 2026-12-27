@@ -235,6 +235,7 @@ def test_peek_json_type_and_notify_allowlist():
     assert peek_json_type('{"type":"announce","x":1}') == "announce"
     assert peek_json_type('{"type":"telephone_ringing"}') == "telephone_ringing"
     assert "telephone_ringing" in NOTIFY_WORTHY_TYPES
+    assert "new_voicemail" in NOTIFY_WORTHY_TYPES
     assert "announce" not in NOTIFY_WORTHY_TYPES
 
 

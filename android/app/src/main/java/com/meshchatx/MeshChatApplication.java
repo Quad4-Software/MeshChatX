@@ -139,7 +139,7 @@ public class MeshChatApplication extends PyApplication {
             NotificationManager.IMPORTANCE_HIGH
         );
         calls.setDescription(getString(R.string.notification_channel_calls_desc));
-        calls.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        calls.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             calls.setBypassDnd(true);
         }

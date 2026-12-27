@@ -152,50 +152,84 @@ def _install_android_locallink_support(activity=None):
         print(f"meshchat_wrapper: Android local-link support skipped: {exc}")
 
 
-def _probe_local_status_payload(port, timeout=1.5):
+def _load_pinned_cert_der(cert_path):
+    if not cert_path or not os.path.isfile(cert_path):
+        return None
+    try:
+        import ssl
+
+        with open(cert_path, encoding="utf-8") as cert_file:
+            pem = cert_file.read()
+        return ssl.PEM_cert_to_DER_cert(pem)
+    except Exception:
+        return None
+
+
+def _https_peer_cert_matches(port, cert_path, timeout=1.5):
+    import socket
+    import ssl
+
+    pinned = _load_pinned_cert_der(cert_path)
+    if pinned is None:
+        return False
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout) as raw:
+            with context.wrap_socket(raw, server_hostname="127.0.0.1") as tls:
+                presented = tls.getpeercert(binary_form=True)
+        return presented == pinned
+    except Exception:
+        return False
+
+
+def _probe_local_status_payload(port, timeout=1.5, cert_path=None):
     import http.client
     import json
     import ssl
 
-    def _fetch(use_https):
-        conn = None
-        try:
-            if use_https:
-                context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-                context.check_hostname = False
-                context.verify_mode = ssl.CERT_NONE
-                conn = http.client.HTTPSConnection(
-                    "127.0.0.1",
-                    port,
-                    timeout=timeout,
-                    context=context,
-                )
-            else:
-                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
-            conn.request("GET", "/api/v1/status")
-            response = conn.getresponse()
-            body = response.read()
-            if response.status != 200:
-                return None
-            return json.loads(body.decode("utf-8"))
-        except Exception:
+    if not _https_peer_cert_matches(port, cert_path, timeout=timeout):
+        return None
+    conn = None
+    try:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        conn = http.client.HTTPSConnection(
+            "127.0.0.1",
+            port,
+            timeout=timeout,
+            context=context,
+        )
+        conn.connect()
+        presented = (
+            conn.sock.getpeercert(binary_form=True) if conn.sock is not None else None
+        )
+        if presented != _load_pinned_cert_der(cert_path):
             return None
-        finally:
-            if conn is not None:
-                with contextlib.suppress(Exception):
-                    conn.close()
+        conn.request("GET", "/api/v1/status")
+        response = conn.getresponse()
+        body = response.read()
+        if response.status != 200:
+            return None
+        return json.loads(body.decode("utf-8"))
+    except Exception:
+        return None
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
 
-    return _fetch(True) or _fetch(False)
 
-
-def _local_backend_matches(port, timeout=1.5):
-    payload = _probe_local_status_payload(port, timeout=timeout)
+def _local_backend_matches(port, timeout=1.5, cert_path=None):
+    payload = _probe_local_status_payload(port, timeout=timeout, cert_path=cert_path)
     if not isinstance(payload, dict):
         return False
     expected_keys = {"stage", "network_ready", "listen_port", "https_enabled"}
     if not expected_keys.issubset(payload.keys()):
         return False
-    return payload.get("listen_port") == port
+    return payload.get("listen_port") == port and payload.get("https_enabled") is True
 
 
 def _wait_for_own_backend_or_free_port(
@@ -204,6 +238,7 @@ def _wait_for_own_backend_or_free_port(
     wait_seconds=3.0,
     poll_interval=0.3,
     probe_timeout=1.5,
+    cert_path=None,
 ):
     from meshchatx.src.backend.interface_port_check import is_port_in_use
 
@@ -211,7 +246,7 @@ def _wait_for_own_backend_or_free_port(
     while True:
         if not is_port_in_use("127.0.0.1", port):
             return "free"
-        if _local_backend_matches(port, timeout=probe_timeout):
+        if _local_backend_matches(port, timeout=probe_timeout, cert_path=cert_path):
             return "serving"
         if time.monotonic() >= deadline:
             return "busy"
@@ -244,7 +279,10 @@ def start_server(port=8000, app_files_dir=None, activity=None):
             _clear_stale_storage_lock(storage_dir)
 
         try:
-            port_outcome = _wait_for_own_backend_or_free_port(port)
+            cert_path = (
+                os.path.join(storage_dir, "ssl", "cert.pem") if storage_dir else None
+            )
+            port_outcome = _wait_for_own_backend_or_free_port(port, cert_path=cert_path)
         except Exception as port_check_exc:
             port_outcome = "free"
             print(

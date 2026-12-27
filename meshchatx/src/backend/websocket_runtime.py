@@ -656,6 +656,7 @@ NOTIFY_WORTHY_TYPES = frozenset(
         "telephone_missed_call",
         "lxmf.delivery",
         "lxmf_message_created",
+        "new_voicemail",
     },
 )
 

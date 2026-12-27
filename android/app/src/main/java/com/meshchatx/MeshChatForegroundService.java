@@ -4,9 +4,7 @@ import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
-import android.content.Context;
 import android.content.pm.ServiceInfo;
-import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
@@ -17,12 +15,11 @@ import androidx.core.app.NotificationCompat;
 public class MeshChatForegroundService extends Service {
     private static final String TAG = "MeshChatFgService";
     private static final int FG_NOTIFICATION_ID = 0x4d434801;
-
-    private WifiManager.MulticastLock multicastLock;
+    private static final String MULTICAST_HOLDER = "service";
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        acquireMulticastLock();
+        MeshChatMulticastLock.acquire(this, MULTICAST_HOLDER);
         Notification notification = buildForegroundNotification();
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -30,6 +27,7 @@ public class MeshChatForegroundService extends Service {
                     FG_NOTIFICATION_ID,
                     notification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                        | ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
                 );
             } else {
                 startForeground(FG_NOTIFICATION_ID, notification);
@@ -64,37 +62,9 @@ public class MeshChatForegroundService extends Service {
         return null;
     }
 
-    private void acquireMulticastLock() {
-        if (multicastLock != null && multicastLock.isHeld()) {
-            return;
-        }
-        try {
-            WifiManager wifiManager =
-                (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-            if (wifiManager == null) {
-                return;
-            }
-            multicastLock = wifiManager.createMulticastLock("meshchatx:autointerface");
-            multicastLock.setReferenceCounted(false);
-            multicastLock.acquire();
-        } catch (Throwable t) {
-            Log.w(TAG, "Unable to acquire Wi-Fi multicast lock", t);
-            multicastLock = null;
-        }
-    }
-
     @Override
     public void onDestroy() {
-        if (multicastLock != null) {
-            try {
-                if (multicastLock.isHeld()) {
-                    multicastLock.release();
-                }
-            } catch (Throwable t) {
-                Log.w(TAG, "Unable to release Wi-Fi multicast lock", t);
-            }
-            multicastLock = null;
-        }
+        MeshChatMulticastLock.release(MULTICAST_HOLDER);
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
     }

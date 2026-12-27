@@ -52,6 +52,8 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 import androidx.appcompat.app.AppCompatActivity;
@@ -65,8 +67,10 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import okhttp3.Request;
@@ -83,6 +87,8 @@ public class MainActivity extends AppCompatActivity {
     private static final String THEME_LIGHT = "light";
     private static final String THEME_SYSTEM = "system";
 
+    private static final String MULTICAST_HOLDER = "activity";
+    private final MeshChatBridgeGate bridgeGate = new MeshChatBridgeGate();
     private WebView webView;
     private ProgressBar progressBar;
     private ImageView loadingLogo;
@@ -320,6 +326,9 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                if (view != null && isStartupRequest(url)) {
+                    view.evaluateJavascript(bridgeGateScript(), null);
+                }
                 if (!startupPageLoaded) {
                     if (!isStartupRequest(url)) {
                         return;
@@ -404,8 +413,12 @@ public class MainActivity extends AppCompatActivity {
                 }
                 String errorUrl = error != null ? error.getUrl() : null;
                 Uri uri = errorUrl != null ? Uri.parse(errorUrl) : null;
-                if (isAllowedWebViewNavigationUri(uri) && isLoopbackHost(uri)) {
-                    // The embedded backend uses a self-signed certificate on loopback.
+                if (
+                    isAllowedWebViewNavigationUri(uri)
+                        && isLoopbackHost(uri)
+                        && error != null
+                        && LocalBackendCert.matchesPinned(MainActivity.this, error.getCertificate())
+                ) {
                     handler.proceed();
                     return;
                 }
@@ -413,6 +426,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
         webView.addJavascriptInterface(new MeshChatXAndroidBridge(this), "MeshChatXAndroid");
+        installBridgeOriginGate();
         webView.setDownloadListener(this::onWebViewDownloadStart);
 
         webView.setWebChromeClient(new WebChromeClient() {
@@ -420,6 +434,10 @@ public class MainActivity extends AppCompatActivity {
             public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
                 runOnUiThread(() -> {
                     if (callback == null) {
+                        return;
+                    }
+                    if (!isTrustedWebOrigin(origin)) {
+                        callback.invoke(origin, false, false);
                         return;
                     }
                     if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -454,6 +472,10 @@ public class MainActivity extends AppCompatActivity {
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(() -> {
                     if (request == null) {
+                        return;
+                    }
+                    if (!isTrustedWebOrigin(request.getOrigin() != null ? request.getOrigin().toString() : null)) {
+                        request.deny();
                         return;
                     }
 
@@ -615,7 +637,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         if (isRemoteBackendMode()) {
-            webView.loadUrl(resolveBackendUrl());
+            loadBackendUrl();
             scheduleConnectionRetry("Connecting to remote backend…");
         } else {
             startMeshChatServer();
@@ -626,6 +648,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        MeshChatMulticastLock.acquire(this, MULTICAST_HOLDER);
         stopService(new Intent(this, MeshChatForegroundService.class));
     }
 
@@ -645,6 +668,7 @@ public class MainActivity extends AppCompatActivity {
         if (!isFinishing() && !backendFailed && canRunBackgroundSync()) {
             ContextCompat.startForegroundService(this, new Intent(this, MeshChatForegroundService.class));
         }
+        MeshChatMulticastLock.release(MULTICAST_HOLDER);
         super.onStop();
     }
 
@@ -849,7 +873,8 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
             if (pendingGeolocationPermissionCallback != null) {
-                pendingGeolocationPermissionCallback.invoke(pendingGeolocationOrigin, granted, false);
+                boolean allow = granted && isTrustedWebOrigin(pendingGeolocationOrigin);
+                pendingGeolocationPermissionCallback.invoke(pendingGeolocationOrigin, allow, false);
                 pendingGeolocationPermissionCallback = null;
                 pendingGeolocationOrigin = null;
             }
@@ -1025,6 +1050,115 @@ public class MainActivity extends AppCompatActivity {
         return RemoteBackendUrl.matchesBackend(url, resolveBackendUrl());
     }
 
+    private void loadBackendUrl() {
+        if (webView == null) {
+            return;
+        }
+        bridgeGate.reset();
+        webView.loadUrl(resolveBackendUrl());
+    }
+
+    private boolean isTrustedWebOrigin(String origin) {
+        if (origin == null || origin.isEmpty()) {
+            return false;
+        }
+        return RemoteBackendUrl.matchesBackend(origin, resolveBackendUrl());
+    }
+
+    boolean isBridgeCallAllowed(String token) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            return true;
+        }
+        return bridgeGate.allows(token);
+    }
+
+    boolean armBridge(String token) {
+        return bridgeGate.arm(token);
+    }
+
+    private void installBridgeOriginGate() {
+        if (webView == null) {
+            return;
+        }
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            return;
+        }
+        try {
+            WebViewCompat.addDocumentStartJavaScript(
+                webView,
+                bridgeGateScript(),
+                bridgeOriginRules()
+            );
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private Set<String> bridgeOriginRules() {
+        Set<String> rules = new HashSet<>();
+        String backend = resolveBackendUrl();
+        Uri uri = Uri.parse(backend);
+        if (uri.getScheme() != null && uri.getHost() != null) {
+            String origin = uri.getScheme() + "://" + uri.getHost();
+            if (uri.getPort() != -1) {
+                origin = origin + ":" + uri.getPort();
+            }
+            rules.add(origin);
+        }
+        if (!isRemoteBackendMode()) {
+            rules.add("https://127.0.0.1:8000");
+            rules.add("https://localhost:8000");
+        }
+        return rules;
+    }
+
+    private static String bridgeGateScript() {
+        return "(function(){"
+            + "if(window!==window.top){return;}"
+            + "var nativeBridge=window.MeshChatXAndroid;"
+            + "if(!nativeBridge||nativeBridge.__meshchatxWrapped){return;}"
+            + "var token=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+String(Math.random());"
+            + "if(!nativeBridge.armBridge(token)){return;}"
+            + "var wrapped={__meshchatxWrapped:true};"
+            + "var names=["
+            + "'saveDownload','saveDownloadWithId','saveDownloadBegin','saveDownloadAppend',"
+            + "'saveDownloadFinish','saveDownloadFinishWithId','saveDownloadAbort',"
+            + "'downloadSessionStart','downloadSessionEnd','showDownloadProgress','downloadFailed',"
+            + "'cancelDownloadNotification','exitApp','getPlatform','isLocationPermissionGranted',"
+            + "'requestLocationPermission','getLastKnownLocation','requestFreshLocation',"
+            + "'hasAllFilesAccess','requestAllFilesAccess','getSharedDocumentsDir','getBatteryStatus',"
+            + "'getPreferredUiTheme','setUiTheme','getBlockScreenshots','setBlockScreenshots',"
+            + "'getClearClipboardOnBackground','setClearClipboardOnBackground','getClipboardText',"
+            + "'getRemoteBackendUrl','getEffectiveBackendUrl','isRemoteBackend',"
+            + "'setRemoteBackendUrlAndRestart','getSidebandPluginsDefaultPath','shareApk',"
+            + "'hasBluetoothPermissions','requestBluetoothPermissions','hasUsbPermissions',"
+            + "'requestUsbPermissions','hasNativeRNodeFlasher','hasNearbyWifiPermissions',"
+            + "'requestNearbyWifiPermissions','openRNodeFlasher','openBluetoothSettings',"
+            + "'openUsbSettings','isNativePcmAudioAvailable','isNativeWavAttachmentAvailable',"
+            + "'isTelephoneNativeAudioAvailable','startTelephoneNativeAudio','stopTelephoneNativeAudio',"
+            + "'isTelephoneNativeAudioActive','startNativeWavAttachment','stopNativeWavAttachment',"
+            + "'cancelNativeWavAttachment','showNotification','showMessageNotification',"
+            + "'cancelMessageNotifications','cancelAllMessageNotifications','setOpenConversationHashes',"
+            + "'setDoNotDisturbEnabled','showIncomingCallNotification','showMissedCallNotification',"
+            + "'cancelIncomingCallNotification','getAndroidStorageStatus','setAndroidStorageMode',"
+            + "'markAndroidStorageSetupCompleted','scheduleCopyToExternalAndRestart',"
+            + "'keepInternalStorageAndDismiss','restartApp'"
+            + "];"
+            + "for(var i=0;i<names.length;i++){"
+            + "(function(name){"
+            + "wrapped[name]=function(){"
+            + "var args=[token];"
+            + "for(var j=0;j<arguments.length;j++){args.push(arguments[j]);}"
+            + "return nativeBridge[name].apply(nativeBridge,args);"
+            + "};"
+            + "})(names[i]);"
+            + "}"
+            + "try{Object.defineProperty(window,'MeshChatXAndroid',{configurable:true,writable:true,value:wrapped});}catch(e){}"
+            + "if(!window.MeshChatXAndroid||!window.MeshChatXAndroid.__meshchatxWrapped){"
+            + "try{window.MeshChatXAndroid=wrapped;}catch(e2){}"
+            + "}"
+            + "})();";
+    }
+
     @Nullable
     private String resolveStoredRemoteBackendUrl() {
         SharedPreferences prefs = getSharedPreferences(SHELL_PREFS, MODE_PRIVATE);
@@ -1101,7 +1235,7 @@ public class MainActivity extends AppCompatActivity {
                     if (errorText != null) {
                         errorText.setVisibility(android.view.View.GONE);
                     }
-                    webView.loadUrl(resolveBackendUrl());
+                    loadBackendUrl();
                     scheduleConnectionRetry("Connecting to remote backend…");
                 })
                 .setCancelable(true)
@@ -1213,7 +1347,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 return;
             }
-            webView.loadUrl(resolveBackendUrl());
+            loadBackendUrl();
             scheduleConnectionRetry(
                 isRemoteBackendMode() ? "Still connecting to remote backend…" : "Still starting…"
             );
@@ -1561,7 +1695,7 @@ public class MainActivity extends AppCompatActivity {
             if (cookie != null && !cookie.isEmpty()) {
                 builder.addHeader("Cookie", cookie);
             }
-            try (Response response = LocalhostTrustOkHttpClient.get().newCall(builder.build()).execute()) {
+            try (Response response = LocalhostTrustOkHttpClient.get(appContext).newCall(builder.build()).execute()) {
                 if (!response.isSuccessful() || response.body() == null) {
                     DownloadNotifications.showFailed(appContext, notifId, fileName);
                     showDownloadToast("Download failed: HTTP " + response.code());
@@ -1645,13 +1779,27 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
+
         @JavascriptInterface
-        public void saveDownload(String fileName, String base64Data) {
-            saveDownloadWithId(null, fileName, base64Data);
+        public boolean armBridge(String token) {
+            return activity.armBridge(token);
         }
 
         @JavascriptInterface
-        public void saveDownloadWithId(String downloadId, String fileName, String base64Data) {
+        public void saveDownload(String bridgeToken, String fileName, String base64Data) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
+            saveDownloadWithId(bridgeToken, null, fileName, base64Data);
+        }
+
+        @JavascriptInterface
+        public void saveDownloadWithId(String bridgeToken, String downloadId, String fileName, String base64Data) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             if (base64Data == null) {
                 return;
             }
@@ -1672,7 +1820,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public String saveDownloadBegin(String fileName) {
+        public String saveDownloadBegin(String bridgeToken, String fileName) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             try {
                 return MeshchatDownloads.begin(appContext(), fileName);
             } catch (IOException e) {
@@ -1681,7 +1833,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public boolean saveDownloadAppend(String saveId, String base64Data) {
+        public boolean saveDownloadAppend(String bridgeToken, String saveId, String base64Data) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             try {
                 MeshchatDownloads.append(saveId, base64Data);
                 return true;
@@ -1691,12 +1847,20 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public boolean saveDownloadFinish(String saveId) {
-            return saveDownloadFinishWithId(saveId, null);
+        public boolean saveDownloadFinish(String bridgeToken, String saveId) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
+            return saveDownloadFinishWithId(bridgeToken, saveId, null);
         }
 
         @JavascriptInterface
-        public boolean saveDownloadFinishWithId(String saveId, String downloadId) {
+        public boolean saveDownloadFinishWithId(String bridgeToken, String saveId, String downloadId) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             Context context = appContext();
             String wakeTag = "save:" + saveId;
             MeshChatWakeLock.acquire(context, wakeTag);
@@ -1724,37 +1888,65 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public void saveDownloadAbort(String saveId) {
+        public void saveDownloadAbort(String bridgeToken, String saveId) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             MeshchatDownloads.abort(saveId);
         }
 
         @JavascriptInterface
-        public void downloadSessionStart(String sessionId) {
+        public void downloadSessionStart(String bridgeToken, String sessionId) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             MeshChatWakeLock.acquire(appContext(), "session:" + sessionId);
         }
 
         @JavascriptInterface
-        public void downloadSessionEnd(String sessionId) {
+        public void downloadSessionEnd(String bridgeToken, String sessionId) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             MeshChatWakeLock.release("session:" + sessionId);
         }
 
         @JavascriptInterface
-        public void showDownloadProgress(String downloadId, String fileName, int percent) {
+        public void showDownloadProgress(String bridgeToken, String downloadId, String fileName, int percent) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             DownloadNotifications.showProgress(appContext(), downloadId, fileName, percent);
         }
 
         @JavascriptInterface
-        public void downloadFailed(String downloadId, String fileName) {
+        public void downloadFailed(String bridgeToken, String downloadId, String fileName) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             DownloadNotifications.showFailed(appContext(), downloadId, fileName);
         }
 
         @JavascriptInterface
-        public void cancelDownloadNotification(String downloadId) {
+        public void cancelDownloadNotification(String bridgeToken, String downloadId) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             DownloadNotifications.cancel(appContext(), downloadId);
         }
 
         @JavascriptInterface
-        public void exitApp() {
+        public void exitApp(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             activity.runOnUiThread(() -> {
                 activity.finishAffinity();
                 android.os.Process.killProcess(android.os.Process.myPid());
@@ -1762,12 +1954,20 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public String getPlatform() {
+        public String getPlatform(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             return "android";
         }
 
         @JavascriptInterface
-        public boolean isLocationPermissionGranted() {
+        public boolean isLocationPermissionGranted(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             Context context = appContext();
             return ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
                     == PackageManager.PERMISSION_GRANTED
@@ -1776,7 +1976,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public void requestLocationPermission() {
+        public void requestLocationPermission(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             activity.runOnUiThread(
                 () ->
                     ActivityCompat.requestPermissions(
@@ -1792,8 +1996,12 @@ public class MainActivity extends AppCompatActivity {
 
         @SuppressLint("MissingPermission")
         @JavascriptInterface
-        public String getLastKnownLocation() {
-            if (!isLocationPermissionGranted()) {
+        public String getLastKnownLocation(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
+            if (!isLocationPermissionGranted(bridgeToken)) {
                 return null;
             }
             try {
@@ -1825,8 +2033,12 @@ public class MainActivity extends AppCompatActivity {
 
         @SuppressLint("MissingPermission")
         @JavascriptInterface
-        public void requestFreshLocation() {
-            if (!isLocationPermissionGranted()) {
+        public void requestFreshLocation(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
+            if (!isLocationPermissionGranted(bridgeToken)) {
                 dispatchLocationError("permission_denied");
                 return;
             }
@@ -1908,7 +2120,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public boolean hasAllFilesAccess() {
+        public boolean hasAllFilesAccess(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 return Environment.isExternalStorageManager();
             }
@@ -1924,7 +2140,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public boolean requestAllFilesAccess() {
+        public boolean requestAllFilesAccess(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                 && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
                 activity.runOnUiThread(
@@ -1940,7 +2160,7 @@ public class MainActivity extends AppCompatActivity {
             activity.runOnUiThread(
                 () -> {
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                        if (hasAllFilesAccess()) {
+                        if (hasAllFilesAccess(bridgeToken)) {
                             Toast.makeText(
                                 activity,
                                 "Shared storage is already available.",
@@ -1986,7 +2206,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public String getSharedDocumentsDir() {
+        public String getSharedDocumentsDir(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             File docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS);
             if (docs == null) {
                 return "";
@@ -1995,7 +2219,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public String getBatteryStatus() {
+        public String getBatteryStatus(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             try {
                 int level = -1;
                 boolean charging = false;
@@ -2048,32 +2276,56 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public String getPreferredUiTheme() {
+        public String getPreferredUiTheme(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             return activity.resolvePreferredUiTheme();
         }
 
         @JavascriptInterface
-        public void setUiTheme(String theme) {
+        public void setUiTheme(String bridgeToken, String theme) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             activity.runOnUiThread(() -> activity.setUiThemeFromBridge(theme));
         }
 
         @JavascriptInterface
-        public boolean getBlockScreenshots() {
+        public boolean getBlockScreenshots(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             return activity.isBlockScreenshotsEnabled();
         }
 
         @JavascriptInterface
-        public void setBlockScreenshots(boolean enabled) {
+        public void setBlockScreenshots(String bridgeToken, boolean enabled) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             activity.runOnUiThread(() -> activity.setBlockScreenshotsEnabled(enabled));
         }
 
         @JavascriptInterface
-        public boolean getClearClipboardOnBackground() {
+        public boolean getClearClipboardOnBackground(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             return activity.isClearClipboardOnBackgroundEnabled();
         }
 
         @JavascriptInterface
-        public void setClearClipboardOnBackground(boolean enabled) {
+        public void setClearClipboardOnBackground(String bridgeToken, boolean enabled) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             activity.runOnUiThread(() -> activity.setClearClipboardOnBackgroundEnabled(enabled));
         }
 
@@ -2083,7 +2335,11 @@ public class MainActivity extends AppCompatActivity {
          * crash tab), so the frontend shows its own menu and reads through here.
          */
         @JavascriptInterface
-        public String getClipboardText() {
+        public String getClipboardText(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             try {
                 ClipboardManager clipboard =
                     (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -2103,18 +2359,30 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public String getRemoteBackendUrl() {
+        public String getRemoteBackendUrl(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             String stored = activity.resolveStoredRemoteBackendUrl();
             return stored != null ? stored : "";
         }
 
         @JavascriptInterface
-        public String getEffectiveBackendUrl() {
+        public String getEffectiveBackendUrl(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             return activity.resolveBackendUrl();
         }
 
         @JavascriptInterface
-        public boolean isRemoteBackend() {
+        public boolean isRemoteBackend(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             return activity.isRemoteBackendMode();
         }
 
@@ -2124,7 +2392,11 @@ public class MainActivity extends AppCompatActivity {
          * Returns ok, invalid, or unsupported.
          */
         @JavascriptInterface
-        public String setRemoteBackendUrlAndRestart(String url) {
+        public String setRemoteBackendUrlAndRestart(String bridgeToken, String url) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             final String normalized = RemoteBackendUrl.normalize(url);
             if (url != null && !url.trim().isEmpty() && normalized == null) {
                 return "invalid";
@@ -2151,11 +2423,18 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public String getSidebandPluginsDefaultPath() {
+        public String getSidebandPluginsDefaultPath(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             try {
-                File dir = new File(activity.getFilesDir(), "meshchatx/sideband-plugins");
+                File dir = new File(
+                    AndroidStorageManager.resolveActiveBaseDir(activity),
+                    "meshchatx/sideband-plugins"
+                );
                 if (!dir.isDirectory() && !dir.mkdirs()) {
-                    return activity.getFilesDir().getAbsolutePath();
+                    return AndroidStorageManager.resolveActiveBaseDir(activity).getAbsolutePath();
                 }
                 return dir.getAbsolutePath();
             } catch (Exception e) {
@@ -2164,7 +2443,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public void shareApk() {
+        public void shareApk(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             activity.runOnUiThread(() -> {
                 try {
                     String srcPath = activity.getApplicationInfo().sourceDir;
@@ -2225,7 +2508,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public boolean hasBluetoothPermissions() {
+        public boolean hasBluetoothPermissions(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                 return true;
             }
@@ -2236,11 +2523,15 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public String requestBluetoothPermissions() {
+        public String requestBluetoothPermissions(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                 return "granted";
             }
-            if (hasBluetoothPermissions()) {
+            if (hasBluetoothPermissions(bridgeToken)) {
                 return "granted";
             }
             if (activity.isBluetoothPermanentlyDenied()) {
@@ -2274,7 +2565,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public boolean hasUsbPermissions() {
+        public boolean hasUsbPermissions(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             UsbManager manager = (UsbManager) activity.getSystemService(Context.USB_SERVICE);
             if (manager == null) {
                 return false;
@@ -2293,17 +2588,29 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public String requestUsbPermissions() {
-            return openRNodeFlasher();
+        public String requestUsbPermissions(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
+            return openRNodeFlasher(bridgeToken);
         }
 
         @JavascriptInterface
-        public boolean hasNativeRNodeFlasher() {
+        public boolean hasNativeRNodeFlasher(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             return true;
         }
 
         @JavascriptInterface
-        public boolean hasNearbyWifiPermissions() {
+        public boolean hasNearbyWifiPermissions(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             String permission = Build.VERSION.SDK_INT >= 33
                 ? Manifest.permission.NEARBY_WIFI_DEVICES
                 : Manifest.permission.ACCESS_FINE_LOCATION;
@@ -2312,8 +2619,12 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public String requestNearbyWifiPermissions() {
-            if (hasNearbyWifiPermissions()) {
+        public String requestNearbyWifiPermissions(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
+            if (hasNearbyWifiPermissions(bridgeToken)) {
                 return "granted";
             }
             if (activity.isNearbyWifiPermanentlyDenied()) {
@@ -2342,7 +2653,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public String openRNodeFlasher() {
+        public String openRNodeFlasher(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             try {
                 final java.util.concurrent.CountDownLatch latch =
                     new java.util.concurrent.CountDownLatch(1);
@@ -2376,7 +2691,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public String openBluetoothSettings() {
+        public String openBluetoothSettings(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             try {
                 final java.util.concurrent.CountDownLatch latch =
                     new java.util.concurrent.CountDownLatch(1);
@@ -2399,7 +2718,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public String openUsbSettings() {
+        public String openUsbSettings(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             try {
                 final java.util.concurrent.CountDownLatch latch =
                     new java.util.concurrent.CountDownLatch(1);
@@ -2422,7 +2745,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public boolean isNativePcmAudioAvailable() {
+        public boolean isNativePcmAudioAvailable(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             return TelephoneNativeAudioSession.canRun(activity)
                 && WavPcmAttachmentRecorder.canStart(activity);
         }
@@ -2433,17 +2760,29 @@ public class MainActivity extends AppCompatActivity {
          * native 48 kHz mono PCM for LXST Opus encoding on the server.
          */
         @JavascriptInterface
-        public boolean isNativeWavAttachmentAvailable() {
+        public boolean isNativeWavAttachmentAvailable(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             return WavPcmAttachmentRecorder.canStart(activity);
         }
 
         @JavascriptInterface
-        public boolean isTelephoneNativeAudioAvailable() {
+        public boolean isTelephoneNativeAudioAvailable(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             return TelephoneNativeAudioSession.canRun(activity);
         }
 
         @JavascriptInterface
-        public String startTelephoneNativeAudio() {
+        public String startTelephoneNativeAudio(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             try {
                 if (activity.telephoneNativeSession == null) {
                     activity.telephoneNativeSession = new TelephoneNativeAudioSession(activity);
@@ -2456,7 +2795,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public void stopTelephoneNativeAudio() {
+        public void stopTelephoneNativeAudio(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             try {
                 if (activity.telephoneNativeSession != null) {
                     activity.telephoneNativeSession.stop();
@@ -2466,12 +2809,20 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public boolean isTelephoneNativeAudioActive() {
+        public boolean isTelephoneNativeAudioActive(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return false;
+            }
+
             return activity.telephoneNativeSession != null && activity.telephoneNativeSession.isActive();
         }
 
         @JavascriptInterface
-        public String startNativeWavAttachment() {
+        public String startNativeWavAttachment(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             try {
                 if (activity.attachmentPcmRecorder == null) {
                     activity.attachmentPcmRecorder = new WavPcmAttachmentRecorder(activity);
@@ -2483,7 +2834,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public void stopNativeWavAttachment() {
+        public void stopNativeWavAttachment(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             if (activity.attachmentPcmRecorder == null) {
                 return;
             }
@@ -2527,7 +2882,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public void cancelNativeWavAttachment() {
+        public void cancelNativeWavAttachment(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             if (activity.attachmentPcmRecorder != null) {
                 activity.attachmentPcmRecorder.cancel();
                 activity.attachmentPcmRecorder = null;
@@ -2535,52 +2894,92 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public void showNotification(String title, String body) {
+        public void showNotification(String bridgeToken, String title, String body) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             AndroidNotificationBridge.showInboundMessage(title, body, null, null);
         }
 
         @JavascriptInterface
-        public void showMessageNotification(String title, String body, String destinationHash) {
+        public void showMessageNotification(String bridgeToken, String title, String body, String destinationHash) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             AndroidNotificationBridge.showInboundMessage(title, body, null, destinationHash);
         }
 
         @JavascriptInterface
-        public void cancelMessageNotifications(String destinationHash) {
+        public void cancelMessageNotifications(String bridgeToken, String destinationHash) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             AndroidNotificationBridge.cancelMessageNotifications(destinationHash);
         }
 
         @JavascriptInterface
-        public void cancelAllMessageNotifications() {
+        public void cancelAllMessageNotifications(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             AndroidNotificationBridge.cancelAllMessageNotifications();
         }
 
         @JavascriptInterface
-        public void setOpenConversationHashes(String csv) {
+        public void setOpenConversationHashes(String bridgeToken, String csv) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             AndroidNotificationBridge.setOpenConversationHashes(csv);
         }
 
         @JavascriptInterface
-        public void setDoNotDisturbEnabled(boolean enabled) {
+        public void setDoNotDisturbEnabled(String bridgeToken, boolean enabled) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             AndroidNotificationBridge.setDoNotDisturbEnabled(enabled);
         }
 
         @JavascriptInterface
-        public void showIncomingCallNotification(String callerName) {
+        public void showIncomingCallNotification(String bridgeToken, String callerName) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             AndroidNotificationBridge.showIncomingCall(callerName, null);
         }
 
         @JavascriptInterface
-        public void showMissedCallNotification(String title, String body) {
+        public void showMissedCallNotification(String bridgeToken, String title, String body) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             AndroidNotificationBridge.showMissedCall(title, body, null);
         }
 
         @JavascriptInterface
-        public void cancelIncomingCallNotification() {
+        public void cancelIncomingCallNotification(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             AndroidNotificationBridge.cancelIncomingCallNotification();
         }
 
         @JavascriptInterface
-        public String getAndroidStorageStatus() {
+        public String getAndroidStorageStatus(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return null;
+            }
+
             try {
                 int versionCode = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionCode;
                 return AndroidStorageManager.statusJson(activity, versionCode);
@@ -2592,22 +2991,38 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public void setAndroidStorageMode(String mode) {
+        public void setAndroidStorageMode(String bridgeToken, String mode) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             AndroidStorageManager.setConfiguredMode(activity, mode);
         }
 
         @JavascriptInterface
-        public void markAndroidStorageSetupCompleted() {
+        public void markAndroidStorageSetupCompleted(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             AndroidStorageManager.markSetupCompleted(activity);
         }
 
         @JavascriptInterface
-        public void scheduleCopyToExternalAndRestart() {
+        public void scheduleCopyToExternalAndRestart(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             AndroidStorageManager.scheduleCopyToExternal(activity);
         }
 
         @JavascriptInterface
-        public void keepInternalStorageAndDismiss() {
+        public void keepInternalStorageAndDismiss(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             try {
                 int versionCode =
                     activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionCode;
@@ -2619,11 +3034,360 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public void restartApp() {
+        public void restartApp(String bridgeToken) {
+            if (!activity.isBridgeCallAllowed(bridgeToken)) {
+                return;
+            }
+
             activity.runOnUiThread(() -> {
                 activity.finishAffinity();
                 android.os.Process.killProcess(android.os.Process.myPid());
             });
+        }
+
+        @JavascriptInterface
+        public void saveDownload(String fileName, String base64Data) {
+            saveDownload(null, fileName, base64Data);
+        }
+
+        @JavascriptInterface
+        public void saveDownloadWithId(String downloadId, String fileName, String base64Data) {
+            saveDownloadWithId(null, downloadId, fileName, base64Data);
+        }
+
+        @JavascriptInterface
+        public String saveDownloadBegin(String fileName) {
+            return saveDownloadBegin(null, fileName);
+        }
+
+        @JavascriptInterface
+        public boolean saveDownloadAppend(String saveId, String base64Data) {
+            return saveDownloadAppend(null, saveId, base64Data);
+        }
+
+        @JavascriptInterface
+        public boolean saveDownloadFinish(String saveId) {
+            return saveDownloadFinish(null, saveId);
+        }
+
+        @JavascriptInterface
+        public boolean saveDownloadFinishWithId(String saveId, String downloadId) {
+            return saveDownloadFinishWithId(null, saveId, downloadId);
+        }
+
+        @JavascriptInterface
+        public void saveDownloadAbort(String saveId) {
+            saveDownloadAbort(null, saveId);
+        }
+
+        @JavascriptInterface
+        public void downloadSessionStart(String sessionId) {
+            downloadSessionStart(null, sessionId);
+        }
+
+        @JavascriptInterface
+        public void downloadSessionEnd(String sessionId) {
+            downloadSessionEnd(null, sessionId);
+        }
+
+        @JavascriptInterface
+        public void showDownloadProgress(String downloadId, String fileName, int percent) {
+            showDownloadProgress(null, downloadId, fileName, percent);
+        }
+
+        @JavascriptInterface
+        public void downloadFailed(String downloadId, String fileName) {
+            downloadFailed(null, downloadId, fileName);
+        }
+
+        @JavascriptInterface
+        public void cancelDownloadNotification(String downloadId) {
+            cancelDownloadNotification(null, downloadId);
+        }
+
+        @JavascriptInterface
+        public void exitApp() {
+            exitApp(null);
+        }
+
+        @JavascriptInterface
+        public String getPlatform() {
+            return getPlatform(null);
+        }
+
+        @JavascriptInterface
+        public boolean isLocationPermissionGranted() {
+            return isLocationPermissionGranted(null);
+        }
+
+        @JavascriptInterface
+        public void requestLocationPermission() {
+            requestLocationPermission(null);
+        }
+
+        @JavascriptInterface
+        public String getLastKnownLocation() {
+            return getLastKnownLocation(null);
+        }
+
+        @JavascriptInterface
+        public void requestFreshLocation() {
+            requestFreshLocation(null);
+        }
+
+        @JavascriptInterface
+        public boolean hasAllFilesAccess() {
+            return hasAllFilesAccess(null);
+        }
+
+        @JavascriptInterface
+        public boolean requestAllFilesAccess() {
+            return requestAllFilesAccess(null);
+        }
+
+        @JavascriptInterface
+        public String getSharedDocumentsDir() {
+            return getSharedDocumentsDir(null);
+        }
+
+        @JavascriptInterface
+        public String getBatteryStatus() {
+            return getBatteryStatus(null);
+        }
+
+        @JavascriptInterface
+        public String getPreferredUiTheme() {
+            return getPreferredUiTheme(null);
+        }
+
+        @JavascriptInterface
+        public void setUiTheme(String theme) {
+            setUiTheme(null, theme);
+        }
+
+        @JavascriptInterface
+        public boolean getBlockScreenshots() {
+            return getBlockScreenshots(null);
+        }
+
+        @JavascriptInterface
+        public void setBlockScreenshots(boolean enabled) {
+            setBlockScreenshots(null, enabled);
+        }
+
+        @JavascriptInterface
+        public boolean getClearClipboardOnBackground() {
+            return getClearClipboardOnBackground(null);
+        }
+
+        @JavascriptInterface
+        public void setClearClipboardOnBackground(boolean enabled) {
+            setClearClipboardOnBackground(null, enabled);
+        }
+
+        @JavascriptInterface
+        public String getClipboardText() {
+            return getClipboardText(null);
+        }
+
+        @JavascriptInterface
+        public String getRemoteBackendUrl() {
+            return getRemoteBackendUrl(null);
+        }
+
+        @JavascriptInterface
+        public String getEffectiveBackendUrl() {
+            return getEffectiveBackendUrl(null);
+        }
+
+        @JavascriptInterface
+        public boolean isRemoteBackend() {
+            return isRemoteBackend(null);
+        }
+
+        @JavascriptInterface
+        public String setRemoteBackendUrlAndRestart(String url) {
+            return setRemoteBackendUrlAndRestart(null, url);
+        }
+
+        @JavascriptInterface
+        public String getSidebandPluginsDefaultPath() {
+            return getSidebandPluginsDefaultPath(null);
+        }
+
+        @JavascriptInterface
+        public void shareApk() {
+            shareApk(null);
+        }
+
+        @JavascriptInterface
+        public boolean hasBluetoothPermissions() {
+            return hasBluetoothPermissions(null);
+        }
+
+        @JavascriptInterface
+        public String requestBluetoothPermissions() {
+            return requestBluetoothPermissions(null);
+        }
+
+        @JavascriptInterface
+        public boolean hasUsbPermissions() {
+            return hasUsbPermissions(null);
+        }
+
+        @JavascriptInterface
+        public String requestUsbPermissions() {
+            return requestUsbPermissions(null);
+        }
+
+        @JavascriptInterface
+        public boolean hasNativeRNodeFlasher() {
+            return hasNativeRNodeFlasher(null);
+        }
+
+        @JavascriptInterface
+        public boolean hasNearbyWifiPermissions() {
+            return hasNearbyWifiPermissions(null);
+        }
+
+        @JavascriptInterface
+        public String requestNearbyWifiPermissions() {
+            return requestNearbyWifiPermissions(null);
+        }
+
+        @JavascriptInterface
+        public String openRNodeFlasher() {
+            return openRNodeFlasher(null);
+        }
+
+        @JavascriptInterface
+        public String openBluetoothSettings() {
+            return openBluetoothSettings(null);
+        }
+
+        @JavascriptInterface
+        public String openUsbSettings() {
+            return openUsbSettings(null);
+        }
+
+        @JavascriptInterface
+        public boolean isNativePcmAudioAvailable() {
+            return isNativePcmAudioAvailable(null);
+        }
+
+        @JavascriptInterface
+        public boolean isNativeWavAttachmentAvailable() {
+            return isNativeWavAttachmentAvailable(null);
+        }
+
+        @JavascriptInterface
+        public boolean isTelephoneNativeAudioAvailable() {
+            return isTelephoneNativeAudioAvailable(null);
+        }
+
+        @JavascriptInterface
+        public String startTelephoneNativeAudio() {
+            return startTelephoneNativeAudio(null);
+        }
+
+        @JavascriptInterface
+        public void stopTelephoneNativeAudio() {
+            stopTelephoneNativeAudio(null);
+        }
+
+        @JavascriptInterface
+        public boolean isTelephoneNativeAudioActive() {
+            return isTelephoneNativeAudioActive(null);
+        }
+
+        @JavascriptInterface
+        public String startNativeWavAttachment() {
+            return startNativeWavAttachment(null);
+        }
+
+        @JavascriptInterface
+        public void stopNativeWavAttachment() {
+            stopNativeWavAttachment(null);
+        }
+
+        @JavascriptInterface
+        public void cancelNativeWavAttachment() {
+            cancelNativeWavAttachment(null);
+        }
+
+        @JavascriptInterface
+        public void showNotification(String title, String body) {
+            showNotification(null, title, body);
+        }
+
+        @JavascriptInterface
+        public void showMessageNotification(String title, String body, String destinationHash) {
+            showMessageNotification(null, title, body, destinationHash);
+        }
+
+        @JavascriptInterface
+        public void cancelMessageNotifications(String destinationHash) {
+            cancelMessageNotifications(null, destinationHash);
+        }
+
+        @JavascriptInterface
+        public void cancelAllMessageNotifications() {
+            cancelAllMessageNotifications(null);
+        }
+
+        @JavascriptInterface
+        public void setOpenConversationHashes(String csv) {
+            setOpenConversationHashes(null, csv);
+        }
+
+        @JavascriptInterface
+        public void setDoNotDisturbEnabled(boolean enabled) {
+            setDoNotDisturbEnabled(null, enabled);
+        }
+
+        @JavascriptInterface
+        public void showIncomingCallNotification(String callerName) {
+            showIncomingCallNotification(null, callerName);
+        }
+
+        @JavascriptInterface
+        public void showMissedCallNotification(String title, String body) {
+            showMissedCallNotification(null, title, body);
+        }
+
+        @JavascriptInterface
+        public void cancelIncomingCallNotification() {
+            cancelIncomingCallNotification(null);
+        }
+
+        @JavascriptInterface
+        public String getAndroidStorageStatus() {
+            return getAndroidStorageStatus(null);
+        }
+
+        @JavascriptInterface
+        public void setAndroidStorageMode(String mode) {
+            setAndroidStorageMode(null, mode);
+        }
+
+        @JavascriptInterface
+        public void markAndroidStorageSetupCompleted() {
+            markAndroidStorageSetupCompleted(null);
+        }
+
+        @JavascriptInterface
+        public void scheduleCopyToExternalAndRestart() {
+            scheduleCopyToExternalAndRestart(null);
+        }
+
+        @JavascriptInterface
+        public void keepInternalStorageAndDismiss() {
+            keepInternalStorageAndDismiss(null);
+        }
+
+        @JavascriptInterface
+        public void restartApp() {
+            restartApp(null);
         }
     }
 }

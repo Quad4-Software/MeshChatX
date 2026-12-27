@@ -8,6 +8,8 @@ import http.server
 import importlib
 import json
 import socket
+import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -167,12 +169,42 @@ def test_wait_for_own_backend_or_free_port_reports_free_port():
     assert outcome == "free"
 
 
-def test_wait_for_own_backend_or_free_port_detects_existing_backend():
+def _write_self_signed_cert(directory: Path) -> tuple[Path, Path]:
+    cert = directory / "cert.pem"
+    key = directory / "key.pem"
+    subprocess.check_call(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            str(key),
+            "-out",
+            str(cert),
+            "-days",
+            "1",
+            "-subj",
+            "/CN=localhost",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return cert, key
+
+
+def test_wait_for_own_backend_or_free_port_detects_existing_backend(tmp_path):
     import meshchat_wrapper
 
     importlib.reload(meshchat_wrapper)
     port = _free_port()
+    cert, key = _write_self_signed_cert(tmp_path)
     server = http.server.HTTPServer(("127.0.0.1", port), _FakeStatusHandler)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(str(cert), str(key))
+    server.socket = context.wrap_socket(server.socket, server_side=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -182,10 +214,34 @@ def test_wait_for_own_backend_or_free_port_detects_existing_backend():
             wait_seconds=5.0,
             poll_interval=0.1,
             probe_timeout=1.0,
+            cert_path=str(cert),
         )
         elapsed = time.monotonic() - started
         assert outcome == "serving"
         assert elapsed < 4.0
+    finally:
+        server.shutdown()
+        thread.join(timeout=5.0)
+
+
+def test_wait_for_own_backend_rejects_http_status_impersonator(tmp_path):
+    import meshchat_wrapper
+
+    importlib.reload(meshchat_wrapper)
+    port = _free_port()
+    cert, _key = _write_self_signed_cert(tmp_path)
+    server = http.server.HTTPServer(("127.0.0.1", port), _FakeStatusHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        outcome = meshchat_wrapper._wait_for_own_backend_or_free_port(
+            port,
+            wait_seconds=0.4,
+            poll_interval=0.1,
+            probe_timeout=0.3,
+            cert_path=str(cert),
+        )
+        assert outcome == "busy"
     finally:
         server.shutdown()
         thread.join(timeout=5.0)

@@ -158,7 +158,7 @@ public final class TelephoneNativeAudioSession {
             rb.addHeader("Cookie", cookie);
         }
         try {
-            webSocket = LocalhostTrustOkHttpClient.get()
+            webSocket = LocalhostTrustOkHttpClient.get(activity)
                 .newWebSocket(
                     rb.build(),
                     new WebSocketListener() {

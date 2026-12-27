@@ -76,6 +76,9 @@ class Websocket(AppBoundCollaborator):
                 print("websocket_broadcast: dispatch to main loop timed out")
             return
 
+        if not getattr(self, "websocket_clients", None):
+            return
+
         payload_obj = None
         if isinstance(data, dict):
             payload_obj = data

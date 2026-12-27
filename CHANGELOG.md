@@ -10,6 +10,15 @@
 
 ### Fixed
 
+- Android: incoming message and call notifications now fire from the Python delivery path. Those events are broadcast as objects, and the notification hook previously ignored anything that was not already a JSON string.
+- Android: voicemail now posts a system notification from the Python delivery path, including while the app is in the background.
+- Android: the local HTTPS certificate is pinned for the WebView and native clients. A different app can no longer impersonate the loopback backend by answering the status probe.
+- Android: the native JS bridge only accepts calls from the top-level app page. Sandboxed Nomad, docs, and plugin frames cannot reach clipboard, location, or download APIs.
+- Android: camera, microphone, and location prompts are granted only to the configured backend origin.
+- Android: NFC share requires the device to be unlocked. Incoming call notifications stay private on the lock screen.
+- Android: USB permission prompts use an immutable PendingIntent scoped to this app. Sideband plugin paths follow the active storage root.
+- Boot splash: Reload and Copy error buttons stay hidden until startup actually fails.
+- Battery: the Wi-Fi MulticastLock is held only while AutoInterface is enabled. It stays held while the app is open and in the background so LAN discovery and message delivery keep working. Announce, crawler, and idle propagation loops wake less often. Websocket fan-out skips JSON work when no UI client is attached.
 - Calls: a machine without the Codec2 library can still load telephone support on LXST 0.6.2. Balanced Streaming and High Quality Streaming are available as audio profiles.
 - Settings: the propagation last-synced line no longer crashes the page.
 - Nomad Network: the announce menu stays on the same row as the name when the sidebar is narrow.
@@ -42,7 +51,7 @@
 - Desktop: the window opens in the same place and size after you close it to the background, and after a reboot, including when the display list is not ready yet.
 - Linux: the AppImage uses one dock icon. The window class matches the application id.
 - Propagation: choosing a relay node automatically waits while a direct message is still sending, instead of leaving that message on the envelope.
-- Android: fresh installs now write a default AutoInterface in the Reticulum config and hold a Wi-Fi MulticastLock while the foreground service is running, so two phones on the same Wi-Fi network can discover and message each other out of the box.
+- Android: fresh installs now write a default AutoInterface in the Reticulum config and hold a Wi-Fi MulticastLock while AutoInterface is enabled, including while the app is open, so two phones on the same Wi-Fi network can discover and message each other out of the box.
 - Android: cold startup no longer prompts for camera, microphone, and Bluetooth permissions up front. Those permissions are requested only when you scan a QR code, record audio, place a call, or connect a Bluetooth RNode.
 - Onboarding: the setup wizard progress bar now shows 6 steps instead of jumping from step 5 to step 8. Choosing Recommended or Local network mode skips adding a duplicate AutoInterface when one already exists, and finishing the wizard sends an initial announce so nearby peers can see you right away.
 - Messages: the mobile compose button now sits below the navigation drawer overlay instead of floating on top of it when the drawer is open. The Folders section starts collapsed on an empty inbox so phones have more room for the conversation list, and the Ingest Paper Message dialog now uses translated labels.

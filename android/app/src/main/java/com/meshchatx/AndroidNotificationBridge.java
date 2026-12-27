@@ -291,7 +291,7 @@ public final class AndroidNotificationBridge {
             .setAutoCancel(false)
             .setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentTitle(callerName)
             .setContentText(ctx.getString(R.string.notification_incoming_call_tap));
 

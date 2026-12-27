@@ -28,6 +28,12 @@ from meshchatx.src.backend.nomadnet_downloader import (
 # Bound each crawler announce sweep so a large announce table cannot
 # stall the shared identity loop with unbounded SQLite work.
 CRAWLER_ANNOUNCE_SWEEP_LIMIT = 256
+ANNOUNCE_LOOP_SLEEP_SECONDS = 5
+ANNOUNCE_IFACE_SAMPLE_TICKS = 4
+ANNOUNCE_GC_TICKS = 60
+CRAWLER_IDLE_SLEEP_SECONDS = 5
+PROPAGATION_IDLE_SLEEP_SECONDS = 15
+PROPAGATION_ACTIVE_SLEEP_SECONDS = 1
 
 
 class ReticulumMeshChatBackgroundLoopsMixin:
@@ -66,7 +72,7 @@ class ReticulumMeshChatBackgroundLoopsMixin:
                 # interface stats path. Catches residual floods (announces, path
                 # requests, forwarding) that component attribution cannot see.
                 iface_tick += 1
-                if iface_tick >= 20:
+                if iface_tick >= ANNOUNCE_IFACE_SAMPLE_TICKS:
                     iface_tick = 0
                     with contextlib.suppress(Exception):
                         stats_payload = await self._aget_interface_stats_payload()
@@ -75,7 +81,7 @@ class ReticulumMeshChatBackgroundLoopsMixin:
                         )
 
                 gc_counter += 1
-                if gc_counter >= 300:
+                if gc_counter >= ANNOUNCE_GC_TICKS:
                     gc_counter = 0
                     try:
                         await asyncio.to_thread(
@@ -92,7 +98,7 @@ class ReticulumMeshChatBackgroundLoopsMixin:
             except Exception as exc:
                 print(f"Error in announce loop for {ctx.identity_hash}: {exc}")
 
-            await asyncio.sleep(1)
+            await asyncio.sleep(ANNOUNCE_LOOP_SLEEP_SECONDS)
 
     async def _memory_diag_snapshot_loop(self):
         if not self._mem_diag:
@@ -182,8 +188,12 @@ class ReticulumMeshChatBackgroundLoopsMixin:
                     f"Error in propagation sync loop for {ctx.identity_hash}: {exc}",
                 )
 
-            # wait 1 second before next loop
-            await asyncio.sleep(1)
+            # Watch an active transfer every second. Idle autosync only needs
+            # to notice a due interval, and the stored interval is minutes.
+            if sync_start_time is not None:
+                await asyncio.sleep(PROPAGATION_ACTIVE_SLEEP_SECONDS)
+            else:
+                await asyncio.sleep(PROPAGATION_IDLE_SLEEP_SECONDS)
 
     async def crawler_loop(self, session_id, context=None):
         ctx = context or self.current_context
@@ -257,10 +267,12 @@ class ReticulumMeshChatBackgroundLoopsMixin:
                 print(f"Error in crawler loop for {ctx.identity_hash}: {e}")
 
             # Wait 60s between policy sweeps (was 30s). Less mesh load.
-            for _ in range(60):
+            waited = 0
+            while waited < 60:
                 if not self.running or not ctx.running or ctx.session_id != session_id:
                     return
-                await asyncio.sleep(1)
+                await asyncio.sleep(CRAWLER_IDLE_SLEEP_SECONDS)
+                waited += CRAWLER_IDLE_SLEEP_SECONDS
 
     async def process_crawler_task(self, task, context=None):
         ctx = context or self.current_context

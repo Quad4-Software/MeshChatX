@@ -171,26 +171,32 @@ def _cancel_incoming_call_notification_java() -> None:
 
 
 def _after_websocket_broadcast(data: object) -> None:
-    if not isinstance(data, str):
-        return
     from meshchatx.src.backend.websocket_runtime import (
         NOTIFY_WORTHY_TYPES,
         peek_json_type,
     )
 
-    peeked = peek_json_type(data)
-    if peeked is not None and peeked not in NOTIFY_WORTHY_TYPES:
-        # lxmf.delivery notifications also arrive as nested shapes without
-        # matching the type peek allowlist when type is absent from head.
-        if peeked not in ("lxmf.delivery", "lxmf_message_created"):
+    payload = None
+    if isinstance(data, dict):
+        payload = data
+    elif isinstance(data, str):
+        peeked = peek_json_type(data)
+        if peeked is not None and peeked not in NOTIFY_WORTHY_TYPES:
+            # lxmf.delivery notifications also arrive as nested shapes without
+            # matching the type peek allowlist when type is absent from head.
+            if peeked not in ("lxmf.delivery", "lxmf_message_created"):
+                return
+        try:
+            parsed = json.loads(data)
+        except json.JSONDecodeError:
             return
-    try:
-        payload = json.loads(data)
-    except json.JSONDecodeError:
-        return
-    if not isinstance(payload, dict):
+        if isinstance(parsed, dict):
+            payload = parsed
+    if payload is None:
         return
     t = payload.get("type")
+    if t not in NOTIFY_WORTHY_TYPES:
+        return
     if t in ("telephone_call_ended", "telephone_call_established"):
         _cancel_incoming_call_notification_java()
         return
@@ -201,6 +207,26 @@ def _after_websocket_broadcast(data: object) -> None:
         name = (payload.get("remote_identity_name") or "").strip() or "Mesh"
         ded = ch if isinstance(ch, str) and len(ch) >= 8 else None
         _notify_incoming_call_java(name, ded)
+        return
+    if t == "new_voicemail":
+        if _dnd_enabled():
+            return
+        sender = str(payload.get("remote_identity_name") or "").strip() or "Mesh"
+        ch = payload.get("remote_identity_hash")
+        destination_hash = (
+            ch.strip().lower() if isinstance(ch, str) and ch.strip() else None
+        )
+        dedupe = (
+            destination_hash
+            if destination_hash and len(destination_hash) >= 8
+            else None
+        )
+        _notify_java(
+            "New Voicemail",
+            f"You have a new voicemail from {sender}.",
+            dedupe,
+            destination_hash,
+        )
         return
     if t == "telephone_missed_call":
         if _dnd_enabled():

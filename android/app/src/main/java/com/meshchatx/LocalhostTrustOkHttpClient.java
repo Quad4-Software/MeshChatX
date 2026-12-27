@@ -1,5 +1,7 @@
 package com.meshchatx;
 
+import android.content.Context;
+
 import java.security.SecureRandom;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
@@ -12,16 +14,21 @@ import javax.net.ssl.X509TrustManager;
 import okhttp3.OkHttpClient;
 
 /**
- * OkHttp for HTTPS to the embedded MeshChatX server on 127.0.0.1 only (self-signed cert, same
- * as WebView SSL ignore). Do not use for public hosts.
+ * OkHttp for HTTPS to the embedded MeshChatX server on 127.0.0.1 only.
+ * The presented certificate must match the app storage cert. Do not use
+ * for public hosts.
  */
 public final class LocalhostTrustOkHttpClient {
     private static OkHttpClient instance;
+    private static Context appContext;
 
     private LocalhostTrustOkHttpClient() {
     }
 
-    public static synchronized OkHttpClient get() {
+    public static synchronized OkHttpClient get(Context context) {
+        if (context != null) {
+            appContext = context.getApplicationContext();
+        }
         if (instance == null) {
             instance = build();
         }
@@ -31,7 +38,7 @@ public final class LocalhostTrustOkHttpClient {
     @SuppressWarnings("CustomX509TrustManager")
     private static OkHttpClient build() {
         try {
-            final TrustManager[] allTrust = new TrustManager[] {
+            final TrustManager[] pinnedTrust = new TrustManager[] {
                 new X509TrustManager() {
                     @Override
                     @SuppressWarnings("MethodDoesntCallSuperMethod")
@@ -56,26 +63,18 @@ public final class LocalhostTrustOkHttpClient {
                         if (chain == null || chain.length == 0) {
                             throw new CertificateException("empty certificate chain");
                         }
-                        X509Certificate c = chain[0];
-                        c.checkValidity();
-                        try {
-                            c.verify(c.getPublicKey());
-                        } catch (java.security.GeneralSecurityException e) {
-                            throw new CertificateException(
-                                "not a self-signed MeshChatX certificate", e
-                            );
-                        }
-                        String dn = c.getSubjectX500Principal().getName();
-                        if (!dn.contains("O=Reticulum MeshChatX") || !dn.contains("CN=localhost")) {
-                            throw new CertificateException("not a MeshChatX localhost certificate");
+                        X509Certificate presented = chain[0];
+                        presented.checkValidity();
+                        if (!LocalBackendCert.matchesPinned(appContext, presented)) {
+                            throw new CertificateException("certificate does not match the local MeshChatX cert");
                         }
                     }
                 }
             };
             SSLContext sc = SSLContext.getInstance("TLS");
-            sc.init(null, allTrust, new SecureRandom());
+            sc.init(null, pinnedTrust, new SecureRandom());
             return new OkHttpClient.Builder()
-                .sslSocketFactory(sc.getSocketFactory(), (X509TrustManager) allTrust[0])
+                .sslSocketFactory(sc.getSocketFactory(), (X509TrustManager) pinnedTrust[0])
                 .hostnameVerifier(
                     (hostname, session) ->
                         "127.0.0.1".equals(hostname) || "localhost".equalsIgnoreCase(hostname)

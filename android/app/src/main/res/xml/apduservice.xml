@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: 0BSD -->
 <host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/nfc_share_service_description"
-    android:requireDeviceUnlock="false">
+    android:requireDeviceUnlock="true">
     <aid-group
         android:description="@string/nfc_share_aid_description"
         android:category="other">

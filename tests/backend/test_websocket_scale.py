@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from hypothesis import HealthCheck, given, settings
@@ -53,6 +53,15 @@ async def test_websocket_broadcast_fanout_many_clients(mock_app):
     real = _bind_real_websocket_broadcast(mock_app)
     await real('{"type":"config","config":{}}')
     _assert_delivered(clients, expect_type="config")
+
+
+@pytest.mark.asyncio
+async def test_websocket_broadcast_skips_serialize_when_no_clients(mock_app):
+    mock_app.websocket_clients.clear()
+    real = _bind_real_websocket_broadcast(mock_app)
+    with patch("meshchatx.src.backend.meshchat_websocket.json.dumps") as dumps:
+        await real({"type": "lxmf.delivery", "lxmf_message": {"content": "hi"}})
+    dumps.assert_not_called()
 
 
 @pytest.mark.asyncio

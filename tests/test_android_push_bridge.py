@@ -279,6 +279,33 @@ def test_after_websocket_broadcast_ignores_non_string(monkeypatch):
     assert calls == []
 
 
+def test_after_websocket_broadcast_accepts_delivery_dict(monkeypatch):
+    calls = []
+
+    def fake_notify(title, body, dedupe, destination_hash=None):
+        calls.append((title, body, dedupe, destination_hash))
+
+    monkeypatch.setattr(android_push_bridge, "_notify_java", fake_notify)
+    monkeypatch.setattr(android_push_bridge, "_dnd_enabled", lambda: False)
+    monkeypatch.setattr(android_push_bridge, "_is_open_conversation", lambda _h: False)
+    android_push_bridge._after_websocket_broadcast(
+        {
+            "type": "lxmf.delivery",
+            "remote_identity_name": "Zed",
+            "lxmf_message": {
+                "is_incoming": True,
+                "hash": "cafebabe" + "0" * 24,
+                "source_hash": "d" * 32,
+                "title": "T",
+                "content": "C",
+            },
+        },
+    )
+    assert calls
+    assert calls[0][0] == "Zed"
+    assert calls[0][3] == "d" * 32
+
+
 def test_after_websocket_broadcast_ignores_invalid_json(monkeypatch):
     calls = []
     monkeypatch.setattr(android_push_bridge, "_notify_java", lambda *a: calls.append(a))
@@ -291,6 +318,22 @@ def test_after_websocket_broadcast_skips_when_notification_text_none(monkeypatch
     monkeypatch.setattr(android_push_bridge, "_notify_java", lambda *a: calls.append(a))
     android_push_bridge._after_websocket_broadcast(json.dumps({"type": "config"}))
     assert calls == []
+
+
+def test_after_websocket_broadcast_voicemail(monkeypatch):
+    calls = []
+    monkeypatch.setattr(android_push_bridge, "_notify_java", lambda *a: calls.append(a))
+    monkeypatch.setattr(android_push_bridge, "_dnd_enabled", lambda: False)
+    android_push_bridge._after_websocket_broadcast(
+        {
+            "type": "new_voicemail",
+            "remote_identity_name": "Ada",
+            "remote_identity_hash": "ab" * 16,
+        },
+    )
+    assert calls
+    assert calls[0][0] == "New Voicemail"
+    assert "Ada" in calls[0][1]
 
 
 def test_after_websocket_broadcast_incoming_call(monkeypatch):
@@ -425,6 +468,10 @@ async def test_install_wraps_broadcast_and_notifies(monkeypatch):
     }
     result = await Rmc().websocket_broadcast(json.dumps(payload))
     assert result == "ok"
+    assert len(calls) == 1
+    assert calls[0][:2] == ("Lee", "A\nB")
+    calls.clear()
+    await Rmc().websocket_broadcast(payload)
     assert len(calls) == 1
     assert calls[0][:2] == ("Lee", "A\nB")
     Rmc.websocket_broadcast = unwrapped

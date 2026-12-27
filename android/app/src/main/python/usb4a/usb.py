@@ -89,15 +89,10 @@ def request_usb_permission(usb_device):
     usb_manager = get_usb_manager()
     action = "com.meshchatx.USB_PERMISSION"
     intent = Intent(action)
-    try:
-        pintent = PendingIntent.getBroadcast(get_context(), 0, intent, 0)
-    except Exception:
-        pintent = PendingIntent.getBroadcast(
-            get_context(),
-            0,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE,
-        )
+    context = get_context()
+    intent.setPackage(context.getPackageName())
+    flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+    pintent = PendingIntent.getBroadcast(context, 0, intent, flags)
     usb_manager.requestPermission(usb_device, pintent)
 
 
