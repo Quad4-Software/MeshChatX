@@ -267,7 +267,11 @@ jobs:
                   bash scripts/ci/verify-package-contents.sh docker "$img"
 
             - name: Apt update (for Trivy .deb)
-              run: command -v apt-get >/dev/null 2>&1 && sh scripts/ci/exec-priv.sh apt-get update -qq || true
+              run: |
+                  if command -v apt-get >/dev/null 2>&1; then
+                    bash scripts/ci/github-apt-prepare.sh
+                    sh scripts/ci/exec-priv.sh apt-get update -qq
+                  fi || true
 
             - name: Setup Trivy
               run: sh scripts/ci/setup-trivy.sh

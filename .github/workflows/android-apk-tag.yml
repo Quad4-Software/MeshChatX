@@ -55,6 +55,7 @@ env:
         archive.ubuntu.com:80
         *.ec2.archive.ubuntu.com:80
         *.ec2.archive.ubuntu.com:443
+        security.ubuntu.com:80
         *.ubuntu.com:443
         packages.microsoft.com:443
         pypi.org:443
@@ -194,6 +195,7 @@ jobs:
 
             - name: Install Android wheel build dependencies
               run: |
+                  bash scripts/ci/github-apt-prepare.sh
                   sudo apt-get update
                   sudo apt-get install -y build-essential cmake pkg-config patchelf
 

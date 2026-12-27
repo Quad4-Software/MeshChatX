@@ -21,6 +21,7 @@ export LH_DEBUG_PORT="${LH_DEBUG_PORT:-9222}"
 # other distros (e.g. Arch) where it fails. Browser shared libraries are
 # expected to already exist on those hosts.
 if command -v apt-get >/dev/null 2>&1; then
+    bash scripts/ci/github-apt-prepare.sh
     pnpm exec playwright install chromium --with-deps
 else
     pnpm exec playwright install chromium

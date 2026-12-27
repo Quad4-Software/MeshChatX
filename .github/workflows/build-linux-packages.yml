@@ -34,6 +34,7 @@ env:
         archive.ubuntu.com:80
         *.ec2.archive.ubuntu.com:80
         *.ec2.archive.ubuntu.com:443
+        security.ubuntu.com:80
         ports.ubuntu.com:80
         *.ubuntu.com:443
         packages.microsoft.com:443
@@ -201,6 +202,7 @@ jobs:
             - name: Install flatpak toolchain
               run: |
                   set -euo pipefail
+                  bash scripts/ci/github-apt-prepare.sh
                   sudo apt-get update -y
                   sudo apt-get install -y --no-install-recommends \
                       flatpak \

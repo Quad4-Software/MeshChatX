@@ -15,6 +15,7 @@ export E2E_VITE_PORT="${E2E_VITE_PORT:-5173}"
 # other distros (e.g. Arch) where it fails. Browser shared libraries are
 # expected to already exist on those hosts.
 if command -v apt-get >/dev/null 2>&1; then
+    bash scripts/ci/github-apt-prepare.sh
     pnpm exec playwright install chromium --with-deps
 else
     pnpm exec playwright install chromium

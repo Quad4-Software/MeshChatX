@@ -36,6 +36,7 @@ env:
         archive.ubuntu.com:80
         *.ec2.archive.ubuntu.com:80
         *.ec2.archive.ubuntu.com:443
+        security.ubuntu.com:80
         *.ubuntu.com:443
         dl.flathub.org:443
         flathub.org:443
@@ -75,6 +76,7 @@ jobs:
             - name: Install flatpak and ostree
               run: |
                   set -euo pipefail
+                  bash scripts/ci/github-apt-prepare.sh
                   sudo apt-get update -y
                   sudo apt-get install -y --no-install-recommends \
                       flatpak \

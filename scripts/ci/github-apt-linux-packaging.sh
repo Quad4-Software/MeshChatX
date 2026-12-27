@@ -5,6 +5,8 @@ set -euo pipefail
 # shellcheck source=priv.sh disable=SC1091
 . "$(dirname "$0")/priv.sh"
 
+bash "$(dirname "$0")/github-apt-prepare.sh"
+
 _HOST_ARCH="$(uname -m)"
 if [ "$_HOST_ARCH" = "x86_64" ]; then
     run_priv dpkg --add-architecture i386 || true

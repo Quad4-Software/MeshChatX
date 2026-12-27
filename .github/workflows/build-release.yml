@@ -53,6 +53,7 @@ env:
         archive.ubuntu.com:80
         *.ec2.archive.ubuntu.com:80
         *.ec2.archive.ubuntu.com:443
+        security.ubuntu.com:80
         ports.ubuntu.com:80
         *.ubuntu.com:443
         packages.microsoft.com:443
@@ -237,7 +238,9 @@ jobs:
 
             - name: Apt update (for Trivy .deb)
               if: matrix.setup_trivy
-              run: sh scripts/ci/exec-priv.sh apt-get update -qq
+              run: |
+                  bash scripts/ci/github-apt-prepare.sh
+                  sh scripts/ci/exec-priv.sh apt-get update -qq
 
             - name: Setup Trivy
               if: matrix.setup_trivy
@@ -344,6 +347,7 @@ jobs:
             - name: Install flatpak toolchain
               run: |
                   set -euo pipefail
+                  bash scripts/ci/github-apt-prepare.sh
                   for attempt in 1 2 3; do
                       if sudo apt-get -o Acquire::Retries=3 update -y \
                           && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
@@ -503,6 +507,7 @@ jobs:
               if: steps.creds.outputs.run_flatpak_pages == 'true'
               run: |
                   set -euo pipefail
+                  bash scripts/ci/github-apt-prepare.sh
                   sudo apt-get update -y
                   sudo apt-get install -y --no-install-recommends \
                       flatpak \
