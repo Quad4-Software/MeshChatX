@@ -55,6 +55,8 @@ import AddAudioButton from "./composer/AddAudioButton.vue";
 import { nextTick } from "vue";
 import ToastUtils from "../../js/ToastUtils";
 import { apiPath, EMITTER_EVENTS, STORAGE_KEYS, WS_EVENTS } from "../../js/constants";
+import { useConversationScrollResync } from "./useConversationScrollResync.js";
+import { useConversationScrollCompose } from "./useConversationScrollCompose.js";
 import { findMapUriInContent, mapLinkKindFromMessage, parseMeshchatMapUri } from "../../js/mapLinkUtils.js";
 
 export function useConversationScroll(options = {}) {
@@ -1043,107 +1045,10 @@ export function useConversationScroll(options = {}) {
         }, 30000);
     }
 
-    async function onAnnounceEvent(json) {
-        // update stamp info and signal metrics if an announce is received from the selected peer
-        if (json.announce.destination_hash === props.selectedPeer?.destination_hash) {
-            await refreshPeerPath({ warm: true });
-            await getPeerLxmfStampInfo();
-            await getPeerSignalMetrics();
-        }
-    }
-
-    async function onWebsocketReconnected() {
-        if (!props.selectedPeer?.destination_hash) {
-            return;
-        }
-        await softResyncOpenConversation();
-        await refreshPeerPath({ warm: false });
-        await getPeerSignalMetrics();
-        await getPeerLxmfStampInfo();
-    }
-
-    async function softResyncOpenConversation() {
-        const peerHash = props.selectedPeer?.destination_hash;
-        if (!peerHash) {
-            return;
-        }
-        try {
-            const seq = lxmfMessagesResyncSequence
-                ? ++lxmfMessagesResyncSequence.value
-                : ++lxmfMessagesRequestSequence.value;
-            const pageSize = CONVERSATION_MESSAGES_PAGE_SIZE;
-            const tip = selectedPeerChatItems.value.reduce((latest, item) => {
-                const id = item.lxmf_message?.id;
-                return Number.isSafeInteger(id) && id > latest ? id : latest;
-            }, 0);
-            const rawList = [];
-            let afterId;
-            let firstPage;
-            while (true) {
-                const params = { count: pageSize, order: "desc" };
-                if (afterId != null) params.after_id = afterId;
-                const { data } = await lxmfMessagesApi.getConversation(peerHash, { params });
-                if (
-                    (lxmfMessagesResyncSequence
-                        ? seq !== lxmfMessagesResyncSequence.value
-                        : seq !== lxmfMessagesRequestSequence.value) ||
-                    !_hexEqual(props.selectedPeer?.destination_hash, peerHash)
-                ) {
-                    return;
-                }
-                const rows = data?.lxmf_messages;
-                if (!Array.isArray(rows)) return;
-                firstPage ??= data;
-                rawList.push(...rows);
-                if (rows.length < pageSize) break;
-                if (!tip || rawList.length >= MAX_CHAT_ITEMS) {
-                    hasMorePrevious.value = true;
-                    break;
-                }
-                const cursor = rows.at(-1)?.id;
-                if (!Number.isSafeInteger(cursor) || cursor >= afterId) return;
-                if (cursor <= tip) break;
-                afterId = cursor;
-            }
-            stashConversationFirstPage(peerHash, firstPage);
-            const lxmfMessages = mergeLxmfReactionRowsIntoMessages(
-                rawList,
-                chatItems.value.map((c) => c?.lxmf_message)
-            );
-            const myHash = (props.myLxmfAddressHash || "").toLowerCase();
-            let added = false;
-            // API returns newest-first. Apply oldest-first so append order stays chronological.
-            for (let i = lxmfMessages.length - 1; i >= 0; i--) {
-                const lxmfMessage = lxmfMessages[i];
-                if (!lxmfMessage?.hash) {
-                    continue;
-                }
-                if (lxmfMessage.is_reaction && lxmfMessage.reaction_to) {
-                    applyIncomingReaction(lxmfMessage);
-                    continue;
-                }
-                if (isLxmfMessageInUi(lxmfMessage.hash)) {
-                    onLxmfMessageUpdated(lxmfMessage);
-                    continue;
-                }
-                if (tip && lxmfMessage.id <= tip) continue;
-                const src = (lxmfMessage.source_hash || "").toLowerCase();
-                const isOutbound = myHash !== "" && myHash === src;
-                if (isOutbound) {
-                    onLxmfMessageCreated(lxmfMessage);
-                } else {
-                    onLxmfMessageReceived(lxmfMessage);
-                }
-                added = true;
-            }
-            reconcileOutboundPendingPlaceholders();
-            if (added && autoScrollOnNewMessage.value) {
-                scrollMessagesToBottom();
-            }
-        } catch {
-            // REST resync is best-effort. Next delivery/WS event will catch up.
-        }
-    }
+    const scrollResync = useConversationScrollResync({
+        ...options,
+    });
+    const { onAnnounceEvent, onWebsocketReconnected, softResyncOpenConversation } = scrollResync;
 
     function scheduleDeliveryPathAndMetricsRefresh({ metrics = true } = {}) {
         const peerHash = props.selectedPeer?.destination_hash;
@@ -1217,87 +1122,18 @@ export function useConversationScroll(options = {}) {
         }
     }
 
-    function openLXMFAddress() {
-        GlobalEmitter.emit(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE);
-    }
-
-    function onComposeNewMessageEvent(destinationHash) {
-        if (!props.selectedPeer && !destinationHash) {
-            nextTick(() => {
-                const composeInput = document.getElementById("compose-input");
-                if (composeInput) {
-                    composeInput.focus();
-                }
-            });
-        }
-    }
-
-    async function onComposeSubmit() {
-        if (!composeAddress.value || composeAddress.value.trim() === "") {
-            return;
-        }
-        let destinationHash = composeAddress.value.trim();
-        composeAddress.value = "";
-        await handleComposeAddress(destinationHash);
-    }
-
-    function onComposeEnterPressed() {
-        if (
-            selectedComposeSuggestionIndex.value >= 0 &&
-            selectedComposeSuggestionIndex.value < composeSuggestions.value.length
-        ) {
-            const suggestion = composeSuggestions.value[selectedComposeSuggestionIndex.value];
-            selectComposeSuggestion(suggestion);
-        } else {
-            onComposeSubmit();
-        }
-    }
-
-    function handleComposeInputUp() {
-        if (composeSuggestions.value.length > 0) {
-            if (selectedComposeSuggestionIndex.value > 0) {
-                selectedComposeSuggestionIndex.value--;
-            } else {
-                selectedComposeSuggestionIndex.value = composeSuggestions.value.length - 1;
-            }
-        }
-    }
-
-    function handleComposeInputDown() {
-        if (composeSuggestions.value.length > 0) {
-            if (selectedComposeSuggestionIndex.value < composeSuggestions.value.length - 1) {
-                selectedComposeSuggestionIndex.value++;
-            } else {
-                selectedComposeSuggestionIndex.value = 0;
-            }
-        }
-    }
-
-    function selectComposeSuggestion(suggestion) {
-        composeAddress.value = suggestion.hash;
-        isComposeInputFocused.value = false;
-        selectedComposeSuggestionIndex.value = -1;
-        onComposeSubmit();
-    }
-
-    function onComposeInputBlur() {
-        // Delay blur to allow mousedown on suggestions
-        clearTimeout(conversationLive._composeBlurTimeout);
-        conversationLive._composeBlurTimeout = setTimeout(() => {
-            conversationLive._composeBlurTimeout = null;
-            isComposeInputFocused.value = false;
-            selectedComposeSuggestionIndex.value = -1;
-        }, 200);
-    }
-
-    async function handleComposeAddress(destinationHash) {
-        destinationHash = Utils.normalizeMeshchatHashHex(destinationHash);
-        if (destinationHash.length !== 32) {
-            DialogUtils.alert(t("common.invalid_address"));
-            return;
-        }
-        GlobalEmitter.emit(EMITTER_EVENTS.COMPOSE_NEW_MESSAGE, destinationHash);
-    }
+    const scrollCompose = useConversationScrollCompose(options);
+    const {
+        openLXMFAddress,
+        onComposeNewMessageEvent,
+        onComposeSubmit,
+        onComposeEnterPressed,
+        handleComposeInputUp,
+        handleComposeInputDown,
+        selectComposeSuggestion,
+        onComposeInputBlur,
+        handleComposeAddress,
+    } = scrollCompose;
 
     return {
         adjustTextareaHeight,

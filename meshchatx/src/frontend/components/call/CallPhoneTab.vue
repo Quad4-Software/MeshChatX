@@ -200,9 +200,9 @@
                                 </div>
 
                                 <CallWebAudioDevices
-                                    :show-web-audio-device-selector="showWebAudioDeviceSelector"
                                     v-model:selected-audio-input-id="selectedAudioInputId"
                                     v-model:selected-audio-output-id="selectedAudioOutputId"
+                                    :show-web-audio-device-selector="showWebAudioDeviceSelector"
                                     :audio-input-devices="audioInputDevices"
                                     :audio-output-devices="audioOutputDevices"
                                     :restart-web-audio="restartWebAudio"

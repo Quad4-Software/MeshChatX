@@ -446,7 +446,10 @@ describe("behavior contracts: phased startup and early UI mount", () => {
         const docs = readSource("meshchatx/src/backend/docs_manager.py");
         expect(docs).toContain("ensure_meshchatx_docs_populated");
         expect(docs).toContain("populate: bool = True");
-        const database = readSource("meshchatx/src/backend/database/__init__.py");
+        const database = readSources([
+            "meshchatx/src/backend/database/__init__.py",
+            "meshchatx/src/backend/database/health.py",
+        ]);
         expect(database).toContain("quick: bool = False");
         expect(database).toContain("quick_check");
     });
@@ -499,7 +502,11 @@ describe("behavior contracts: network visualiser performance", () => {
         expect(prefs).toContain('"webgl"');
         expect(prefs).toContain('"vis"');
         expect(prefs).toContain('"planet"');
-        const planet = readSource("meshchatx/src/frontend/js/networkVisualiserPlanet.js");
+        const planet = readSources([
+            "meshchatx/src/frontend/js/networkVisualiserPlanet.js",
+            "meshchatx/src/frontend/js/networkVisualiserPlanetLayout.js",
+            "meshchatx/src/frontend/js/networkVisualiserPlanetScene.js",
+        ]);
         expect(planet).toContain("projectPlanetScene");
         expect(planet).toContain("layoutToSphere");
         expect(engine).toContain("setViewMode");
@@ -539,7 +546,10 @@ describe("behavior contracts: locale, theme, and call audio", () => {
     });
 
     it("Docs manual language picker is isolated from UI config.language", () => {
-        const docs = readSource("meshchatx/src/frontend/components/docs/DocsPage.vue");
+        const docs = readSources([
+            "meshchatx/src/frontend/components/docs/DocsPage.vue",
+            "meshchatx/src/frontend/components/docs/useDocsPage.js",
+        ]);
         expect(docs).toContain("reticulumDocsLang");
         expect(docs).not.toMatch(/setLanguage[\s\S]{0,400}api\.patch/);
     });

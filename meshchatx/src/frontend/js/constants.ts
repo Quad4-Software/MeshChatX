@@ -10,6 +10,13 @@
 
 export const API_V1_PREFIX = "/api/v1";
 
+/** Announce cadence bounds aligned with meshchatx/src/backend/constants.py */
+export const MIN_ANNOUNCE_INTERVAL_SECONDS = 900;
+export const DEFAULT_ANNOUNCE_INTERVAL_SECONDS = 21600;
+export const MAX_ANNOUNCE_INTERVAL_SECONDS = 86400;
+export const ANNOUNCE_INTERVAL_MIN_MINUTES = MIN_ANNOUNCE_INTERVAL_SECONDS / 60;
+export const ANNOUNCE_INTERVAL_MAX_MINUTES = MAX_ANNOUNCE_INTERVAL_SECONDS / 60;
+
 /** Build an API path from the part after the version prefix. */
 export function apiPath(path) {
     return `${API_V1_PREFIX}${path}`;

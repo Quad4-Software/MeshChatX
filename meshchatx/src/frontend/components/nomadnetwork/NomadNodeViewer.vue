@@ -99,6 +99,7 @@
         </div>
 
         <NomadBrowserNav
+            v-model:node-page-path-url-input="nodePagePathUrlInput"
             :selected-node="selectedNode"
             :default-node-page-path="defaultNodePagePath"
             :reload-node-page="reloadNodePage"
@@ -106,7 +107,6 @@
             :toggle-node-page-source="toggleNodePageSource"
             :node-page-path-history="nodePagePathHistory"
             :load-previous-node-page="loadPreviousNodePage"
-            v-model:node-page-path-url-input="nodePagePathUrlInput"
             :on-node-page-url-click="onNodePageUrlClick"
             :nomad-display-mode="nomadDisplayMode"
             :toggle-nomad-display-mode="toggleNomadDisplayMode"

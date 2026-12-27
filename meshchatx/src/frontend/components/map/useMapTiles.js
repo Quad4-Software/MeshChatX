@@ -162,6 +162,9 @@ import { isLocalMapServiceUrl } from "../../js/mapLocalUrl.js";
 import * as lxmfApi from "../../js/api/lxmf.js";
 import { useMapPing } from "../../js/map/useMapPing.js";
 import { useMapTilesBasemap } from "./useMapTilesBasemap.js";
+import { useMapTilesBasemapUrl } from "./useMapTilesBasemapUrl.js";
+import { useMapTilesMbtiles } from "./useMapTilesMbtiles.js";
+import { useMapTilesRouteView } from "./useMapTilesRouteView.js";
 
 const DEFAULT_OSM_RASTER = DEFAULT_TILE_SERVER_URL;
 const OFFLINE_MB_TILES_URL = apiPath("/map/tiles/{z}/{x}/{y}.png");
@@ -529,85 +532,6 @@ export function useMapTiles(options = {}) {
         geoWasmEpoch.value += 1;
         logGeoFallbackInfoOnce();
         return ready;
-    }
-
-    async function loadMBTilesList() {
-        try {
-            const [mbtilesRes, pmtilesRes] = await Promise.all([
-                window.api.get(apiPath("/map/mbtiles")),
-                window.api.get(apiPath("/map/pmtiles")).catch(() => ({ data: [] })),
-            ]);
-            mbtilesList.value = [
-                ...(Array.isArray(pmtilesRes.data) ? pmtilesRes.data : []),
-                ...(Array.isArray(mbtilesRes.data) ? mbtilesRes.data : []),
-            ];
-        } catch (e) {
-            console.error("Failed to load offline map list", e);
-        }
-    }
-
-    async function setActiveMBTiles(filename) {
-        try {
-            await window.api.post(apiPath("/map/mbtiles/active"), { filename });
-            await checkOfflineMap();
-            await loadMBTilesList();
-            ToastUtils.success(t("map.source_updated"));
-        } catch {
-            ToastUtils.error(t("map.failed_set_active"));
-        }
-    }
-
-    function triggerMbtilesUpload() {
-        const input = fileInput.value;
-        if (input && typeof input.click === "function") {
-            input.click();
-        }
-    }
-
-    async function restoreStarterTiles() {
-        try {
-            await window.api.post(apiPath("/map/mbtiles/restore-starter"), {});
-            await checkOfflineMap();
-            await loadMBTilesList();
-            ToastUtils.success(t("map.starter_restored"));
-        } catch (e) {
-            console.error(e);
-            ToastUtils.error(t("map.failed_restore_starter"));
-        }
-    }
-
-    async function deleteMBTiles(filename) {
-        if (!(await DialogUtils.confirm(t("map.delete_file_confirm", { name: filename })))) return;
-        try {
-            const route = filename.toLowerCase().endsWith(".pmtiles")
-                ? `/map/pmtiles/${encodeURIComponent(filename)}`
-                : `/map/mbtiles/${encodeURIComponent(filename)}`;
-            await window.api.delete(apiPath(route));
-            await loadMBTilesList();
-            if (metadata.value && metadata.value.path && metadata.value.path.endsWith(filename)) {
-                await checkOfflineMap();
-            }
-            ToastUtils.success(t("map.file_deleted"));
-        } catch {
-            ToastUtils.error(t("map.failed_delete_file"));
-        }
-    }
-
-    async function saveMBTilesDir() {
-        try {
-            await window.api.patch(apiPath("/config"), {
-                map_mbtiles_dir: mbtilesDir.value,
-            });
-            ToastUtils.success(t("map.storage_saved"));
-            loadMBTilesList();
-        } catch {
-            ToastUtils.error(t("map.failed_save_storage"));
-        }
-    }
-
-    function onSaveMbtilesDirFromPanel(value) {
-        mbtilesDir.value = value;
-        saveMBTilesDir();
     }
 
     async function bootMap() {
@@ -1107,221 +1031,42 @@ export function useMapTiles(options = {}) {
         document.addEventListener("click", handleGlobalClick);
     }
 
-    function applyExportRegionPreset(preset) {
-        if (!preset || !preset.bbox) {
-            return;
-        }
-        selectedBbox.value = preset.bbox.slice();
-        exportMinZoom.value = preset.minZoom;
-        exportMaxZoom.value = preset.maxZoom;
-    }
+    const mapTilesMbtiles = useMapTilesMbtiles(options);
+    const {
+        loadMBTilesList,
+        setActiveMBTiles,
+        triggerMbtilesUpload,
+        restoreStarterTiles,
+        deleteMBTiles,
+        saveMBTilesDir,
+        onSaveMbtilesDirFromPanel,
+    } = mapTilesMbtiles;
 
-    function applyLayersFromRouteString(layersStr) {
-        if (!layersStr || typeof layersStr !== "string") {
-            return;
-        }
-        const parts = layersStr
-            .split(",")
-            .map((s) => s.trim().toLowerCase())
-            .filter(Boolean);
-        if (parts.includes("discovered")) {
-            mapDiscoveredNodes({ skipFit: true, silent: true });
-        }
-    }
+    const mapTilesRouteView = useMapTilesRouteView(options);
+    const {
+        applyExportRegionPreset,
+        applyLayersFromRouteString,
+        applyMapViewFromRoute,
+        layersTagForShare,
+        openPingModalFromMapCenter,
+    } = mapTilesRouteView;
 
-    function applyMapViewFromRoute() {
-        if (!map.value || !markerSource.value) {
-            return;
-        }
-        const q = getRoute().query || {};
-        const latRaw = q.lat;
-        const lonRaw = q.lon;
-        if (latRaw == null || lonRaw == null || latRaw === "" || lonRaw === "") {
-            if (q.layers) {
-                applyLayersFromRouteString(String(q.layers));
-            }
-            return;
-        }
-        const lat = parseFloat(latRaw);
-        const lon = parseFloat(lonRaw);
-        const zRaw = q.zoom != null && q.zoom !== "" ? q.zoom : q.z;
-        let zoom = parseFloat(zRaw != null && zRaw !== "" ? zRaw : "15");
-        if (!Number.isFinite(zoom)) {
-            zoom = 15;
-        }
-        zoom = Math.max(0, Math.min(22, zoom));
-        const label = (q.label != null && String(q.label)) || "Target";
-
-        if (!isValidLatLon(lat, lon)) {
-            return;
-        }
-
-        if (queryMarker.value) {
-            markerSource.value.removeFeature(queryMarker.value);
-            queryMarker.value = null;
-        }
-
-        map.value.getView().setCenter(fromLonLat([lon, lat]));
-        map.value.getView().setZoom(zoom);
-
-        const feature = new Feature({
-            geometry: new Point(fromLonLat([lon, lat])),
-            originalCoord: fromLonLat([lon, lat]),
-        });
-        feature.setStyle(
-            createMarkerStyle({
-                iconColor: DEFAULT_PEER_GLYPH,
-                bgColor: "#2563eb",
-                label: String(label),
-                isStale: false,
-                iconPath: null,
-                showLabel: true,
-            })
-        );
-        queryMarker.value = feature;
-        markerSource.value.addFeature(feature);
-
-        if (q.layers) {
-            applyLayersFromRouteString(String(q.layers));
-        }
-    }
-
-    function layersTagForShare() {
-        return discoveredVisible.value ? "discovered" : "";
-    }
-
-    function openPingModalFromMapCenter() {
-        if (!map.value) {
-            return;
-        }
-        const view = map.value.getView();
-        const c = toLonLat(view.getCenter());
-        openPingModalAt(c[1], c[0], view.getZoom());
-    }
-
-    function isLocalUrl(url) {
-        return isLocalMapServiceUrl(url, typeof window !== "undefined" ? window.location.origin : "");
-    }
-
-    function isDefaultOnlineUrl(url) {
-        if (!url) return false;
-        const onlinePatterns = [
-            "openstreetmap.org",
-            "openfreemap.org",
-            "cartocdn.com",
-            "s3.quad4.io",
-            "geocoder.quad4.io",
-            "thunderforest.com",
-            "stamen.com",
-            "google.com",
-            "mapbox.com",
-            "arcgisonline.com",
-            "wmflabs.org",
-            "maptiler.com",
-        ];
-        const lowerUrl = url.toLowerCase();
-        return onlinePatterns.some((pattern) => lowerUrl.includes(pattern));
-    }
-
-    async function checkApiConnection(url) {
-        if (!url || isLocalUrl(url)) {
-            return true;
-        }
-        let timeoutId = null;
-        try {
-            let testUrl = url.endsWith("/") ? url.slice(0, -1) : url;
-            if (!testUrl.includes("://")) {
-                testUrl = `https://${testUrl.replace(/^\/+/, "")}`;
-            }
-            testUrl = testUrl
-                .replaceAll("{z}", "0")
-                .replaceAll("{x}", "0")
-                .replaceAll("{-y}", "0")
-                .replaceAll("{y}", "0")
-                .replaceAll("{s}", "a")
-                .replaceAll("{a-c}", "a")
-                .replaceAll("{r}", "");
-            const controller = new AbortController();
-            timeoutId = setTimeout(() => controller.abort(), 8000);
-            const response = await fetch(testUrl, {
-                method: "HEAD",
-                signal: controller.signal,
-                headers: {
-                    "User-Agent": "ReticulumMeshChatX/1.0",
-                },
-            });
-            return response.ok || response.status === 405 || response.status === 404;
-        } catch {
-            return false;
-        } finally {
-            if (timeoutId != null) {
-                clearTimeout(timeoutId);
-            }
-        }
-    }
-
-    function isOpenFreeMapStyleUrl(url) {
-        return typeof url === "string" && url.includes("tiles.openfreemap.org/styles/");
-    }
-
-    function isKnownDefaultBasemapUrl(url) {
-        const normalized = (url || "").trim();
-        return KNOWN_DEFAULT_BASEMAP_URLS.has(normalized);
-    }
-
-    function resolveRasterTileUrl(url) {
-        let normalized = (url || DEFAULT_OSM_RASTER).trim();
-        if (isOpenFreeMapStyleUrl(normalized)) {
-            return DEFAULT_OSM_RASTER;
-        }
-        // The PMTiles archive is a vector source, not a raster template.
-        // When it is selected but unavailable, raster paths fall back to
-        // the stock OSM tiles instead of 404ing every request.
-        if (normalized === PLANET_PM_TILES_URL) {
-            return DEFAULT_OSM_RASTER;
-        }
-        // Scheme-less hosts or //host paths resolve relative to the app
-        // origin and always fail.
-        if (normalized && !normalized.includes("://")) {
-            normalized = `https://${normalized.replace(/^\/+/, "")}`;
-        }
-        // OpenLayers expands {z}/{x}/{y}/{-y}/{a-c} only. Leaflet style
-        // {s} and {r} placeholders would stay literal in the request URL.
-        normalized = normalized.replaceAll("{s}", "{a-c}").replaceAll("{r}", "");
-        return normalized;
-    }
-
-    function getOnboardingAnchorEl() {
-        return mapToolsButton.value || null;
-    }
-
-    function usesOfflinePmtiles() {
-        const path = metadata.value && metadata.value.path ? String(metadata.value.path) : "";
-        return Boolean(offlineEnabled.value && path.toLowerCase().endsWith(".pmtiles"));
-    }
-
-    function usesOfflineMbtilesRaster() {
-        if (!offlineEnabled.value) return false;
-        const customTileUrl = tileServerUrl.value || PLANET_PM_TILES_URL;
-        const isCustomLocal = isLocalUrl(customTileUrl);
-        if (isCustomLocal) return false;
-        const isDefaultOnline = isDefaultOnlineUrl(customTileUrl);
-        if (isDefaultOnline) return true;
-        if (!isKnownDefaultBasemapUrl(customTileUrl)) return false;
-        return true;
-    }
-
-    function offlineMbtilesZoomRange() {
-        if (!metadata.value || !offlineEnabled.value) {
-            return { minZoom: 0, maxZoom: 22 };
-        }
-        const min = parseInt(metadata.value.minzoom, 10);
-        const max = parseInt(metadata.value.maxzoom, 10);
-        return {
-            minZoom: Number.isFinite(min) ? min : 0,
-            maxZoom: Number.isFinite(max) ? max : 22,
-        };
-    }
+    const basemapUrlApi = useMapTilesBasemapUrl({
+        ...options,
+        KNOWN_DEFAULT_BASEMAP_URLS,
+    });
+    const {
+        isLocalUrl,
+        isDefaultOnlineUrl,
+        checkApiConnection,
+        isOpenFreeMapStyleUrl,
+        isKnownDefaultBasemapUrl,
+        resolveRasterTileUrl,
+        getOnboardingAnchorEl,
+        usesOfflinePmtiles,
+        usesOfflineMbtilesRaster,
+        offlineMbtilesZoomRange,
+    } = basemapUrlApi;
 
     function clearTelemetryReloadInterval() {
         if (reloadInterval) {

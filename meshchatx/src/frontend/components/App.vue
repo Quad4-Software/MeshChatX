@@ -249,6 +249,8 @@ import AppSidebarBackdrop from "./app/AppSidebarBackdrop.vue";
 import AppSidebarShell from "./app/AppSidebarShell.vue";
 import { formatSecondsAgo } from "./app/appFormat.js";
 import { useAppShellLifecycle } from "./app/useAppShellLifecycle.js";
+import { useAppShellTelephony } from "./app/useAppShellTelephony.js";
+import { useAppShellChrome } from "./app/useAppShellChrome.js";
 import { useAppIdentityPropagation } from "./app/useAppIdentityPropagation.js";
 import { useAppProtocolLinks } from "./app/useAppProtocolLinks.js";
 import FatalErrorPage from "./FatalErrorPage.vue";
@@ -443,122 +445,47 @@ const tutorialModal = ref(null);
 const androidStorageUpgradePrompt = ref(null);
 const postInstallPromptHost = ref(null);
 
-function isNavItemVisible(item) {
-    if (!item) {
-        return false;
-    }
-    if (item.visibleWhen === "rrcEnabled") {
-        return rrcEnabled.value;
-    }
-    return true;
-}
-
-function navBadgeCount(item) {
-    const source = item?.badge?.source;
-    if (source === "unreadConversationsCount") {
-        return unreadConversationsCount.value;
-    }
-    if (source === "relayChatUnreadCount") {
-        return relayChatUnreadCount.value;
-    }
-    if (source === "missedCallsCount") {
-        return missedCallsCount.value;
-    }
-    return 0;
-}
-
-function navBadgeText(item) {
-    const count = navBadgeCount(item);
-    const cap = item?.badge?.cap ?? 99;
-    return count > cap ? `${cap}+` : String(count);
-}
-
-function onNavItemClick(item) {
-    if (item.action === "syncMessages") {
-        syncPropagationNode();
-    } else if (item.action === "toggleTheme") {
-        toggleTheme();
-    } else if (item.route) {
-        router.push(item.route);
-    }
-}
-
-function enterSidebarNavEdit() {
-    if (isSidebarCollapsed.value || isSidebarNavEditing.value) {
-        return;
-    }
-    const view = applyNavLayout(rawVisibleNavItems.value, sidebarNavLayoutSaved.value, {
-        includeEmptyGroups: useGroupedAppSidebar.value,
-    });
-    sidebarNavLayoutDraft.value = captureNavLayout(view.primaryGroups, view.moreItems);
-    isSidebarNavEditing.value = true;
-    if (useGroupedAppSidebar.value) {
-        isShowingMoreNav.value = true;
-    }
-}
-
-function discardSidebarNavEdit() {
-    isSidebarNavEditing.value = false;
-    sidebarNavLayoutDraft.value = null;
-}
-
-function saveSidebarNavLayout() {
-    if (isSidebarCollapsed.value || !isSidebarNavEditing.value) {
-        return;
-    }
-    const layout = sidebarNavLayoutDraft.value;
-    if (!layout) {
-        discardSidebarNavEdit();
-        return;
-    }
-    saveAppSidebarNavLayout(layout);
-    sidebarNavLayoutSaved.value = cloneNavLayout(layout);
-    discardSidebarNavEdit();
-    ToastUtils.success(t("app.nav_layout_saved"));
-}
-
-function onSidebarNavReorder(op) {
-    if (!isSidebarNavEditing.value || isSidebarCollapsed.value || !op) {
-        return;
-    }
-    const preservePlacement = !useGroupedAppSidebar.value;
-    const items = rawVisibleNavItems.value;
-    let layout = sidebarNavLayoutDraft.value;
-    if (!layout) {
-        return;
-    }
-    if (op.kind === "item") {
-        layout = moveNavItem(layout, op.itemId, op.target, items, {
-            preservePlacement,
-        });
-    } else if (op.kind === "group") {
-        layout = moveNavGroup(layout, op.groupId, op.beforeGroupId);
-    } else if (op.kind === "item-offset") {
-        layout = moveNavItemByOffset(layout, op.itemId, op.delta, items, {
-            preservePlacement,
-        });
-    } else if (op.kind === "group-offset") {
-        layout = moveNavGroupByOffset(layout, op.groupId, op.delta);
-    }
-    sidebarNavLayoutDraft.value = layout;
-}
-
-function onMoreNavToggle() {
-    if (isSidebarCollapsed.value) {
-        router.push({
-            name: "about",
-        });
-        return;
-    }
-    isShowingMoreNav.value = !isShowingMoreNav.value;
-}
-
 function openCommandPalette() {
     const palette = commandPalette.value;
     if (palette && typeof palette.open === "function") {
         void palette.open();
     }
 }
+
+const {
+    updatePropagationNodeStatus,
+    updateRingtonePlayer,
+    playRingtone,
+    stopRingtone,
+    updateTelephoneStatus,
+    onOverlayHangup,
+    onToggleMic,
+    onToggleSpeaker,
+} = useAppShellTelephony({
+    activeCall,
+    shellRunning,
+    startShellPollIntervals: () => shellLifecycleDeferred.startShellPollIntervals?.(),
+    config,
+    toneGenerator,
+    voicemailStatus,
+    initiationStatus,
+    initiationTargetHash,
+    initiationTargetName,
+    wasDeclined,
+    isCallEnded,
+    lastCall,
+    endedTimeout,
+    isCallWindowOpen,
+    route,
+    ringtonePlayer,
+    ringtoneAutoplayBlocked,
+    isFetchingRingtone,
+    isMicMuting,
+    isSpeakerMuting,
+    propagationNodeStatus,
+    userInitiatedPropagationSync,
+    telephoneFlight,
+});
 
 function onRingtoneUnlockGesture() {
     NotificationSoundUtils.unlockAutoplay();
@@ -569,263 +496,6 @@ function onRingtoneUnlockGesture() {
     if (activeCall.value?.status === 4 && activeCall.value?.is_incoming) {
         playRingtone();
     }
-}
-
-async function updatePropagationNodeStatus() {
-    try {
-        const response = await window.api.get(apiPath("/lxmf/propagation-node/status"));
-        propagationNodeStatus.value = response.data.propagation_node_status;
-        const state = propagationNodeStatus.value?.state;
-        if (
-            userInitiatedPropagationSync.value &&
-            state &&
-            ![
-                "path_requested",
-                "link_establishing",
-                "link_established",
-                "request_sent",
-                "receiving",
-                "response_received",
-            ].includes(state)
-        ) {
-            userInitiatedPropagationSync.value = false;
-        }
-    } catch {
-        // do nothing on error
-    }
-}
-
-async function updateRingtonePlayer() {
-    // Stop current player if any
-    if (ringtonePlayer.value) {
-        ringtonePlayer.value.pause();
-        ringtonePlayer.value = null;
-    }
-    if (config.value?.custom_ringtone_enabled) {
-        try {
-            const response = await window.api.get(apiPath("/telephone/ringtones/status"));
-            const status = response.data;
-            if (status.has_custom_ringtone && status.id) {
-                ringtonePlayer.value = new Audio(apiPath(`/telephone/ringtones/${status.id}/audio`));
-                ringtonePlayer.value.loop = true;
-                if (status.volume !== undefined) {
-                    ringtonePlayer.value.volume = status.volume;
-                }
-            }
-        } catch (e) {
-            console.error("Failed to update ringtone player:", e);
-        }
-    }
-}
-
-function playRingtone() {
-    if (!ringtonePlayer.value || ringtoneAutoplayBlocked.value) {
-        return;
-    }
-    if (ringtonePlayer.value.paused) {
-        ringtonePlayer.value.play().catch((e) => {
-            if (e?.name === "NotAllowedError") {
-                // Browser autoplay policy blocked playback until user gesture.
-                // Stop retry spam. We retry once user interacts again.
-                ringtoneAutoplayBlocked.value = true;
-                return;
-            }
-            console.warn("Failed to play custom ringtone:", e);
-        });
-    }
-}
-
-function stopRingtone() {
-    if (ringtonePlayer.value) {
-        try {
-            ringtonePlayer.value.pause();
-            ringtonePlayer.value.currentTime = 0;
-        } catch {
-            // ignore errors during pause
-        }
-    }
-}
-
-async function updateTelephoneStatus(options = {}) {
-    if (!telephoneFlight._telephoneLatest) {
-        telephoneFlight._telephoneLatest = {
-            seq: 0,
-        };
-    }
-    const seq = beginLatest(telephoneFlight._telephoneLatest);
-    try {
-        // fetch status
-        const response = await window.api.get(apiPath("/telephone/status"));
-        if (!isLatest(telephoneFlight._telephoneLatest, seq)) {
-            return;
-        }
-        const oldCall = activeCall.value;
-        const newCall = response.data.active_call;
-
-        // update ui
-        activeCall.value = newCall;
-        const callPresenceChanged = (oldCall != null) !== (newCall != null);
-        if (callPresenceChanged && shellRunning.value) {
-            startShellPollIntervals();
-        }
-        if (activeCall.value) {
-            toneGenerator.value.stop();
-        }
-        voicemailStatus.value = response.data.voicemail;
-        initiationStatus.value = response.data.initiation_status;
-        initiationTargetHash.value = response.data.initiation_target_hash;
-        initiationTargetName.value = response.data.initiation_target_name;
-        useUnreadStore().missedCallsCount = response.data?.missed_calls_unread_count ?? 0;
-
-        // Update call ended state if needed
-        const justEnded = oldCall != null && activeCall.value == null;
-        const forceHistory = options.forceHistoryRefresh === true;
-        if (justEnded || forceHistory) {
-            if (justEnded) {
-                lastCall.value = oldCall;
-                if (config.value?.telephone_tone_generator_enabled) {
-                    toneGenerator.value.setVolume(config.value.telephone_tone_generator_volume);
-                    toneGenerator.value.playBusyTone();
-                }
-            }
-
-            // Trigger history refresh
-            GlobalEmitter.emit(EMITTER_EVENTS.TELEPHONE_HISTORY_UPDATED);
-            if (justEnded && !wasDeclined.value) {
-                isCallEnded.value = true;
-            }
-            if (justEnded) {
-                if (endedTimeout.value) clearTimeout(endedTimeout.value);
-                endedTimeout.value = setTimeout(() => {
-                    isCallEnded.value = false;
-                    wasDeclined.value = false;
-                    lastCall.value = null;
-                }, 5000);
-            }
-        }
-
-        // Handle outgoing ringback tone
-        if (initiationStatus.value === "Ringing...") {
-            if (config.value?.telephone_tone_generator_enabled) {
-                toneGenerator.value.setVolume(config.value.telephone_tone_generator_volume);
-                toneGenerator.value.playRingback();
-            }
-        } else if (!initiationStatus.value && !activeCall.value && !isCallEnded.value) {
-            // Only stop if we're not ringing, in a call, or just finished a call (busy tone playing)
-            toneGenerator.value.stop();
-        }
-
-        // Handle power management for calls
-        if (DesktopUtils.isDesktop()) {
-            if (activeCall.value) {
-                window.desktop.setPowerSaveBlocker(true);
-            } else if (!initiationStatus.value) {
-                window.desktop.setPowerSaveBlocker(false);
-            }
-        }
-
-        // Handle opening call in separate window if enabled
-        if (
-            (activeCall.value || initiationStatus.value) &&
-            config.value?.desktop_open_calls_in_separate_window &&
-            DesktopUtils.isDesktop()
-        ) {
-            if (!isCallWindowOpen.value && !route.meta.isPopout) {
-                isCallWindowOpen.value = true;
-                window.open("/call.html", "MeshChatXCallWindow", "width=600,height=800,noopener");
-            }
-        } else {
-            isCallWindowOpen.value = false;
-        }
-
-        // Handle ringtone (only for incoming ringing)
-        if (activeCall.value?.status === 4 && activeCall.value?.is_incoming) {
-            // Call is ringing
-            if (!ringtonePlayer.value && config.value?.custom_ringtone_enabled && !isFetchingRingtone.value) {
-                isFetchingRingtone.value = true;
-                try {
-                    const caller_hash = activeCall.value.remote_identity_hash;
-                    const ringResponse = await window.api.get(
-                        apiPath(`/telephone/ringtones/status?caller_hash=${caller_hash}`)
-                    );
-                    const status = ringResponse.data;
-                    if (status.has_custom_ringtone && status.id) {
-                        // Double check if we still need to play it (call might have ended during await)
-                        if (activeCall.value?.status === 4) {
-                            // Stop any existing player just in case
-                            stopRingtone();
-                            ringtonePlayer.value = new Audio(apiPath(`/telephone/ringtones/${status.id}/audio`));
-                            ringtonePlayer.value.loop = true;
-                            if (status.volume !== undefined) {
-                                ringtonePlayer.value.volume = status.volume;
-                            }
-                            playRingtone();
-                        }
-                    }
-                } finally {
-                    isFetchingRingtone.value = false;
-                }
-            } else if (ringtonePlayer.value && activeCall.value?.status === 4) {
-                playRingtone();
-            }
-        } else {
-            // Not ringing
-            if (ringtonePlayer.value) {
-                stopRingtone();
-                ringtonePlayer.value = null;
-            }
-        }
-
-        // Preserve local mute state if we're currently toggling
-        if (newCall && oldCall) {
-            newCall.is_mic_muted = oldCall.is_mic_muted;
-            newCall.is_speaker_muted = oldCall.is_speaker_muted;
-        }
-
-        // If call just ended, show ended state for a few seconds
-        if (justEnded) {
-            // Handled above
-        } else if (activeCall.value != null) {
-            // if a new call starts, clear ended state
-            isCallEnded.value = false;
-            wasDeclined.value = false;
-            lastCall.value = null;
-            if (endedTimeout.value) clearTimeout(endedTimeout.value);
-        } else if (!endedTimeout.value) {
-            // If no call and no ended state timeout active, ensure everything is reset
-            isCallEnded.value = false;
-            wasDeclined.value = false;
-            lastCall.value = null;
-        }
-    } catch {
-        // do nothing on error
-    }
-}
-
-function onOverlayHangup() {
-    if (activeCall.value && activeCall.value.is_incoming && activeCall.value.status === 4) {
-        wasDeclined.value = true;
-    }
-}
-
-function onToggleMic(isMuted) {
-    isMicMuting.value = true;
-    if (activeCall.value) {
-        activeCall.value.is_mic_muted = isMuted;
-    }
-    setTimeout(() => {
-        isMicMuting.value = false;
-    }, 2000);
-}
-
-function onToggleSpeaker(isMuted) {
-    isSpeakerMuting.value = true;
-    if (activeCall.value) {
-        activeCall.value.is_speaker_muted = isMuted;
-    }
-    setTimeout(() => {
-        isSpeakerMuting.value = false;
-    }, 2000);
 }
 
 function onAppNameClick() {
@@ -871,302 +541,91 @@ const {
     onReconnect: () => shellLifecycleDeferred.resyncShellAfterWebsocketReconnect?.(),
 });
 
-const showMainShell = computed(() => {
-    if (!useAuthStore().authSessionResolved) {
-        return false;
-    }
-    if (route?.name === "auth") {
-        return false;
-    }
-    if (!useAuthStore().authEnabled) {
-        return true;
-    }
-    return useAuthStore().authenticated;
-});
+const shellChromeDeferred = {
+    syncPropagationNode: null,
+    toggleTheme: null,
+};
 
-const fatalError = computed(() => {
-    return fatalErrorState.active;
-});
-
-const currentPopoutType = computed(() => {
-    if (route?.meta?.popoutType) {
-        return route.meta.popoutType;
-    }
-    return route?.query?.popout ?? getHashPopoutValue();
-});
-
-const isPopoutMode = computed(() => {
-    return currentPopoutType.value != null;
-});
-
-const sidebarDisplayVersion = computed(() => {
-    const info = appInfo.value || {};
-    if (info.display_version) {
-        return info.display_version;
-    }
-    const base = info.version || "";
-    if (info.is_dev_build && base && !String(base).endsWith("-dev")) {
-        return `${base}-dev`;
-    }
-    return base;
-});
-
-const sidebarVersionLabel = computed(() => {
-    const version = sidebarDisplayVersion.value;
-    if (!version) {
-        return "";
-    }
-    const label = t("about.version", {
-        version,
-    });
-    const short =
-        appInfo.value?.git_commit_short ||
-        (appInfo.value?.git_commit ? String(appInfo.value.git_commit).slice(0, 7) : "");
-    if (appInfo.value?.is_dev_build && short) {
-        return `${label} ${short}`;
-    }
-    return label;
-});
-
-const sidebarChannel = computed(() => {
-    return normalizeReleaseChannel(appInfo.value?.build_channel);
-});
-
-const sidebarChannelLabel = computed(() => {
-    if (!appInfo.value?.version) {
-        return "";
-    }
-    return t(channelLabelKey(sidebarChannel.value));
-});
-
-const sidebarChannelBadgeClass = computed(() => {
-    return channelBadgeClass(sidebarChannel.value);
-});
-
-const sidebarVersionTitle = computed(() => {
-    const base = sidebarVersionLabel.value;
-    const channel = sidebarChannelLabel.value;
-    if (base && channel) {
-        return `${base} (${channel})`;
-    }
-    return base;
-});
-
-const unreadConversationsCount = computed(() => {
-    return useUnreadStore().unreadConversationsCount;
-});
-
-const relayChatUnreadCount = computed(() => {
-    return useUnreadStore().relayChatUnreadCount;
-});
-
-const missedCallsCount = computed(() => {
-    return useUnreadStore().missedCallsCount;
-});
-
-const rrcEnabled = computed(() => {
-    return useConfigStore().config?.rrc_enabled !== false;
-});
-
-const rawVisibleNavItems = computed(() => {
-    return listNavItems().filter((item) => !item.action && isNavItemVisible(item));
-});
-
-const rawTopNavItems = computed(() => {
-    return listNavItems().filter((item) => isNavItemVisible(item));
-});
-
-const topNavItems = computed(() => {
-    void topNavLayoutState.itemIds;
-    return orderedTopNavItems(rawTopNavItems.value, topNavLayoutState.itemIds);
-});
-
-const activeNavLayout = computed(() => {
-    if (isSidebarNavEditing.value && sidebarNavLayoutDraft.value) {
-        return sidebarNavLayoutDraft.value;
-    }
-    return sidebarNavLayoutSaved.value;
-});
-
-const navLayoutView = computed(() => {
-    return applyNavLayout(rawVisibleNavItems.value, activeNavLayout.value, {
-        includeEmptyGroups: isSidebarNavEditing.value && useGroupedAppSidebar.value,
-    });
-});
-
-const visibleNavItems = computed(() => {
-    if (!useGroupedAppSidebar.value) {
-        return orderItemsByLayout(rawVisibleNavItems.value, activeNavLayout.value);
-    }
-    const view = navLayoutView.value;
-    return [...view.primaryGroups.flatMap((group) => group.items), ...view.moreItems];
-});
-
-const moreNavItems = computed(() => {
-    return navLayoutView.value.moreItems;
-});
-
-const primaryNavGroups = computed(() => {
-    return navLayoutView.value.primaryGroups;
-});
-
-const useGroupedAppSidebar = computed(() => {
-    const layout = config.value?.app_sidebar_layout;
-    return layout !== "classic";
-});
-
-const commandPaletteTitle = computed(() => {
-    return t("command_palette.open_hint");
-});
-
-const lastAnnouncedSidebarLabel = computed(() => {
-    if (!config.value?.last_announced_at) {
-        return "";
-    }
-    void lastAnnouncedTick.value;
-    return formatSecondsAgo(config.value.last_announced_at);
-});
-
-const propagationSyncOverlayIcon = computed(() => {
-    if (isSyncingPropagationNode.value) {
-        return "sync";
-    }
-    if (propagationSyncResult.value === "success") {
-        return "check-circle";
-    }
-    if (propagationSyncResult.value === "error") {
-        return "alert-circle";
-    }
-    return "sync";
-});
-
-const isSyncingPropagationNode = computed(() => {
-    // Only treat sync as "running" in the chrome when the user started it.
-    // Background auto-sync must not keep the header spinner forever.
-    if (!userInitiatedPropagationSync.value) {
-        return false;
-    }
-    return [
-        "path_requested",
-        "link_establishing",
-        "link_established",
-        "request_sent",
-        "receiving",
-        "response_received",
-    ].includes(propagationNodeStatus.value?.state);
-});
-
-const inboundDeliveryCount = computed(() => {
-    const count = propagationNodeStatus.value?.inbound_delivery_count;
-    return Number.isFinite(Number(count)) ? Math.max(0, Number(count)) : 0;
-});
-
-const activeCallTab = computed(() => {
-    return useConfigStore().activeCallTab;
-});
-
-const showWsDisconnectedBanner = computed(() => {
-    return shellRunning.value && wsDisconnected.value && route?.name !== "auth";
-});
-
-const backendOfflineBannerLabel = computed(() => {
-    const duration = wsDisconnectedDurationText.value;
-    const durationSuffix = duration ? ` · ${duration}` : "";
-    if (backendProcessExited.value) {
-        const code = backendExitCode.value != null && backendExitCode.value !== "" ? ` (${backendExitCode.value})` : "";
-        return `${t("app.backend_process_stopped")}${code}${durationSuffix}`;
-    }
-    return `${t("app.backend_disconnected")}${durationSuffix}`;
-});
-
-const showBackendRecoveryActions = computed(() => {
-    return (
-        showWsDisconnectedBanner.value &&
-        backendProcessExited.value &&
-        DesktopUtils.isDesktop() &&
-        typeof window.desktop?.restartBackend === "function"
-    );
-});
-
-const showNetworkDegradedBanner = computed(() => {
-    return Boolean(useNetworkStore().networkDegraded) && route?.name !== "auth";
-});
-
-const showNetworkStartingBanner = computed(() => {
-    return (
-        Boolean(useNetworkStore().networkStarting) &&
-        !useNetworkStore().networkDegraded &&
-        !useNetworkStore().networkReady &&
-        route?.name !== "auth"
-    );
-});
-
-const showLanBindNoAuthBanner = computed(() => {
-    return shouldShowLanBindNoAuthBanner({
-        dismissed: lanBindNoAuthBannerDismissed.value,
-        isDesktop: DesktopUtils.isDesktop(),
-        isAndroid: isMeshChatXAndroid(),
-        authEnabled: useAuthStore().authEnabled,
-        isLoopbackBind: useAuthStore().isLoopbackBind,
-        routeName: route?.name,
-    });
-});
-
-const showInsecureRemoteAccessBanner = computed(() => {
-    return shouldShowInsecureRemoteAccessBanner({
-        dismissed: insecureRemoteAccessBannerDismissed.value,
-        appInfo: appInfo.value,
-        routeName: route?.name,
-    });
-});
-
-const networkDegradedBannerLabel = computed(() => {
-    const detail = useNetworkStore().networkDegradedError;
-    if (detail && String(detail).trim()) {
-        return String(detail).trim();
-    }
-    return t("app.network_degraded");
-});
-
-const showDatabaseRecoveryActions = computed(() => {
-    return isDatabaseRecoveryError(useNetworkStore().networkDegradedError);
-});
-
-const identitySidebarLabel = computed(() => {
-    const raw = displayName.value;
-    const name = raw != null && String(raw).trim() !== "" ? String(raw).trim() : "";
-    return name || t("app.my_identity");
-});
-
-const shellCanvasStyle = computed(() => {
-    if (!config.value) {
-        return {};
-    }
-    return {
-        backgroundColor: shellCanvasBackgroundStyle(config.value, effectiveThemeMode.value),
-    };
-});
-
-const effectiveThemeMode = computed(() => {
-    return resolveEffectiveTheme(config.value?.theme, systemPrefersDark.value);
-});
-
-const isDarkTheme = computed(() => {
-    return effectiveThemeMode.value === "dark";
-});
-
-const themeToggleIcon = computed(() => {
-    if (config.value?.theme === "system") {
-        return "theme-light-dark";
-    }
-    return isDarkTheme.value ? "brightness-6" : "brightness-4";
-});
-
-const themeToggleTitle = computed(() => {
-    if (config.value?.theme === "system") {
-        return t("app.system_theme");
-    }
-    return isDarkTheme.value ? t("app.light_theme") : t("app.dark_theme");
+const {
+    isNavItemVisible,
+    navBadgeCount,
+    navBadgeText,
+    onNavItemClick,
+    enterSidebarNavEdit,
+    discardSidebarNavEdit,
+    saveSidebarNavLayout,
+    onSidebarNavReorder,
+    onMoreNavToggle,
+    showMainShell,
+    fatalError,
+    currentPopoutType,
+    isPopoutMode,
+    sidebarDisplayVersion,
+    sidebarVersionLabel,
+    sidebarChannel,
+    sidebarChannelLabel,
+    sidebarChannelBadgeClass,
+    sidebarVersionTitle,
+    unreadConversationsCount,
+    relayChatUnreadCount,
+    missedCallsCount,
+    rrcEnabled,
+    rawVisibleNavItems,
+    rawTopNavItems,
+    topNavItems,
+    activeNavLayout,
+    navLayoutView,
+    visibleNavItems,
+    moreNavItems,
+    primaryNavGroups,
+    useGroupedAppSidebar,
+    commandPaletteTitle,
+    lastAnnouncedSidebarLabel,
+    propagationSyncOverlayIcon,
+    isSyncingPropagationNode,
+    inboundDeliveryCount,
+    activeCallTab,
+    showWsDisconnectedBanner,
+    backendOfflineBannerLabel,
+    showBackendRecoveryActions,
+    showNetworkDegradedBanner,
+    showNetworkStartingBanner,
+    showLanBindNoAuthBanner,
+    showInsecureRemoteAccessBanner,
+    networkDegradedBannerLabel,
+    showDatabaseRecoveryActions,
+    identitySidebarLabel,
+    shellCanvasStyle,
+    effectiveThemeMode,
+    isDarkTheme,
+    themeToggleIcon,
+    themeToggleTitle,
+} = useAppShellChrome({
+    route,
+    router,
+    t,
+    config,
+    appInfo,
+    displayName,
+    lastAnnouncedTick,
+    lanBindNoAuthBannerDismissed,
+    insecureRemoteAccessBannerDismissed,
+    userInitiatedPropagationSync,
+    propagationNodeStatus,
+    propagationSyncResult,
+    shellRunning,
+    wsDisconnected,
+    wsDisconnectedDurationText,
+    backendProcessExited,
+    backendExitCode,
+    isSidebarCollapsed,
+    isSidebarNavEditing,
+    sidebarNavLayoutSaved,
+    sidebarNavLayoutDraft,
+    isShowingMoreNav,
+    systemPrefersDark,
+    getSyncPropagationNode: () => shellChromeDeferred.syncPropagationNode,
+    getToggleTheme: () => shellChromeDeferred.toggleTheme,
 });
 
 const {
@@ -1216,6 +675,9 @@ const {
     maybeShowPostInstallPrompt: () => shellModalDeferred.maybeShowPostInstallPrompt?.(),
     updatePropagationNodeStatus,
 });
+
+shellChromeDeferred.syncPropagationNode = syncPropagationNode;
+shellChromeDeferred.toggleTheme = toggleTheme;
 
 const { handleProtocolLink, handleKeyboardShortcut } = useAppProtocolLinks({
     router,

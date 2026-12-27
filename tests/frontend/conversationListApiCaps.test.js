@@ -34,7 +34,10 @@ describe("conversation list API caps", () => {
     });
 
     it("MessagesPage skips poll when document is hidden and uses a longer interval", () => {
-        const src = readFileSync(resolve(ROOT, "meshchatx/src/frontend/components/messages/MessagesPage.vue"), "utf8");
+        const src = readFileSync(
+            resolve(ROOT, "meshchatx/src/frontend/components/messages/useMessagesPage.js"),
+            "utf8"
+        );
         expect(src).toMatch(/documentIsHidden\(\)/);
         expect(src).toMatch(/15000/);
         expect(src).not.toMatch(

@@ -23,9 +23,9 @@
             <FormLabel class="glass-label">Transport Type</FormLabel>
 
             <AddInterfaceTransportPicker
-                v-model:newInterfaceType="newInterfaceType"
-                :awareInterfaceSupported="awareInterfaceSupported"
-                :awareTileHint="awareTileHint"
+                v-model:new-interface-type="newInterfaceType"
+                :aware-interface-supported="awareInterfaceSupported"
+                :aware-tile-hint="awareTileHint"
             />
 
             <!-- Fallback/More select for less common types -->

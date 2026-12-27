@@ -62,6 +62,8 @@ import { messageKey, isBadKeyErrorText } from "./relayMessageText.js";
 import { _draftIdentityKey, isOwnRelayMessage, canDmMessageAuthor } from "./relayIdentity.js";
 import { encodeRoom, composerByteLength } from "./relayComposer.js";
 import { RELAY_NEAR_BOTTOM_PX } from "./relayScrollLimits.js";
+import { useRelayRoomChromeHighlight } from "./useRelayRoomChromeHighlight.js";
+import { useRelayRoomChromeMenus } from "./useRelayRoomChromeMenus.js";
 import { loadRelayLayout, saveRelayLayout } from "../../js/relayLayoutStore.js";
 import { applyRelayShareLink, buildRelayShareMessage, parseRelayUri } from "../../js/relayLinkUtils.js";
 import { shouldOpenCustomContextMenu } from "../../js/contextMenuUtils.js";
@@ -375,121 +377,28 @@ export function useRelayRoomChrome(options = {}) {
         (exposedSetupState?.persistRelayPrefs ?? persistRelayPrefs)();
         await (exposedSetupState?.softResyncOpenRoom ?? softResyncOpenRoom)();
     }
-    function openChatPrefs() {
-        highlightWordDraft.value = "";
-        showChatPrefs.value = true;
-    }
-    function addHighlightWord() {
-        const word = normalizeHighlightWordInput(highlightWordDraft.value);
-        if (!word) {
-            return;
-        }
-        const exists = highlightWords.value.some((w) => w.toLowerCase() === word.toLowerCase());
-        if (!exists) {
-            highlightWords.value = [...highlightWords.value, word];
-            (exposedSetupState?.persistRelayPrefs ?? persistRelayPrefs)();
-            (exposedSetupState?.refreshHighlightFlags ?? refreshHighlightFlags)();
-        }
-        highlightWordDraft.value = "";
-    }
-    function removeHighlightWord(word) {
-        highlightWords.value = highlightWords.value.filter((w) => w !== word);
-        (exposedSetupState?.persistRelayPrefs ?? persistRelayPrefs)();
-        (exposedSetupState?.refreshHighlightFlags ?? refreshHighlightFlags)();
-    }
-    function matchesHighlightWords(text) {
-        return relayTextMatchesWords(text, highlightWords.value);
-    }
-    function applyLocalHighlightFlags(msgs) {
-        if (!highlightWords.value.length || !Array.isArray(msgs)) {
-            return;
-        }
-        for (const msg of msgs) {
-            if (!msg || (msg.kind !== "msg" && msg.kind !== "action") || msg.mention) {
-                continue;
-            }
-            if (
-                (exposedSetupState?.isOwnRelayMessage ?? isOwnRelayMessage)(msg) ||
-                (exposedSetupState?.isIgnoredMsg ?? isIgnoredMsg)(msg)
-            ) {
-                continue;
-            }
-            if ((exposedSetupState?.matchesHighlightWords ?? matchesHighlightWords)(msg.text)) {
-                msg.mention = true;
-                // Track locally set flags so removing a word can undo them
-                // without touching server-side mention flags.
-                msg.localMention = true;
-            }
-        }
-    }
-    function clearLocalHighlightFlags(msgs) {
-        if (!Array.isArray(msgs)) {
-            return;
-        }
-        for (const msg of msgs) {
-            if (msg?.localMention) {
-                msg.mention = false;
-                delete msg.localMention;
-            }
-        }
-    }
-    function refreshHighlightFlags() {
-        (exposedSetupState?.clearLocalHighlightFlags ?? clearLocalHighlightFlags)(messages.value);
-        (exposedSetupState?.applyLocalHighlightFlags ?? applyLocalHighlightFlags)(messages.value);
-    }
-    function shouldBumpRoomMention(msg) {
-        if (!msg || (msg.kind !== "msg" && msg.kind !== "action") || msg.mention) {
-            return false;
-        }
-        if (
-            (exposedSetupState?.isOwnRelayMessage ?? isOwnRelayMessage)(msg) ||
-            (exposedSetupState?.isIgnoredMsg ?? isIgnoredMsg)(msg)
-        ) {
-            return false;
-        }
-        return (exposedSetupState?.matchesHighlightWords ?? matchesHighlightWords)(msg.text);
-    }
-    function flagLocalRoomMention(hubHash, room) {
-        if (!hubHash || !room) {
-            return;
-        }
-        let rooms = localMentionRooms.value.get(hubHash);
-        if (!rooms) {
-            rooms = new Set();
-            localMentionRooms.value.set(hubHash, rooms);
-        }
-        rooms.add(room);
-        (exposedSetupState?.applyLocalMentionRooms ?? applyLocalMentionRooms)();
-    }
-    function applyLocalMentionRooms() {
-        // Custom highlight words are client-side, so the server never sets
-        // mention_rooms for them. Reapply our local flags after every hub
-        // refresh or the next fetchHubs response would silently drop them.
-        for (const [hubHash, rooms] of localMentionRooms.value) {
-            const hub = hubs.value.find((h) => h.hub_hash === hubHash);
-            if (!hub) {
-                continue;
-            }
-            if (!Array.isArray(hub.mention_rooms)) {
-                hub.mention_rooms = [];
-            }
-            for (const room of rooms) {
-                if (!hub.mention_rooms.includes(room)) {
-                    hub.mention_rooms = [...hub.mention_rooms, room];
-                }
-            }
-        }
-        (exposedSetupState?.updateUnreadBadge ?? updateUnreadBadge)();
-    }
-    function clearLocalRoomMentionFlag(hubHash, room) {
-        const rooms = localMentionRooms.value.get(hubHash);
-        if (rooms) {
-            rooms.delete(room);
-            if (rooms.size === 0) {
-                localMentionRooms.value.delete(hubHash);
-            }
-        }
-    }
+    const relayHighlight = useRelayRoomChromeHighlight({
+        ...options,
+        exposedSetupState,
+        persistRelayPrefs,
+        isOwnRelayMessage,
+        isIgnoredMsg,
+        displayName,
+        updateUnreadBadge,
+    });
+    const {
+        openChatPrefs,
+        addHighlightWord,
+        removeHighlightWord,
+        matchesHighlightWords,
+        applyLocalHighlightFlags,
+        clearLocalHighlightFlags,
+        refreshHighlightFlags,
+        shouldBumpRoomMention,
+        flagLocalRoomMention,
+        applyLocalMentionRooms,
+        clearLocalRoomMentionFlag,
+    } = relayHighlight;
     function onIdentitySwitched(json) {
         // Invalidate in-flight selectRoom/softResync work first so a stale
         // response cannot merge old-identity messages, POST a read receipt
@@ -1129,138 +1038,40 @@ export function useRelayRoomChrome(options = {}) {
         dragRoomHubHash.value = null;
         dragRoomIndex.value = null;
     }
-    function openSidebarContextMenu(event, { hub = null, room = null }) {
-        if (!shouldOpenCustomContextMenu(event)) {
-            return;
-        }
-        if (event && typeof event.preventDefault === "function") {
-            event.preventDefault();
-        }
-        sidebarMenu.value = {
-            show: true,
-            x: event.clientX,
-            y: event.clientY,
-            hub,
-            room,
-        };
-        (exposedSetupState?.closeMessageMenu ?? closeMessageMenu)();
-    }
     function closeSidebarMenu() {
         sidebarMenu.value.show = false;
-    }
-    function openMessageContextMenu(event, msg) {
-        if (!msg || msg.kind === "system" || msg.kind === "notice" || msg.kind === "error") {
-            return;
-        }
-        if (event && !shouldOpenCustomContextMenu(event)) {
-            return;
-        }
-        if (event && typeof event.preventDefault === "function") {
-            event.preventDefault();
-        }
-        messageMenu.value = {
-            show: true,
-            x: event.clientX,
-            y: event.clientY,
-            msg,
-        };
-        (exposedSetupState?.closeSidebarMenu ?? closeSidebarMenu)();
     }
     function closeMessageMenu() {
         messageMenu.value.show = false;
     }
-    function openAddHubFromMenu() {
-        (exposedSetupState?.closeSidebarMenu ?? closeSidebarMenu)();
-        (exposedSetupState?.openAddHub ?? openAddHub)();
-    }
-    function focusJoinRoomFromMenu() {
-        const hub = sidebarMenu.value.hub;
-        (exposedSetupState?.closeSidebarMenu ?? closeSidebarMenu)();
-        if (!hub) {
-            return;
-        }
-        (exposedSetupState?._setSelectedHub ?? _setSelectedHub)(hub.hub_hash);
-        expandedHubs.value[hub.hub_hash] = true;
-        nextTick(() => {
-            getCurrentInstance()?.proxy?.$el?.querySelector?.(`input[data-rrc-join-name="${hub.hub_hash}"]`)?.focus();
-        });
-    }
-    function connectHubFromMenu() {
-        const hub = sidebarMenu.value.hub;
-        (exposedSetupState?.closeSidebarMenu ?? closeSidebarMenu)();
-        if (hub) {
-            (exposedSetupState?.connectHub ?? connectHub)(hub);
-        }
-    }
-    function disconnectHubFromMenu() {
-        const hub = sidebarMenu.value.hub;
-        (exposedSetupState?.closeSidebarMenu ?? closeSidebarMenu)();
-        if (hub) {
-            (exposedSetupState?.disconnectHub ?? disconnectHub)(hub);
-        }
-    }
-    function openSettingsFromMenu() {
-        const hub = sidebarMenu.value.hub;
-        (exposedSetupState?.closeSidebarMenu ?? closeSidebarMenu)();
-        if (hub) {
-            (exposedSetupState?.openSettings ?? openSettings)(hub);
-        }
-    }
-    function copyHubAddressFromMenu() {
-        const hub = sidebarMenu.value.hub;
-        (exposedSetupState?.closeSidebarMenu ?? closeSidebarMenu)();
-        if (hub?.hub_hash) {
-            (exposedSetupState?.copyHash ?? copyHash)(hub.hub_hash);
-        }
-    }
-    function shareHubFromMenu() {
-        const hub = sidebarMenu.value.hub;
-        const room = sidebarMenu.value.room;
-        (exposedSetupState?.closeSidebarMenu ?? closeSidebarMenu)();
-        if (!hub) {
-            return;
-        }
-        (exposedSetupState?.shareHubLink ?? shareHubLink)({
-            hub_hash: hub.hub_hash,
-            name: (exposedSetupState?.hubDisplayName ?? hubDisplayName)(hub),
-            room: room || "",
-            aspect: hub.dest_name || "",
-        });
-    }
-    async function leaveRoomFromMenu() {
-        const hub = sidebarMenu.value.hub;
-        const room = sidebarMenu.value.room;
-        (exposedSetupState?.closeSidebarMenu ?? closeSidebarMenu)();
-        if (!hub || !room) {
-            return;
-        }
-        if (selectedHubHash.value === hub.hub_hash && selectedRoom.value === room) {
-            await (exposedSetupState?.leaveRoom ?? leaveRoom)();
-            return;
-        }
-        const confirmed = await DialogUtils.confirmCustom(t("relay_chat.leave_room_confirm"));
-        if (!confirmed) {
-            return;
-        }
-        removedRoomKeys.value[(exposedSetupState?.roomTrackKey ?? roomTrackKey)(hub.hub_hash, room)] = true;
-        try {
-            await window.api.delete(
-                apiPath(`/rrc/hubs/${hub.hub_hash}/rooms/${(exposedSetupState?.encodeRoom ?? encodeRoom)(room)}`)
-            );
-            ToastUtils.success(t("relay_chat.left_room"));
-            await (exposedSetupState?.fetchHubs ?? fetchHubs)();
-        } catch (e) {
-            delete removedRoomKeys.value[(exposedSetupState?.roomTrackKey ?? roomTrackKey)(hub.hub_hash, room)];
-            ToastUtils.error(e.response?.data?.message || t("relay_chat.action_failed"));
-        }
-    }
-    function removeHubFromMenu() {
-        const hub = sidebarMenu.value.hub;
-        (exposedSetupState?.closeSidebarMenu ?? closeSidebarMenu)();
-        if (hub) {
-            (exposedSetupState?.removeHub ?? removeHub)(hub);
-        }
-    }
+
+    const relayChromeMenus = useRelayRoomChromeMenus({
+        ...options,
+        getExposedSetupState: () => exposedSetupState,
+        openAddHub,
+        _setSelectedHub,
+        connectHub,
+        disconnectHub,
+        openSettings,
+        copyHash,
+        shareHubLink,
+        leaveRoom,
+        fetchHubs,
+        removeHub,
+    });
+    const {
+        openSidebarContextMenu,
+        openMessageContextMenu,
+        openAddHubFromMenu,
+        focusJoinRoomFromMenu,
+        connectHubFromMenu,
+        disconnectHubFromMenu,
+        openSettingsFromMenu,
+        copyHubAddressFromMenu,
+        shareHubFromMenu,
+        leaveRoomFromMenu,
+        removeHubFromMenu,
+    } = relayChromeMenus;
 
     return {
         _invalidateMessageTimelineCache,

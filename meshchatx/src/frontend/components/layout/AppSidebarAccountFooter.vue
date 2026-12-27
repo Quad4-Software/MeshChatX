@@ -109,13 +109,13 @@
                     @change="emit('announce-interval-change', Number($event.target.value))"
                 >
                     <option :value="0">{{ $t("app.disabled") }}</option>
-                    <option :value="900">{{ $t("app.announce_interval_15m") }}</option>
+                    <option :value="MIN_ANNOUNCE_INTERVAL_SECONDS">{{ $t("app.announce_interval_15m") }}</option>
                     <option :value="1800">{{ $t("app.announce_interval_30m") }}</option>
                     <option :value="3600">{{ $t("app.announce_interval_1h") }}</option>
                     <option :value="10800">{{ $t("app.announce_interval_3h") }}</option>
-                    <option :value="21600">{{ $t("app.announce_interval_6h") }}</option>
+                    <option :value="DEFAULT_ANNOUNCE_INTERVAL_SECONDS">{{ $t("app.announce_interval_6h") }}</option>
                     <option :value="43200">{{ $t("app.announce_interval_12h") }}</option>
-                    <option :value="86400">{{ $t("app.announce_interval_24h") }}</option>
+                    <option :value="MAX_ANNOUNCE_INTERVAL_SECONDS">{{ $t("app.announce_interval_24h") }}</option>
                 </select>
             </div>
 
@@ -134,6 +134,11 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { useRouter } from "vue-router";
+import {
+    DEFAULT_ANNOUNCE_INTERVAL_SECONDS,
+    MAX_ANNOUNCE_INTERVAL_SECONDS,
+    MIN_ANNOUNCE_INTERVAL_SECONDS,
+} from "../../js/constants";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import LxmfUserIcon from "../LxmfUserIcon.vue";
 

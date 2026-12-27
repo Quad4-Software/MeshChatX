@@ -478,21 +478,12 @@ import Utils from "../../js/Utils";
 import GlobalEmitter from "../../js/GlobalEmitter";
 import { apiPath, EMITTER_EVENTS } from "../../js/constants";
 import * as pageNodesApi from "../../js/api/pageNodes.js";
-
-const DEFAULT_ANNOUNCE_INTERVAL_SECONDS = 21600;
-const ANNOUNCE_INTERVAL_MIN_MINUTES = 15;
-const ANNOUNCE_INTERVAL_MAX_MINUTES = 1440;
-
-function resolveAnnounceIntervalSeconds(seconds, defaultSeconds = DEFAULT_ANNOUNCE_INTERVAL_SECONDS) {
-    if (seconds == null) {
-        return defaultSeconds;
-    }
-    const n = Number(seconds);
-    if (!Number.isFinite(n)) {
-        return defaultSeconds;
-    }
-    return n;
-}
+import {
+    ANNOUNCE_INTERVAL_MAX_MINUTES,
+    ANNOUNCE_INTERVAL_MIN_MINUTES,
+    DEFAULT_ANNOUNCE_INTERVAL_SECONDS,
+    resolveAnnounceIntervalSeconds,
+} from "../../js/relay/relayChatPageHostLimits.js";
 
 defineOptions({ name: "PageNodesPage" });
 

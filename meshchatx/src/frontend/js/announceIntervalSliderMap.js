@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: 0BSD AND MIT
 
+import { ANNOUNCE_INTERVAL_MAX_MINUTES, ANNOUNCE_INTERVAL_MIN_MINUTES } from "./constants";
+
 /** High-resolution slider positions for smooth dragging (minutes 15..1440). */
 export const ANNOUNCE_SLIDER_POS_MAX = 2047;
-
-// 15 minutes matches the backend MIN_ANNOUNCE_INTERVAL_SECONDS floor; lower
-// cadences are treated as announce spam mesh wide.
-const MIN_MINUTES = 15;
-const MAX_MINUTES = 1440;
 
 /**
  * @param {number} pos
@@ -14,7 +11,10 @@ const MAX_MINUTES = 1440;
  */
 export function announceSliderPosToMinutes(pos) {
     const p = Math.max(0, Math.min(ANNOUNCE_SLIDER_POS_MAX, Math.round(Number(pos) || 0)));
-    return Math.round(MIN_MINUTES + (p / ANNOUNCE_SLIDER_POS_MAX) * (MAX_MINUTES - MIN_MINUTES));
+    return Math.round(
+        ANNOUNCE_INTERVAL_MIN_MINUTES +
+            (p / ANNOUNCE_SLIDER_POS_MAX) * (ANNOUNCE_INTERVAL_MAX_MINUTES - ANNOUNCE_INTERVAL_MIN_MINUTES)
+    );
 }
 
 /**
@@ -26,8 +26,14 @@ export function announceMinutesToSliderPos(minutes) {
     if (Number.isFinite(raw) && raw === 0) {
         return 0;
     }
-    const m = Math.max(MIN_MINUTES, Math.min(MAX_MINUTES, Math.round(Number(minutes) || MIN_MINUTES)));
-    return Math.round(((m - MIN_MINUTES) / (MAX_MINUTES - MIN_MINUTES)) * ANNOUNCE_SLIDER_POS_MAX);
+    const m = Math.max(
+        ANNOUNCE_INTERVAL_MIN_MINUTES,
+        Math.min(ANNOUNCE_INTERVAL_MAX_MINUTES, Math.round(Number(minutes) || ANNOUNCE_INTERVAL_MIN_MINUTES))
+    );
+    return Math.round(
+        ((m - ANNOUNCE_INTERVAL_MIN_MINUTES) / (ANNOUNCE_INTERVAL_MAX_MINUTES - ANNOUNCE_INTERVAL_MIN_MINUTES)) *
+            ANNOUNCE_SLIDER_POS_MAX
+    );
 }
 
 const MINUTES_PER_HOUR = 60;

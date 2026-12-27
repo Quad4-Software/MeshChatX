@@ -69,12 +69,12 @@
     />
 
     <SettingsNomadRendererSection
+        v-model:micron-wasm-update-modal-open="micronWasmUpdateModalOpen"
         :show-section="showSection"
         :config="config"
         :micron-wasm-bundled-in-build="micronWasmBundledInBuild"
         :micron-wasm-release-label="micronWasmReleaseLabel"
         :micron-wasm-release-is-override="micronWasmReleaseIsOverride"
-        v-model:micron-wasm-update-modal-open="micronWasmUpdateModalOpen"
         :on-nomad-renderer-markdown-toggle="onNomadRendererMarkdownToggle"
         :on-nomad-renderer-html-toggle="onNomadRendererHtmlToggle"
         :on-nomad-renderer-plaintext-toggle="onNomadRendererPlaintextToggle"
@@ -205,13 +205,13 @@
     />
 
     <SettingsTransportSection
+        v-model:remote-management-allowed-text="remoteManagementAllowedText"
+        v-model:settings-mgmt-identity-path="settingsMgmtIdentityPath"
+        v-model:rpc-key-visible="rpcKeyVisible"
         :show-section="showSection"
         :config="config"
         :reticulum-instance="reticulumInstance"
         :reticulum-instance-saving="reticulumInstanceSaving"
-        v-model:remote-management-allowed-text="remoteManagementAllowedText"
-        v-model:settings-mgmt-identity-path="settingsMgmtIdentityPath"
-        v-model:rpc-key-visible="rpcKeyVisible"
         :settings-mgmt-identity-hash="settingsMgmtIdentityHash"
         :displayed-rpc-config-snippet="displayedRpcConfigSnippet"
         :on-is-transport-enabled-change-wrapper="onIsTransportEnabledChangeWrapper"
@@ -234,12 +234,12 @@
     <BlockedSettingsSection :visible="showSection('blocked')" />
 
     <SettingsPrivacySection
+        v-model:screen-security-enabled="screenSecurityEnabled"
         :show-section="showSection"
         :config="config"
         :reticulum-instance="reticulumInstance"
         :reticulum-instance-saving="reticulumInstanceSaving"
         :show-windows-screen-security="showWindowsScreenSecurity"
-        v-model:screen-security-enabled="screenSecurityEnabled"
         :screen-security-saving="screenSecuritySaving"
         :trusted-telemetry-peers="trustedTelemetryPeers"
         :on-local-message-auto-delete-enabled-change="onLocalMessageAutoDeleteEnabledChange"
@@ -254,9 +254,9 @@
     />
 
     <SettingsAuthSection
+        v-model:oidc-client-secret="oidcClientSecret"
         :show-section="showSection"
         :config="config"
-        v-model:oidc-client-secret="oidcClientSecret"
         :oidc-redirect-uri="oidcRedirectUri"
         :on-auth-enabled-change="onAuthEnabledChange"
         :on-oidc-enabled-change="onOidcEnabledChange"
@@ -266,10 +266,10 @@
     />
 
     <SettingsWebExposureSection
-        :show-section="showSection"
-        :server-security="serverSecurity"
         v-model:exposure-ack-firewall="exposureAckFirewall"
         v-model:exposure-ack-vpn="exposureAckVpn"
+        :show-section="showSection"
+        :server-security="serverSecurity"
         :persist-exposure-acknowledgements="persistExposureAcknowledgements"
         :on-web-ui-allowlist-change="onWebUiAllowlistChange"
     />
@@ -312,13 +312,13 @@
     />
 
     <SettingsPropagationSection
-        :show-section="showSection"
-        :config="config"
         v-model:lxmf-incoming-delivery-preset="lxmfIncomingDeliveryPreset"
         v-model:lxmf-incoming-delivery-custom-amount="lxmfIncomingDeliveryCustomAmount"
         v-model:lxmf-incoming-delivery-custom-unit="lxmfIncomingDeliveryCustomUnit"
         v-model:lxmf-propagation-transfer-limit-input-mb="lxmfPropagationTransferLimitInputMb"
         v-model:lxmf-propagation-sync-limit-input-mb="lxmfPropagationSyncLimitInputMb"
+        :show-section="showSection"
+        :config="config"
         :format-seconds-ago-for-i18n="formatSecondsAgoForI18n"
         :format-byte-size="formatByteSize"
         :on-lxmf-local-propagation-node-enabled-change-wrapper="onLxmfLocalPropagationNodeEnabledChangeWrapper"

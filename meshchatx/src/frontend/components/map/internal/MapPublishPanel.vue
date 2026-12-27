@@ -24,7 +24,7 @@
             <input
                 v-model.number="announceInterval"
                 type="number"
-                min="900"
+                :min="MIN_ANNOUNCE_INTERVAL_SECONDS"
                 class="w-full rounded-lg border border-sem-border bg-sem-surface px-2 py-1.5 text-[12px]"
                 @blur="saveConfig"
             />
@@ -73,7 +73,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import ToastUtils from "../../../js/ToastUtils";
-import { apiPath } from "../../../js/constants";
+import { apiPath, DEFAULT_ANNOUNCE_INTERVAL_SECONDS, MIN_ANNOUNCE_INTERVAL_SECONDS } from "../../../js/constants";
 import { useTranslateUi } from "../../../js/localeLoader";
 
 defineOptions({ name: "MapPublishPanel" });
@@ -121,7 +121,7 @@ const t = useTranslateUi();
 
 const displayName = ref("Maps");
 const announceEnabled = ref(false);
-const announceInterval = ref(21600);
+const announceInterval = ref(DEFAULT_ANNOUNCE_INTERVAL_SECONDS);
 const published = ref<PublishedMap[]>([]);
 const strippedPreview = ref<string[]>([]);
 const publishing = ref(false);
@@ -142,7 +142,7 @@ async function load() {
         const s = status.data || {};
         displayName.value = s.display_name || "Maps";
         announceEnabled.value = Boolean(s.announce_enabled);
-        announceInterval.value = s.announce_interval || 21600;
+        announceInterval.value = s.announce_interval || DEFAULT_ANNOUNCE_INTERVAL_SECONDS;
         const listed = await window.api.get(apiPath("/map/data/published"));
         published.value = listed.data.maps || [];
     } catch {

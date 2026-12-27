@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: 0BSD
 
-const DEFAULT_ANNOUNCE_INTERVAL_SECONDS = 21600;
-const ANNOUNCE_INTERVAL_MIN_MINUTES = 15;
-const ANNOUNCE_INTERVAL_MAX_MINUTES = 1440;
+import {
+    ANNOUNCE_INTERVAL_MAX_MINUTES,
+    ANNOUNCE_INTERVAL_MIN_MINUTES,
+    DEFAULT_ANNOUNCE_INTERVAL_SECONDS,
+} from "../constants";
 
 function resolveAnnounceIntervalSeconds(seconds, defaultSeconds = DEFAULT_ANNOUNCE_INTERVAL_SECONDS) {
     if (seconds == null) {

@@ -12,11 +12,11 @@
                         <div class="glass-card space-y-8">
                             <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                                 <AddInterfaceBasicInfo
-                                    v-model:newInterfaceName="newInterfaceName"
-                                    v-model:newInterfaceType="newInterfaceType"
-                                    :isEditingInterface="isEditingInterface"
-                                    :awareInterfaceSupported="awareInterfaceSupported"
-                                    :awareTileHint="awareTileHint"
+                                    v-model:new-interface-name="newInterfaceName"
+                                    v-model:new-interface-type="newInterfaceType"
+                                    :is-editing-interface="isEditingInterface"
+                                    :aware-interface-supported="awareInterfaceSupported"
+                                    :aware-tile-hint="awareTileHint"
                                 />
 
                                 <!-- Dynamic Interface Specific Settings Column -->
@@ -31,123 +31,131 @@
                                         class="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300"
                                     >
                                         <AddInterfaceTypeFields
-                                            :newInterfaceType="newInterfaceType"
-                                            :reticulumMinFixedMtu="reticulumMinFixedMtu"
-                                            :hostKernelInterfacesLoading="hostKernelInterfacesLoading"
-                                            :hostKernelInterfaces="hostKernelInterfaces"
-                                            :hostKernelInterfacesUnavailable="hostKernelInterfacesUnavailable"
-                                            :iodineCommandHint="iodineCommandHint"
-                                            :transportEnabled="transportEnabled"
-                                            :hasExistingI2PInterface="hasExistingI2PInterface"
-                                            :isEditingInterface="isEditingInterface"
+                                            :new-interface-type="newInterfaceType"
+                                            :reticulum-min-fixed-mtu="reticulumMinFixedMtu"
+                                            :host-kernel-interfaces-loading="hostKernelInterfacesLoading"
+                                            :host-kernel-interfaces="hostKernelInterfaces"
+                                            :host-kernel-interfaces-unavailable="hostKernelInterfacesUnavailable"
+                                            :iodine-command-hint="iodineCommandHint"
+                                            :transport-enabled="transportEnabled"
+                                            :has-existing-i2-p-interface="hasExistingI2PInterface"
+                                            :is-editing-interface="isEditingInterface"
                                             :I2PSettings="I2PSettings"
-                                            :removeI2PPeer="removeI2PPeer"
-                                            :addI2PPeer="addI2PPeer"
-                                            :newInterfaceRNodeUseIP="newInterfaceRNodeUseIP"
-                                            :newInterfaceRNodeUseBle="newInterfaceRNodeUseBle"
-                                            :newInterfaceRNodeUseBt="newInterfaceRNodeUseBt"
-                                            :setRNodeTransportIp="setRNodeTransportIp"
-                                            :onRNodeBleToggled="onRNodeBleToggled"
-                                            :onRNodeBtToggled="onRNodeBtToggled"
-                                            :onSerialPortChange="onSerialPortChange"
-                                            :serialPortMissingValue="serialPortMissingValue"
-                                            :serialPortMissingOptionLabel="serialPortMissingOptionLabel"
+                                            :remove-i2-p-peer="removeI2PPeer"
+                                            :add-i2-p-peer="addI2PPeer"
+                                            :new-interface-r-node-use-i-p="newInterfaceRNodeUseIP"
+                                            :new-interface-r-node-use-ble="newInterfaceRNodeUseBle"
+                                            :new-interface-r-node-use-bt="newInterfaceRNodeUseBt"
+                                            :set-r-node-transport-ip="setRNodeTransportIp"
+                                            :on-r-node-ble-toggled="onRNodeBleToggled"
+                                            :on-r-node-bt-toggled="onRNodeBtToggled"
+                                            :on-serial-port-change="onSerialPortChange"
+                                            :serial-port-missing-value="serialPortMissingValue"
+                                            :serial-port-missing-option-label="serialPortMissingOptionLabel"
                                             :comports="comports"
-                                            :serialPortOptionLabel="serialPortOptionLabel"
-                                            :comportsLoading="comportsLoading"
-                                            :comportsError="comportsError"
-                                            :comportsLoaded="comportsLoaded"
-                                            :serialPortsEmptyMessage="serialPortsEmptyMessage"
-                                            :loadComports="loadComports"
-                                            :formattedFrequency="formattedFrequency"
+                                            :serial-port-option-label="serialPortOptionLabel"
+                                            :comports-loading="comportsLoading"
+                                            :comports-error="comportsError"
+                                            :comports-loaded="comportsLoaded"
+                                            :serial-ports-empty-message="serialPortsEmptyMessage"
+                                            v-model:new-interface-target-host="newInterfaceTargetHost"
+                                            :load-comports="loadComports"
+                                            v-model:new-interface-target-port="newInterfaceTargetPort"
+                                            :formatted-frequency="formattedFrequency"
+                                            v-model:new-interface-bootstrap-only="newInterfaceBootstrapOnly"
                                             :RNodeInterfaceDefaults="RNodeInterfaceDefaults"
-                                            :autoInterfaceChipActive="autoInterfaceChipActive"
-                                            :toggleAutoInterfaceCommaToken="toggleAutoInterfaceCommaToken"
-                                            :docsReticulumInterfacesOverview="docsReticulumInterfacesOverview"
-                                            :awareNeedsPermission="awareNeedsPermission"
-                                            :awarePermissionRequesting="awarePermissionRequesting"
-                                            :requestAwarePermission="requestAwarePermission"
-                                            v-model:newInterfaceTargetHost="newInterfaceTargetHost"
-                                            v-model:newInterfaceTargetPort="newInterfaceTargetPort"
-                                            v-model:newInterfaceBootstrapOnly="newInterfaceBootstrapOnly"
-                                            v-model:newInterfaceKISSFramingEnabled="newInterfaceKISSFramingEnabled"
-                                            v-model:newInterfaceI2PTunnelingEnabled="newInterfaceI2PTunnelingEnabled"
-                                            v-model:newInterfaceConnectTimeout="newInterfaceConnectTimeout"
-                                            v-model:newInterfaceMaxReconnectTries="newInterfaceMaxReconnectTries"
-                                            v-model:newInterfaceFixedMTU="newInterfaceFixedMTU"
-                                            v-model:newInterfaceBackboneListenMode="newInterfaceBackboneListenMode"
-                                            v-model:newInterfaceTransportIdentity="newInterfaceTransportIdentity"
-                                            v-model:newInterfaceBackboneListenIp="newInterfaceBackboneListenIp"
-                                            v-model:newInterfaceBackboneListenPort="newInterfaceBackboneListenPort"
-                                            v-model:newInterfaceBackboneListenDevice="newInterfaceBackboneListenDevice"
-                                            v-model:newInterfacePreferIPV6="newInterfacePreferIPV6"
-                                            v-model:newInterfaceBlockFastFlapping="newInterfaceBlockFastFlapping"
-                                            v-model:newInterfaceFastFlappingBlockTime="
+                                            v-model:new-interface-k-i-s-s-framing-enabled="
+                                                newInterfaceKISSFramingEnabled
+                                            "
+                                            :auto-interface-chip-active="autoInterfaceChipActive"
+                                            v-model:new-interface-i2-p-tunneling-enabled="
+                                                newInterfaceI2PTunnelingEnabled
+                                            "
+                                            :toggle-auto-interface-comma-token="toggleAutoInterfaceCommaToken"
+                                            v-model:new-interface-connect-timeout="newInterfaceConnectTimeout"
+                                            :docs-reticulum-interfaces-overview="docsReticulumInterfacesOverview"
+                                            v-model:new-interface-max-reconnect-tries="newInterfaceMaxReconnectTries"
+                                            :aware-needs-permission="awareNeedsPermission"
+                                            v-model:new-interface-fixed-m-t-u="newInterfaceFixedMTU"
+                                            :aware-permission-requesting="awarePermissionRequesting"
+                                            v-model:new-interface-backbone-listen-mode="newInterfaceBackboneListenMode"
+                                            :request-aware-permission="requestAwarePermission"
+                                            v-model:new-interface-transport-identity="newInterfaceTransportIdentity"
+                                            v-model:new-interface-backbone-listen-ip="newInterfaceBackboneListenIp"
+                                            v-model:new-interface-backbone-listen-port="newInterfaceBackboneListenPort"
+                                            v-model:new-interface-backbone-listen-device="
+                                                newInterfaceBackboneListenDevice
+                                            "
+                                            v-model:new-interface-prefer-i-p-v6="newInterfacePreferIPV6"
+                                            v-model:new-interface-block-fast-flapping="newInterfaceBlockFastFlapping"
+                                            v-model:new-interface-fast-flapping-block-time="
                                                 newInterfaceFastFlappingBlockTime
                                             "
-                                            v-model:newInterfaceFastFlappingThreshold="
+                                            v-model:new-interface-fast-flapping-threshold="
                                                 newInterfaceFastFlappingThreshold
                                             "
-                                            v-model:newInterfaceFastFlappingGrace="newInterfaceFastFlappingGrace"
-                                            v-model:newInterfaceClientLimit="newInterfaceClientLimit"
-                                            v-model:newInterfaceListenIp="newInterfaceListenIp"
-                                            v-model:newInterfaceListenPort="newInterfaceListenPort"
-                                            v-model:newInterfaceNetworkDevice="newInterfaceNetworkDevice"
-                                            v-model:newInterfaceForwardIp="newInterfaceForwardIp"
-                                            v-model:newInterfaceForwardPort="newInterfaceForwardPort"
-                                            v-model:newInterfaceIodineRole="newInterfaceIodineRole"
-                                            v-model:newInterfaceIodineDomain="newInterfaceIodineDomain"
-                                            v-model:newInterfaceConnectable="newInterfaceConnectable"
-                                            v-model:newInterfaceRNodeIPHost="newInterfaceRNodeIPHost"
-                                            v-model:newInterfaceRNodeBlePeer="newInterfaceRNodeBlePeer"
-                                            v-model:newInterfaceRNodeBtPeer="newInterfaceRNodeBtPeer"
-                                            v-model:newInterfacePort="newInterfacePort"
+                                            v-model:new-interface-fast-flapping-grace="newInterfaceFastFlappingGrace"
+                                            v-model:new-interface-client-limit="newInterfaceClientLimit"
+                                            v-model:new-interface-listen-ip="newInterfaceListenIp"
+                                            v-model:new-interface-listen-port="newInterfaceListenPort"
+                                            v-model:new-interface-network-device="newInterfaceNetworkDevice"
+                                            v-model:new-interface-forward-ip="newInterfaceForwardIp"
+                                            v-model:new-interface-forward-port="newInterfaceForwardPort"
+                                            v-model:new-interface-iodine-role="newInterfaceIodineRole"
+                                            v-model:new-interface-iodine-domain="newInterfaceIodineDomain"
+                                            v-model:new-interface-connectable="newInterfaceConnectable"
+                                            v-model:new-interface-r-node-i-p-host="newInterfaceRNodeIPHost"
+                                            v-model:new-interface-r-node-ble-peer="newInterfaceRNodeBlePeer"
+                                            v-model:new-interface-r-node-bt-peer="newInterfaceRNodeBtPeer"
+                                            v-model:new-interface-port="newInterfacePort"
                                             v-model:RNodeGHzValue.number="RNodeGHzValue"
                                             v-model:RNodeMHzValue.number="RNodeMHzValue"
                                             v-model:RNodekHzValue.number="RNodekHzValue"
-                                            v-model:newInterfaceBandwidth="newInterfaceBandwidth"
-                                            v-model:newInterfaceTxpower.number="newInterfaceTxpower"
-                                            v-model:newInterfaceSpreadingFactor="newInterfaceSpreadingFactor"
-                                            v-model:newInterfaceCodingRate="newInterfaceCodingRate"
-                                            v-model:newInterfaceFlowControl="newInterfaceFlowControl"
-                                            v-model:newInterfaceIDCallsign="newInterfaceIDCallsign"
-                                            v-model:newInterfaceIDInterval="newInterfaceIDInterval"
-                                            v-model:newInterfaceAirtimeLimitLong="newInterfaceAirtimeLimitLong"
-                                            v-model:newInterfaceAirtimeLimitShort="newInterfaceAirtimeLimitShort"
-                                            v-model:newInterfaceSpeed="newInterfaceSpeed"
-                                            v-model:newInterfaceDatabits="newInterfaceDatabits"
-                                            v-model:newInterfaceParity="newInterfaceParity"
-                                            v-model:newInterfaceStopbits="newInterfaceStopbits"
-                                            v-model:newInterfacePreamble="newInterfacePreamble"
-                                            v-model:newInterfaceTXTail="newInterfaceTXTail"
-                                            v-model:newInterfacePersistence="newInterfacePersistence"
-                                            v-model:newInterfaceSlotTime="newInterfaceSlotTime"
-                                            v-model:newInterfaceCallsign="newInterfaceCallsign"
-                                            v-model:newInterfaceSSID="newInterfaceSSID"
-                                            v-model:newInterfaceGroupID="newInterfaceGroupID"
-                                            v-model:newInterfaceDiscoveryScope="newInterfaceDiscoveryScope"
-                                            v-model:newInterfaceMulticastAddressType="newInterfaceMulticastAddressType"
-                                            v-model:newInterfaceDiscoveryPort="newInterfaceDiscoveryPort"
-                                            v-model:newInterfaceDataPort="newInterfaceDataPort"
-                                            v-model:newInterfaceDevices="newInterfaceDevices"
-                                            v-model:newInterfaceIgnoredDevices="newInterfaceIgnoredDevices"
-                                            v-model:newInterfaceConfiguredBitrate="newInterfaceConfiguredBitrate"
-                                            v-model:newInterfaceCommand="newInterfaceCommand"
-                                            v-model:newInterfaceRespawnDelay="newInterfaceRespawnDelay"
-                                            v-model:newInterfaceHttpTunnelMode="newInterfaceHttpTunnelMode"
-                                            v-model:newInterfaceHttpServerUrl="newInterfaceHttpServerUrl"
-                                            v-model:newInterfaceHttpListenHost="newInterfaceHttpListenHost"
-                                            v-model:newInterfaceHttpListenPort="newInterfaceHttpListenPort"
-                                            v-model:newInterfaceHttpPollInterval="newInterfaceHttpPollInterval"
-                                            v-model:newInterfaceHttpCheckUserAgent="newInterfaceHttpCheckUserAgent"
-                                            v-model:newInterfaceHttpVersion="newInterfaceHttpVersion"
-                                            v-model:newInterfaceHttpMtu="newInterfaceHttpMtu"
-                                            v-model:newInterfaceHttpUserAgent="newInterfaceHttpUserAgent"
-                                            v-model:newInterfaceHttpTlsCertfile="newInterfaceHttpTlsCertfile"
-                                            v-model:newInterfaceHttpTlsKeyfile="newInterfaceHttpTlsKeyfile"
-                                            v-model:newInterfaceHttpTlsVerify="newInterfaceHttpTlsVerify"
-                                            v-model:newInterfaceAwareMode="newInterfaceAwareMode"
-                                            v-model:newInterfaceAwarePeers="newInterfaceAwarePeers"
+                                            v-model:new-interface-bandwidth="newInterfaceBandwidth"
+                                            v-model:new-interface-txpower.number="newInterfaceTxpower"
+                                            v-model:new-interface-spreading-factor="newInterfaceSpreadingFactor"
+                                            v-model:new-interface-coding-rate="newInterfaceCodingRate"
+                                            v-model:new-interface-flow-control="newInterfaceFlowControl"
+                                            v-model:new-interface-i-d-callsign="newInterfaceIDCallsign"
+                                            v-model:new-interface-i-d-interval="newInterfaceIDInterval"
+                                            v-model:new-interface-airtime-limit-long="newInterfaceAirtimeLimitLong"
+                                            v-model:new-interface-airtime-limit-short="newInterfaceAirtimeLimitShort"
+                                            v-model:new-interface-speed="newInterfaceSpeed"
+                                            v-model:new-interface-databits="newInterfaceDatabits"
+                                            v-model:new-interface-parity="newInterfaceParity"
+                                            v-model:new-interface-stopbits="newInterfaceStopbits"
+                                            v-model:new-interface-preamble="newInterfacePreamble"
+                                            v-model:new-interface-t-x-tail="newInterfaceTXTail"
+                                            v-model:new-interface-persistence="newInterfacePersistence"
+                                            v-model:new-interface-slot-time="newInterfaceSlotTime"
+                                            v-model:new-interface-callsign="newInterfaceCallsign"
+                                            v-model:new-interface-s-s-i-d="newInterfaceSSID"
+                                            v-model:new-interface-group-i-d="newInterfaceGroupID"
+                                            v-model:new-interface-discovery-scope="newInterfaceDiscoveryScope"
+                                            v-model:new-interface-multicast-address-type="
+                                                newInterfaceMulticastAddressType
+                                            "
+                                            v-model:new-interface-discovery-port="newInterfaceDiscoveryPort"
+                                            v-model:new-interface-data-port="newInterfaceDataPort"
+                                            v-model:new-interface-devices="newInterfaceDevices"
+                                            v-model:new-interface-ignored-devices="newInterfaceIgnoredDevices"
+                                            v-model:new-interface-configured-bitrate="newInterfaceConfiguredBitrate"
+                                            v-model:new-interface-command="newInterfaceCommand"
+                                            v-model:new-interface-respawn-delay="newInterfaceRespawnDelay"
+                                            v-model:new-interface-http-tunnel-mode="newInterfaceHttpTunnelMode"
+                                            v-model:new-interface-http-server-url="newInterfaceHttpServerUrl"
+                                            v-model:new-interface-http-listen-host="newInterfaceHttpListenHost"
+                                            v-model:new-interface-http-listen-port="newInterfaceHttpListenPort"
+                                            v-model:new-interface-http-poll-interval="newInterfaceHttpPollInterval"
+                                            v-model:new-interface-http-check-user-agent="newInterfaceHttpCheckUserAgent"
+                                            v-model:new-interface-http-version="newInterfaceHttpVersion"
+                                            v-model:new-interface-http-mtu="newInterfaceHttpMtu"
+                                            v-model:new-interface-http-user-agent="newInterfaceHttpUserAgent"
+                                            v-model:new-interface-http-tls-certfile="newInterfaceHttpTlsCertfile"
+                                            v-model:new-interface-http-tls-keyfile="newInterfaceHttpTlsKeyfile"
+                                            v-model:new-interface-http-tls-verify="newInterfaceHttpTlsVerify"
+                                            v-model:new-interface-aware-mode="newInterfaceAwareMode"
+                                            v-model:new-interface-aware-peers="newInterfaceAwarePeers"
                                         />
 
                                         <div v-if="newInterfaceType === '__external__'" class="space-y-4">
@@ -201,20 +209,20 @@
                             </div>
 
                             <AddInterfaceAdvancedStack
-                                :newInterfaceType="newInterfaceType"
+                                :new-interface-type="newInterfaceType"
                                 :RNodeInterfaceLoRaParameters="RNodeInterfaceLoRaParameters"
                                 :discovery="discovery"
                                 :apply-discovery-patch="applyDiscoveryPatch"
-                                :reticulumDiscovery="reticulumDiscovery"
-                                :savingDiscovery="savingDiscovery"
-                                :saveReticulumDiscoveryConfig="saveReticulumDiscoveryConfig"
-                                :sharedInterfaceSettings="sharedInterfaceSettings"
+                                :reticulum-discovery="reticulumDiscovery"
+                                :saving-discovery="savingDiscovery"
+                                :save-reticulum-discovery-config="saveReticulumDiscoveryConfig"
+                                :shared-interface-settings="sharedInterfaceSettings"
                             />
 
                             <AddInterfaceSaveFooter
-                                :isSaving="isSaving"
-                                :isEditingInterface="isEditingInterface"
-                                :saveInterface="saveInterface"
+                                :is-saving="isSaving"
+                                :is-editing-interface="isEditingInterface"
+                                :save-interface="saveInterface"
                             />
                         </div>
                     </div>
@@ -222,20 +230,20 @@
                     <AddInterfaceSidebar
                         v-model:raw-config-input="rawConfigInput"
                         v-model:community-type-filter="communityTypeFilter"
-                        :isEditingInterface="isEditingInterface"
-                        :communityPresetsEnabled="communityPresetsEnabled"
-                        :communityInterfaces="communityInterfaces"
-                        :communityTypeFilterOptions="communityTypeFilterOptions"
-                        :filteredCommunityInterfaces="filteredCommunityInterfaces"
-                        :updateConfig="updateConfig"
-                        :communityPresetAddress="communityPresetAddress"
-                        :quickAddInterfaceFromConfig="quickAddInterfaceFromConfig"
-                        :communityPresetsDismissed="communityPresetsDismissed"
-                        :communityInterfacesFetchDone="communityInterfacesFetchDone"
+                        :is-editing-interface="isEditingInterface"
+                        :community-presets-enabled="communityPresetsEnabled"
+                        :community-interfaces="communityInterfaces"
+                        :community-type-filter-options="communityTypeFilterOptions"
+                        :filtered-community-interfaces="filteredCommunityInterfaces"
+                        :update-config="updateConfig"
+                        :community-preset-address="communityPresetAddress"
+                        :quick-add-interface-from-config="quickAddInterfaceFromConfig"
+                        :community-presets-dismissed="communityPresetsDismissed"
+                        :community-interfaces-fetch-done="communityInterfacesFetchDone"
                         :brand="brand"
-                        :brandHost="brandHost"
-                        :handleRawConfigInput="handleRawConfigInput"
-                        :detectedConfigs="detectedConfigs"
+                        :brand-host="brandHost"
+                        :handle-raw-config-input="handleRawConfigInput"
+                        :detected-configs="detectedConfigs"
                     />
                 </div>
             </div>
@@ -244,19 +252,6 @@
 </template>
 
 <script setup>
-import { computed, getCurrentInstance, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import { useTranslateUi } from "../../js/localeLoader.js";
-import { useInterfaceChangesStore } from "../../js/stores/interfaceChangesStore.js";
-import DialogUtils from "../../js/DialogUtils";
-import { apiPath } from "../../js/constants";
-import ToastUtils from "../../js/ToastUtils";
-import { numOrNull, parseRNodeFrequencyHz } from "../../js/interfaceDiscoveryUtils";
-import {
-    COMMUNITY_FILTER_OPTIONS,
-    communityPresetAddress as presetAddress,
-    filterCommunityInterfaces,
-} from "../../js/interfaces/communityPresetFilter.js";
 import ExpandingSection from "./ExpandingSection.vue";
 import AddInterfaceTypeFields from "./AddInterfaceTypeFields.vue";
 import AddInterfaceAdvancedStack from "./AddInterfaceAdvancedStack.vue";
@@ -280,409 +275,41 @@ import Toggle from "../forms/Toggle.vue";
 import DropDownMenu from "../DropDownMenu.vue";
 import DropDownMenuItem from "../DropDownMenuItem.vue";
 import BundledDocsHint from "./BundledDocsHint.vue";
-import { RETICULUM_MANUAL_INTERFACES_OVERVIEW_REL } from "../../js/reticulumDocsEntryUrl.js";
-import { brand } from "../../js/brand.js";
-import AndroidBridge from "../../js/rnode/AndroidBridge";
-import { useRNodeInterfaceForm } from "../../js/interfaces/useRNodeInterfaceForm.js";
-import {
-    buildPayloadFromImportedConfig,
-    isDedicatedFormInterfaceType,
-    parseBool,
-} from "../../js/interfaces/addInterfaceParseUtils.js";
-import { useInterfaceSaveLoad } from "./useInterfaceSaveLoad.js";
+import { useAddInterfacePage } from "./useAddInterfacePage.js";
 
 defineOptions({ name: "AddInterfacePage" });
 
-const docsReticulumInterfacesOverview = RETICULUM_MANUAL_INTERFACES_OVERVIEW_REL;
-
-const instance = getCurrentInstance();
-const ownerInstance = instance;
-const injectedRouter = useRouter();
-const injectedRoute = useRoute();
-function resolveRouter() {
-    return instance?.proxy?.$router ?? injectedRouter;
-}
-function resolveRoute() {
-    return instance?.proxy?.$route ?? injectedRoute;
-}
-const t = useTranslateUi();
-const rawConfigInput = ref("");
-const detectedConfigs = ref([]);
-const isSaving = ref(false);
-const isEditingInterface = ref(false);
-const customExternalTypeName = ref("");
-const customExternalOptionsJson = ref("{}");
-const interfaceModulesPath = ref("");
-const installedInterfaceModules = ref([]);
-const interfaceModuleOverwrite = ref(false);
-const interfaceModuleBusy = ref(false);
-const config = ref(null);
-const communityInterfaces = ref([]);
-const communityInterfacesFetchDone = ref(false);
-const communityTypeFilter = ref("all");
-const comports = ref([]);
-const comportsLoading = ref(false);
-const comportsLoaded = ref(false);
-const comportsError = ref(null);
-const comportsRequestSeq = ref(0);
-const hostKernelInterfaces = ref([]);
-const hostKernelInterfacesLoading = ref(false);
-const hostKernelInterfacesUnavailable = ref(null);
-const newInterfaceName = ref(null);
-const newInterfaceType = ref(null);
-const newInterfaceGroupID = ref(null);
-const newInterfaceMulticastAddressType = ref(null);
-const newInterfaceDevices = ref(null);
-const newInterfaceIgnoredDevices = ref(null);
-const newInterfaceDiscoveryScope = ref(null);
-const newInterfaceDiscoveryPort = ref(null);
-const newInterfaceDataPort = ref(null);
-const newInterfaceTargetHost = ref(null);
-const newInterfaceTargetPort = ref(null);
-const newInterfaceTransportIdentity = ref(null);
-const newInterfaceListenIp = ref(null);
-const newInterfaceListenPort = ref(null);
-const newInterfaceNetworkDevice = ref(null);
-const newInterfacePreferIPV6 = ref(false);
-const newInterfaceKISSFramingEnabled = ref(false);
-const newInterfaceI2PTunnelingEnabled = ref(false);
-const newInterfaceConnectTimeout = ref(null);
-const newInterfaceMaxReconnectTries = ref(null);
-const newInterfaceFixedMTU = ref(null);
-const newInterfaceBootstrapOnly = ref(true);
-const newInterfaceConfiguredBitrate = ref(null);
-const newInterfaceConnectable = ref(false);
-const newInterfaceBackboneListenMode = ref(false);
-const newInterfaceBackboneListenPort = ref(null);
-const newInterfaceBackboneListenIp = ref(null);
-const newInterfaceBackboneListenDevice = ref(null);
-const newInterfaceBlockFastFlapping = ref(true);
-const newInterfaceFastFlappingBlockTime = ref(720);
-const newInterfaceFastFlappingThreshold = ref(20);
-const newInterfaceFastFlappingGrace = ref(5);
-const newInterfaceClientLimit = ref(null);
-const newInterfaceHttpTunnelMode = ref("client");
-const newInterfaceHttpServerUrl = ref(null);
-const newInterfaceHttpPollInterval = ref(0.1);
-const newInterfaceHttpListenHost = ref("0.0.0.0");
-const newInterfaceHttpListenPort = ref(8080);
-const newInterfaceHttpMtu = ref(4096);
-const newInterfaceHttpVersion = ref(1);
-const newInterfaceHttpUserAgent = ref("RNS-HTTP-Tunnel/1.0");
-const newInterfaceHttpCheckUserAgent = ref(true);
-const newInterfaceHttpTlsVerify = ref(true);
-const newInterfaceHttpTlsCertfile = ref(null);
-const newInterfaceHttpTlsKeyfile = ref(null);
-const locallinkCapabilities = ref(null);
-const newInterfaceAwareMode = ref("subscribe");
-const newInterfaceAwarePeers = ref(4);
-const awarePermissionRequesting = ref(false);
-const androidBridge = ref(new AndroidBridge());
-const reticulumInstance = reactive({
-    share_instance: true,
-    local_hops_delta: false,
-    respond_to_probes: false,
-    enable_remote_management: false,
-    shared_instance_type: "",
-    instance_name: "default",
-    rpc_key: null,
-    rpc_config_snippet: null,
-    is_connected_to_shared_instance: false,
-    enable_transport: false,
-});
-const existingInterfaces = ref({});
-const sharedInterfaceSettings = reactive({
-    mode: null,
-    network_name: null,
-    passphrase: null,
-    ifac_size: null,
-    bitrate: null,
-    recursive_prs: false,
-    announces_from_internal: true,
-    announces_to_internal: false,
-    gravity: null,
-    hop_limiter: null,
-});
-const discovery = reactive({
-    discoverable: false,
-    discovery_name: "",
-    announce_interval: 360,
-    reachable_on: "",
-    discovery_stamp_value: 14,
-    discovery_encrypt: false,
-    publish_ifac: false,
-    latitude: null,
-    longitude: null,
-    height: null,
-    location_cmd: "",
-    discovery_frequency: null,
-    discovery_bandwidth: null,
-    discovery_modulation: null,
-});
-const reticulumDiscovery = reactive({
-    discover_interfaces: false,
-    interface_discovery_sources: "",
-    interface_discovery_whitelist: "",
-    interface_discovery_blacklist: "",
-    required_discovery_value: null,
-    autoconnect_discovered_interfaces: null,
-    default_bootstrap_only: false,
-    network_identity: "",
-});
-const savingDiscovery = ref(false);
-const newInterfaceForwardIp = ref(null);
-const newInterfaceForwardPort = ref(null);
-const newInterfaceIodineRole = ref("client");
-const newInterfaceIodineDomain = ref("");
-const I2PSettings = reactive({
-    newInterfacePeers: [],
-});
-const newInterfacePort = ref(null);
-const newInterfaceSpeed = ref(null);
-const newInterfaceDatabits = ref(null);
-const newInterfaceParity = ref(null);
-const newInterfaceStopbits = ref(null);
-const newInterfacePreamble = ref(null);
-const newInterfaceTXTail = ref(null);
-const newInterfacePersistence = ref(null);
-const newInterfaceSlotTime = ref(null);
-const newInterfaceSSID = ref(null);
-const newInterfaceCallsign = ref(null);
-const newInterfaceIDCallsign = ref(null);
-const newInterfaceIDInterval = ref(null);
-const newInterfaceFlowControl = ref(false);
-const newInterfaceAirtimeLimitLong = ref(null);
-const newInterfaceAirtimeLimitShort = ref(null);
-const newInterfaceCommand = ref(null);
-const newInterfaceRespawnDelay = ref(null);
-let onWindowResize = null;
-let _awarePermListener = null;
-
-const __useRNodeInterfaceForm = useRNodeInterfaceForm();
 const {
-    newInterfaceRNodeUseIP,
-    newInterfaceRNodeUseBle,
-    newInterfaceRNodeBlePeer,
-    newInterfaceRNodeUseBt,
-    newInterfaceRNodeBtPeer,
-    newInterfaceRNodeIPHost,
-    RNodeGHzValue,
-    RNodeMHzValue,
-    RNodekHzValue,
-    newInterfaceFrequency,
-    newInterfaceBandwidth,
-    newInterfaceTxpower,
-    newInterfaceSpreadingFactor,
-    newInterfaceCodingRate,
-    calculateFrequencyInHz,
-    buildRNodeTcpPort,
-    parseRnodeTcpHostFromPort,
-    effectiveRNodeBlePort,
-    effectiveRNodeBtPort,
-    setRNodeTransportIp,
-    setRNodeTransportBle,
-    setRNodeTransportBt,
-    updateRNodeCalculations,
-    calculateRNodeParameters,
-    addSubInterface,
-    removeSubInterface,
-    formattedFrequency,
-    RNodeInterfaceDefaults,
-    RNodeInterfaceLoRaParameters,
-} = __useRNodeInterfaceForm;
-
-const brandHost = computed(() => {
-    try {
-        return new URL(brand.homepage).hostname;
-    } catch {
-        return brand.homepage;
-    }
-});
-const communityTypeFilterOptions = computed(() => {
-    return COMMUNITY_FILTER_OPTIONS;
-});
-const filteredCommunityInterfaces = computed(() => {
-    return filterCommunityInterfaces(communityInterfaces.value, communityTypeFilter.value);
-});
-const communityPresetsEnabled = computed(() => {
-    if (isEditingInterface.value) {
-        return false;
-    }
-    const c = config.value;
-    if (!c) {
-        return true;
-    }
-    const v = c.show_suggested_community_interfaces;
-    if (v === undefined || v === null) {
-        return true;
-    }
-    return parseBool(v);
-});
-const communityPresetsDismissed = computed(() => {
-    if (isEditingInterface.value || !config.value) {
-        return false;
-    }
-    const v = config.value.show_suggested_community_interfaces;
-    if (v === undefined || v === null) {
-        return false;
-    }
-    return !parseBool(v);
-});
-const reticulumMinFixedMtu = computed(() => {
-    return 500;
-});
-const serialPortsEmptyMessage = computed(() => {
-    return androidBridge.value.isAvailable()
-        ? t("interfaces.serial_ports_empty_android")
-        : t("interfaces.serial_ports_empty");
-});
-const serialPortMissingValue = computed(() => {
-    if (!newInterfacePort.value) {
-        return null;
-    }
-    return comports.value.some((port) => port.device === newInterfacePort.value) ? null : newInterfacePort.value;
-});
-const serialPortMissingOptionLabel = computed(() => {
-    const suffix = comportsLoaded.value ? ` (${t("interfaces.serial_port_not_detected")})` : "";
-    return `${serialPortMissingValue.value ?? ""}${suffix}`;
-});
-const transportEnabled = computed(() => {
-    if (config.value && config.value.is_transport_enabled === true) {
-        return true;
-    }
-    return reticulumInstance.enable_transport === true;
-});
-const hasExistingI2PInterface = computed(() => {
-    return Object.values(existingInterfaces.value || {}).some((iface) => iface && iface.type === "I2PInterface");
-});
-const canAddI2PInterface = computed(() => {
-    if (isEditingInterface.value && newInterfaceType.value === "I2PInterface") {
-        return true;
-    }
-    return transportEnabled.value && !hasExistingI2PInterface.value;
-});
-const awareInterfaceSupported = computed(() => {
-    const caps = locallinkCapabilities.value;
-    return Boolean(caps && caps.supported && caps.wifi_aware && caps.wifi_aware_available);
-});
-const awareNeedsPermission = computed(() => {
-    const caps = locallinkCapabilities.value;
-    return Boolean(awareInterfaceSupported.value && caps && !caps.permission_nearby_wifi);
-});
-const awareTileHint = computed(() => {
-    const caps = locallinkCapabilities.value;
-    if (caps === null) {
-        return t("interfaces.aware_checking");
-    }
-    if (!caps.supported) {
-        return t("interfaces.aware_android_only");
-    }
-    if (!caps.wifi_aware) {
-        return t("interfaces.aware_not_supported");
-    }
-    if (!caps.wifi_aware_available) {
-        return t("interfaces.aware_unavailable");
-    }
-    if (!caps.permission_nearby_wifi) {
-        return t("interfaces.aware_permission_required");
-    }
-    return null;
-});
-const iodineCommandHint = computed(() => {
-    const domain = (newInterfaceIodineDomain.value || "").trim() || "tunnel.example.com";
-    const serverIp = newInterfaceIodineRole.value === "server" ? newInterfaceListenIp.value || "10.0.0.1" : "10.0.0.1";
-    if (newInterfaceIodineRole.value === "server") {
-        return t("interfaces.iodine_hint_server", { domain, ip: serverIp });
-    }
-    return t("interfaces.iodine_hint_client", { domain });
-});
-
-function communityPresetAddress(iface) {
-    return presetAddress(iface);
-}
-
-async function loadLocalLinkCapabilities() {
-    try {
-        const res = await window.api.get(apiPath("/locallink/capabilities"));
-        locallinkCapabilities.value = res.data || { supported: false };
-    } catch {
-        locallinkCapabilities.value = { supported: false };
-    }
-}
-
-async function requestAwarePermission() {
-    awarePermissionRequesting.value = true;
-    try {
-        const result = await androidBridge.value.requestPermission(AndroidBridge.PERM_NEARBY_WIFI);
-        if (result === "granted") {
-            await loadLocalLinkCapabilities();
-        } else if (result === "settings") {
-            ToastUtils.warning(t("tools.nearby.permission_settings"));
-        } else if (result !== "requested") {
-            ToastUtils.warning(t("interfaces.aware_permission_failed"));
-        }
-    } finally {
-        awarePermissionRequesting.value = false;
-    }
-}
-
-async function requestRNodeBluetoothPermission() {
-    // RNode BLE and classic Bluetooth both fail silently on Android
-    // without BLUETOOTH_CONNECT/BLUETOOTH_SCAN, so ask while the user
-    // is still looking at the form instead of after a dead attach.
-    if (!androidBridge.value.isAvailable()) {
-        return;
-    }
-    if (androidBridge.value.hasPermission(AndroidBridge.PERM_BLUETOOTH)) {
-        return;
-    }
-    const result = await androidBridge.value.requestPermission(AndroidBridge.PERM_BLUETOOTH);
-    if (result === "settings") {
-        ToastUtils.error(t("interfaces.rnode_bt_permission_denied"));
-    } else if (result !== "granted" && result !== "requested" && result !== true) {
-        ToastUtils.warning(t("interfaces.rnode_bt_permission_denied"));
-    }
-}
-
-async function onRNodeBleToggled(value) {
-    setRNodeTransportBle(value);
-    if (value) {
-        await requestRNodeBluetoothPermission();
-    }
-}
-
-async function onRNodeBtToggled(value) {
-    setRNodeTransportBt(value);
-    if (value) {
-        await requestRNodeBluetoothPermission();
-    }
-}
-
-const {
-    loadInterfaceToEdit,
-    handleRawConfigInput,
-    applyConfig,
-    applyDiscoveredInterfacePrefill,
-    applyIodineDefaults,
-    quickAddInterfaceFromConfig,
-    validateFixedMtuOrWarn,
-    saveInterface,
-} = useInterfaceSaveLoad({
-    t,
-    resolveRouter,
+    docsReticulumInterfacesOverview,
+    instance,
     ownerInstance,
-    requestRNodeBluetoothPermission,
-    calculateFrequencyInHz,
-    buildRNodeTcpPort,
-    parseRnodeTcpHostFromPort,
-    effectiveRNodeBlePort,
-    effectiveRNodeBtPort,
+    injectedRouter,
+    injectedRoute,
+    resolveRouter,
+    resolveRoute,
+    t,
     rawConfigInput,
     detectedConfigs,
     isSaving,
     isEditingInterface,
     customExternalTypeName,
     customExternalOptionsJson,
+    interfaceModulesPath,
+    installedInterfaceModules,
+    interfaceModuleOverwrite,
+    interfaceModuleBusy,
+    config,
+    communityInterfaces,
+    communityInterfacesFetchDone,
+    communityTypeFilter,
+    comports,
+    comportsLoading,
+    comportsLoaded,
+    comportsError,
+    comportsRequestSeq,
+    hostKernelInterfaces,
+    hostKernelInterfacesLoading,
+    hostKernelInterfacesUnavailable,
     newInterfaceName,
     newInterfaceType,
     newInterfaceGroupID,
@@ -696,7 +323,6 @@ const {
     newInterfaceTargetPort,
     newInterfaceTransportIdentity,
     newInterfaceListenIp,
-    newInterfaceIodineRole,
     newInterfaceListenPort,
     newInterfaceNetworkDevice,
     newInterfacePreferIPV6,
@@ -729,10 +355,21 @@ const {
     newInterfaceHttpTlsVerify,
     newInterfaceHttpTlsCertfile,
     newInterfaceHttpTlsKeyfile,
+    locallinkCapabilities,
     newInterfaceAwareMode,
     newInterfaceAwarePeers,
+    awarePermissionRequesting,
+    androidBridge,
+    reticulumInstance,
+    existingInterfaces,
+    sharedInterfaceSettings,
+    discovery,
+    reticulumDiscovery,
+    savingDiscovery,
     newInterfaceForwardIp,
     newInterfaceForwardPort,
+    newInterfaceIodineRole,
+    newInterfaceIodineDomain,
     I2PSettings,
     newInterfacePort,
     newInterfaceSpeed,
@@ -752,356 +389,96 @@ const {
     newInterfaceAirtimeLimitShort,
     newInterfaceCommand,
     newInterfaceRespawnDelay,
+    onWindowResize,
+    _awarePermListener,
+    __useRNodeInterfaceForm,
     newInterfaceRNodeUseIP,
     newInterfaceRNodeUseBle,
     newInterfaceRNodeBlePeer,
     newInterfaceRNodeUseBt,
     newInterfaceRNodeBtPeer,
     newInterfaceRNodeIPHost,
+    RNodeGHzValue,
+    RNodeMHzValue,
+    RNodekHzValue,
     newInterfaceFrequency,
     newInterfaceBandwidth,
     newInterfaceTxpower,
     newInterfaceSpreadingFactor,
     newInterfaceCodingRate,
-    RNodeGHzValue,
-    RNodeMHzValue,
-    RNodekHzValue,
-    sharedInterfaceSettings,
-    discovery,
+    calculateFrequencyInHz,
+    buildRNodeTcpPort,
+    parseRnodeTcpHostFromPort,
+    effectiveRNodeBlePort,
+    effectiveRNodeBtPort,
+    setRNodeTransportIp,
+    setRNodeTransportBle,
+    setRNodeTransportBt,
+    updateRNodeCalculations,
+    calculateRNodeParameters,
+    addSubInterface,
+    removeSubInterface,
+    formattedFrequency,
+    RNodeInterfaceDefaults,
+    RNodeInterfaceLoRaParameters,
+    brandHost,
+    communityTypeFilterOptions,
+    filteredCommunityInterfaces,
+    communityPresetsEnabled,
+    communityPresetsDismissed,
     reticulumMinFixedMtu,
-    canAddI2PInterface,
+    serialPortsEmptyMessage,
+    serialPortMissingValue,
+    serialPortMissingOptionLabel,
     transportEnabled,
+    hasExistingI2PInterface,
+    canAddI2PInterface,
     awareInterfaceSupported,
+    awareNeedsPermission,
     awareTileHint,
-});
-
-watch(newInterfaceType, (value) => {
-    if (value === "__external__") {
-        loadInstalledInterfaceModules();
-    }
-    if (value === "IodineUDPInterface") {
-        applyIodineDefaults();
-    }
-});
-watch(newInterfaceIodineRole, () => {
-    if (newInterfaceType.value === "IodineUDPInterface") {
-        applyIodineDefaults();
-    }
-});
-
-onMounted(() => {
-    getConfig();
-    loadReticulumInstance();
-    loadExistingInterfaces();
-    loadReticulumDiscoveryConfig();
-    loadComports();
-    loadHostKernelInterfaces();
-    loadCommunityInterfaces();
-    loadLocalLinkCapabilities();
-    _awarePermListener = (event) => {
-        if (event?.detail?.group === "nearby_wifi") {
-            loadLocalLinkCapabilities();
-        }
-    };
-    window.addEventListener("meshchatx-android-permission", _awarePermListener);
-    if (newInterfaceType.value === "__external__") {
-        loadInstalledInterfaceModules();
-    }
-
-    // check if we are editing an interface
-    const interfaceName = resolveRoute().query.interface_name;
-    if (interfaceName != null) {
-        isEditingInterface.value = true;
-        loadInterfaceToEdit(interfaceName);
-    }
-
-    // check if we have a discovered interface prefill payload
-    if (resolveRoute().query.from_discovered) {
-        applyDiscoveredInterfacePrefill();
-    }
-});
-
-onBeforeUnmount(() => {
-    if (_awarePermListener) {
-        window.removeEventListener("meshchatx-android-permission", _awarePermListener);
-    }
-});
-
-function applyDiscoveryPatch(patch) {
-    Object.assign(discovery, patch);
-}
-
-async function loadInstalledInterfaceModules() {
-    try {
-        const response = await window.api.get(apiPath("/reticulum/interface-modules"));
-        interfaceModulesPath.value = response.data?.interfacepath || "";
-        installedInterfaceModules.value = Array.isArray(response.data?.modules) ? response.data.modules : [];
-    } catch (e) {
-        console.log(e);
-        interfaceModulesPath.value = "";
-        installedInterfaceModules.value = [];
-    }
-}
-
-function pickInterfaceModuleFile() {
-    const input = (getCurrentInstance() ?? ownerInstance)?.proxy?.$refs["interface-module-file-input"];
-    if (input) {
-        input.value = "";
-        input.click();
-    }
-}
-
-async function onInterfaceModuleFileSelected(event) {
-    const file = event?.target?.files?.[0];
-    if (!file) {
-        return;
-    }
-    interfaceModuleBusy.value = true;
-    try {
-        const formData = new FormData();
-        formData.append("file", file, file.name);
-        if (interfaceModuleOverwrite.value) {
-            formData.append("overwrite", "1");
-        }
-        const response = await window.api.post(apiPath("/reticulum/interface-modules"), formData);
-        const typeName = response.data?.type;
-        if (typeName) {
-            customExternalTypeName.value = typeName;
-        }
-        ToastUtils.success(response.data?.message || t("interfaces.custom_external_install_success"));
-        await loadInstalledInterfaceModules();
-    } catch (e) {
-        const message = e?.response?.data?.message || t("interfaces.custom_external_install_failed");
-        ToastUtils.error(message);
-    } finally {
-        interfaceModuleBusy.value = false;
-        if (event?.target) {
-            event.target.value = "";
-        }
-    }
-}
-
-async function deleteInstalledInterfaceModule(typeName) {
-    if (!typeName || interfaceModuleBusy.value) {
-        return;
-    }
-    interfaceModuleBusy.value = true;
-    try {
-        const response = await window.api.delete(
-            apiPath(`/reticulum/interface-modules/${encodeURIComponent(typeName)}`)
-        );
-        ToastUtils.success(response.data?.message || t("interfaces.custom_external_module_deleted"));
-        if (customExternalTypeName.value === typeName) {
-            customExternalTypeName.value = "";
-        }
-        await loadInstalledInterfaceModules();
-    } catch (e) {
-        const message = e?.response?.data?.message || t("interfaces.custom_external_module_delete_failed");
-        ToastUtils.error(message);
-    } finally {
-        interfaceModuleBusy.value = false;
-    }
-}
-
-async function getConfig() {
-    try {
-        const response = await window.api.get(apiPath("/config"));
-        config.value = response.data.config;
-    } catch (e) {
-        console.log(e);
-    }
-}
-
-async function loadReticulumInstance() {
-    try {
-        const response = await window.api.get(apiPath("/reticulum/instance"));
-        if (response.data?.instance) {
-            Object.assign(reticulumInstance, response.data.instance);
-        }
-    } catch (e) {
-        console.log(e);
-    }
-}
-
-async function loadExistingInterfaces() {
-    try {
-        const response = await window.api.get(apiPath("/reticulum/interfaces"));
-        existingInterfaces.value = response.data?.interfaces || {};
-    } catch (e) {
-        console.log(e);
-        existingInterfaces.value = {};
-    }
-}
-
-async function updateConfig(config) {
-    try {
-        const response = await window.api.patch(apiPath("/config"), config);
-        config.value = response.data.config;
-    } catch (e) {
-        ToastUtils.error(t("common.save_failed"));
-        console.log(e);
-    }
-}
-
-async function loadReticulumDiscoveryConfig() {
-    try {
-        const response = await window.api.get(apiPath("/reticulum/discovery"));
-        const discovery = response.data?.discovery ?? {};
-        reticulumDiscovery.discover_interfaces = parseBool(discovery.discover_interfaces);
-        reticulumDiscovery.interface_discovery_whitelist = discovery.interface_discovery_whitelist ?? "";
-        reticulumDiscovery.interface_discovery_blacklist = discovery.interface_discovery_blacklist ?? "";
-        reticulumDiscovery.default_bootstrap_only = parseBool(discovery.default_bootstrap_only ?? false);
-        if (!isEditingInterface.value) {
-            newInterfaceBootstrapOnly.value = reticulumDiscovery.default_bootstrap_only;
-        }
-    } catch (e) {
-        console.log(e);
-    }
-}
-
-async function saveReticulumDiscoveryConfig() {
-    if (savingDiscovery.value) return;
-    savingDiscovery.value = true;
-    try {
-        const payload = {
-            discover_interfaces: reticulumDiscovery.discover_interfaces,
-            interface_discovery_whitelist: reticulumDiscovery.interface_discovery_whitelist || null,
-            interface_discovery_blacklist: reticulumDiscovery.interface_discovery_blacklist || null,
-            default_bootstrap_only: reticulumDiscovery.default_bootstrap_only,
-        };
-        await window.api.patch(apiPath("/reticulum/discovery"), payload);
-        ToastUtils.success("Discovery listener preferences saved.");
-    } catch (e) {
-        ToastUtils.error("Failed to save discovery preferences.");
-        console.log(e);
-    } finally {
-        savingDiscovery.value = false;
-    }
-}
-
-async function loadComports() {
-    const requestSeq = ++comportsRequestSeq.value;
-    comportsLoading.value = true;
-    comportsError.value = null;
-    try {
-        const response = await window.api.get(apiPath("/comports"));
-        if (requestSeq !== comportsRequestSeq.value) {
-            return;
-        }
-        comports.value = Array.isArray(response.data?.comports) ? response.data.comports : [];
-        comportsLoaded.value = true;
-    } catch (e) {
-        if (requestSeq !== comportsRequestSeq.value) {
-            return;
-        }
-        console.log(e);
-        comportsError.value = t("interfaces.comports_load_failed");
-    } finally {
-        if (requestSeq === comportsRequestSeq.value) {
-            comportsLoading.value = false;
-        }
-    }
-}
-
-function serialPortOptionLabel(port) {
-    const product = port.product || t("interfaces.serial_port_product_unknown");
-    const base = `${port.device} (${product})`;
-    return port.has_permission === false ? `${base} (${t("interfaces.serial_port_permission_suffix")})` : base;
-}
-
-function onSerialPortChange() {
-    const port = comports.value.find((entry) => entry.device === newInterfacePort.value);
-    if (port && port.has_permission === false) {
-        requestUsbSerialPermission(port.device);
-    }
-}
-
-async function requestUsbSerialPermission(deviceName) {
-    try {
-        const response = await window.api.post(apiPath("/comports/usb-permission"), {
-            device: deviceName,
-        });
-        if (response.data?.granted) {
-            ToastUtils.success(t("interfaces.usb_permission_granted"));
-            await loadComports();
-        } else if (response.data?.requested) {
-            ToastUtils.warning(t("interfaces.usb_permission_requested"));
-        } else {
-            ToastUtils.warning(t("interfaces.usb_permission_failed"));
-        }
-    } catch (e) {
-        console.log(e);
-        ToastUtils.error(t("interfaces.usb_permission_failed"));
-    }
-}
-
-function autoInterfaceChipActive(fieldKey, token) {
-    const raw = this[fieldKey];
-    if (raw == null || raw === "") {
-        return false;
-    }
-    return String(raw)
-        .split(",")
-        .map((s) => s.trim())
-        .includes(token);
-}
-
-function toggleAutoInterfaceCommaToken(fieldKey, token) {
-    const raw = this[fieldKey];
-    let str = raw == null || raw === "" ? "" : String(raw);
-    const tokens = str
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-    const i = tokens.indexOf(token);
-    if (i === -1) {
-        tokens.push(token);
-    } else {
-        tokens.splice(i, 1);
-    }
-    const next = tokens.join(", ");
-    this[fieldKey] = next === "" ? null : next;
-}
-
-async function loadHostKernelInterfaces() {
-    hostKernelInterfacesLoading.value = true;
-    hostKernelInterfacesUnavailable.value = null;
-    try {
-        const response = await window.api.get(apiPath("/system/network-interfaces"));
-        hostKernelInterfaces.value = response.data.interfaces || [];
-        hostKernelInterfacesUnavailable.value = response.data.unavailable_reason || null;
-    } catch (e) {
-        hostKernelInterfaces.value = [];
-        hostKernelInterfacesUnavailable.value = e.response?.data?.message ?? e.message ?? "unavailable";
-        console.log(e);
-    } finally {
-        hostKernelInterfacesLoading.value = false;
-    }
-}
-
-async function loadCommunityInterfaces() {
-    try {
-        const response = await window.api.get(apiPath("/community-interfaces"));
-        communityInterfaces.value = response.data.interfaces ?? [];
-    } catch (e) {
-        console.log(e);
-        communityInterfaces.value = [];
-    } finally {
-        communityInterfacesFetchDone.value = true;
-    }
-}
-
-function addI2PPeer(address = "") {
-    I2PSettings.newInterfacePeers.push(address);
-}
-
-function removeI2PPeer(index) {
-    I2PSettings.newInterfacePeers.splice(index, 1);
-}
-
-function useKISSAX25() {
-    newInterfaceType.value = newInterfaceType.value === "AX25KISSInterface" ? "KISSInterface" : "AX25KISSInterface";
-}
+    iodineCommandHint,
+    communityPresetAddress,
+    loadLocalLinkCapabilities,
+    requestAwarePermission,
+    requestRNodeBluetoothPermission,
+    onRNodeBleToggled,
+    onRNodeBtToggled,
+    loadInterfaceToEdit,
+    handleRawConfigInput,
+    applyConfig,
+    applyDiscoveredInterfacePrefill,
+    applyIodineDefaults,
+    quickAddInterfaceFromConfig,
+    validateFixedMtuOrWarn,
+    saveInterface,
+    applyDiscoveryPatch,
+    loadInstalledInterfaceModules,
+    pickInterfaceModuleFile,
+    onInterfaceModuleFileSelected,
+    deleteInstalledInterfaceModule,
+    getConfig,
+    loadReticulumInstance,
+    loadExistingInterfaces,
+    updateConfig,
+    loadReticulumDiscoveryConfig,
+    saveReticulumDiscoveryConfig,
+    loadComports,
+    serialPortOptionLabel,
+    onSerialPortChange,
+    requestUsbSerialPermission,
+    autoInterfaceChipActive,
+    toggleAutoInterfaceCommaToken,
+    loadHostKernelInterfaces,
+    loadCommunityInterfaces,
+    addI2PPeer,
+    removeI2PPeer,
+    useKISSAX25,
+    brand,
+    buildPayloadFromImportedConfig,
+    isDedicatedFormInterfaceType,
+    parseBool,
+    RETICULUM_MANUAL_INTERFACES_OVERVIEW_REL,
+} = useAddInterfacePage();
 
 defineExpose({
     I2PSettings,

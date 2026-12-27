@@ -136,7 +136,7 @@
                                         <input
                                             v-model.number="announceInterval"
                                             type="number"
-                                            min="900"
+                                            :min="MIN_ANNOUNCE_INTERVAL_SECONDS"
                                             class="input-field w-full"
                                         />
                                         <p class="mt-1 text-xs text-sem-fg-muted">
@@ -405,7 +405,12 @@ import DesktopUtils from "../../js/DesktopUtils";
 import Utils from "../../js/Utils";
 import { onWsEvent, offWsEvent } from "../../js/registries/wsEventRegistry";
 import GlobalEmitter from "../../js/GlobalEmitter";
-import { apiPath, EMITTER_EVENTS } from "../../js/constants";
+import {
+    apiPath,
+    DEFAULT_ANNOUNCE_INTERVAL_SECONDS,
+    EMITTER_EVENTS,
+    MIN_ANNOUNCE_INTERVAL_SECONDS,
+} from "../../js/constants";
 
 defineOptions({ name: "RnsFilesyncPage" });
 
@@ -429,7 +434,7 @@ const status = reactive({
     storage_directory: "",
 });
 const syncDirectory = ref("");
-const announceInterval = ref(21600);
+const announceInterval = ref(DEFAULT_ANNOUNCE_INTERVAL_SECONDS);
 const monitor = ref(true);
 const connectHash = ref("");
 const peers = ref([]);

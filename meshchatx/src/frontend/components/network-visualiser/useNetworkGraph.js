@@ -29,6 +29,8 @@ import {
     settleLayout,
     warmVisualiserWasm,
 } from "../../js/networkVisualiserPerf.js";
+import { useNetworkGraphLod } from "./useNetworkGraphLod.js";
+import { useNetworkGraphIcons } from "./useNetworkGraphIcons.js";
 
 export function useNetworkGraph(options = {}) {
     const t = useTranslateUi();
@@ -106,135 +108,6 @@ export function useNetworkGraph(options = {}) {
 
     function markVizUnmounted() {
         _vizUnmounted = true;
-    }
-
-    async function createIconImage(iconName, foregroundColor, backgroundColor, size = 64) {
-        const cacheKey = `${iconName}-${foregroundColor}-${backgroundColor}-${size}`;
-        if (iconCache.value[cacheKey]) {
-            return iconCache.value[cacheKey];
-        }
-        await loadMdiCatalog().catch(() => null);
-
-        // Limit cache size to 500 icons (approx 15-20MB max)
-        const cacheKeys = Object.keys(iconCache.value);
-        if (cacheKeys.length >= 500) {
-            // simple FIFO eviction
-            const oldKey = cacheKeys[0];
-            const oldUrl = iconCache.value[oldKey];
-            if (oldUrl && oldUrl.startsWith("blob:")) {
-                // Check if any other keys use this URL before revoking
-                const stillUsed = Object.values(iconCache.value).some(
-                    (u, i) => u === oldUrl && Object.keys(iconCache.value)[i] !== oldKey
-                );
-                if (!stillUsed) {
-                    URL.revokeObjectURL(oldUrl);
-                }
-            }
-            delete iconCache.value[oldKey];
-        }
-
-        return new Promise((resolve) => {
-            const canvas = document.createElement("canvas");
-            canvas.width = size;
-            canvas.height = size;
-            const ctx = canvas.getContext("2d", { alpha: true });
-
-            // draw background circle with subtle gradient
-            const gradient = ctx.createLinearGradient(0, 0, 0, size);
-            gradient.addColorStop(0, backgroundColor);
-            gradient.addColorStop(1, backgroundColor);
-
-            ctx.fillStyle = gradient;
-            ctx.beginPath();
-            ctx.arc(size / 2, size / 2, size / 2 - 2, 0, 2 * Math.PI);
-            ctx.fill();
-
-            // Add subtle inner shadow for depth
-            const innerShadow = ctx.createRadialGradient(
-                size / 2,
-                size / 2,
-                size / 2 - 10,
-                size / 2,
-                size / 2,
-                size / 2
-            );
-            innerShadow.addColorStop(0, "rgba(0,0,0,0)");
-            innerShadow.addColorStop(1, "rgba(0,0,0,0.15)");
-            ctx.fillStyle = innerShadow;
-            ctx.fill();
-
-            // Add a glass highlight on top
-            const highlight = ctx.createLinearGradient(0, 0, 0, size);
-            highlight.addColorStop(0, "rgba(255,255,255,0.25)");
-            highlight.addColorStop(0.5, "rgba(255,255,255,0)");
-            ctx.fillStyle = highlight;
-            ctx.beginPath();
-            ctx.arc(size / 2, size / 2, size / 2 - 4, 0, 2 * Math.PI);
-            ctx.fill();
-
-            // stroke
-            ctx.strokeStyle = "rgba(255,255,255,0.2)";
-            ctx.lineWidth = 2;
-            ctx.stroke();
-
-            // load MDI icon SVG
-            const iconSvg = getMdiIconSvg(iconName, foregroundColor);
-            const img = new Image();
-            const svgBlob = new Blob([iconSvg], { type: "image/svg+xml" });
-            const url = URL.createObjectURL(svgBlob);
-            img.onload = () => {
-                if (abortController.value.signal.aborted) {
-                    URL.revokeObjectURL(url);
-                    resolve(null);
-                    return;
-                }
-                // Draw a subtle shadow for the icon itself
-                ctx.shadowColor = "rgba(0,0,0,0.2)";
-                ctx.shadowBlur = 4;
-                ctx.shadowOffsetX = 0;
-                ctx.shadowOffsetY = 2;
-
-                ctx.drawImage(img, size * 0.22, size * 0.22, size * 0.56, size * 0.56);
-
-                // Reset shadow for next operations
-                ctx.shadowColor = "transparent";
-                ctx.shadowBlur = 0;
-                ctx.shadowOffsetX = 0;
-                ctx.shadowOffsetY = 0;
-
-                URL.revokeObjectURL(url);
-                canvasToIconUrl(canvas, cacheKey, resolve);
-            };
-            img.onerror = () => {
-                if (abortController.value.signal.aborted) {
-                    URL.revokeObjectURL(url);
-                    resolve(null);
-                    return;
-                }
-                URL.revokeObjectURL(url);
-                canvasToIconUrl(canvas, cacheKey, resolve);
-            };
-            img.src = url;
-        });
-    }
-
-    function canvasToIconUrl(canvas, cacheKey, resolve) {
-        // toBlob can yield null (empty or tainted canvas) and
-        // createObjectURL can throw. Resolving null keeps the icon queue
-        // from stalling on a promise that never settles.
-        canvas.toBlob((blob) => {
-            try {
-                if (!blob) {
-                    resolve(null);
-                    return;
-                }
-                const blobUrl = URL.createObjectURL(blob);
-                iconCache.value[cacheKey] = blobUrl;
-                resolve(blobUrl);
-            } catch {
-                resolve(null);
-            }
-        }, "image/png");
     }
 
     function syncVisualiserDisplayPrefs() {
@@ -607,146 +480,6 @@ export function useNetworkGraph(options = {}) {
 
         // auto reload (interval respects battery saver)
         restartAutoReloadInterval();
-    }
-
-    function stopLoading() {
-        // Invalidate the running update: generation bump closes every
-        // isCurrentRun() gate, and the abort rejects in-flight fetches.
-        vizRunGeneration.value += 1;
-        updateSeq.value += 1;
-        iconQueueGeneration.value += 1;
-        iconQueue.value = [];
-        if (abortController.value) {
-            abortController.value.abort();
-        }
-        // The paused-physics restore in processVisualization is gated on
-        // the run id, so a stopped run would leave physics off. Freeze the
-        // partial graph instead of letting it drift with no settle pass.
-        if (network.value && typeof network.value.stopSimulation === "function") {
-            network.value.stopSimulation();
-            network.value.setOptions({
-                physics: { enabled: false },
-                edges: { smooth: VIZ_EDGE_SMOOTH },
-            });
-        }
-        // A fresh controller comes from (exposedSetupState?.update ?? update)() so the next run works.
-        isLoading.value = false;
-        isUpdating.value = false;
-        totalNodesToLoad.value = 0;
-        loadedNodesCount.value = 0;
-        currentBatch.value = 0;
-        totalBatches.value = 0;
-    }
-
-    async function manualUpdate() {
-        if (isLoading.value || isUpdating.value) return;
-        isLoading.value = true;
-        isUpdating.value = true;
-        const seq = ++updateSeq.value;
-        try {
-            await (exposedSetupState?.update ?? update)({ silent: false });
-        } finally {
-            // A superseded run must not clear the flags of a newer one.
-            if (seq === updateSeq.value) {
-                isLoading.value = false;
-                isUpdating.value = false;
-            }
-        }
-    }
-
-    async function onAutoReload() {
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-        if (!autoReload.value || isUpdating.value || isLoading.value) return;
-        isUpdating.value = true;
-        const seq = ++updateSeq.value;
-        try {
-            await (exposedSetupState?.update ?? update)({ silent: true });
-        } finally {
-            if (seq === updateSeq.value) {
-                isUpdating.value = false;
-            }
-        }
-    }
-
-    function scheduleUpdateLOD() {
-        if (lodRafId.value != null) {
-            cancelAnimationFrame(lodRafId.value);
-        }
-        lodRafId.value = requestAnimationFrame(() => {
-            lodRafId.value = null;
-            updateLOD();
-        });
-    }
-
-    function updateLOD() {
-        if (!network.value) return;
-        if (typeof network.value.getScale !== "function") return;
-        const scale = network.value.getScale();
-        const newLOD = lodLevelFromScale(scale);
-        const lodChanged = currentLOD.value !== newLOD;
-        currentLOD.value = newLOD;
-
-        // At high zoom, keep only labels that fit without overlapping so
-        // dense clusters stay readable instead of stacking into a wall of
-        // names. Recomputed on every zoom change, not just band crossings.
-        const labelAllow = newLOD === "high" ? visibleLabelIds(scale) : null;
-        if (!lodChanged && !labelAllow) return;
-
-        // Only mutate nodes whose LOD props actually change (avoids O(N)
-        // DataSet churn + full redraw when zooming across thresholds).
-        const isDarkMode = document.documentElement.classList.contains("dark");
-        const updates = computeLodUpdates(nodes.value.get(), newLOD, isDarkMode, labelAllow);
-        if (updates.length > 0) {
-            nodes.value.update(updates);
-        }
-
-        if (newLOD === "high" && iconQueue.value.length > 0) {
-            (exposedSetupState?.scheduleIconQueue ?? scheduleIconQueue)();
-        }
-    }
-
-    function visibleLabelIds(scale) {
-        if (!network.value) return null;
-        if (typeof network.value.getPositions !== "function" || typeof network.value.canvasToDOM !== "function") {
-            return null;
-        }
-        const all = nodes.value.get();
-        if (!all.length) return null;
-        const positions = network.value.getPositions();
-        if (!positions) return null;
-        const hopsById = {};
-        for (const entry of pathTable.value) {
-            if (entry?.hash && entry.hops != null) hopsById[entry.hash] = entry.hops;
-        }
-        const items = [];
-        for (const n of all) {
-            const label = n?.originalLabel ?? n?.label;
-            if (!n?.id || !label) continue;
-            const p = positions[n.id];
-            if (!p) continue;
-            const dom = network.value.canvasToDOM(p);
-            const fontSize = n.id === "me" ? 16 : 11;
-            // vis-network scales label font by camera zoom, so the
-            // collision boxes must scale too or they under-cover at
-            // high zoom and overlapping labels pass the test.
-            items.push({
-                id: n.id,
-                sx: dom.x,
-                sy: dom.y + (Number(n.size) || 10) * scale + 4 + fontSize * 0.6 * scale,
-                w: String(label).length * fontSize * 0.56 * scale,
-                h: fontSize * 1.35 * scale,
-                pri:
-                    n.id === "me"
-                        ? 0
-                        : n.group === "interface" || n.group === "discovered"
-                          ? 2
-                          : hopsById[n.id] === 1
-                            ? 3
-                            : 4,
-            });
-        }
-        items.sort((a, b) => a.pri - b.pri);
-        return declutterLabelBoxes(items, 4);
     }
 
     function pathTableInterfaceNames() {
@@ -1393,6 +1126,20 @@ export function useNetworkGraph(options = {}) {
         totalBatches.value = 0;
         (exposedSetupState?.scheduleIconQueue ?? scheduleIconQueue)();
     }
+
+    const graphIcons = useNetworkGraphIcons({
+        iconCache,
+        abortController,
+    });
+    const { createIconImage, canvasToIconUrl } = graphIcons;
+
+    const graphLod = useNetworkGraphLod({
+        ...options,
+        getExposedSetupState: () => exposedSetupState,
+        scheduleIconQueue,
+        update,
+    });
+    const { stopLoading, manualUpdate, onAutoReload, scheduleUpdateLOD, updateLOD, visibleLabelIds } = graphLod;
 
     return {
         setExposedSetupState,

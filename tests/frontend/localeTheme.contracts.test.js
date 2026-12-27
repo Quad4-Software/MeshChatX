@@ -111,7 +111,7 @@ describe("localeTheme adversarial / fuzz", () => {
     });
 
     it("contract: DocsPage setLanguage does not PATCH config.language", () => {
-        const docs = readSource("meshchatx/src/frontend/components/docs/DocsPage.vue");
+        const docs = readSource("meshchatx/src/frontend/components/docs/useDocsPage.js");
         const body = extractMethodBody(docs, "setLanguage");
         expect(body).not.toContain("api.patch");
         expect(body).not.toContain("config.language");

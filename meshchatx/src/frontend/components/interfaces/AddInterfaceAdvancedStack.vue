@@ -3,7 +3,7 @@
     <!-- Advanced Sections -->
     <div class="space-y-4 pt-4">
         <AddInterfaceRNodeAdvancedFields
-            :newInterfaceType="newInterfaceType"
+            :new-interface-type="newInterfaceType"
             :RNodeInterfaceLoRaParameters="RNodeInterfaceLoRaParameters"
         />
 
@@ -11,14 +11,14 @@
         <AddInterfaceDiscoveryPanel :discovery="discovery" @patch="applyDiscoveryPatch" />
 
         <AddInterfaceDiscoveryFields
-            :reticulumDiscovery="reticulumDiscovery"
-            :savingDiscovery="savingDiscovery"
-            :saveReticulumDiscoveryConfig="saveReticulumDiscoveryConfig"
+            :reticulum-discovery="reticulumDiscovery"
+            :saving-discovery="savingDiscovery"
+            :save-reticulum-discovery-config="saveReticulumDiscoveryConfig"
         />
 
         <AddInterfaceSharedAdvancedFields
-            :newInterfaceType="newInterfaceType"
-            :sharedInterfaceSettings="sharedInterfaceSettings"
+            :new-interface-type="newInterfaceType"
+            :shared-interface-settings="sharedInterfaceSettings"
         />
     </div>
 </template>

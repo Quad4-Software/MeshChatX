@@ -109,13 +109,13 @@
                     @change="onLxmfPreferredPropagationNodeAutoSyncIntervalSecondsChange"
                 >
                     <option value="0">{{ $t("app.disabled") }}</option>
-                    <option value="900">Every 15 Minutes</option>
-                    <option value="1800">Every 30 Minutes</option>
-                    <option value="3600">Every 1 Hour</option>
-                    <option value="10800">Every 3 Hours</option>
-                    <option value="21600">Every 6 Hours</option>
-                    <option value="43200">Every 12 Hours</option>
-                    <option value="86400">Every 24 Hours</option>
+                    <option :value="MIN_ANNOUNCE_INTERVAL_SECONDS">Every 15 Minutes</option>
+                    <option :value="MIN_ANNOUNCE_INTERVAL_SECONDS * 2">Every 30 Minutes</option>
+                    <option :value="MIN_ANNOUNCE_INTERVAL_SECONDS * 4">Every 1 Hour</option>
+                    <option :value="MIN_ANNOUNCE_INTERVAL_SECONDS * 12">Every 3 Hours</option>
+                    <option :value="DEFAULT_ANNOUNCE_INTERVAL_SECONDS">Every 6 Hours</option>
+                    <option :value="DEFAULT_ANNOUNCE_INTERVAL_SECONDS * 2">Every 12 Hours</option>
+                    <option :value="MAX_ANNOUNCE_INTERVAL_SECONDS">Every 24 Hours</option>
                 </select>
                 <div class="text-xs text-sem-fg-muted">
                     <span v-if="config.lxmf_preferred_propagation_node_last_synced_at">{{
@@ -265,6 +265,11 @@
 // SPDX-License-Identifier: 0BSD
 
 import Toggle from "../forms/Toggle.vue";
+import {
+    DEFAULT_ANNOUNCE_INTERVAL_SECONDS,
+    MAX_ANNOUNCE_INTERVAL_SECONDS,
+    MIN_ANNOUNCE_INTERVAL_SECONDS,
+} from "../../js/constants";
 
 const lxmfIncomingDeliveryPreset = defineModel("lxmfIncomingDeliveryPreset", { default: "" });
 const lxmfIncomingDeliveryCustomAmount = defineModel("lxmfIncomingDeliveryCustomAmount", { default: null });

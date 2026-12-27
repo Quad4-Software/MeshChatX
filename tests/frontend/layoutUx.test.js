@@ -45,7 +45,9 @@ describe("layout UX reference-light", () => {
 
     it("MessagesPage mobile compose FAB and sheet clear safe-area and use dvh", () => {
         const page =
-            src("components/messages/MessagesPage.vue") + src("components/messages/MessagesMobileComposeButton.vue");
+            src("components/messages/MessagesPage.vue") +
+            src("components/messages/useMessagesPage.js") +
+            src("components/messages/MessagesMobileComposeButton.vue");
         const modal = src("components/AppModal.vue");
         expect(page).toContain("bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))]");
         expect(page).toContain(':fullscreen="isMobileComposeFullscreen"');
