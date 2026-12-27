@@ -18,6 +18,7 @@
 - Android: NFC share requires the device to be unlocked. Incoming call notifications stay private on the lock screen.
 - Android: USB permission prompts use an immutable PendingIntent scoped to this app. Sideband plugin paths follow the active storage root.
 - Boot splash: Reload and Copy error buttons stay hidden until startup actually fails.
+- Tests: the interface stats replacement check now reads the Interfaces composable after that logic moved out of the page.
 - Battery: the Wi-Fi MulticastLock is held only while AutoInterface is enabled. It stays held while the app is open and in the background so LAN discovery and message delivery keep working. Announce, crawler, and idle propagation loops wake less often. Websocket fan-out skips JSON work when no UI client is attached.
 - Calls: a machine without the Codec2 library can still load telephone support on LXST 0.6.2. Balanced Streaming and High Quality Streaming are available as audio profiles.
 - Settings: the propagation last-synced line no longer crashes the page.

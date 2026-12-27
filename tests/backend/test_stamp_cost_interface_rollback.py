@@ -86,7 +86,7 @@ def test_discovery_patch_reports_reload_failure():
 
 def test_interface_stats_replace_map():
     src = Path(
-        "meshchatx/src/frontend/components/interfaces/InterfacesPage.vue",
+        "meshchatx/src/frontend/components/interfaces/useInterfacesPage.js",
     ).read_text(encoding="utf-8")
     assert "interfaceStats.value = nextStats" in src
     assert "const nextStats = {}" in src
