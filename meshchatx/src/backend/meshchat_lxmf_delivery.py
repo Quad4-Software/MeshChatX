@@ -24,9 +24,11 @@ from meshchatx.src.backend.lxmf_utils import (
     extract_sideband_command_entries,
     lxmf_fields_dict,
 )
+from meshchatx.src.backend.meshchat_app_collaborator import get_lxmf_delivery
 from meshchatx.src.backend.meshchat_lxmf_send import (
     ReticulumMeshChatLxmfSendMixin,
 )
+from meshchatx.src.backend.meshchat_lxmf_send_collaborator import LxmfSend
 from meshchatx.src.backend.meshchat_rns_bootstrap import (
     _FAILED_PATH_REFRESH_COOLDOWN_S,
     _FAILED_PATH_REFRESH_MAX_PER_WINDOW,
@@ -44,7 +46,7 @@ from meshchatx.src.backend.sideband_commands import SidebandCommands
 logger = logging.getLogger("meshchatx")
 
 
-class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
+class LxmfDelivery(LxmfSend):
     def handle_forwarding(self, lxmf_message: LXMF.LXMessage, context=None):
         try:
             run_async = sys.modules["meshchatx.meshchat"].AsyncUtils.run_async
@@ -599,4 +601,98 @@ class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
             reaction_to_hash=target_message_hash,
             reaction_emoji=emoji,
             context=context,
+        )
+
+
+class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
+    def handle_forwarding(self, lxmf_message: LXMF.LXMessage, context=None):
+        collab = get_lxmf_delivery(self)
+        return LxmfDelivery.handle_forwarding(collab, lxmf_message, context)
+
+    def _merge_stored_path_fields_from_db(self, ctx, msg_hash_hex, msg_dict):
+        collab = get_lxmf_delivery(self)
+        return LxmfDelivery._merge_stored_path_fields_from_db(
+            collab, ctx, msg_hash_hex, msg_dict
+        )
+
+    def _reticulum_path_hops_and_interface_to_identity(self, ctx, identity_hash_bytes):
+        collab = get_lxmf_delivery(self)
+        return LxmfDelivery._reticulum_path_hops_and_interface_to_identity(
+            collab, ctx, identity_hash_bytes
+        )
+
+    def _maybe_store_path_at_send_for_lxmf(self, ctx, lxmf_message):
+        collab = get_lxmf_delivery(self)
+        return LxmfDelivery._maybe_store_path_at_send_for_lxmf(
+            collab, ctx, lxmf_message
+        )
+
+    def on_lxmf_sending_state_updated(self, lxmf_message, context=None):
+        collab = get_lxmf_delivery(self)
+        return LxmfDelivery.on_lxmf_sending_state_updated(collab, lxmf_message, context)
+
+    def on_lxmf_sending_failed(self, lxmf_message, context=None):
+        collab = get_lxmf_delivery(self)
+        return LxmfDelivery.on_lxmf_sending_failed(collab, lxmf_message, context)
+
+    @staticmethod
+    def _lxmf_message_is_telemetry(lxmf_message) -> bool:
+        return LxmfDelivery._lxmf_message_is_telemetry(lxmf_message)
+
+    def _refresh_stale_path_after_failed_send(self, destination_hash, context=None):
+        collab = get_lxmf_delivery(self)
+        return LxmfDelivery._refresh_stale_path_after_failed_send(
+            collab, destination_hash, context
+        )
+
+    def send_failed_message_via_propagation_node(
+        self, lxmf_message: LXMF.LXMessage, context=None
+    ):
+        collab = get_lxmf_delivery(self)
+        return LxmfDelivery.send_failed_message_via_propagation_node(
+            collab, lxmf_message, context
+        )
+
+    def _is_self_lxmf_destination(self, destination_hash: str, context=None) -> bool:
+        collab = get_lxmf_delivery(self)
+        return LxmfDelivery._is_self_lxmf_destination(collab, destination_hash, context)
+
+    def db_upsert_lxmf_message(
+        self,
+        lxmf_message: LXMF.LXMessage,
+        is_spam: bool = False,
+        attachments_stripped: bool = False,
+        context=None,
+        path_finding_measure: str | None = None,
+        path_row_hash_hex: str | None = None,
+        state_override: str | None = None,
+        method_override: str | None = None,
+    ):
+        collab = get_lxmf_delivery(self)
+        return LxmfDelivery.db_upsert_lxmf_message(
+            collab,
+            lxmf_message,
+            is_spam,
+            attachments_stripped,
+            context,
+            path_finding_measure,
+            path_row_hash_hex,
+            state_override,
+            method_override,
+        )
+
+    def _lxmf_path_wait_seconds(self):
+        collab = get_lxmf_delivery(self)
+        return LxmfDelivery._lxmf_path_wait_seconds(collab)
+
+    async def _await_transport_path(self, destination_hash_bytes: bytes):
+        collab = get_lxmf_delivery(self)
+        return await LxmfDelivery._await_transport_path(collab, destination_hash_bytes)
+
+    async def send_reaction(
+        self, destination_hash: str, target_message_hash: str, emoji: str, context=None
+    ) -> LXMF.LXMessage:
+        collab = get_lxmf_delivery(self)
+        return await LxmfDelivery.send_reaction(
+            collab, destination_hash, target_message_hash, emoji, context
         )

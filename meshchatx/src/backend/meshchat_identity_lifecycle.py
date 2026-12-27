@@ -10,6 +10,10 @@ import bcrypt
 import RNS
 
 from meshchatx.src.backend.demo_mode import demo_auth_password_from_env
+from meshchatx.src.backend.meshchat_app_collaborator import (
+    AppBoundCollaborator,
+    get_collaborator,
+)
 from meshchatx.src.backend.meshchat_rns_bootstrap import (
     _create_reticulum_instance,
     _resolve_rns_loglevel,
@@ -25,7 +29,7 @@ from meshchatx.src.backend.recovery import HealthMonitor
 MAX_KEEP_ALIVE_CONTEXTS = 4
 
 
-class ReticulumMeshChatIdentityLifecycleMixin:
+class IdentityLifecycle(AppBoundCollaborator):
     def _touch_identity_context(self, identity_hash: str) -> None:
         ctx = self.contexts.pop(identity_hash, None)
         if ctx is not None:
@@ -306,3 +310,53 @@ class ReticulumMeshChatIdentityLifecycleMixin:
                         monitor.stop()
                     self._health_monitor = None
             gc.collect()
+
+
+class ReticulumMeshChatIdentityLifecycleMixin:
+    def _touch_identity_context(self, identity_hash: str) -> None:
+        collab = get_collaborator(self, "identity_lifecycle", IdentityLifecycle)
+        return IdentityLifecycle._touch_identity_context(collab, identity_hash)
+
+    def _evict_excess_keep_alive_contexts(self) -> None:
+        collab = get_collaborator(self, "identity_lifecycle", IdentityLifecycle)
+        return IdentityLifecycle._evict_excess_keep_alive_contexts(collab)
+
+    def setup_identity(self, identity: RNS.Identity):
+        collab = get_collaborator(self, "identity_lifecycle", IdentityLifecycle)
+        return IdentityLifecycle.setup_identity(collab, identity)
+
+    def _apply_demo_mode_runtime(self) -> None:
+        collab = get_collaborator(self, "identity_lifecycle", IdentityLifecycle)
+        return IdentityLifecycle._apply_demo_mode_runtime(collab)
+
+    def _finish_deferred_startup_services(self) -> None:
+        collab = get_collaborator(self, "identity_lifecycle", IdentityLifecycle)
+        return IdentityLifecycle._finish_deferred_startup_services(collab)
+
+    def _start_deferred_reticulum_services(self) -> None:
+        collab = get_collaborator(self, "identity_lifecycle", IdentityLifecycle)
+        return IdentityLifecycle._start_deferred_reticulum_services(collab)
+
+    def _checkpoint_and_close(self):
+        collab = get_collaborator(self, "identity_lifecycle", IdentityLifecycle)
+        return IdentityLifecycle._checkpoint_and_close(collab)
+
+    def _get_identity_bytes(self) -> bytes:
+        collab = get_collaborator(self, "identity_lifecycle", IdentityLifecycle)
+        return IdentityLifecycle._get_identity_bytes(collab)
+
+    def cleanup_rns_state_for_identity(self, identity_hash):
+        collab = get_collaborator(self, "identity_lifecycle", IdentityLifecycle)
+        return IdentityLifecycle.cleanup_rns_state_for_identity(collab, identity_hash)
+
+    def _clear_mesh_link_caches(self):
+        collab = get_collaborator(self, "identity_lifecycle", IdentityLifecycle)
+        return IdentityLifecycle._clear_mesh_link_caches(collab)
+
+    def _drop_auto_resend_locks(self, identity_hash: str | None) -> None:
+        collab = get_collaborator(self, "identity_lifecycle", IdentityLifecycle)
+        return IdentityLifecycle._drop_auto_resend_locks(collab, identity_hash)
+
+    def teardown_identity(self):
+        collab = get_collaborator(self, "identity_lifecycle", IdentityLifecycle)
+        return IdentityLifecycle.teardown_identity(collab)

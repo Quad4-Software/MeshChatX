@@ -128,7 +128,7 @@ _ASYNC_UTILS_CONSUMERS = (
     "meshchatx.src.backend.meshchat_http_lifecycle",
     "meshchatx.src.backend.meshchat_lxmf_delivery",
     "meshchatx.src.backend.meshchat_lxmf_policy",
-    "meshchatx.src.backend.meshchat_lxmf_send",
+    "meshchatx.src.backend.meshchat_lxmf_send_collaborator",
     "meshchatx.src.backend.meshchat_page_serve",
     "meshchatx.src.backend.meshchat_realtime_callbacks",
     "meshchatx.src.backend.meshchat_rns_link",

@@ -59,6 +59,11 @@ class ReticulumMeshChatInitMixin:
         import meshchatx.meshchat as meshchat_mod
 
         AsyncUtils = meshchat_mod.AsyncUtils
+        from meshchatx.src.backend.meshchat_app_collaborator import (
+            attach_meshchat_collaborators,
+        )
+
+        attach_meshchat_collaborators(self)
         self.running = True
         self.plugins_enabled = plugins_enabled
         self.demo_mode = bool(demo_mode)

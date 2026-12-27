@@ -7,9 +7,13 @@ import sys
 from aiohttp import WSCloseCode
 
 from meshchatx.src.backend.active_sessions import should_warn_multi_session
+from meshchatx.src.backend.meshchat_app_collaborator import (
+    AppBoundCollaborator,
+    get_collaborator,
+)
 
 
-class ReticulumMeshChatWebsocketMixin:
+class Websocket(AppBoundCollaborator):
     def _broadcast_to_websocket_clients(self, payload: dict) -> None:
         """Thread-safe fire-and-forget broadcast from RNS callback threads."""
         try:
@@ -218,7 +222,6 @@ class ReticulumMeshChatWebsocketMixin:
         payload["type"] = "app.sessions.updated"
         await self.websocket_broadcast(payload)
 
-    # broadcasts config to all websocket clients
     async def send_config_to_websocket_clients(self, context=None, changed_keys=None):
         ctx = context or self.current_context
         if not ctx:
@@ -240,7 +243,6 @@ class ReticulumMeshChatWebsocketMixin:
             },
         )
 
-    # broadcasts to all websocket clients that we just announced
     async def send_announced_to_websocket_clients(self, context=None):
         ctx = context or self.current_context
         if not ctx:
@@ -271,3 +273,57 @@ class ReticulumMeshChatWebsocketMixin:
             )
         except Exception as e:
             print(f"_broadcast_blocked_destinations: failed: {e}")
+
+
+class ReticulumMeshChatWebsocketMixin:
+    def _broadcast_to_websocket_clients(self, payload: dict) -> None:
+        collab = get_collaborator(self, "websocket", Websocket)
+        return Websocket._broadcast_to_websocket_clients(collab, payload)
+
+    def _on_rns_link_broadcast(self, payload: dict) -> None:
+        collab = get_collaborator(self, "websocket", Websocket)
+        return Websocket._on_rns_link_broadcast(collab, payload)
+
+    async def _websocket_broadcast_coalesced(self, payload: dict) -> None:
+        collab = get_collaborator(self, "websocket", Websocket)
+        return await Websocket._websocket_broadcast_coalesced(collab, payload)
+
+    async def _broadcast_websocket_message(self, data):
+        collab = get_collaborator(self, "websocket", Websocket)
+        return await Websocket._broadcast_websocket_message(collab, data)
+
+    async def websocket_broadcast(self, data, *, _skip_coalesce: bool = False):
+        collab = get_collaborator(self, "websocket", Websocket)
+        return await Websocket.websocket_broadcast(
+            collab, data, _skip_coalesce=_skip_coalesce
+        )
+
+    async def on_websocket_binary_received(self, client, data: bytes):
+        collab = get_collaborator(self, "websocket", Websocket)
+        return await Websocket.on_websocket_binary_received(collab, client, data)
+
+    def _detach_active_session(self, websocket_response) -> bool:
+        collab = get_collaborator(self, "websocket", Websocket)
+        return Websocket._detach_active_session(collab, websocket_response)
+
+    def get_active_sessions_payload(self) -> dict:
+        collab = get_collaborator(self, "websocket", Websocket)
+        return Websocket.get_active_sessions_payload(collab)
+
+    async def send_active_sessions_to_websocket_clients(self):
+        collab = get_collaborator(self, "websocket", Websocket)
+        return await Websocket.send_active_sessions_to_websocket_clients(collab)
+
+    async def send_config_to_websocket_clients(self, context=None, changed_keys=None):
+        collab = get_collaborator(self, "websocket", Websocket)
+        return await Websocket.send_config_to_websocket_clients(
+            collab, context, changed_keys
+        )
+
+    async def send_announced_to_websocket_clients(self, context=None):
+        collab = get_collaborator(self, "websocket", Websocket)
+        return await Websocket.send_announced_to_websocket_clients(collab, context)
+
+    async def _broadcast_blocked_destinations(self):
+        collab = get_collaborator(self, "websocket", Websocket)
+        return await Websocket._broadcast_blocked_destinations(collab)

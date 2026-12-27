@@ -16,6 +16,10 @@ from meshchatx.src.backend.limited_bandwidth import (
     limited_bandwidth_enabled,
     read_stored_limited_bandwidth_enabled,
 )
+from meshchatx.src.backend.meshchat_app_collaborator import (
+    AppBoundCollaborator,
+    get_collaborator,
+)
 from meshchatx.src.backend.meshchat_rns_bootstrap import (
     _install_reticulum_signal_handlers,
 )
@@ -30,7 +34,7 @@ from meshchatx.src.version import __version__ as app_version
 logger = logging.getLogger("meshchatx")
 
 
-class ReticulumMeshChatStartupMixin:
+class Startup(AppBoundCollaborator):
     @staticmethod
     def _disable_rnode_interfaces_on_android(config_path: str) -> bool:
         """Disable enabled RNode* interfaces in Reticulum config (Android recovery helper)."""
@@ -460,3 +464,71 @@ class ReticulumMeshChatStartupMixin:
             set_discovery_autoconnect_paused(enabled)
         except Exception as exc:
             logger.debug("Could not apply limited-bandwidth discovery gate: %s", exc)
+
+
+class ReticulumMeshChatStartupMixin:
+    @staticmethod
+    def _disable_rnode_interfaces_on_android(config_path: str) -> bool:
+        return Startup._disable_rnode_interfaces_on_android(config_path)
+
+    def _ensure_reticulum_config(self, materialize: bool = True):
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup._ensure_reticulum_config(collab, materialize)
+
+    def _set_startup_stage(self, stage: str, error: str | None = None) -> None:
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup._set_startup_stage(collab, stage, error)
+
+    def _mark_network_ready(self) -> None:
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup._mark_network_ready(collab)
+
+    def _mark_network_degraded(self, error: str) -> None:
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup._mark_network_degraded(collab, error)
+
+    def _schedule_reticulum_signal_handlers(self) -> None:
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup._schedule_reticulum_signal_handlers(collab)
+
+    def _ensure_sideband_telemetry_loop(self) -> None:
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup._ensure_sideband_telemetry_loop(collab)
+
+    def reticulum_config_choice_state(self) -> dict:
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup.reticulum_config_choice_state(collab)
+
+    def apply_reticulum_config_choice(self, mode) -> str:
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup.apply_reticulum_config_choice(collab, mode)
+
+    def _startup_status_payload(self) -> dict:
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup._startup_status_payload(collab)
+
+    def _webtransport_status_dict(self) -> dict:
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup._webtransport_status_dict(collab)
+
+    def wait_until_network_ready(self, timeout: float | None = None) -> bool:
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup.wait_until_network_ready(collab, timeout)
+
+    def start_network_setup_in_background(
+        self, identity: RNS.Identity | None = None
+    ) -> None:
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup.start_network_setup_in_background(collab, identity)
+
+    def _run_network_setup(self) -> None:
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup._run_network_setup(collab)
+
+    def _limited_bandwidth_enabled_for_identity(self, identity: RNS.Identity) -> bool:
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup._limited_bandwidth_enabled_for_identity(collab, identity)
+
+    def _sync_discovery_autoconnect_pause(self, identity: RNS.Identity | None = None):
+        collab = get_collaborator(self, "startup", Startup)
+        return Startup._sync_discovery_autoconnect_pause(collab, identity)

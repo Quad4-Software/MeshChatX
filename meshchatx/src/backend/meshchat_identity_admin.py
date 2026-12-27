@@ -2,10 +2,14 @@
 
 import contextlib
 
+from meshchatx.src.backend.meshchat_app_collaborator import (
+    AppBoundCollaborator,
+    get_collaborator,
+)
 from meshchatx.src.backend.meshchat_utils import normalize_identity_storage_hash
 
 
-class ReticulumMeshChatIdentityAdminMixin:
+class IdentityAdmin(AppBoundCollaborator):
     def backup_identity(self):
         return self.identity_manager.backup_identity(self.identity)
 
@@ -136,3 +140,53 @@ class ReticulumMeshChatIdentityAdminMixin:
                 self.database.close_all()
             except Exception as e:
                 print(f"Failed to close database during recovery: {e}")
+
+
+class ReticulumMeshChatIdentityAdminMixin:
+    def backup_identity(self):
+        collab = get_collaborator(self, "identity_admin", IdentityAdmin)
+        return IdentityAdmin.backup_identity(collab)
+
+    def backup_identity_base32(self) -> str:
+        collab = get_collaborator(self, "identity_admin", IdentityAdmin)
+        return IdentityAdmin.backup_identity_base32(collab)
+
+    def list_identities(self):
+        collab = get_collaborator(self, "identity_admin", IdentityAdmin)
+        return IdentityAdmin.list_identities(collab)
+
+    def create_identity(self, display_name=None):
+        collab = get_collaborator(self, "identity_admin", IdentityAdmin)
+        return IdentityAdmin.create_identity(collab, display_name)
+
+    def _evict_cached_identity_context(self, identity_hash: str) -> None:
+        collab = get_collaborator(self, "identity_admin", IdentityAdmin)
+        return IdentityAdmin._evict_cached_identity_context(collab, identity_hash)
+
+    def delete_identity(self, identity_hash):
+        collab = get_collaborator(self, "identity_admin", IdentityAdmin)
+        return IdentityAdmin.delete_identity(collab, identity_hash)
+
+    def restore_identity_from_bytes(
+        self, identity_bytes: bytes, display_name: str | None = None
+    ):
+        collab = get_collaborator(self, "identity_admin", IdentityAdmin)
+        return IdentityAdmin.restore_identity_from_bytes(
+            collab, identity_bytes, display_name
+        )
+
+    def restore_identity_from_base32(
+        self, base32_value: str, display_name: str | None = None
+    ):
+        collab = get_collaborator(self, "identity_admin", IdentityAdmin)
+        return IdentityAdmin.restore_identity_from_base32(
+            collab, base32_value, display_name
+        )
+
+    def update_identity_metadata_cache(self):
+        collab = get_collaborator(self, "identity_admin", IdentityAdmin)
+        return IdentityAdmin.update_identity_metadata_cache(collab)
+
+    def _run_startup_auto_recovery(self):
+        collab = get_collaborator(self, "identity_admin", IdentityAdmin)
+        return IdentityAdmin._run_startup_auto_recovery(collab)
