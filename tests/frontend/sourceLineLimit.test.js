@@ -3,19 +3,21 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 
 const MAX_SOURCE_LINES = 1500;
-const SOURCE_SUFFIXES = new Set([".py", ".vue", ".js", ".ts"]);
+const SOURCE_SUFFIXES = new Set([".py", ".vue", ".js", ".ts", ".java", ".go"]);
 const SKIP_DIR_NAMES = new Set([
     ".git",
     ".local",
     ".venv",
     "__pycache__",
+    "bin",
+    "build",
     "codec2-emscripten",
     "libs",
     "node_modules",
     "public",
     "vendor",
 ]);
-const SCAN_ROOTS = ["meshchatx", "scripts"];
+const SCAN_ROOTS = ["meshchatx", "scripts", "android/app/src/main/java", "desktop"];
 
 function collectSourceFiles(dir, out) {
     for (const entry of readdirSync(dir)) {

@@ -7,12 +7,14 @@ from pathlib import Path
 
 MAX_SOURCE_LINES = 1500
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SOURCE_SUFFIXES = {".py", ".vue", ".js", ".ts"}
+SOURCE_SUFFIXES = {".py", ".vue", ".js", ".ts", ".java", ".go"}
 SKIP_DIR_NAMES = {
     ".git",
     ".local",
     ".venv",
     "__pycache__",
+    "bin",
+    "build",
     "codec2-emscripten",
     "libs",
     "node_modules",
@@ -22,6 +24,8 @@ SKIP_DIR_NAMES = {
 SCAN_ROOTS = (
     REPO_ROOT / "meshchatx",
     REPO_ROOT / "scripts",
+    REPO_ROOT / "android" / "app" / "src" / "main" / "java",
+    REPO_ROOT / "desktop",
 )
 
 
