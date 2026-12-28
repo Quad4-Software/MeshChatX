@@ -96,6 +96,8 @@
 - Nearby: closing the scanner stops a camera stream that arrives after the page is gone. Traffic, Bots, and Identities drop a late reply after unmount or an identity switch.
 - UI: light mode no longer paints white text on a surface background in Docs, RNPath, Sieve Filters, and RNPath Trace. Header, sidebar, and narrow layouts keep icons aligned and labels from overflowing.
 - Contacts: looking up a peer by identity hash returns that contact before another contact whose LXMF or LXST address happens to use the same hash.
+- Tests: the script setup expose check only flags methods called on a child template ref. Relay host view can keep using the session helpers.
+- Android: AutoInterface config is read without java.nio.file, so lint passes on the minSdk 24 devices.
 
 ### Changed
 
@@ -133,6 +135,8 @@
 - Interfaces: a discovered IFAC passphrase stays in memory and is not written to sessionStorage.
 - Links: rns:// and lxmf:// handlers require a 32-character hex hash.
 - Desktop: zoom postMessage handling checks the sender frame.
+- Android: local HTTPS probes require TLS 1.2 or newer.
+- Nomad Network: the micron URI allowlist no longer treats a hyphen as a character range.
 
 ## [4.13.0] - 2026-12-06 [released]
 

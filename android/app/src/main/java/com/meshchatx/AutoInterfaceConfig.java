@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: 0BSD
 package com.meshchatx;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 
 /**
  * Reads whether a Reticulum config currently enables AutoInterface.
@@ -23,7 +25,7 @@ public final class AutoInterfaceConfig {
             return true;
         }
         try {
-            byte[] raw = Files.readAllBytes(configFile.toPath());
+            byte[] raw = readFileBytes(configFile);
             return hasEnabledAutoInterface(new String(raw, StandardCharsets.UTF_8));
         } catch (Exception ignored) {
             return true;
@@ -79,6 +81,18 @@ public final class AutoInterfaceConfig {
             }
         }
         return sectionEnabled(inInterface, type, enabled);
+    }
+
+    private static byte[] readFileBytes(File file) throws IOException {
+        try (FileInputStream in = new FileInputStream(file);
+                ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+            }
+            return out.toByteArray();
+        }
     }
 
     private static boolean sectionEnabled(boolean inInterface, String type, boolean enabled) {

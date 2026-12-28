@@ -203,6 +203,7 @@ def test_wait_for_own_backend_or_free_port_detects_existing_backend(tmp_path):
     cert, key = _write_self_signed_cert(tmp_path)
     server = http.server.HTTPServer(("127.0.0.1", port), _FakeStatusHandler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(str(cert), str(key))
     server.socket = context.wrap_socket(server.socket, server_side=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)

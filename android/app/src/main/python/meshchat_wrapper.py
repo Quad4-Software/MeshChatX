@@ -173,6 +173,7 @@ def _https_peer_cert_matches(port, cert_path, timeout=1.5):
     if pinned is None:
         return False
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
     try:
@@ -194,6 +195,7 @@ def _probe_local_status_payload(port, timeout=1.5, cert_path=None):
     conn = None
     try:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
         conn = http.client.HTTPSConnection(

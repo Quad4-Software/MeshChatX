@@ -47,6 +47,7 @@ function assertNoDangerousHtmlPatterns(html) {
                 .toLowerCase();
             expect(normalized.startsWith("javascript:")).toBe(false);
             expect(normalized.startsWith("vbscript:")).toBe(false);
+            expect(normalized.startsWith("data:")).toBe(false);
         }
     }
     for (const el of root.querySelectorAll("*")) {

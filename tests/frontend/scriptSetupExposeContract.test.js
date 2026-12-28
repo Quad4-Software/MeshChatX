@@ -174,10 +174,27 @@ describe("script setup template ref expose contracts", () => {
         const sources = new Map(vueFiles(frontendRoot).map((file) => [file, readFileSync(file, "utf8")]));
         for (const [parentFile, source] of sources) {
             const imports = vueImports(source);
+            const refsByChild = new Map();
+            for (const { tag, refName } of templateRefs(source)) {
+                const componentName = toPascalName(tag);
+                const specifier = imports.get(componentName) || imports.get(tag);
+                if (!specifier) {
+                    continue;
+                }
+                const childFile = resolveVueImport(parentFile, specifier);
+                if (!refsByChild.has(childFile)) {
+                    refsByChild.set(childFile, new Set());
+                }
+                refsByChild.get(childFile).add(refName);
+            }
             for (const specifier of imports.values()) {
                 const childFile = resolveVueImport(parentFile, specifier);
                 const childSource = sources.get(childFile);
                 if (!childSource || !scriptSetup(childSource)) {
+                    continue;
+                }
+                const childRefs = refsByChild.get(childFile);
+                if (!childRefs || childRefs.size === 0) {
                     continue;
                 }
                 const exposed = exposedMembers(childSource);
@@ -185,7 +202,7 @@ describe("script setup template ref expose contracts", () => {
                     if (exposed.has(method) || method.length < 8) {
                         continue;
                     }
-                    const receivers = childMethodCalls(source, method);
+                    const receivers = childMethodCalls(source, method).filter((receiver) => childRefs.has(receiver));
                     if (receivers.length === 0) {
                         continue;
                     }

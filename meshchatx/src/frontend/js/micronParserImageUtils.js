@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: 0BSD
 
 export const ALLOWED_URI_REGEXP =
-    /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|cid|xmpp|nomadnetwork|lxmf):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i;
+    /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|cid|xmpp|nomadnetwork|lxmf):|[^a-z]|[a-z+.-]+(?:[^a-z+.:-]|$))/i;
 
 const MICRON_IMAGE_FORMATTED_SIZE = new Intl.NumberFormat(undefined, {
     maximumFractionDigits: 1,

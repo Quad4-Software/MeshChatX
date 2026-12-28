@@ -18,7 +18,7 @@ export function assertNoScriptableHtml(html, payloadName) {
                 .toLowerCase();
             expect(normalized.startsWith("javascript:"), `${payloadName} ${attr}`).toBe(false);
             expect(normalized.startsWith("vbscript:"), `${payloadName} ${attr}`).toBe(false);
-            expect(normalized.startsWith("data:text/html"), `${payloadName} ${attr}`).toBe(false);
+            expect(normalized.startsWith("data:"), `${payloadName} ${attr}`).toBe(false);
         }
     }
     for (const el of root.querySelectorAll("*")) {
