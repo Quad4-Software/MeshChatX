@@ -1,16 +1,16 @@
 <!-- SPDX-License-Identifier: 0BSD AND MIT -->
 
 <template>
-    <div v-if="config" class="flex flex-col flex-1 overflow-hidden min-w-0 bg-sem-canvas text-sem-fg">
+    <div v-if="settingsPage.config" class="flex flex-col flex-1 overflow-hidden min-w-0 bg-sem-canvas text-sem-fg">
         <div
             class="flex-1 overflow-y-auto overflow-x-hidden w-full min-w-0 px-3 sm:px-5 md:px-5 lg:px-8 py-4 sm:py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
         >
             <div class="space-y-0 w-full max-w-6xl xl:max-w-7xl 2xl:max-w-360 mx-auto min-w-0">
                 <SettingsProfileHero
-                    :config="config"
-                    :on-display-name-change="onDisplayNameChange"
-                    :on-display-name-blur="onDisplayNameBlur"
-                    :copy-value="copyValue"
+                    :config="settingsPage.config"
+                    :on-display-name-change="settingsPage.onDisplayNameChange"
+                    :on-display-name-blur="settingsPage.onDisplayNameBlur"
+                    :copy-value="settingsPage.copyValue"
                 />
 
                 <!-- search bar: sticky, transparent so it blends into the page;
@@ -20,7 +20,7 @@
                         <SettingsSearchIcon />
                         <input
                             ref="settingsSearchInput"
-                            :value="searchQuery"
+                            :value="settingsPage.searchQuery"
                             type="search"
                             inputmode="search"
                             enterkeyhint="search"
@@ -31,349 +31,185 @@
                             :aria-label="$t('settings.search_label')"
                             :class="[
                                 'w-full bg-sem-surface border border-sem-border rounded-2xl py-3 pl-12 text-sm focus:ring-2 focus:ring-sem-focus focus:border-sem-focus-border outline-hidden transition-all shadow-xs',
-                                settingsSearchActive ? 'pr-12' : 'pr-4',
+                                settingsPage.settingsSearchActive ? 'pr-12' : 'pr-4',
                             ]"
                             :placeholder="$t('app.search_settings')"
-                            @input="onSettingsSearchInput"
-                            @change="onSettingsSearchInput"
-                            @compositionend="onSettingsSearchCompositionEnd"
-                            @keydown.esc.prevent="clearSettingsSearch"
+                            @input="settingsPage.onSettingsSearchInput"
+                            @change="settingsPage.onSettingsSearchInput"
+                            @compositionend="settingsPage.onSettingsSearchCompositionEnd"
+                            @keydown.esc.prevent="settingsPage.clearSettingsSearch"
                         />
                         <SettingsSearchClearButton
-                            :settings-search-active="settingsSearchActive"
-                            :clear-settings-search="clearSettingsSearch"
+                            :settings-search-active="settingsPage.settingsSearchActive"
+                            :clear-settings-search="settingsPage.clearSettingsSearch"
                         />
                     </div>
                     <SettingsSearchMatchCount
-                        :settings-search-active="settingsSearchActive"
-                        :has-search-results="hasSearchResults"
-                        :settings-search-match-total="settingsSearchMatchTotal"
+                        :settings-search-active="settingsPage.settingsSearchActive"
+                        :has-search-results="settingsPage.hasSearchResults"
+                        :settings-search-match-total="settingsPage.settingsSearchMatchTotal"
                     />
                 </div>
 
                 <SettingsSearchEmptyState
-                    :settings-search-active="settingsSearchActive"
-                    :has-search-results="hasSearchResults"
-                    :settings-search-display="settingsSearchDisplay"
-                    :clear-settings-search="clearSettingsSearch"
+                    :settings-search-active="settingsPage.settingsSearchActive"
+                    :has-search-results="settingsPage.hasSearchResults"
+                    :settings-search-display="settingsPage.settingsSearchDisplay"
+                    :clear-settings-search="settingsPage.clearSettingsSearch"
                 />
 
                 <!-- settings panel -->
-                <div v-show="hasSearchResults" class="settings-panel">
+                <div v-show="settingsPage.hasSearchResults" class="settings-panel">
                     <SettingsNav
-                        :active-tab="settingsNavActiveTab"
-                        :match-counts="settingsSearchActive ? settingsSearchMatchCounts : null"
-                        :mode="settingsMode"
-                        @select="onSettingsNavSelect"
-                        @update:mode="onSettingsModeChange"
+                        :active-tab="settingsPage.settingsNavActiveTab"
+                        :match-counts="
+                            settingsPage.settingsSearchActive ? settingsPage.settingsSearchMatchCounts : null
+                        "
+                        :mode="settingsPage.settingsMode"
+                        @select="settingsPage.onSettingsNavSelect"
+                        @update:mode="settingsPage.onSettingsModeChange"
                     />
                     <div class="settings-panel__content">
                         <StrangerProtectionSettingsSection
-                            :visible="showSection('strangerProtection')"
-                            :config="config"
-                            @block-attachments-change="onStrangerAttachmentBlockChange"
-                            @block-all-change="onBlockAllFromStrangersChange"
-                            @unknown-banner-change="onShowUnknownContactBannerChange"
-                            @warn-links-change="onWarnOnStrangerLinksChange"
+                            :visible="settingsPage.showSection('strangerProtection')"
+                            :config="settingsPage.config"
+                            @block-attachments-change="settingsPage.onStrangerAttachmentBlockChange"
+                            @block-all-change="settingsPage.onBlockAllFromStrangersChange"
+                            @unknown-banner-change="settingsPage.onShowUnknownContactBannerChange"
+                            @warn-links-change="settingsPage.onWarnOnStrangerLinksChange"
                         />
 
                         <BanishmentSettingsSection
-                            :visible="showSection('banishment')"
-                            :config="config"
-                            @enabled-change="onBanishedEffectEnabledChange"
-                            @text-change="onBanishedTextChange"
-                            @color-change="onBanishedColorChange"
+                            :visible="settingsPage.showSection('banishment')"
+                            :config="settingsPage.config"
+                            @enabled-change="settingsPage.onBanishedEffectEnabledChange"
+                            @text-change="settingsPage.onBanishedTextChange"
+                            @color-change="settingsPage.onBanishedColorChange"
                         />
 
                         <StickersSettingsSection
-                            v-model:replace-duplicates="stickerImportReplaceDuplicates"
-                            :visible="showSection('stickers')"
-                            :sticker-count="stickerCount"
-                            @export="exportStickers"
-                            @import="importStickers"
+                            v-model:replace-duplicates="settingsPage.stickerImportReplaceDuplicates"
+                            :visible="settingsPage.showSection('stickers')"
+                            :sticker-count="settingsPage.stickerCount"
+                            @export="settingsPage.exportStickers"
+                            @import="settingsPage.importStickers"
                         />
 
                         <GifsSettingsSection
-                            v-model:replace-duplicates="gifImportReplaceDuplicates"
-                            :visible="showSection('gifs')"
-                            :gif-count="gifCount"
-                            @export="exportGifs"
-                            @import="importGifs"
+                            v-model:replace-duplicates="settingsPage.gifImportReplaceDuplicates"
+                            :visible="settingsPage.showSection('gifs')"
+                            :gif-count="settingsPage.gifCount"
+                            @export="settingsPage.exportGifs"
+                            @import="settingsPage.importGifs"
                         />
 
                         <!-- Maintenance & Data -->
-                        <section v-show="showSection('maintenance')" class="settings-section break-inside-avoid">
+                        <section
+                            v-show="settingsPage.showSection('maintenance')"
+                            class="settings-section break-inside-avoid"
+                        >
                             <SettingsMaintenanceHeader />
                             <div class="settings-section__body space-y-4">
                                 <SettingsMessagePurgeCard
-                                    v-model:message-age-purge-mode="messageAgePurgeMode"
-                                    v-model:message-age-purge-days="messageAgePurgeDays"
-                                    v-model:message-age-purge-before-date="messageAgePurgeBeforeDate"
-                                    :message-age-purge-preview-count="messageAgePurgePreviewCount"
-                                    :message-age-purge-preview-loading="messageAgePurgePreviewLoading"
-                                    :message-age-purge-busy="messageAgePurgeBusy"
-                                    :refresh-message-age-purge-preview="refreshMessageAgePurgePreview"
-                                    :export-old-messages-archive="exportOldMessagesArchive"
-                                    :purge-old-messages="purgeOldMessages"
+                                    v-model:message-age-purge-mode="settingsPage.messageAgePurgeMode"
+                                    v-model:message-age-purge-days="settingsPage.messageAgePurgeDays"
+                                    v-model:message-age-purge-before-date="settingsPage.messageAgePurgeBeforeDate"
+                                    :message-age-purge-preview-count="settingsPage.messageAgePurgePreviewCount"
+                                    :message-age-purge-preview-loading="settingsPage.messageAgePurgePreviewLoading"
+                                    :message-age-purge-busy="settingsPage.messageAgePurgeBusy"
+                                    :refresh-message-age-purge-preview="settingsPage.refreshMessageAgePurgePreview"
+                                    :export-old-messages-archive="settingsPage.exportOldMessagesArchive"
+                                    :purge-old-messages="settingsPage.purgeOldMessages"
                                 />
 
-                                <SettingsMaintenanceActions :maintenance-actions="maintenanceActions" />
+                                <SettingsMaintenanceActions :maintenance-actions="settingsPage.maintenanceActions" />
 
                                 <SettingsBackupLimitField
-                                    :config="config"
-                                    :on-backup-config-change="onBackupConfigChange"
+                                    :config="settingsPage.config"
+                                    :on-backup-config-change="settingsPage.onBackupConfigChange"
                                 />
 
                                 <div class="grid grid-cols-2 gap-3 mt-4">
                                     <SettingsMessageTransferButtons
-                                        :export-messages="exportMessages"
-                                        :trigger-import="triggerImport"
+                                        :export-messages="settingsPage.exportMessages"
+                                        :trigger-import="settingsPage.triggerImport"
                                     />
                                     <input
                                         ref="importFile"
                                         type="file"
                                         accept=".json"
                                         class="hidden"
-                                        @change="importMessages"
+                                        @change="settingsPage.importMessages"
                                     />
                                 </div>
 
                                 <div class="grid grid-cols-2 gap-3 mt-2 pt-4 border-t border-sem-border">
                                     <SettingsFolderTransferButtons
-                                        :export-folders="exportFolders"
-                                        :trigger-folder-import="triggerFolderImport"
+                                        :export-folders="settingsPage.exportFolders"
+                                        :trigger-folder-import="settingsPage.triggerFolderImport"
                                     />
                                     <input
                                         ref="importFolderFile"
                                         type="file"
                                         accept=".json"
                                         class="hidden"
-                                        @change="importFolders"
+                                        @change="settingsPage.importFolders"
                                     />
                                 </div>
 
                                 <div class="grid grid-cols-2 gap-3 mt-2 pt-4 border-t border-sem-border">
                                     <SettingsFavouriteTransferButtons
-                                        :export-nomadnet-favourites-layout="exportNomadnetFavouritesLayout"
-                                        :trigger-nomadnet-favourites-import="triggerNomadnetFavouritesImport"
+                                        :export-nomadnet-favourites-layout="settingsPage.exportNomadnetFavouritesLayout"
+                                        :trigger-nomadnet-favourites-import="
+                                            settingsPage.triggerNomadnetFavouritesImport
+                                        "
                                     />
                                     <input
                                         ref="nomadnetFavouritesImportFile"
                                         type="file"
                                         accept=".json"
                                         class="hidden"
-                                        @change="importNomadnetFavouritesLayoutFile"
+                                        @change="settingsPage.importNomadnetFavouritesLayoutFile"
                                     />
                                 </div>
                             </div>
                         </section>
 
                         <SettingsSectionList
-                            v-model:exposure-ack-firewall="exposureAckFirewall"
-                            v-model:exposure-ack-vpn="exposureAckVpn"
-                            v-model:micron-wasm-update-modal-open="micronWasmUpdateModalOpen"
-                            v-model:rpc-key-visible="rpcKeyVisible"
-                            v-model:screen-security-enabled="screenSecurityEnabled"
-                            v-model:shortcuts-expanded="shortcutsExpanded"
-                            v-model:lxmf-incoming-delivery-custom-amount="lxmfIncomingDeliveryCustomAmount"
-                            v-model:lxmf-propagation-sync-limit-input-mb="lxmfPropagationSyncLimitInputMb"
-                            v-model:lxmf-propagation-transfer-limit-input-mb="lxmfPropagationTransferLimitInputMb"
-                            v-model:lxmf-incoming-delivery-custom-unit="lxmfIncomingDeliveryCustomUnit"
-                            v-model:lxmf-incoming-delivery-preset="lxmfIncomingDeliveryPreset"
-                            v-model:oidc-client-secret="oidcClientSecret"
-                            v-model:remote-management-allowed-text="remoteManagementAllowedText"
-                            v-model:settings-mgmt-identity-path="settingsMgmtIdentityPath"
-                            v-model:visualiser-renderer="visualiserRenderer"
-                            v-model:visualiser-view-mode="visualiserViewMode"
-                            v-model:android-remote-backend-url="androidRemoteBackendUrl"
-                            :show-section="showSection"
-                            :run-self-test="runSelfTest"
-                            :toggle-self-test-reason="toggleSelfTestReason"
-                            :update-config="updateConfig"
-                            :reload-rns="reloadRns"
-                            :get-shortcut-keys="getShortcutKeys"
-                            :save-shortcut="saveShortcut"
-                            :delete-shortcut="deleteShortcut"
-                            :save-android-block-screenshots="saveAndroidBlockScreenshots"
-                            :save-android-clear-clipboard-on-background="saveAndroidClearClipboardOnBackground"
-                            :apply-android-remote-backend="applyAndroidRemoteBackend"
-                            :clear-android-remote-backend="clearAndroidRemoteBackend"
-                            :share-android-apk="shareAndroidApk"
-                            :flush-archived-pages="flushArchivedPages"
-                            :copy-rpc-config-snippet="copyRpcConfigSnippet"
-                            :save-remote-management-allowed="saveRemoteManagementAllowed"
-                            :paste-preferred-propagation-node-hash="pastePreferredPropagationNodeHash"
-                            :clear-preferred-propagation-node-hash="clearPreferredPropagationNodeHash"
-                            :save-preferred-propagation-node-hash="savePreferredPropagationNodeHash"
-                            :clear-oidc-secret="clearOidcSecret"
-                            :revoke-telemetry-trust="revokeTelemetryTrust"
-                            :persist-exposure-acknowledgements="persistExposureAcknowledgements"
-                            :format-seconds-ago-for-i18n="formatSecondsAgoForI18n"
-                            :format-byte-size="formatByteSize"
-                            :on-telephone-enabled-change="onTelephoneEnabledChange"
-                            :on-desktop-hardware-acceleration-enabled-change="
-                                onDesktopHardwareAccelerationEnabledChange
+                            v-model:exposure-ack-firewall="settingsPage.exposureAckFirewall"
+                            v-model:exposure-ack-vpn="settingsPage.exposureAckVpn"
+                            v-model:micron-wasm-update-modal-open="settingsPage.micronWasmUpdateModalOpen"
+                            v-model:rpc-key-visible="settingsPage.rpcKeyVisible"
+                            v-model:screen-security-enabled="settingsPage.screenSecurityEnabled"
+                            v-model:shortcuts-expanded="settingsPage.shortcutsExpanded"
+                            v-model:lxmf-incoming-delivery-custom-amount="settingsPage.lxmfIncomingDeliveryCustomAmount"
+                            v-model:lxmf-propagation-sync-limit-input-mb="settingsPage.lxmfPropagationSyncLimitInputMb"
+                            v-model:lxmf-propagation-transfer-limit-input-mb="
+                                settingsPage.lxmfPropagationTransferLimitInputMb
                             "
-                            :on-desktop-tray-enabled-change="onDesktopTrayEnabledChange"
-                            :on-desktop-close-behavior-change="onDesktopCloseBehaviorChange"
-                            :on-page-archiver-enabled-change-wrapper="onPageArchiverEnabledChangeWrapper"
-                            :on-nomad-renderer-markdown-toggle="onNomadRendererMarkdownToggle"
-                            :on-nomad-renderer-html-toggle="onNomadRendererHtmlToggle"
-                            :on-nomad-renderer-plaintext-toggle="onNomadRendererPlaintextToggle"
-                            :on-nomad-micron-wasm-toggle="onNomadMicronWasmToggle"
-                            :on-nomad-micron-default-engine-select="onNomadMicronDefaultEngineSelect"
-                            :on-nomad-default-page-path-change="onNomadDefaultPagePathChange"
-                            :on-nomad-image-loading-policy-change="onNomadImageLoadingPolicyChange"
-                            :on-crawler-enabled-change="onCrawlerEnabledChange"
-                            :on-crawler-config-change="onCrawlerConfigChange"
-                            :on-theme-change="onThemeChange"
-                            :on-theme-preset-change="onThemePresetChange"
-                            :on-accent-color-change="onAccentColorChange"
-                            :on-custom-canvas-color-change="onCustomCanvasColorChange"
-                            :on-custom-surface-color-change="onCustomSurfaceColorChange"
-                            :on-messages-sidebar-position-change="onMessagesSidebarPositionChange"
-                            :on-app-sidebar-layout-change="onAppSidebarLayoutChange"
-                            :on-message-font-size-change="onMessageFontSizeChange"
-                            :on-message-icon-size-change="onMessageIconSizeChange"
-                            :on-ui-transparency-change="onUiTransparencyChange"
-                            :on-ui-glass-enabled-change="onUiGlassEnabledChange"
-                            :on-messages-multi-pane-enabled-change="onMessagesMultiPaneEnabledChange"
-                            :on-nomad-tabs-enabled-change="onNomadTabsEnabledChange"
-                            :on-nomad-private-tabs-enabled-change="onNomadPrivateTabsEnabledChange"
-                            :on-nomad-history-enabled-change="onNomadHistoryEnabledChange"
-                            :on-ui-font-family-change="onUiFontFamilyChange"
-                            :on-ui-custom-font-change="onUiCustomFontChange"
-                            :on-rrc-enabled-change="onRrcEnabledChange"
-                            :on-rrc-unread-badges-enabled-change="onRrcUnreadBadgesEnabledChange"
-                            :reset-appearance-defaults="resetAppearanceDefaults"
-                            :on-detailed-outbound-send-status-change="onDetailedOutboundSendStatusChange"
-                            :on-outbound-transfer-progress-enabled-change="onOutboundTransferProgressEnabledChange"
-                            :on-message-timestamp-grouping-change="onMessageTimestampGroupingChange"
-                            :on-message-bubble-color-change="onMessageBubbleColorChange"
-                            :on-battery-saver-enabled-change="onBatterySaverEnabledChange"
-                            :patch-battery-saver="patchBatterySaver"
-                            :apply-battery-bitrate-limits-now="applyBatteryBitrateLimitsNow"
-                            :restore-battery-bitrate-limits-now="restoreBatteryBitrateLimitsNow"
-                            :on-live-transport-mode-change="onLiveTransportModeChange"
-                            :on-webtransport-sidecar-change="onWebtransportSidecarChange"
-                            :on-visualiser-renderer-change="onVisualiserRendererChange"
-                            :on-visualiser-view-mode-change="onVisualiserViewModeChange"
-                            :on-visualiser-show-disabled-change="onVisualiserShowDisabledChange"
-                            :on-visualiser-show-discovered-change="onVisualiserShowDiscoveredChange"
-                            :on-map-overlay-limit-change="onMapOverlayLimitChange"
-                            :on-language-section-change="onLanguageSectionChange"
-                            :on-announce-store-toggle="onAnnounceStoreToggle"
-                            :on-announce-limits-change="onAnnounceLimitsChange"
-                            :on-limited-bandwidth-enabled-change="onLimitedBandwidthEnabledChange"
-                            :on-is-transport-enabled-change-wrapper="onIsTransportEnabledChangeWrapper"
-                            :on-share-instance-change="onShareInstanceChange"
-                            :on-respond-to-probes-change="onRespondToProbesChange"
-                            :on-enable-remote-management-change="onEnableRemoteManagementChange"
-                            :on-settings-mgmt-identity-hash="onSettingsMgmtIdentityHash"
-                            :on-shared-instance-type-change="onSharedInstanceTypeChange"
-                            :on-instance-name-change="onInstanceNameChange"
-                            :on-show-suggested-community-interfaces-change-wrapper="
-                                onShowSuggestedCommunityInterfacesChangeWrapper
-                            "
-                            :on-local-message-auto-delete-enabled-change="onLocalMessageAutoDeleteEnabledChange"
-                            :on-local-message-auto-delete-params-change="onLocalMessageAutoDeleteParamsChange"
-                            :on-screen-security-change="onScreenSecurityChange"
-                            :on-privacy-mode-change="onPrivacyModeChange"
-                            :on-multi-session-warning-change="onMultiSessionWarningChange"
-                            :on-local-hops-delta-change="onLocalHopsDeltaChange"
-                            :on-tuning-change="onTuningChange"
-                            :on-auth-enabled-change="onAuthEnabledChange"
-                            :on-oidc-enabled-change="onOidcEnabledChange"
-                            :on-oidc-config-change="onOidcConfigChange"
-                            :on-oidc-secret-change="onOidcSecretChange"
-                            :on-web-ui-allowlist-change="onWebUiAllowlistChange"
-                            :on-gitea-config-change="onGiteaConfigChange"
-                            :on-csp-config-change="onCspConfigChange"
-                            :on-delivery-helptips-enabled-change-wrapper="onDeliveryHelptipsEnabledChangeWrapper"
-                            :on-auto-resend-failed-messages-when-announce-received-change-wrapper="
-                                onAutoResendFailedMessagesWhenAnnounceReceivedChangeWrapper
-                            "
-                            :on-allow-auto-resending-failed-messages-with-attachments-change-wrapper="
-                                onAllowAutoResendingFailedMessagesWithAttachmentsChangeWrapper
-                            "
-                            :on-auto-send-failed-messages-to-propagation-node-change-wrapper="
-                                onAutoSendFailedMessagesToPropagationNodeChangeWrapper
-                            "
-                            :on-inbound-stamps-enabled-change="onInboundStampsEnabledChange"
-                            :on-lxmf-inbound-stamp-cost-change="onLxmfInboundStampCostChange"
-                            :on-lxmf-flood-protection-enabled-change="onLxmfFloodProtectionEnabledChange"
-                            :on-lxmf-flood-threshold-change="onLxmfFloodThresholdChange"
-                            :on-lxmf-flood-max-stamp-cost-change="onLxmfFloodMaxStampCostChange"
-                            :on-lxmf-flood-cooldown-change="onLxmfFloodCooldownChange"
-                            :on-lxmf-local-propagation-node-enabled-change-wrapper="
-                                onLxmfLocalPropagationNodeEnabledChangeWrapper
-                            "
-                            :on-lxmf-preferred-propagation-node-auto-select-change="
-                                onLxmfPreferredPropagationNodeAutoSelectChange
-                            "
-                            :on-lxmf-preferred-propagation-node-destination-hash-change="
-                                onLxmfPreferredPropagationNodeDestinationHashChange
-                            "
-                            :on-lxmf-preferred-propagation-node-auto-sync-interval-seconds-change="
-                                onLxmfPreferredPropagationNodeAutoSyncIntervalSecondsChange
-                            "
-                            :on-lxmf-incoming-delivery-preset-change="onLxmfIncomingDeliveryPresetChange"
-                            :on-lxmf-incoming-delivery-custom-change="onLxmfIncomingDeliveryCustomChange"
-                            :on-lxmf-propagation-transfer-limit-change="onLxmfPropagationTransferLimitChange"
-                            :on-lxmf-propagation-sync-limit-change="onLxmfPropagationSyncLimitChange"
-                            :on-lxmf-propagation-node-stamp-cost-change="onLxmfPropagationNodeStampCostChange"
-                            :on-lxmf-propagation-sequential-validation-change="
-                                onLxmfPropagationSequentialValidationChange
-                            "
-                            :on-lxmf-propagation-static-peers-bypass-change="onLxmfPropagationStaticPeersBypassChange"
-                            :on-lxmf-propagation-max-inbound-syncs-change="onLxmfPropagationMaxInboundSyncsChange"
-                            :on-preferred-propagation-node-paste="onPreferredPropagationNodePaste"
-                            :UPDATE_SYSTEM_ROLLOUT="UPDATE_SYSTEM_ROLLOUT"
-                            :is-mesh-chat-x-android="isMeshChatXAndroid"
-                            :self-test-running="selfTestRunning"
-                            :all-self-test-checks-passed="allSelfTestChecksPassed"
-                            :micron-wasm-bundled-in-build="micronWasmBundledInBuild"
-                            :micron-wasm-release-is-override="micronWasmReleaseIsOverride"
-                            :reticulum-instance-saving="reticulumInstanceSaving"
-                            :screen-security-saving="screenSecuritySaving"
-                            :show-windows-screen-security="showWindowsScreenSecurity"
-                            :inbound-stamps-enabled="inboundStampsEnabled"
-                            :reloading-rns="reloadingRns"
-                            :visualiser-show-disabled-interfaces="visualiserShowDisabledInterfaces"
-                            :visualiser-show-discovered-interfaces="visualiserShowDiscoveredInterfaces"
-                            :battery-bitrate-busy="batteryBitrateBusy"
-                            :android-remote-backend-active="androidRemoteBackendActive"
-                            :is-android-location-source-available="isAndroidLocationSourceAvailable"
-                            :is-self-test-reason-expanded="isSelfTestReasonExpanded"
-                            :self-test-results="selfTestResults"
-                            :self-test-checks="selfTestChecks"
-                            :battery-interface-rows="batteryInterfaceRows"
-                            :trusted-telemetry-peers="trustedTelemetryPeers"
-                            :map-overlay-limit-fields="mapOverlayLimitFields"
-                            :config="config"
-                            :android-shell-privacy="androidShellPrivacy"
-                            :desktop-close-settings="desktopCloseSettings"
-                            :battery-saver="batterySaver"
-                            :reticulum-instance="reticulumInstance"
-                            :server-security="serverSecurity"
-                            :config-store="configStore"
-                            :message-icon-preview-style="messageIconPreviewStyle"
-                            :micron-wasm-release-label="micronWasmReleaseLabel"
-                            :oidc-redirect-uri="oidcRedirectUri"
-                            :settings-mgmt-identity-hash="settingsMgmtIdentityHash"
-                            :displayed-rpc-config-snippet="displayedRpcConfigSnippet"
-                            :android-effective-backend-url="androidEffectiveBackendUrl"
-                            :reload-rns-status-message="reloadRnsStatusMessage"
+                            v-model:lxmf-incoming-delivery-custom-unit="settingsPage.lxmfIncomingDeliveryCustomUnit"
+                            v-model:lxmf-incoming-delivery-preset="settingsPage.lxmfIncomingDeliveryPreset"
+                            v-model:oidc-client-secret="settingsPage.oidcClientSecret"
+                            v-model:remote-management-allowed-text="settingsPage.remoteManagementAllowedText"
+                            v-model:settings-mgmt-identity-path="settingsPage.settingsMgmtIdentityPath"
+                            v-model:visualiser-renderer="settingsPage.visualiserRenderer"
+                            v-model:visualiser-view-mode="settingsPage.visualiserViewMode"
+                            v-model:android-remote-backend-url="settingsPage.androidRemoteBackendUrl"
+                            :session="settingsPageApi"
                         />
                     </div>
                 </div>
             </div>
         </div>
-        <micron-wasm-update-modal v-model="micronWasmUpdateModalOpen" @saved="onMicronWasmOverrideSaved" />
+        <micron-wasm-update-modal
+            v-model="settingsPage.micronWasmUpdateModalOpen"
+            @saved="settingsPage.onMicronWasmOverrideSaved"
+        />
     </div>
 </template>
 
 <script setup>
+import { proxyRefs } from "vue";
 import SettingsSearchEmptyState from "./SettingsSearchEmptyState.vue";
 import SettingsSearchClearButton from "./SettingsSearchClearButton.vue";
 import SettingsSearchIcon from "./SettingsSearchIcon.vue";
@@ -397,471 +233,37 @@ import StickersSettingsSection from "./sections/StickersSettingsSection.vue";
 import GifsSettingsSection from "./sections/GifsSettingsSection.vue";
 import SettingsNav from "./SettingsNav.vue";
 import MicronWasmUpdateModal from "./MicronWasmUpdateModal.vue";
+import LanguageSettingsSection from "./sections/LanguageSettingsSection.vue";
+import DesktopSettingsSection from "./sections/DesktopSettingsSection.vue";
+import TelephonySettingsSection from "./sections/TelephonySettingsSection.vue";
+import AppearanceSettingsSection from "./sections/AppearanceSettingsSection.vue";
+import BatterySettingsSection from "./sections/BatterySettingsSection.vue";
+import VisualiserSettingsSection from "./sections/VisualiserSettingsSection.vue";
+import BlockedSettingsSection from "./sections/BlockedSettingsSection.vue";
+import AndroidSettingsSection from "./sections/AndroidSettingsSection.vue";
+import ArchiverSettingsSection from "./sections/ArchiverSettingsSection.vue";
+import BandwidthSettingsSection from "./sections/BandwidthSettingsSection.vue";
+import PluginsSettingsSection from "./PluginsSettingsSection.vue";
 import { useSettingsPage } from "./useSettingsPage.js";
 import { buildSettingsPageExpose } from "./settingsPageExpose.js";
 
 defineOptions({ name: "SettingsPage" });
 
-const {
-    formatSecondsAgoForI18n,
-    instance,
-    ownerInstance,
-    exposeI18n,
-    resolveComponentI18n,
-    injectedRouter,
-    injectedRoute,
-    resolveRouter,
-    resolveRoute,
-    configStore,
-    t,
-    settingsSearchInput,
-    importFile,
-    importFolderFile,
-    nomadnetFavouritesImportFile,
-    shortcutsExpanded,
-    config,
-    serverSecurity,
-    exposureAckFirewall,
-    exposureAckVpn,
-    oidcClientSecret,
-    oidcSecretDirty,
-    oidcSecretClear,
-    lxmfIncomingDeliveryPreset,
-    lxmfIncomingDeliveryCustomAmount,
-    lxmfIncomingDeliveryCustomUnit,
-    lxmfPropagationTransferLimitInputMb,
-    lxmfPropagationSyncLimitInputMb,
-    lastRememberedInboundStampCost,
-    shortcuts,
-    reloadingRns,
-    reloadRnsStatusMessage,
-    searchQuery,
-    searchTabFilter,
-    settingsMode,
-    activeSettingsTab,
-    micronWasmUpdateModalOpen,
-    micronWasmReleaseLabel,
-    micronWasmReleaseIsOverride,
-    trustedTelemetryPeers,
-    stickerCount,
-    stickerImportReplaceDuplicates,
-    gifCount,
-    gifImportReplaceDuplicates,
-    visualiserShowDisabledInterfaces,
-    visualiserShowDiscoveredInterfaces,
-    visualiserRenderer,
-    visualiserViewMode,
-    rpcKeyVisible,
-    desktopCloseSettings,
-    screenSecurityEnabled,
-    screenSecuritySaving,
-    showWindowsScreenSecurity,
-    androidShellPrivacy,
-    androidRemoteBackendUrl,
-    androidEffectiveBackendUrl,
-    androidRemoteBackendActive,
-    onWindowResize,
-    replaceConfigState,
-    __useMessageAgePurge,
-    messageAgePurgeMode,
-    messageAgePurgeDays,
-    messageAgePurgeBeforeDate,
-    messageAgePurgePreviewCount,
-    messageAgePurgePreviewLoading,
-    messageAgePurgeBusy,
-    messageAgeFilterParams,
-    refreshMessageAgePurgePreview,
-    exportOldMessagesArchive,
-    purgeOldMessages,
-    __useSelfTest,
-    selfTestRunning,
-    selfTestResults,
-    selfTestExpandedReasons,
-    isSelfTestReasonExpanded,
-    toggleSelfTestReason,
-    runSelfTest,
-    selfTestChecks,
-    allSelfTestChecksPassed,
-    __useBatterySaver,
-    batterySaver,
-    batteryInterfaceRows,
-    batteryBitrateBusy,
-    loadBatterySaverPrefsFromStorage,
-    loadBatteryInterfaceRows,
-    patchBatterySaver,
-    onBatterySaverEnabledChange,
-    onBatteryBitrateLimitChange,
-    applyBatteryBitrateLimitsNow,
-    restoreBatteryBitrateLimitsNow,
-    __useReticulumInstance,
-    reticulumInstance,
-    reticulumInstanceSaving,
-    remoteManagementAllowedText,
-    settingsMgmtIdentityPath,
-    settingsMgmtIdentityHash,
-    loadReticulumInstanceSettings,
-    patchReticulumInstance,
-    onShareInstanceChange,
-    onLocalHopsDeltaChange,
-    onRespondToProbesChange,
-    onEnableRemoteManagementChange,
-    saveRemoteManagementAllowed,
-    onSettingsMgmtIdentityHash,
-    onSharedInstanceTypeChange,
-    onInstanceNameChange,
-    onTuningChange,
-    copyRpcConfigSnippet,
-    displayedRpcConfigSnippet,
-    settingsSearchActive,
-    settingsSearchDisplay,
-    settingsSearchMatchedKeys,
-    sectionKeywords,
-    micronWasmBundledInBuild,
-    oidcRedirectUri,
-    effectiveSettingsTab,
-    settingsNavActiveTab,
-    settingsSearchMatchCounts,
-    settingsSearchMatchTotal,
-    hasSearchResults,
-    safeConfig,
-    previewTextStyle,
-    messageIconPreviewStyle,
-    inboundStampsEnabled,
-    mapOverlayLimitFields,
-    isMeshChatXAndroid,
-    isAndroidLocationSourceAvailable,
-    settingsMaintenanceLoaders,
-    settingsShellApi,
-    saveTimeouts,
-    onIdentitySwitched,
-    onLiveTransportModeChange,
-    onWebtransportSidecarChange,
-    loadDesktopCloseSettings,
-    loadScreenSecuritySettings,
-    onScreenSecurityChange,
-    onDesktopTrayEnabledChange,
-    onDesktopCloseBehaviorChange,
-    loadVisualiserDisplayPrefsFromStorage,
-    onVisualiserShowDisabledChange,
-    onVisualiserShowDiscoveredChange,
-    onVisualiserRendererChange,
-    onVisualiserViewModeChange,
-    getTrustedTelemetryPeers,
-    revokeTelemetryTrust,
-    onSettingsSearchInput,
-    onSettingsSearchCompositionEnd,
-    clearSettingsSearch,
-    onSettingsSearchHotkey,
-    onSettingsNavSelect,
-    sectionSearchTexts,
-    sectionMatchesQuery,
-    shareAndroidApk,
-    loadAndroidShellPrivacy,
-    applyAndroidRemoteBackend,
-    clearAndroidRemoteBackend,
-    saveAndroidBlockScreenshots,
-    saveAndroidClearClipboardOnBackground,
-    matchesSearch,
-    showSection,
-    applyRouteTarget,
-    selectSettingsTab,
-    onSettingsModeChange,
-    onConfigEvent,
-    onKeyboardShortcutsEvent,
-    onReloadStatusEvent,
-    onWebsocketMessage,
-    getConfig,
-    loadExposureAcknowledgements,
-    persistExposureAcknowledgements,
-    getServerSecurity,
-    onPrivacyModeChange,
-    onMultiSessionWarningChange,
-    onWebUiAllowlistChange,
-    getShortcutKeys,
-    saveShortcut,
-    deleteShortcut,
-    queueConfigSave,
-    cancelConfigSave,
-    cancelPendingConfigSaves,
-    flushPendingConfigSaves,
-    pendingConfigSaveKeys,
-    configPreservingPendingSaves,
-    onLimitedBandwidthEnabledChange,
-    updateConfig,
-    onMapOverlayLimitChange,
-    syncLxmfTransferLimitInputs,
-    sanitizeColorConfigFields,
-    onAnnounceLimitsChange,
-    onAnnounceStoreToggle,
-    onThemeChange,
-    onThemePresetChange,
-    onAccentColorChange,
-    onCustomCanvasColorChange,
-    onCustomSurfaceColorChange,
-    onMessagesSidebarPositionChange,
-    onAppSidebarLayoutChange,
-    onMessageFontSizeChange,
-    onDisplayNameChange,
-    onDisplayNameBlur,
-    onMessageIconSizeChange,
-    onUiTransparencyChange,
-    onUiGlassEnabledChange,
-    onMessagesMultiPaneEnabledChange,
-    onNomadTabsEnabledChange,
-    onNomadPrivateTabsEnabledChange,
-    onNomadHistoryEnabledChange,
-    onUiFontFamilyChange,
-    onUiCustomFontChange,
-    onRrcEnabledChange,
-    onRrcUnreadBadgesEnabledChange,
-    settingsAppearanceApi,
-    resetAppearanceDefaults,
-    onMessageBubbleColorChange,
-    onLanguageSectionChange,
-    onLanguageChange,
-    onAutoResendFailedMessagesWhenAnnounceReceivedChangeWrapper,
-    onDeliveryHelptipsEnabledChangeWrapper,
-    onDeliveryHelptipsEnabledChange,
-    onAutoResendFailedMessagesWhenAnnounceReceivedChange,
-    onAllowAutoResendingFailedMessagesWithAttachmentsChangeWrapper,
-    onAllowAutoResendingFailedMessagesWithAttachmentsChange,
-    onAutoSendFailedMessagesToPropagationNodeChangeWrapper,
-    onAutoSendFailedMessagesToPropagationNodeChange,
-    onShowSuggestedCommunityInterfacesChangeWrapper,
-    onShowSuggestedCommunityInterfacesChange,
-    onLxmfPreferredPropagationNodeDestinationHashChange,
-    onPreferredPropagationNodePaste,
-    pastePreferredPropagationNodeHash,
-    clearPreferredPropagationNodeHash,
-    savePreferredPropagationNodeHash,
-    onLxmfPreferredPropagationNodeAutoSelectChange,
-    onLxmfLocalPropagationNodeEnabledChangeWrapper,
-    onLxmfLocalPropagationNodeEnabledChange,
-    onLxmfPreferredPropagationNodeAutoSyncIntervalSecondsChange,
-    onLxmfIncomingDeliveryPresetChange,
-    onLxmfIncomingDeliveryCustomChange,
-    onLxmfPropagationTransferLimitChange,
-    onLxmfPropagationSyncLimitChange,
-    onInboundStampsEnabledChange,
-    onLxmfInboundStampCostChange,
-    onLxmfPropagationNodeStampCostChange,
-    onLxmfPropagationSequentialValidationChange,
-    onLxmfPropagationStaticPeersBypassChange,
-    onLxmfPropagationMaxInboundSyncsChange,
-    onLxmfFloodProtectionEnabledChange,
-    onLxmfFloodThresholdChange,
-    onLxmfFloodMaxStampCostChange,
-    onLxmfFloodCooldownChange,
-    onPageArchiverEnabledChangeWrapper,
-    onPageArchiverConfigChange,
-    onNomadRendererMarkdownToggle,
-    onNomadRendererHtmlToggle,
-    onNomadRendererPlaintextToggle,
-    onNomadMicronWasmToggle,
-    onNomadMicronDefaultEngineSelect,
-    onMicronWasmOverrideSaved,
-    refreshMicronWasmReleaseInfo,
-    onNomadDefaultPagePathChange,
-    onNomadImageLoadingPolicyChange,
-    onStrangerAttachmentBlockChange,
-    onBlockAllFromStrangersChange,
-    onShowUnknownContactBannerChange,
-    onWarnOnStrangerLinksChange,
-    onLocalMessageAutoDeleteEnabledChange,
-    onLocalMessageAutoDeleteParamsChange,
-    onBanishedEffectEnabledChange,
-    onBanishedTextChange,
-    onBanishedColorChange,
-    onBanishedConfigChange,
-    onCrawlerEnabledChange,
-    onCrawlerConfigChange,
-    settingsDataApi,
-    onTelephoneEnabledChange,
-    onDesktopOpenCallsInSeparateWindowChange,
-    onDesktopHardwareAccelerationEnabledChange,
-    onAuthEnabledChange,
-    onOidcEnabledChange,
-    onOidcSecretChange,
-    clearOidcSecret,
-    onOidcConfigChange,
-    onGiteaConfigChange,
-    onCspConfigChange,
-    onBackupConfigChange,
-    flushArchivedPages,
-    onIsTransportEnabledChangeWrapper,
-    onIsTransportEnabledChange,
-    reloadRns,
-    clearMessages,
-    clearDuplicateMessages,
-    clearAnnounces,
-    clearNomadnetFavorites,
-    clearLxmfIcons,
-    clearStickers,
-    loadStickerCount,
-    exportStickers,
-    importStickers,
-    clearGifs,
-    loadGifCount,
-    exportGifs,
-    importGifs,
-    clearArchives,
-    clearReticulumDocs,
-    clearPathTable,
-    exportMessages,
-    triggerImport,
-    importMessages,
-    exportFolders,
-    triggerFolderImport,
-    importFolders,
-    mergeNomadnetFavouritesSectionImport,
-    exportNomadnetFavouritesLayout,
-    triggerNomadnetFavouritesImport,
-    importNomadnetFavouritesLayoutFile,
-    maintenanceActions,
-    copyValue,
-    bytesToMb,
-    mbToBytes,
-    formatByteSize,
-    getKeyboardShortcuts,
-    normalizeNomadnetFavouritesLayoutShape,
-    parseNomadnetFavouritesImportData,
-    sectionAvailable,
-    UPDATE_SYSTEM_ROLLOUT,
-    onDetailedOutboundSendStatusChange,
-    onOutboundTransferProgressEnabledChange,
-    onMessageTimestampGroupingChange,
-} = useSettingsPage();
+const settingsPageApi = useSettingsPage();
+const settingsPage = proxyRefs(settingsPageApi);
+const { settingsSearchInput, importFile, importFolderFile, nomadnetFavouritesImportFile } = settingsPageApi;
 
 defineExpose(
     buildSettingsPageExpose(
         {
-            settingsShellApi,
-            settingsAppearanceApi,
-            settingsDataApi,
+            settingsShellApi: settingsPageApi.settingsShellApi,
+            settingsAppearanceApi: settingsPageApi.settingsAppearanceApi,
+            settingsDataApi: settingsPageApi.settingsDataApi,
         },
         {
-            activeSettingsTab,
-            allSelfTestChecksPassed,
-            androidEffectiveBackendUrl,
-            androidRemoteBackendActive,
-            androidRemoteBackendUrl,
-            androidShellPrivacy,
-            applyBatteryBitrateLimitsNow,
-            batteryBitrateBusy,
-            batteryInterfaceRows,
-            batterySaver,
-            bytesToMb,
-            config,
-            configStore,
-            copyRpcConfigSnippet,
-            copyValue,
-            desktopCloseSettings,
-            displayedRpcConfigSnippet,
-            effectiveSettingsTab,
-            exportOldMessagesArchive,
-            exposureAckFirewall,
-            exposureAckVpn,
-            formatByteSize,
-            getKeyboardShortcuts,
-            gifCount,
-            gifImportReplaceDuplicates,
-            hasSearchResults,
-            inboundStampsEnabled,
-            isAndroidLocationSourceAvailable,
-            isMeshChatXAndroid,
-            isSelfTestReasonExpanded,
-            lastRememberedInboundStampCost,
-            loadBatteryInterfaceRows,
-            loadBatterySaverPrefsFromStorage,
-            loadReticulumInstanceSettings,
-            lxmfIncomingDeliveryCustomAmount,
-            lxmfIncomingDeliveryCustomUnit,
-            lxmfIncomingDeliveryPreset,
-            lxmfPropagationSyncLimitInputMb,
-            lxmfPropagationTransferLimitInputMb,
-            maintenanceActions,
-            mapOverlayLimitFields,
-            mbToBytes,
-            messageAgeFilterParams,
-            messageAgePurgeBeforeDate,
-            messageAgePurgeBusy,
-            messageAgePurgeDays,
-            messageAgePurgeMode,
-            messageAgePurgePreviewCount,
-            messageAgePurgePreviewLoading,
-            messageIconPreviewStyle,
-            micronWasmBundledInBuild,
-            micronWasmReleaseIsOverride,
-            micronWasmReleaseLabel,
-            micronWasmUpdateModalOpen,
-            normalizeNomadnetFavouritesLayoutShape,
-            oidcClientSecret,
-            oidcRedirectUri,
-            oidcSecretClear,
-            oidcSecretDirty,
-            onBatteryBitrateLimitChange,
-            onBatterySaverEnabledChange,
-            onDetailedOutboundSendStatusChange,
-            onEnableRemoteManagementChange,
-            onInstanceNameChange,
-            onLocalHopsDeltaChange,
-            onMessageTimestampGroupingChange,
-            onOutboundTransferProgressEnabledChange,
-            onRespondToProbesChange,
-            onSettingsMgmtIdentityHash,
-            onShareInstanceChange,
-            onSharedInstanceTypeChange,
-            onTuningChange,
-            onWindowResize,
-            parseNomadnetFavouritesImportData,
-            patchBatterySaver,
-            patchReticulumInstance,
-            previewTextStyle,
-            purgeOldMessages,
-            refreshMessageAgePurgePreview,
-            reloadRnsStatusMessage,
-            reloadingRns,
-            remoteManagementAllowedText,
-            restoreBatteryBitrateLimitsNow,
-            reticulumInstance,
-            reticulumInstanceSaving,
-            rpcKeyVisible,
-            runSelfTest,
-            safeConfig,
-            saveRemoteManagementAllowed,
-            screenSecurityEnabled,
-            screenSecuritySaving,
-            searchQuery,
-            searchTabFilter,
-            sectionAvailable,
-            sectionKeywords,
-            selfTestChecks,
-            selfTestExpandedReasons,
-            selfTestResults,
-            selfTestRunning,
-            serverSecurity,
-            settingsMgmtIdentityHash,
-            settingsMgmtIdentityPath,
-            settingsMode,
-            settingsNavActiveTab,
-            settingsSearchActive,
-            settingsSearchDisplay,
-            settingsSearchMatchCounts,
-            settingsSearchMatchTotal,
-            settingsSearchMatchedKeys,
-            shortcuts,
-            shortcutsExpanded,
-            showWindowsScreenSecurity,
-            stickerCount,
-            stickerImportReplaceDuplicates,
-            toggleSelfTestReason,
-            trustedTelemetryPeers,
-            visualiserRenderer,
-            visualiserShowDisabledInterfaces,
-            visualiserShowDiscoveredInterfaces,
-            visualiserViewMode,
-            exposeI18n,
-            $refs: instance?.proxy?.$refs,
+            ...settingsPageApi,
+            exposeI18n: settingsPageApi.exposeI18n,
+            $refs: settingsPageApi.instance?.proxy?.$refs,
         }
     )
 );

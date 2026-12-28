@@ -167,101 +167,16 @@
 </template>
 
 <script setup>
-import { useNetworkStore } from "../../js/stores/networkStore";
-import { useConfigStore } from "../../js/stores/configStore";
-import { useIdentityStore } from "../../js/stores/identityStore";
-import LinkUtils from "../../js/LinkUtils";
 import { handleRichHtmlLinkClick } from "../../js/NomadRichHtmlLinks.js";
-import {
-    renderNomadPageByPath,
-    resolveNomadPageShellBackground,
-    isolateNomadLinksInHtml,
-} from "../../js/NomadPageRenderer";
-import DialogUtils from "../../js/DialogUtils";
-import { recordNomadVisit } from "../../js/nomadHistory";
-import {
-    afterHistoryRewind,
-    captureHistoryPosition,
-    shouldConsumeNomadBack,
-} from "../../js/nomadnet/nomadHistoryBack.js";
-import {
-    appendDownloadChunk,
-    consumeDownloadChunksAsBase64,
-    consumeDownloadChunksAsText,
-    detectNomadImageMimeFromBase64,
-    formatDate,
-    formatShortDuration,
-    getLinkNavOptions,
-    getNomadImageDataUrl,
-    getNomadnetFileDownloadCallbackKey,
-    getNomadnetPageDownloadCallbackKey,
-    isFailedPageContent,
-    nomadDownloadFileName,
-} from "../../js/nomadnet/nomadPageFormat.js";
-import WebSocketConnection from "../../js/WebSocketConnection";
-import LiveTransport from "../../js/liveTransport.js";
-import { onWsEvent, offWsEvent } from "../../js/registries/wsEventRegistry";
-import { apiPath, EMITTER_EVENTS, WS_EVENTS } from "../../js/constants";
-import * as announcesApi from "../../js/api/announces.js";
-import * as favouritesApi from "../../js/api/favourites.js";
+import { afterHistoryRewind, shouldConsumeNomadBack } from "../../js/nomadnet/nomadHistoryBack.js";
+import { computed, onBeforeUnmount } from "vue";
+import { onBeforeRouteLeave } from "vue-router";
 import NomadNetworkSidebar from "./NomadNetworkSidebar.vue";
 import NomadBrowserContextMenu from "./NomadBrowserContextMenu.vue";
-import NomadDownloadsMenu from "./NomadDownloadsMenu.vue";
 import NomadEmptyState from "./NomadEmptyState.vue";
 import NomadNodeViewer from "./NomadNodeViewer.vue";
-import {
-    startNomadDownload,
-    cancelNomadDownload,
-    abandonNomadDownload,
-    nomadDownloadsOwnsEvent,
-    displayDownloadEta,
-    formatDownloadEta,
-} from "../../js/nomadnet/nomadDownloadsManager.js";
-import Utils from "../../js/Utils";
-import { formatDestinationHash, getNomadImageCacheKey } from "./nomadFormat.js";
-import { NODE_PAGE_CACHE_MAX, NODE_PAGE_HISTORY_MAX } from "./nomadPageLimits.js";
-import DownloadUtils from "../../js/DownloadUtils";
-import AndroidDownloadBridge from "../../js/AndroidDownloadBridge";
-import ToastUtils from "../../js/ToastUtils";
-import { openAppContextMenuUnlessTextSelection } from "../../js/contextMenuUtils.js";
-import { setNomadDisplayMode, NOMAD_DISPLAY_MODE_EVENT } from "../../js/nomadDisplayMode.js";
-import { getDestinationPath, runDestinationPathFinder } from "../../js/reticulumPathfinding.js";
-import DropDownMenuItem from "../DropDownMenuItem.vue";
-import GlobalEmitter from "../../js/GlobalEmitter";
-import { shouldPollKeepAliveEmbedded } from "../../js/keepAlivePoll.js";
-import { documentIsHidden, nomadFavouritesPollMs, noteVisibilityEdge, takeVisibleResume } from "../../js/idlePower.js";
-import { patchServerConfig } from "../../js/settings/settingsConfigService";
-import {
-    preloadNomadMicronWasm,
-    invalidateNomadMicronWasmPreload,
-    isMicronWasmBundled,
-} from "../../js/MicronWasmLoader";
-import { getEffectiveMicronWasmReleaseLabel, MICRON_WASM_OVERRIDE_CHANGED_EVENT } from "../../js/micronWasmVersion.js";
-import ClickPopover from "../ClickPopover.vue";
-import { saveFeatureSidebarCollapsed } from "../../js/browserLayoutStore";
-import { createNomadPageState } from "./createNomadPageState.js";
-import { isUnknownNodeDisplayName, resolveFavouriteUpsertDisplayName } from "../../js/nomadUnknownNodeName.js";
-import { useNomadNodesList } from "../../js/nomadnet/useNomadNodesList.js";
-import { useNomadDownloads } from "./useNomadDownloads.js";
-import { useNomadPageContent } from "./useNomadPageContent.js";
-import { useNomadNavigation } from "./useNomadNavigation.js";
-import { useNomadPageComputeds } from "./useNomadPageComputeds.js";
+import { useNomadNetworkPage } from "./useNomadNetworkPage.js";
 import { buildNomadNetworkPageExpose } from "./nomadNetworkPageExpose.js";
-import { useTranslateUi } from "../../js/localeLoader.js";
-import {
-    getCurrentInstance,
-    inject,
-    nextTick,
-    onActivated,
-    onBeforeUnmount,
-    onDeactivated,
-    onMounted,
-    ref,
-    toRefs,
-    watch,
-    watchEffect,
-} from "vue";
-import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 
 defineOptions({
     name: "NomadNetworkPage",
@@ -276,60 +191,14 @@ const props = defineProps({
     initialPath: { type: String, default: null },
 });
 const emit = defineEmits(["navigate", "open-node", "close-tab"]);
-const injectedNomadBrowserTabActions = inject("nomadBrowserTabActions", null);
-const t = useTranslateUi();
-const uiI18nRef = {
-    get locale() {
-        return getCurrentInstance()?.proxy?.$i18n?.locale ?? "en";
-    },
-};
-const configStore = useConfigStore();
 
-let exposedSetupState = null;
-const isRouteActive = ref(true);
-let _liveTransportReadyWatch = null;
-let _nomadVis = { hidden: false };
-let _nomadResume = { last: null };
-let _nomadFavouritesVisibilityHandler = null;
-let cancelHistoryRewind = null;
-
-const instance = getCurrentInstance();
-const emptyRoute = { name: "", params: {}, query: {}, meta: {}, fullPath: "" };
-let injectedRouter;
-let injectedRoute;
-try {
-    injectedRouter = useRouter();
-} catch {
-    injectedRouter = null;
-}
-try {
-    injectedRoute = useRoute();
-} catch {
-    injectedRoute = null;
-}
-
-function currentRoute() {
-    if (instance?.proxy?.$route != null) {
-        return instance.proxy.$route;
-    }
-    return injectedRoute ?? emptyRoute;
-}
-
-function currentRouter() {
-    const r = instance?.proxy?.$router ?? injectedRouter;
-    if (r) {
-        return r;
-    }
-    return {
-        replace: () => Promise.resolve(),
-        push: () => Promise.resolve(),
-    };
-}
-
-const state = createNomadPageState();
+const page = useNomadNetworkPage(props, emit);
 const {
-    reloadInterval,
-    nodeDetailAbortController,
+    copySelectedNodeAddress,
+    configStore,
+    state,
+    nomadPageRoot,
+    nomadNodeViewerRef,
     nomadNetworkSidebarCollapsed,
     selectedNode,
     selectedNodePath,
@@ -337,383 +206,43 @@ const {
     isLoadingNodePage,
     isShowingNodePageSource,
     nomadDisplayMode,
-    nodePageRequestSequence,
     nodePagePath,
     nodePagePathUrlInput,
     emptyNomadUrlInput,
     nodePageContent,
-    nodePageProgress,
-    nodePageLoadPhase,
-    pageLoadStartedAt,
-    lastPageLoadDurationMs,
-    lastPageContentBytes,
     nodePagePathHistory,
-    historyPosition,
-    nodePageCache,
-    currentPageDownloadId,
-    pendingNomadPageCancelWithoutId,
     pageRenderAborted,
-    nomadRequestSeq,
-    archiveDownloadSeq,
-    pageDownloadIds,
-    currentFileDownloadId,
-    nomadnetPageDownloadCallbacks,
-    nomadnetFileDownloadCallbacks,
-    nomadPageDownloadChunkBuffers,
-    nomadFileDownloadChunkBuffers,
     pageArchives,
     isArchiveDropdownOpen,
     archiveDropdownStyle,
-    navTouchStartX,
-    navTouchStartY,
-    navTouchStartScrollTop,
-    navSwipeEdgeActive,
     navSwipeBackDistance,
     navPullDistance,
-    isLoadingArchives,
     hasArchivesForCurrentPage,
     isShowingArchivedVersion,
     archivedAt,
     isSelectedNodeBlocked,
     pagePartials,
-    loadedPartialIds,
-    partialIdsByKey,
-    partialRefreshByKey,
-    partialRefreshTimers,
-    processPartialsRaf,
-    crashTabPartials,
-    crashTabImages,
-    nomadImageCache,
-    nomadImageDownloadCallbacks,
-    nomadImagePerNodePolicies,
-    isCrashTabRendering,
-    multilineCleanup,
     multilineHintVisible,
     pathfinderInProgress,
-    pendingLoadLatestArchive,
-    nomadMicronWasmReady,
-    micronWasmReleaseLabel,
-    wasmBundled,
-    pageShellBackground,
     standaloneContextMenu,
-    nomadBrowserTabActions,
-} = toRefs(state);
-
-function resolveNomadBrowserTabActions() {
-    return nomadBrowserTabActions.value ?? injectedNomadBrowserTabActions;
-}
-
-let _startedWithDestination;
-const nomadPageRoot = ref(null);
-const nomadNodeViewerRef = ref(null);
-const nodeViewerRoot = ref(null);
-const archiveAnchorDesktop = ref(null);
-const archiveAnchorMobile = ref(null);
-const crashTab = ref(null);
-
-function unwrapExposedNomadNodeViewerRef(maybeRef) {
-    if (maybeRef && typeof maybeRef === "object" && "value" in maybeRef) {
-        return maybeRef.value;
-    }
-    return maybeRef ?? null;
-}
-
-function nomadNodeViewerExposedSurface() {
-    const child = nomadNodeViewerRef.value;
-    if (!child) {
-        return null;
-    }
-    return child.$?.exposed ?? child;
-}
-
-function syncNomadNodeViewerDomRefs() {
-    const exposed = nomadNodeViewerExposedSurface();
-    if (!exposed) {
-        nodeViewerRoot.value = null;
-        archiveAnchorDesktop.value = null;
-        archiveAnchorMobile.value = null;
-        crashTab.value = null;
-        return;
-    }
-    nodeViewerRoot.value = unwrapExposedNomadNodeViewerRef(exposed.nodeViewerRoot);
-    archiveAnchorDesktop.value = unwrapExposedNomadNodeViewerRef(exposed.archiveAnchorDesktop);
-    archiveAnchorMobile.value = unwrapExposedNomadNodeViewerRef(exposed.archiveAnchorMobile);
-    crashTab.value = unwrapExposedNomadNodeViewerRef(exposed.crashTab);
-}
-
-watchEffect(() => {
-    void nomadNodeViewerRef.value;
-    void selectedNode.value;
-    nextTick(syncNomadNodeViewerDomRefs);
-});
-
-const {
     nodes,
     totalNodesCount,
     hasMoreNodes,
     isLoadingMoreNodes,
     isSearchingNodes,
     nodesSearchTerm,
-    nodesListAbortController,
-    updateNodeFromAnnounce,
-    getNomadnetworkNodeAnnounces,
     loadMoreNodes,
     onNodesSearchChanged,
-} = useNomadNodesList();
-
-// Tabs that opened on a node close it entirely. Tabs that started on
-// the node list keep that list when the viewer closes.
-_startedWithDestination = Boolean((props.destinationHash || "").trim());
-
-async function copySelectedNodeAddress() {
-    const hash = (selectedNode.value?.destination_hash || "").trim();
-    if (!hash) {
-        return;
-    }
-    try {
-        await navigator.clipboard.writeText(hash);
-        ToastUtils.success(t("common.copied"));
-    } catch {
-        ToastUtils.error(t("common.failed_to_copy"));
-    }
-}
-
-function onWebsocketReconnected() {
-    getFavourites();
-    getNomadnetworkNodeAnnounces();
-    resendInFlightNomadDownloads();
-}
-
-function resendInFlightNomadDownloads() {
-    for (const map of [nomadnetPageDownloadCallbacks.value, nomadnetFileDownloadCallbacks.value]) {
-        for (const key of Object.keys(map || {})) {
-            const entry = map[key];
-            if (!entry || !entry.sent || typeof entry.payload !== "string") {
-                continue;
-            }
-            const oldDownloadId = entry.downloadId;
-            entry.downloadId = null;
-            if (oldDownloadId != null) {
-                // clearing ids first keeps the "cancelled" event for
-                // the old download from purging the resent entry or
-                // flashing the cancelled UI state
-                if (entry.primary && currentPageDownloadId.value === oldDownloadId) {
-                    currentPageDownloadId.value = null;
-                }
-                if (currentFileDownloadId.value === oldDownloadId) {
-                    currentFileDownloadId.value = null;
-                }
-                for (const imageContext of Object.values(nomadImageDownloadCallbacks.value || {})) {
-                    if (imageContext && imageContext.downloadId === oldDownloadId) {
-                        imageContext.downloadId = null;
-                    }
-                }
-                WebSocketConnection.send(
-                    JSON.stringify({
-                        type: "nomadnet.download.cancel",
-                        download_id: oldDownloadId,
-                    })
-                );
-            }
-            if (WebSocketConnection.send(entry.payload)) {
-                continue;
-            }
-            // socket died between the reconnect event and this
-            // resend: settle the entry the same way a failed
-            // initial send does, so the download does not spin
-            delete map[key];
-            const reason = typeof t === "function" ? t("nomadnet.websocket_not_connected") : "websocket_not_connected";
-            if (entry.onFailureCallback) {
-                entry.onFailureCallback(reason);
-            } else if (entry.primary && isLoadingNodePage.value) {
-                isLoadingNodePage.value = false;
-                nodePageLoadPhase.value = null;
-                currentPageDownloadId.value = null;
-                nodePageContent.value = `Failed loading page: ${reason}`;
-                ToastUtils.error(typeof t === "function" ? t("nomadnet.failed_to_load_page") : "failed_to_load_page");
-            }
-        }
-    }
-}
-
-function startFavouritesPollInterval() {
-    if (reloadInterval.value) {
-        clearInterval(reloadInterval.value);
-        reloadInterval.value = null;
-    }
-    if (documentIsHidden()) {
-        return;
-    }
-    const pollMs = nomadFavouritesPollMs(useNetworkStore().liveTransportReady === true);
-    reloadInterval.value = setInterval(() => {
-        if (documentIsHidden()) {
-            clearInterval(reloadInterval.value);
-            reloadInterval.value = null;
-            return;
-        }
-        if (shouldPollFavourites()) {
-            getFavourites();
-        }
-    }, pollMs);
-}
-
-function shouldPollFavourites() {
-    return shouldPollKeepAliveEmbedded(props.embedded, props.isActive);
-}
-
-async function refreshMicronWasmReleaseLabel() {
-    if (!isMicronWasmBundled()) {
-        micronWasmReleaseLabel.value = null;
-        return;
-    }
-    micronWasmReleaseLabel.value = await getEffectiveMicronWasmReleaseLabel();
-}
-
-const nomadComposableCtx = {
-    props,
-    emit,
-    t,
-    exposedSetupState,
-    isRouteActive,
-    configStore,
-    currentRoute,
-    currentRouter,
-    nomadPageRoot,
-    nodeViewerRoot,
-    archiveAnchorDesktop,
-    archiveAnchorMobile,
-    crashTab,
-    nodes,
-    updateNodeFromAnnounce,
-    getNomadnetworkNodeAnnounces,
-    loadMoreNodes,
-    onNodesSearchChanged,
-    resolveNomadBrowserTabActions,
-    injectedNomadBrowserTabActions,
-    _startedWithDestination,
-    uiI18nRef,
-    reloadInterval,
-    nodeDetailAbortController,
-    nomadNetworkSidebarCollapsed,
-    selectedNode,
-    selectedNodePath,
-    favourites,
-    isLoadingNodePage,
-    isShowingNodePageSource,
-    nomadDisplayMode,
-    nodePageRequestSequence,
-    nodePagePath,
-    nodePagePathUrlInput,
-    emptyNomadUrlInput,
-    nodePageContent,
-    nodePageProgress,
-    nodePageLoadPhase,
-    pageLoadStartedAt,
-    lastPageLoadDurationMs,
-    lastPageContentBytes,
-    nodePagePathHistory,
-    historyPosition,
-    nodePageCache,
-    currentPageDownloadId,
-    pendingNomadPageCancelWithoutId,
-    pageRenderAborted,
-    nomadRequestSeq,
-    archiveDownloadSeq,
-    pageDownloadIds,
-    currentFileDownloadId,
-    nomadnetPageDownloadCallbacks,
-    nomadnetFileDownloadCallbacks,
-    nomadPageDownloadChunkBuffers,
-    nomadFileDownloadChunkBuffers,
-    pageArchives,
-    isArchiveDropdownOpen,
-    archiveDropdownStyle,
-    navTouchStartX,
-    navTouchStartY,
-    navTouchStartScrollTop,
-    navSwipeEdgeActive,
-    navSwipeBackDistance,
-    navPullDistance,
-    isLoadingArchives,
-    hasArchivesForCurrentPage,
-    isShowingArchivedVersion,
-    archivedAt,
-    isSelectedNodeBlocked,
-    pagePartials,
-    loadedPartialIds,
-    partialIdsByKey,
-    partialRefreshByKey,
-    partialRefreshTimers,
-    processPartialsRaf,
-    crashTabPartials,
-    crashTabImages,
-    nomadImageCache,
-    nomadImageDownloadCallbacks,
-    nomadImagePerNodePolicies,
-    isCrashTabRendering,
-    multilineCleanup,
-    multilineHintVisible,
-    pathfinderInProgress,
-    pendingLoadLatestArchive,
-    nomadMicronWasmReady,
-    micronWasmReleaseLabel,
-    wasmBundled,
-    pageShellBackground,
-    standaloneContextMenu,
-    nomadBrowserTabActions,
-};
-
-const nomadNavigationApi = useNomadNavigation(nomadComposableCtx);
-Object.assign(nomadComposableCtx, nomadNavigationApi);
-const nomadPageContentApi = useNomadPageContent(nomadComposableCtx);
-Object.assign(nomadComposableCtx, nomadPageContentApi);
-const nomadDownloadsApi = useNomadDownloads(nomadComposableCtx);
-Object.assign(nomadComposableCtx, nomadDownloadsApi);
-nomadNavigationApi.__syncBindings(nomadComposableCtx);
-nomadPageContentApi.__syncBindings(nomadComposableCtx);
-nomadDownloadsApi.__syncBindings(nomadComposableCtx);
-
-const {
-    _handleNomadWsPayload,
     addFavourite,
-    applyFrameNavGestureProgress,
     applyNomadMicronDefaultEngine,
-    applyPageDownloadCancelledUi,
-    beginCrashTabRenderWait,
-    cancelCrashTabRender,
     cancelPageBusy,
-    cancelPageDownload,
-    cancelPendingNomadPageSends,
-    cancelStaleImageDownloads,
-    checkIfSelectedNodeBlocked,
-    clearNomadImageState,
-    clearPartials,
     closeStandaloneContextMenu,
-    consumeNomadBack,
     downloadEtaLabel,
-    downloadNomadNetFile,
-    downloadNomadNetPage,
-    downloadPageToDisk,
-    downloadPhaseLabel,
-    dropNomadImageFileCallback,
-    emitOpenNode,
-    fetchArchives,
-    finishNavGesture,
-    generateNomadImageRequestId,
-    getFavourites,
-    getNodePath,
-    getNomadImagePolicy,
-    getNomadnetworkNodeAnnounce,
-    hasNomadBackTarget,
-    identifiesOnConnect,
     identify,
-    isCancelledPageContent,
     isFavourite,
-    isUnknownNodeName,
     loadArchivedPage,
     loadLatestArchiveSnapshot,
     loadNodePage,
-    loadNomadImage,
     loadPreviousNodePage,
     manualArchive,
     onBulkAddFavouritesFromAnnounces,
@@ -739,16 +268,6 @@ const {
     onNodeContainerTouchMove,
     onNodeContainerTouchStart,
     onNodePageUrlClick,
-    onNomadAnnounceEvent,
-    onNomadDisplayModeChanged,
-    onNomadDownloadCancelledEvent,
-    onNomadFileDownloadEvent,
-    onNomadImageDownloadFailure,
-    onNomadImageDownloadProgress,
-    onNomadImageDownloadSuccess,
-    onNomadPageArchiveAddedEvent,
-    onNomadPageArchivesEvent,
-    onNomadPageDownloadEvent,
     onPageContextMenu,
     onRemoveFavourite,
     onRenameFavourite,
@@ -756,63 +275,19 @@ const {
     onStandaloneContextFavorite,
     onStandaloneContextReload,
     onStandaloneContextViewSource,
-    onWebsocketMessage,
-    onWsErrorEvent,
     openNomadPageTranslation,
     openNomadnetPopout,
-    openStandaloneContextMenu,
-    ownsNomadFileDownloadEvent,
-    ownsNomadImageDownloadEvent,
-    ownsNomadPageDownloadEvent,
-    parseNomadnetworkUrl,
-    positionArchiveDropdown,
-    processPartials,
-    purgeDownloadCallbacksForId,
-    refreshMultilineExpansion,
-    releasePageOwnedFileTransfers,
     reloadNodePage,
-    rememberHistoryPosition,
     removeFavourite,
-    renderPageContent,
-    resetNavGestureState,
-    resolveNodeForHash,
-    resolveNomadImageDestination,
-    retireNomadPageDownloadEntry,
     retryCrashTabRender,
-    returnToNomadAnnounces,
     runPathFinderDropAndRequest,
     runPathFinderForceFind,
     runPathFinderQuickRequest,
-    runStandaloneContextAction,
-    scheduleImageLoads,
-    scheduleProcessPartials,
-    setCrashTabImage,
-    setNomadImageCacheEntry,
-    shouldOpenInNewTab,
     showPageSource,
-    syncPageShellBackground,
-    teardownMultilineExpansion,
     toggleArchiveDropdown,
-    toggleFavouriteFromContext,
     toggleIdentifyOnConnect,
     toggleNodePageSource,
     toggleNomadDisplayMode,
-} = nomadComposableCtx;
-
-function onIdentitySwitched() {
-    favourites.value = [];
-    nodePageCache.value = {};
-    nodes.value = {};
-    selectedNode.value = null;
-    nodePageContent.value = null;
-    nomadImagePerNodePolicies.value = {};
-    clearNomadImageState();
-    clearPartials?.();
-    getFavourites();
-    getNomadnetworkNodeAnnounces();
-}
-
-const {
     defaultNodePagePath,
     standaloneContextHasActivePage,
     selectedNodeIdentifiesOnConnect,
@@ -829,102 +304,99 @@ const {
     imagePolicyOptions,
     selectedNodeImagePolicyLabel,
     selectedNodeImagesAutoLoad,
-    nomadMicronWasmFeatureEffective,
     micronParserGoRepoUrl,
-    nomadMicronWasmActive,
     nomadRenderOptions,
     nomadBrowserRendererChip,
-    nodePagePathIsMicronMu,
     showMicronRendererInMobileMenu,
-    blockedDestinations,
-    popoutRouteType,
     isPopoutMode,
     navbarPageStats,
-    nomadnetPageLoadingLine,
-    crashTabContentKey,
     nomadCrashTabContentClass,
     nomadCrashTabColor,
     nomadCrashTabBackground,
-    micronHeaderBackgroundCss,
-    hasPageLoadFailed,
     nodeContainerOverflowClass,
     nodeContainerShellStyle,
     nomadShellDark,
     nomadRenderedShellFullBleed,
-} = useNomadPageComputeds({
-    t,
-    uiI18nRef,
-    currentRoute,
-    selectedNode,
-    nodePagePath,
-    nodePageContent,
-    pageRenderAborted,
-    isLoadingNodePage,
-    isCrashTabRendering,
-    identifiesOnConnect,
-    isCancelledPageContent,
-    pageDownloadIds,
-    nomadImagePerNodePolicies,
+    downloadNomadNetPage,
+    setCrashTabImage,
+    updateNodeFromAnnounce,
+    formatDestinationHash,
+    formatDate,
+    cancelNomadDownload,
+    cancelPageDownload,
+    cancelStaleImageDownloads,
+    clearPartials,
+    consumeNomadBack,
+    crashTabImages,
+    crashTabPartials,
+    currentFileDownloadId,
+    currentPageDownloadId,
+    downloadNomadNetFile,
+    downloadPageToDisk,
+    fetchArchives,
+    formatShortDuration,
+    getNomadImageDataUrl,
     getNomadImagePolicy,
-    nomadMicronWasmReady,
-    micronWasmReleaseLabel,
-    isShowingNodePageSource,
-    wasmBundled,
-    lastPageLoadDurationMs,
-    lastPageContentBytes,
-    selectedNodePath,
+    getNomadnetPageDownloadCallbackKey,
+    hasPageLoadFailed,
+    historyPosition,
+    isCancelledPageContent,
+    isCrashTabRendering,
+    isFailedPageContent,
+    isLoadingArchives,
+    loadNomadImage,
+    loadedPartialIds,
+    micronHeaderBackgroundCss,
+    navSwipeEdgeActive,
+    nodePageCache,
     nodePageLoadPhase,
-    nodePageProgress,
-    pageShellBackground,
-});
-
-Object.assign(nomadComposableCtx, {
-    defaultNodePagePath,
-    isPopoutMode,
-    nomadMicronWasmActive,
-    nomadRenderOptions,
-    nomadRenderedShellFullBleed,
     nodePagePathIsMicronMu,
-});
-nomadNavigationApi.__syncBindings(nomadComposableCtx);
-nomadPageContentApi.__syncBindings(nomadComposableCtx);
-nomadDownloadsApi.__syncBindings(nomadComposableCtx);
+    nomadBrowserTabActions,
+    nomadFileDownloadChunkBuffers,
+    nomadImageCache,
+    nomadImageDownloadCallbacks,
+    nomadImagePerNodePolicies,
+    nomadPageDownloadChunkBuffers,
+    nomadnetFileDownloadCallbacks,
+    nomadnetPageDownloadCallbacks,
+    onWebsocketMessage,
+    onWsErrorEvent,
+    ownsNomadImageDownloadEvent,
+    ownsNomadPageDownloadEvent,
+    pageShellBackground,
+    parseNomadnetworkUrl,
+    partialIdsByKey,
+    partialRefreshByKey,
+    partialRefreshTimers,
+    pendingNomadPageCancelWithoutId,
+    processPartials,
+    renderPageContent,
+    resendInFlightNomadDownloads,
+    resolveNodeForHash,
+    resolveNomadImageDestination,
+    runStandaloneContextAction,
+    setNomadImageCacheEntry,
+    toggleFavouriteFromContext,
+    wasmBundled,
+} = page;
 
-watch(nomadNetworkSidebarCollapsed, (collapsed) => {
-    saveFeatureSidebarCollapsed("nomadnetwork", collapsed);
-});
-
-watch(crashTabContentKey, () => {
-    loadedPartialIds.value = {};
-    crashTabPartials.value = [];
-});
-
-watch(nomadRenderedShellFullBleed, () => {
-    syncPageShellBackground();
-});
-
-watch(
-    selectedNode,
-    () => {
-        checkIfSelectedNodeBlocked();
+const config = computed({
+    get: () => configStore.config,
+    set: (value) => {
+        configStore.config = value;
     },
-    { deep: true }
-);
+});
 
-watch(
-    blockedDestinations,
-    () => {
-        checkIfSelectedNodeBlocked();
-    },
-    { deep: true }
-);
+void handleRichHtmlLinkClick;
+
+let cancelHistoryRewind = null;
 
 function beforeRouteLeave(_to, _from, next) {
     if (props.embedded) {
         next();
         return;
     }
-    if (!shouldConsumeNomadBack(historyPosition.value, hasNomadBackTarget())) {
+    if (!shouldConsumeNomadBack(page.historyPosition.value, page.hasNomadBackTarget())) {
         next();
         return;
     }
@@ -933,251 +405,94 @@ function beforeRouteLeave(_to, _from, next) {
     }
     cancelHistoryRewind = afterHistoryRewind(() => {
         cancelHistoryRewind = null;
-        consumeNomadBack();
+        page.consumeNomadBack();
     });
     next(false);
 }
 
 onBeforeRouteLeave(beforeRouteLeave);
 
-onActivated(() => {
-    isRouteActive.value = true;
-});
-onDeactivated(() => {
-    isRouteActive.value = false;
-});
-
-onMounted(() => {
-    exposedSetupState = getCurrentInstance()?.setupState ?? null;
-    nomadComposableCtx.exposedSetupState = exposedSetupState;
-    nomadNavigationApi.__syncBindings(nomadComposableCtx);
-    nomadPageContentApi.__syncBindings(nomadComposableCtx);
-    nomadDownloadsApi.__syncBindings(nomadComposableCtx);
-
-    rememberHistoryPosition();
-    // listen for websocket messages
-    onWsEvent(WS_EVENTS.ANNOUNCE, onNomadAnnounceEvent);
-    onWsEvent(WS_EVENTS.NOMADNET_PAGE_DOWNLOAD, onNomadPageDownloadEvent);
-    onWsEvent(WS_EVENTS.NOMADNET_FILE_DOWNLOAD, onNomadFileDownloadEvent);
-    onWsEvent(WS_EVENTS.NOMADNET_DOWNLOAD_CANCELLED, onNomadDownloadCancelledEvent);
-    onWsEvent(WS_EVENTS.NOMADNET_PAGE_ARCHIVES, onNomadPageArchivesEvent);
-    onWsEvent(WS_EVENTS.NOMADNET_PAGE_ARCHIVE_ADDED, onNomadPageArchiveAddedEvent);
-    onWsEvent(WS_EVENTS.ERROR, onWsErrorEvent);
-    GlobalEmitter.on(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
-    GlobalEmitter.on(MICRON_WASM_OVERRIDE_CHANGED_EVENT, refreshMicronWasmReleaseLabel);
-    window.addEventListener(NOMAD_DISPLAY_MODE_EVENT, onNomadDisplayModeChanged);
-    refreshMicronWasmReleaseLabel();
-    watch(
-        () => useConfigStore().config?.nomad_micron_wasm_enabled,
-        async (enabled) => {
-            if (!isMicronWasmBundled()) {
-                nomadMicronWasmReady.value = false;
-                return;
-            }
-            if (!enabled) {
-                nomadMicronWasmReady.value = false;
-                return;
-            }
-            invalidateNomadMicronWasmPreload();
-            nomadMicronWasmReady.value = await preloadNomadMicronWasm();
-        }
-    );
-    watch(
-        () => useConfigStore().config?.nomad_micron_default_engine,
-        () => {
-            if (nodePageContent.value && nodePagePathIsMicronMu.value) {
-                const content = nodePageContent.value;
-                nodePageContent.value = null;
-                nextTick(() => {
-                    nodePageContent.value = content;
-                    beginCrashTabRenderWait();
-                });
-            }
-        }
-    );
-    if (isMicronWasmBundled() && useConfigStore().config?.nomad_micron_wasm_enabled === true) {
-        preloadNomadMicronWasm().then((ok) => {
-            nomadMicronWasmReady.value = ok === true;
-        });
-    }
-
-    // load nomadnetwork node if a destination hash was provided on page load
-    const bootstrapHash = (props.destinationHash || "").trim();
-    if (bootstrapHash) {
-        const bootstrapPath = props.embedded ? props.initialPath : currentRoute().query.path;
-        const bootstrapArchiveId = props.embedded ? null : currentRoute().query.archive_id;
-        (async () => {
-            await getNomadnetworkNodeAnnounce(bootstrapHash);
-            selectedNode.value = resolveNodeForHash(bootstrapHash);
-            getNodePath(bootstrapHash);
-            if (bootstrapArchiveId) {
-                await loadArchivedPage(bootstrapArchiveId);
-            } else if (bootstrapPath) {
-                await onNodePageUrlClick(`${bootstrapHash}:${bootstrapPath}`);
-            } else {
-                await onNodePageUrlClick(`${bootstrapHash}:${defaultNodePagePath.value}`);
-            }
-        })();
-    }
-    getFavourites();
-    getNomadnetworkNodeAnnounces();
-
-    // update info every few seconds (slower when live transport is ready)
-    startFavouritesPollInterval();
-    _liveTransportReadyWatch = watch(
-        () => useNetworkStore().liveTransportReady,
-        () => {
-            startFavouritesPollInterval();
-        }
-    );
-    _nomadVis = {
-        hidden: documentIsHidden(),
-    };
-    _nomadResume = {
-        last: null,
-    };
-    _nomadFavouritesVisibilityHandler = () => {
-        const edge = noteVisibilityEdge(_nomadVis, documentIsHidden());
-        if (!edge.changed) {
-            return;
-        }
-        if (edge.becameHidden) {
-            if (reloadInterval.value) {
-                clearInterval(reloadInterval.value);
-                reloadInterval.value = null;
-            }
-            return;
-        }
-        startFavouritesPollInterval();
-        if (shouldPollFavourites() && takeVisibleResume(_nomadResume)) {
-            getFavourites();
-        }
-    };
-    if (typeof document !== "undefined") {
-        document.addEventListener("visibilitychange", _nomadFavouritesVisibilityHandler);
-    }
-    GlobalEmitter.on(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
-    nextTick(() => scheduleProcessPartials());
-});
 onBeforeUnmount(() => {
     if (typeof cancelHistoryRewind === "function") {
         cancelHistoryRewind();
         cancelHistoryRewind = null;
     }
-    if (processPartialsRaf.value != null) {
-        cancelAnimationFrame(processPartialsRaf.value);
-        processPartialsRaf.value = null;
-    }
-    clearInterval(reloadInterval.value);
-    if (_nomadFavouritesVisibilityHandler && typeof document !== "undefined") {
-        document.removeEventListener("visibilitychange", _nomadFavouritesVisibilityHandler);
-        _nomadFavouritesVisibilityHandler = null;
-    }
-    if (typeof _liveTransportReadyWatch === "function") {
-        _liveTransportReadyWatch();
-        _liveTransportReadyWatch = null;
-    }
-    GlobalEmitter.off(EMITTER_EVENTS.WEBSOCKET_RECONNECTED, onWebsocketReconnected);
-    window.removeEventListener(NOMAD_DISPLAY_MODE_EVENT, onNomadDisplayModeChanged);
-    nodesListAbortController.value?.abort();
-    nodeDetailAbortController.value?.abort();
-    clearPartials();
-    clearNomadImageState();
-    if (isLoadingNodePage.value || currentPageDownloadId.value !== null) {
-        cancelPageDownload();
-    }
-    nomadPageDownloadChunkBuffers.value = {};
-    nomadFileDownloadChunkBuffers.value = {};
-    for (const entry of Object.values(nomadnetPageDownloadCallbacks.value || {})) {
-        entry?.cancelPendingSend?.();
-    }
-    nomadnetPageDownloadCallbacks.value = {};
-    releasePageOwnedFileTransfers();
-    nomadImageDownloadCallbacks.value = {};
-    teardownMultilineExpansion();
-    offWsEvent(WS_EVENTS.ANNOUNCE, onNomadAnnounceEvent);
-    offWsEvent(WS_EVENTS.NOMADNET_PAGE_DOWNLOAD, onNomadPageDownloadEvent);
-    offWsEvent(WS_EVENTS.NOMADNET_FILE_DOWNLOAD, onNomadFileDownloadEvent);
-    offWsEvent(WS_EVENTS.NOMADNET_DOWNLOAD_CANCELLED, onNomadDownloadCancelledEvent);
-    offWsEvent(WS_EVENTS.NOMADNET_PAGE_ARCHIVES, onNomadPageArchivesEvent);
-    offWsEvent(WS_EVENTS.NOMADNET_PAGE_ARCHIVE_ADDED, onNomadPageArchiveAddedEvent);
-    offWsEvent(WS_EVENTS.ERROR, onWsErrorEvent);
-    GlobalEmitter.off(EMITTER_EVENTS.IDENTITY_SWITCHED, onIdentitySwitched);
-    GlobalEmitter.off(MICRON_WASM_OVERRIDE_CHANGED_EVENT, refreshMicronWasmReleaseLabel);
 });
 
 defineExpose(
     buildNomadNetworkPageExpose(
         {
-            nomadNavigationApi,
-            nomadPageContentApi,
-            nomadDownloadsApi,
+            nomadNavigationApi: page.nomadNavigationApi,
+            nomadPageContentApi: page.nomadPageContentApi,
+            nomadDownloadsApi: page.nomadDownloadsApi,
         },
         {
-            activePageFileDownloads,
-            canRetryCrashTabRender,
-            configStore,
-            crashTabImages,
-            crashTabPartials,
-            currentFileDownloadId,
-            currentPageDownloadId,
-            defaultNodePagePath,
-            favourites,
-            formatShortDuration,
-            getNomadImageDataUrl,
-            getNomadnetPageDownloadCallbackKey,
-            hasPageLoadFailed,
-            historyPosition,
-            isFailedPageContent,
-            isLoadingArchives,
-            isLoadingNodePage,
-            isSearchingNodes,
-            isShowingNodePageSource,
-            loadedPartialIds,
-            micronHeaderBackgroundCss,
-            navPullDistance,
-            navSwipeBackDistance,
-            navSwipeEdgeActive,
-            nodeContainerOverflowClass,
-            nodePageCache,
-            nodePageContent,
-            nodePageLoadPhase,
-            nodePagePath,
-            nodePagePathHistory,
-            nodePagePathIsMicronMu,
-            nodes,
-            nomadBrowserTabActions,
-            nomadCrashTabBackground,
-            nomadCrashTabColor,
-            nomadCrashTabContentClass,
-            nomadFileDownloadChunkBuffers,
-            nomadImageCache,
-            nomadImageDownloadCallbacks,
-            nomadImagePerNodePolicies,
-            nomadnetFileDownloadCallbacks,
-            nomadnetPageDownloadCallbacks,
-            nomadPageDownloadChunkBuffers,
-            onNodesSearchChanged,
-            pageArchives,
-            pageBusyBannerLine,
-            pagePartials,
-            pageRenderAborted,
-            pageShellBackground,
-            partialIdsByKey,
-            partialRefreshByKey,
-            partialRefreshTimers,
-            pendingNomadPageCancelWithoutId,
-            resendInFlightNomadDownloads,
-            selectedNode,
-            selectedNodeIdentifiesOnConnect,
-            selectedNodeImagesAutoLoad,
-            showCancelledPageState,
-            showCrashTabHost,
-            showEmptyPageState,
-            showMicronRendererInMobileMenu,
-            showPageBusyBanner,
-            standaloneContextMenu,
-            updateNodeFromAnnounce,
+            activePageFileDownloads: page.activePageFileDownloads,
+            canRetryCrashTabRender: page.canRetryCrashTabRender,
+            configStore: page.configStore,
+            crashTabImages: page.crashTabImages,
+            crashTabPartials: page.crashTabPartials,
+            currentFileDownloadId: page.currentFileDownloadId,
+            currentPageDownloadId: page.currentPageDownloadId,
+            defaultNodePagePath: page.defaultNodePagePath,
+            favourites: page.favourites,
+            formatShortDuration: page.formatShortDuration,
+            getNomadImageDataUrl: page.getNomadImageDataUrl,
+            getNomadnetPageDownloadCallbackKey: page.getNomadnetPageDownloadCallbackKey,
+            hasPageLoadFailed: page.hasPageLoadFailed,
+            historyPosition: page.historyPosition,
+            isFailedPageContent: page.isFailedPageContent,
+            isLoadingArchives: page.isLoadingArchives,
+            isLoadingNodePage: page.isLoadingNodePage,
+            isSearchingNodes: page.isSearchingNodes,
+            isShowingNodePageSource: page.isShowingNodePageSource,
+            isCrashTabRendering: page.isCrashTabRendering,
+            wasmBundled: page.wasmBundled,
+            loadedPartialIds: page.loadedPartialIds,
+            micronHeaderBackgroundCss: page.micronHeaderBackgroundCss,
+            navPullDistance: page.navPullDistance,
+            navSwipeBackDistance: page.navSwipeBackDistance,
+            navSwipeEdgeActive: page.navSwipeEdgeActive,
+            nodeContainerOverflowClass: page.nodeContainerOverflowClass,
+            nodePageCache: page.nodePageCache,
+            nodePageContent: page.nodePageContent,
+            nodePageLoadPhase: page.nodePageLoadPhase,
+            nodePagePath: page.nodePagePath,
+            nodePagePathHistory: page.nodePagePathHistory,
+            nodePagePathIsMicronMu: page.nodePagePathIsMicronMu,
+            nodes: page.nodes,
+            nomadBrowserTabActions: page.nomadBrowserTabActions,
+            nomadCrashTabBackground: page.nomadCrashTabBackground,
+            nomadCrashTabColor: page.nomadCrashTabColor,
+            nomadCrashTabContentClass: page.nomadCrashTabContentClass,
+            nomadFileDownloadChunkBuffers: page.nomadFileDownloadChunkBuffers,
+            nomadImageCache: page.nomadImageCache,
+            nomadImageDownloadCallbacks: page.nomadImageDownloadCallbacks,
+            nomadImagePerNodePolicies: page.nomadImagePerNodePolicies,
+            nomadnetFileDownloadCallbacks: page.nomadnetFileDownloadCallbacks,
+            nomadnetPageDownloadCallbacks: page.nomadnetPageDownloadCallbacks,
+            nomadPageDownloadChunkBuffers: page.nomadPageDownloadChunkBuffers,
+            onNodesSearchChanged: page.onNodesSearchChanged,
+            pageArchives: page.pageArchives,
+            pageBusyBannerLine: page.pageBusyBannerLine,
+            pagePartials: page.pagePartials,
+            pageRenderAborted: page.pageRenderAborted,
+            pageShellBackground: page.pageShellBackground,
+            partialIdsByKey: page.partialIdsByKey,
+            partialRefreshByKey: page.partialRefreshByKey,
+            partialRefreshTimers: page.partialRefreshTimers,
+            pendingNomadPageCancelWithoutId: page.pendingNomadPageCancelWithoutId,
+            resendInFlightNomadDownloads: page.resendInFlightNomadDownloads,
+            selectedNode: page.selectedNode,
+            selectedNodeIdentifiesOnConnect: page.selectedNodeIdentifiesOnConnect,
+            selectedNodeImagesAutoLoad: page.selectedNodeImagesAutoLoad,
+            showCancelledPageState: page.showCancelledPageState,
+            showCrashTabHost: page.showCrashTabHost,
+            showEmptyPageState: page.showEmptyPageState,
+            showMicronRendererInMobileMenu: page.showMicronRendererInMobileMenu,
+            showPageBusyBanner: page.showPageBusyBanner,
+            standaloneContextMenu: page.standaloneContextMenu,
+            updateNodeFromAnnounce: page.updateNodeFromAnnounce,
             beforeRouteLeave,
         }
     )

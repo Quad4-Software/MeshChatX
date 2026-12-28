@@ -3,10 +3,10 @@
 
 <template>
     <!-- create hub dialog -->
-    <div v-if="showCreateHub" :class="RELAY_HOST_MODAL_OVERLAY" @click.self="showCreateHub = false">
-        <div :class="RELAY_HOST_MODAL_PANEL_COMPACT" @click.stop>
+    <div v-if="showCreateHub" :class="session.RELAY_HOST_MODAL_OVERLAY" @click.self="showCreateHub = false">
+        <div :class="session.RELAY_HOST_MODAL_PANEL_COMPACT" @click.stop>
             <h2 class="mb-4 text-lg font-semibold text-sem-fg">{{ $t("relay_chat.create_hub_title") }}</h2>
-            <form class="space-y-4" @submit.prevent="createServerHub">
+            <form class="space-y-4" @submit.prevent="session.createServerHub">
                 <div class="space-y-1.5">
                     <label class="block text-sm font-semibold text-sem-fg-secondary">{{
                         $t("relay_chat.hub_name")
@@ -47,46 +47,46 @@
                             autocomplete="off"
                             maxlength="12"
                             class="w-20 shrink-0 rounded-lg border border-sem-border bg-sem-canvas px-1.5 py-1 text-center text-xs font-bold text-sem-accent tabular-nums shadow-xs focus:border-sem-accent focus:outline-hidden focus:ring-1 focus:ring-sem-accent/40"
-                            :value="createAnnounceIntervalMinutesShown"
+                            :value="session.createAnnounceIntervalMinutesShown"
                             :aria-label="$t('relay_chat.host_announce_interval')"
-                            @focus="onCreateAnnounceIntervalFocus"
-                            @input="onCreateAnnounceIntervalInput"
-                            @blur="onCreateAnnounceIntervalBlur"
+                            @focus="session.onCreateAnnounceIntervalFocus"
+                            @input="session.onCreateAnnounceIntervalInput"
+                            @blur="session.onCreateAnnounceIntervalBlur"
                         />
                     </div>
                     <input
                         id="rrc-create-announce-interval"
                         type="range"
                         min="0"
-                        :max="announceSliderPosMax"
+                        :max="session.announceSliderPosMax"
                         step="1"
-                        :value="createAnnounceIntervalSliderPos"
+                        :value="session.createAnnounceIntervalSliderPos"
                         class="w-full h-2 rounded-lg appearance-none cursor-pointer bg-sem-surface-muted accent-sem-accent"
-                        @input="onCreateAnnounceIntervalSlider"
+                        @input="session.onCreateAnnounceIntervalSlider"
                     />
                     <p class="text-xs text-sem-fg-muted">
                         {{
                             $t("relay_chat.host_announce_interval_hint", {
-                                interval: createAnnounceIntervalLabel,
+                                interval: session.createAnnounceIntervalLabel,
                             })
                         }}
                     </p>
                 </div>
                 <div class="flex justify-end gap-2 pt-1">
-                    <button type="button" :class="btnSecondary" @click="showCreateHub = false">
+                    <button type="button" :class="session.btnSecondary" @click="showCreateHub = false">
                         {{ $t("common.cancel") }}
                     </button>
-                    <button type="submit" :class="btnPrimary">{{ $t("relay_chat.create_hub") }}</button>
+                    <button type="submit" :class="session.btnPrimary">{{ $t("relay_chat.create_hub") }}</button>
                 </div>
             </form>
         </div>
     </div>
 
     <!-- hosted hub settings dialog -->
-    <div v-if="showHostHubSettings" :class="RELAY_HOST_MODAL_OVERLAY" @click.self="showHostHubSettings = false">
-        <div :class="RELAY_HOST_MODAL_PANEL_COMPACT" @click.stop>
+    <div v-if="showHostHubSettings" :class="session.RELAY_HOST_MODAL_OVERLAY" @click.self="showHostHubSettings = false">
+        <div :class="session.RELAY_HOST_MODAL_PANEL_COMPACT" @click.stop>
             <h2 class="mb-4 text-lg font-semibold text-sem-fg">{{ $t("relay_chat.host_hub_settings") }}</h2>
-            <form class="space-y-4" @submit.prevent="saveHostHubSettings">
+            <form class="space-y-4" @submit.prevent="session.saveHostHubSettings">
                 <div class="space-y-1.5">
                     <label class="block text-sm font-semibold text-sem-fg-secondary">{{
                         $t("relay_chat.hub_name")
@@ -116,27 +116,27 @@
                             autocomplete="off"
                             maxlength="12"
                             class="w-20 shrink-0 rounded-lg border border-sem-border bg-sem-canvas px-1.5 py-1 text-center text-xs font-bold text-sem-accent tabular-nums shadow-xs focus:border-sem-accent focus:outline-hidden focus:ring-1 focus:ring-sem-accent/40"
-                            :value="hostAnnounceIntervalMinutesShown"
+                            :value="session.hostAnnounceIntervalMinutesShown"
                             :aria-label="$t('relay_chat.host_announce_interval')"
-                            @focus="onHostAnnounceIntervalFocus"
-                            @input="onHostAnnounceIntervalInput"
-                            @blur="onHostAnnounceIntervalBlur"
+                            @focus="session.onHostAnnounceIntervalFocus"
+                            @input="session.onHostAnnounceIntervalInput"
+                            @blur="session.onHostAnnounceIntervalBlur"
                         />
                     </div>
                     <input
                         id="rrc-host-announce-interval"
                         type="range"
                         min="0"
-                        :max="announceSliderPosMax"
+                        :max="session.announceSliderPosMax"
                         step="1"
-                        :value="hostAnnounceIntervalSliderPos"
+                        :value="session.hostAnnounceIntervalSliderPos"
                         class="w-full h-2 rounded-lg appearance-none cursor-pointer bg-sem-surface-muted accent-sem-accent"
-                        @input="onHostAnnounceIntervalSlider"
+                        @input="session.onHostAnnounceIntervalSlider"
                     />
                     <p class="text-xs text-sem-fg-muted">
                         {{
                             $t("relay_chat.host_announce_interval_hint", {
-                                interval: hostAnnounceIntervalLabel,
+                                interval: session.hostAnnounceIntervalLabel,
                             })
                         }}
                     </p>
@@ -158,10 +158,10 @@
                     <p class="text-xs text-sem-fg-muted">{{ $t("relay_chat.host_rate_limit_hint") }}</p>
                 </div>
                 <div class="flex justify-end gap-2 pt-1">
-                    <button type="button" :class="btnSecondary" @click="showHostHubSettings = false">
+                    <button type="button" :class="session.btnSecondary" @click="showHostHubSettings = false">
                         {{ $t("common.cancel") }}
                     </button>
-                    <button type="submit" :class="btnPrimary">{{ $t("relay_chat.save") }}</button>
+                    <button type="submit" :class="session.btnPrimary">{{ $t("relay_chat.save") }}</button>
                 </div>
             </form>
         </div>
@@ -175,7 +175,7 @@
     >
         <div class="w-full max-w-md rounded-2xl border border-sem-border-card bg-sem-surface p-5 shadow-xl">
             <h2 class="mb-4 text-lg font-semibold">{{ $t("relay_chat.add_hub_title") }}</h2>
-            <form class="space-y-4" @submit.prevent="addHub">
+            <form class="space-y-4" @submit.prevent="session.addHub">
                 <div class="space-y-1.5">
                     <label class="block text-sm font-semibold text-sem-fg-secondary">{{
                         $t("relay_chat.hub_hash")
@@ -223,10 +223,10 @@
                     </div>
                 </div>
                 <div class="flex justify-end gap-2 pt-1">
-                    <button type="button" :class="btnSecondary" @click="showAddHub = false">
+                    <button type="button" :class="session.btnSecondary" @click="showAddHub = false">
                         {{ $t("common.cancel") }}
                     </button>
-                    <button type="submit" :class="btnPrimary">{{ $t("relay_chat.add_hub") }}</button>
+                    <button type="submit" :class="session.btnPrimary">{{ $t("relay_chat.add_hub") }}</button>
                 </div>
             </form>
         </div>
@@ -240,7 +240,7 @@
     >
         <div class="w-full max-w-md rounded-2xl border border-sem-border-card bg-sem-surface p-5 shadow-xl">
             <h2 class="mb-4 text-lg font-semibold">{{ $t("relay_chat.settings") }}</h2>
-            <form class="space-y-4" @submit.prevent="saveSettings">
+            <form class="space-y-4" @submit.prevent="session.saveSettings">
                 <div class="space-y-2">
                     <label class="block text-sm font-semibold text-sem-fg-secondary">{{
                         $t("relay_chat.hub_icon")
@@ -250,13 +250,17 @@
                             class="flex size-12 shrink-0 items-center justify-center rounded-xl border border-sem-border bg-sem-canvas"
                         >
                             <MaterialDesignIcon
-                                :icon-name="settingsHubIconPreview"
+                                :icon-name="session.settingsHubIconPreview"
                                 class="size-7"
-                                :class="settingsHubStatusIconClass"
+                                :class="session.settingsHubStatusIconClass"
                             />
                         </div>
                         <div class="flex min-w-0 flex-1 flex-wrap gap-2">
-                            <button type="button" :class="[btnSecondary, 'py-1.5! text-xs!']" @click="openIconPicker">
+                            <button
+                                type="button"
+                                :class="[session.btnSecondary, 'py-1.5! text-xs!']"
+                                @click="session.openIconPicker"
+                            >
                                 <MaterialDesignIcon icon-name="image-edit-outline" class="size-4" />
                                 {{ $t("relay_chat.hub_icon_choose") }}
                             </button>
@@ -312,8 +316,8 @@
                     <button
                         type="button"
                         class="text-xs text-sem-accent hover:underline"
-                        :disabled="applyingOptionsToAllHubs"
-                        @click="applyOptionsToAllHubs"
+                        :disabled="session.applyingOptionsToAllHubs"
+                        @click="session.applyOptionsToAllHubs"
                     >
                         {{ $t("relay_chat.apply_auto_options_all_hubs") }}
                     </button>
@@ -330,10 +334,10 @@
                     />
                 </div>
                 <div class="flex justify-end gap-2 pt-1">
-                    <button type="button" :class="btnSecondary" @click="showSettings = false">
+                    <button type="button" :class="session.btnSecondary" @click="showSettings = false">
                         {{ $t("common.cancel") }}
                     </button>
-                    <button type="submit" :class="btnPrimary">{{ $t("relay_chat.save") }}</button>
+                    <button type="submit" :class="session.btnPrimary">{{ $t("relay_chat.save") }}</button>
                 </div>
             </form>
         </div>
@@ -349,7 +353,11 @@
             <h2 class="mb-4 text-lg font-semibold">{{ $t("relay_chat.chat_prefs") }}</h2>
             <div class="space-y-5">
                 <label class="setting-toggle flex items-start gap-3">
-                    <Toggle id="rrc-hide-join-part" :model-value="hideJoinPart" @update:model-value="setHideJoinPart" />
+                    <Toggle
+                        id="rrc-hide-join-part"
+                        :model-value="session.hideJoinPart"
+                        @update:model-value="session.setHideJoinPart"
+                    />
                     <span class="min-w-0 text-sm">
                         <span class="font-medium text-sem-fg">{{ $t("relay_chat.prefs_hide_join_part") }}</span>
                         <span class="block text-xs text-sem-fg-muted">{{
@@ -360,8 +368,8 @@
                 <label class="setting-toggle flex items-start gap-3">
                     <Toggle
                         id="rrc-show-duplicate-count"
-                        :model-value="showDuplicateCount"
-                        @update:model-value="setShowDuplicateCount"
+                        :model-value="session.showDuplicateCount"
+                        @update:model-value="session.setShowDuplicateCount"
                     />
                     <span class="min-w-0 text-sm">
                         <span class="font-medium text-sem-fg">{{ $t("relay_chat.prefs_show_duplicate_count") }}</span>
@@ -381,20 +389,20 @@
                             type="text"
                             :placeholder="$t('relay_chat.prefs_highlight_placeholder')"
                             class="input-field"
-                            @keydown.enter.prevent="addHighlightWord"
+                            @keydown.enter.prevent="session.addHighlightWord"
                         />
                         <button
                             type="button"
-                            :class="[btnSecondary, 'shrink-0']"
+                            :class="[session.btnSecondary, 'shrink-0']"
                             :disabled="!highlightWordDraft.trim()"
-                            @click="addHighlightWord"
+                            @click="session.addHighlightWord"
                         >
                             {{ $t("common.add") }}
                         </button>
                     </div>
-                    <div v-if="highlightWords.length" class="flex flex-wrap gap-1.5 pt-1">
+                    <div v-if="session.highlightWords.length" class="flex flex-wrap gap-1.5 pt-1">
                         <span
-                            v-for="w in highlightWords"
+                            v-for="w in session.highlightWords"
                             :key="w"
                             class="inline-flex items-center gap-1 rounded-full border border-sem-border bg-sem-canvas px-2.5 py-1 text-xs font-medium text-sem-fg"
                         >
@@ -403,7 +411,7 @@
                                 type="button"
                                 class="text-sem-fg-muted hover:text-sem-danger"
                                 :title="$t('common.delete')"
-                                @click="removeHighlightWord(w)"
+                                @click="session.removeHighlightWord(w)"
                             >
                                 <MaterialDesignIcon icon-name="close" class="size-3.5" />
                             </button>
@@ -416,14 +424,14 @@
                     }}</label>
                     <p class="text-xs text-sem-fg-muted">{{ $t("relay_chat.prefs_ignored_hint") }}</p>
                     <div
-                        v-if="ignoredPeers.length === 0"
+                        v-if="session.ignoredPeers.length === 0"
                         class="rounded-lg border border-dashed border-sem-border px-3 py-4 text-center text-xs text-sem-fg-muted"
                     >
                         {{ $t("relay_chat.prefs_ignored_empty") }}
                     </div>
                     <ul v-else class="max-h-48 space-y-1 overflow-y-auto custom-scrollbar pr-1">
                         <li
-                            v-for="peer in ignoredPeers"
+                            v-for="peer in session.ignoredPeers"
                             :key="peer.hash || peer.name"
                             class="flex items-center gap-2 rounded-lg border border-sem-border bg-sem-canvas px-2.5 py-1.5"
                         >
@@ -433,7 +441,7 @@
                             <button
                                 type="button"
                                 class="shrink-0 rounded-md px-2 py-0.5 text-xs font-medium text-sem-accent hover:bg-sem-surface/60"
-                                @click="removeIgnoredPeer(peer)"
+                                @click="session.removeIgnoredPeer(peer)"
                             >
                                 {{ $t("relay_chat.unignore") }}
                             </button>
@@ -442,7 +450,7 @@
                 </div>
             </div>
             <div class="flex justify-end gap-2 pt-4">
-                <button type="button" :class="btnSecondary" @click="showChatPrefs = false">
+                <button type="button" :class="session.btnSecondary" @click="showChatPrefs = false">
                     {{ $t("common.close") }}
                 </button>
             </div>
@@ -453,6 +461,7 @@
 <script setup>
 // SPDX-License-Identifier: 0BSD
 
+import { proxyRefs } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import Toggle from "../forms/Toggle.vue";
 
@@ -471,43 +480,8 @@ const highlightWordDraft = defineModel("highlightWordDraft", {
     validator: (value) => value == null || typeof value === "string",
 });
 
-defineProps({
-    RELAY_HOST_MODAL_OVERLAY: { type: [String, Object, Array], default: null },
-    RELAY_HOST_MODAL_PANEL_COMPACT: { type: [String, Object, Array], default: null },
-    btnSecondary: { type: [String, Object], default: null },
-    btnPrimary: { type: [String, Object], default: null },
-    createAnnounceIntervalMinutesShown: { type: [String, Number], default: null },
-    announceSliderPosMax: { type: Number, default: undefined },
-    createAnnounceIntervalSliderPos: { type: Number, default: undefined },
-    createAnnounceIntervalLabel: { type: String, default: null },
-    createServerHub: { type: Function, required: true },
-    onCreateAnnounceIntervalFocus: { type: Function, required: true },
-    onCreateAnnounceIntervalInput: { type: Function, required: true },
-    onCreateAnnounceIntervalBlur: { type: Function, required: true },
-    onCreateAnnounceIntervalSlider: { type: Function, required: true },
-    hostAnnounceIntervalMinutesShown: { type: [String, Number], default: null },
-    hostAnnounceIntervalSliderPos: { type: Number, default: undefined },
-    hostAnnounceIntervalLabel: { type: String, default: null },
-    saveHostHubSettings: { type: Function, required: true },
-    onHostAnnounceIntervalFocus: { type: Function, required: true },
-    onHostAnnounceIntervalInput: { type: Function, required: true },
-    onHostAnnounceIntervalBlur: { type: Function, required: true },
-    onHostAnnounceIntervalSlider: { type: Function, required: true },
-    addHub: { type: Function, required: true },
-    settingsHubIconPreview: { type: String, default: null },
-    settingsHubStatusIconClass: { type: [String, Object, Array], default: null },
-    saveSettings: { type: Function, required: true },
-    openIconPicker: { type: Function, required: true },
-    applyOptionsToAllHubs: { type: Function, required: true },
-    applyingOptionsToAllHubs: { type: Boolean, default: false },
-    hideJoinPart: { type: Boolean, required: true },
-    showDuplicateCount: { type: Boolean, required: true },
-    highlightWords: { type: Array, required: true },
-    ignoredPeers: { type: Array, required: true },
-    setHideJoinPart: { type: Function, required: true },
-    setShowDuplicateCount: { type: Function, required: true },
-    addHighlightWord: { type: Function, required: true },
-    removeHighlightWord: { type: Function, required: true },
-    removeIgnoredPeer: { type: Function, required: true },
+const props = defineProps({
+    session: { type: Object, required: true },
 });
+const session = proxyRefs(props.session);
 </script>

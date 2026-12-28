@@ -2,313 +2,321 @@
 <!-- eslint-disable vue/no-mutating-props -->
 <template>
     <SettingsSelfTestSection
-        :show-section="showSection"
-        :self-test-running="selfTestRunning"
-        :self-test-results="selfTestResults"
-        :self-test-checks="selfTestChecks"
-        :all-self-test-checks-passed="allSelfTestChecksPassed"
-        :run-self-test="runSelfTest"
-        :is-self-test-reason-expanded="isSelfTestReasonExpanded"
-        :toggle-self-test-reason="toggleSelfTestReason"
+        :show-section="session.showSection"
+        :self-test-running="session.selfTestRunning"
+        :self-test-results="session.selfTestResults"
+        :self-test-checks="session.selfTestChecks"
+        :all-self-test-checks-passed="session.allSelfTestChecksPassed"
+        :run-self-test="session.runSelfTest"
+        :is-self-test-reason-expanded="session.isSelfTestReasonExpanded"
+        :toggle-self-test-reason="session.toggleSelfTestReason"
     />
 
-    <PluginsSettingsSection :visible="showSection('plugins')" />
-    <UpdatesSettingsSection v-if="UPDATE_SYSTEM_ROLLOUT" :visible="showSection('updates')" />
+    <PluginsSettingsSection :visible="session.showSection('plugins')" />
+    <UpdatesSettingsSection v-if="session.UPDATE_SYSTEM_ROLLOUT" :visible="session.showSection('updates')" />
 
     <TelephonySettingsSection
-        :visible="showSection('telephony')"
-        :config="config"
-        @enabled-change="onTelephoneEnabledChange"
+        :visible="session.showSection('telephony')"
+        :config="session.config"
+        @enabled-change="session.onTelephoneEnabledChange"
     />
 
     <DesktopSettingsSection
-        :visible="showSection('desktop')"
-        :config="config"
-        :desktop-close-settings="desktopCloseSettings"
-        @hardware-acceleration-change="onDesktopHardwareAccelerationEnabledChange"
-        @tray-enabled-change="onDesktopTrayEnabledChange"
-        @close-behavior-change="onDesktopCloseBehaviorChange"
+        :visible="session.showSection('desktop')"
+        :config="session.config"
+        :desktop-close-settings="session.desktopCloseSettings"
+        @hardware-acceleration-change="session.onDesktopHardwareAccelerationEnabledChange"
+        @tray-enabled-change="session.onDesktopTrayEnabledChange"
+        @close-behavior-change="session.onDesktopCloseBehaviorChange"
     />
 
     <AndroidSettingsSection
-        v-if="isMeshChatXAndroid"
-        :visible="showSection('android')"
-        :android-shell-privacy="androidShellPrivacy"
+        v-if="session.isMeshChatXAndroid"
+        :visible="session.showSection('android')"
+        :android-shell-privacy="session.androidShellPrivacy"
         :remote-backend-url="androidRemoteBackendUrl"
-        :effective-backend-url="androidEffectiveBackendUrl"
-        :remote-backend-active="androidRemoteBackendActive"
+        :effective-backend-url="session.androidEffectiveBackendUrl"
+        :remote-backend-active="session.androidRemoteBackendActive"
         @update:block-screenshots="
             (v) => {
-                androidShellPrivacy.blockScreenshots = v;
-                saveAndroidBlockScreenshots();
+                session.androidShellPrivacy.blockScreenshots = v;
+                session.saveAndroidBlockScreenshots();
             }
         "
         @update:clear-clipboard-on-background="
             (v) => {
-                androidShellPrivacy.clearClipboardOnBackground = v;
-                saveAndroidClearClipboardOnBackground();
+                session.androidShellPrivacy.clearClipboardOnBackground = v;
+                session.saveAndroidClearClipboardOnBackground();
             }
         "
         @update:remote-backend-url="(v) => (androidRemoteBackendUrl = v)"
-        @apply-remote-backend="applyAndroidRemoteBackend"
-        @clear-remote-backend="clearAndroidRemoteBackend"
-        @share-apk="shareAndroidApk"
+        @apply-remote-backend="session.applyAndroidRemoteBackend"
+        @clear-remote-backend="session.clearAndroidRemoteBackend"
+        @share-apk="session.shareAndroidApk"
     />
 
     <ArchiverSettingsSection
-        :visible="showSection('archiver')"
-        :config="config"
-        @enabled-change="onPageArchiverEnabledChangeWrapper"
+        :visible="session.showSection('archiver')"
+        :config="session.config"
+        @enabled-change="session.onPageArchiverEnabledChangeWrapper"
         @config-change="
             (patch) => {
-                Object.assign(config, patch);
+                Object.assign(session.config, patch);
                 onPageArchiverConfigChange();
             }
         "
-        @flush="flushArchivedPages"
+        @flush="session.flushArchivedPages"
     />
 
     <SettingsNomadRendererSection
         v-model:micron-wasm-update-modal-open="micronWasmUpdateModalOpen"
-        :show-section="showSection"
-        :config="config"
-        :micron-wasm-bundled-in-build="micronWasmBundledInBuild"
-        :micron-wasm-release-label="micronWasmReleaseLabel"
-        :micron-wasm-release-is-override="micronWasmReleaseIsOverride"
-        :on-nomad-renderer-markdown-toggle="onNomadRendererMarkdownToggle"
-        :on-nomad-renderer-html-toggle="onNomadRendererHtmlToggle"
-        :on-nomad-renderer-plaintext-toggle="onNomadRendererPlaintextToggle"
-        :on-nomad-micron-wasm-toggle="onNomadMicronWasmToggle"
-        :on-nomad-micron-default-engine-select="onNomadMicronDefaultEngineSelect"
-        :on-nomad-default-page-path-change="onNomadDefaultPagePathChange"
-        :on-nomad-image-loading-policy-change="onNomadImageLoadingPolicyChange"
+        :show-section="session.showSection"
+        :config="session.config"
+        :micron-wasm-bundled-in-build="session.micronWasmBundledInBuild"
+        :micron-wasm-release-label="session.micronWasmReleaseLabel"
+        :micron-wasm-release-is-override="session.micronWasmReleaseIsOverride"
+        :on-nomad-renderer-markdown-toggle="session.onNomadRendererMarkdownToggle"
+        :on-nomad-renderer-html-toggle="session.onNomadRendererHtmlToggle"
+        :on-nomad-renderer-plaintext-toggle="session.onNomadRendererPlaintextToggle"
+        :on-nomad-micron-wasm-toggle="session.onNomadMicronWasmToggle"
+        :on-nomad-micron-default-engine-select="session.onNomadMicronDefaultEngineSelect"
+        :on-nomad-default-page-path-change="session.onNomadDefaultPagePathChange"
+        :on-nomad-image-loading-policy-change="session.onNomadImageLoadingPolicyChange"
     />
 
     <SettingsCrawlerSection
-        :show-section="showSection"
-        :config="config"
-        :on-crawler-enabled-change="onCrawlerEnabledChange"
-        :on-crawler-config-change="onCrawlerConfigChange"
+        :show-section="session.showSection"
+        :config="session.config"
+        :on-crawler-enabled-change="session.onCrawlerEnabledChange"
+        :on-crawler-config-change="session.onCrawlerConfigChange"
     />
 
     <!-- Appearance -->
     <AppearanceSettingsSection
-        :visible="showSection('appearance')"
-        :config="config"
-        :detailed-outbound-send-status="configStore.detailedOutboundSendStatus"
-        :outbound-transfer-progress-enabled="configStore.outboundTransferProgressEnabled"
-        :message-timestamp-grouping-enabled="configStore.messageTimestampGroupingEnabled"
-        :message-icon-preview-style="messageIconPreviewStyle"
+        :visible="session.showSection('appearance')"
+        :config="session.config"
+        :detailed-outbound-send-status="session.configStore.detailedOutboundSendStatus"
+        :outbound-transfer-progress-enabled="session.configStore.outboundTransferProgressEnabled"
+        :message-timestamp-grouping-enabled="session.configStore.messageTimestampGroupingEnabled"
+        :message-icon-preview-style="session.messageIconPreviewStyle"
         @update-field="
             (p) => {
-                config[p.key] = p.value;
+                session.config[p.key] = p.value;
             }
         "
-        @theme-change="onThemeChange"
-        @theme-preset-change="onThemePresetChange"
-        @accent-color-change="onAccentColorChange"
-        @custom-canvas-color-change="onCustomCanvasColorChange"
-        @custom-surface-color-change="onCustomSurfaceColorChange"
-        @messages-sidebar-position-change="onMessagesSidebarPositionChange"
-        @app-sidebar-layout-change="onAppSidebarLayoutChange"
-        @message-font-size-change="onMessageFontSizeChange"
-        @message-icon-size-change="onMessageIconSizeChange"
-        @ui-transparency-change="onUiTransparencyChange"
-        @ui-glass-enabled-change="onUiGlassEnabledChange"
-        @messages-multi-pane-enabled-change="onMessagesMultiPaneEnabledChange"
-        @nomad-tabs-enabled-change="onNomadTabsEnabledChange"
-        @nomad-private-tabs-enabled-change="onNomadPrivateTabsEnabledChange"
-        @nomad-history-enabled-change="onNomadHistoryEnabledChange"
-        @ui-font-family-change="onUiFontFamilyChange"
-        @ui-custom-font-change="onUiCustomFontChange"
-        @rrc-enabled-change="onRrcEnabledChange"
-        @rrc-unread-badges-enabled-change="onRrcUnreadBadgesEnabledChange"
-        @reset-appearance-defaults="resetAppearanceDefaults"
-        @detailed-outbound-send-status-change="onDetailedOutboundSendStatusChange"
-        @outbound-transfer-progress-enabled-change="onOutboundTransferProgressEnabledChange"
-        @message-timestamp-grouping-change="onMessageTimestampGroupingChange"
-        @bubble-color-change="onMessageBubbleColorChange"
+        @theme-change="session.onThemeChange"
+        @theme-preset-change="session.onThemePresetChange"
+        @accent-color-change="session.onAccentColorChange"
+        @custom-canvas-color-change="session.onCustomCanvasColorChange"
+        @custom-surface-color-change="session.onCustomSurfaceColorChange"
+        @messages-sidebar-position-change="session.onMessagesSidebarPositionChange"
+        @app-sidebar-layout-change="session.onAppSidebarLayoutChange"
+        @message-font-size-change="session.onMessageFontSizeChange"
+        @message-icon-size-change="session.onMessageIconSizeChange"
+        @ui-transparency-change="session.onUiTransparencyChange"
+        @ui-glass-enabled-change="session.onUiGlassEnabledChange"
+        @messages-multi-pane-enabled-change="session.onMessagesMultiPaneEnabledChange"
+        @nomad-tabs-enabled-change="session.onNomadTabsEnabledChange"
+        @nomad-private-tabs-enabled-change="session.onNomadPrivateTabsEnabledChange"
+        @nomad-history-enabled-change="session.onNomadHistoryEnabledChange"
+        @ui-font-family-change="session.onUiFontFamilyChange"
+        @ui-custom-font-change="session.onUiCustomFontChange"
+        @rrc-enabled-change="session.onRrcEnabledChange"
+        @rrc-unread-badges-enabled-change="session.onRrcUnreadBadgesEnabledChange"
+        @reset-appearance-defaults="session.resetAppearanceDefaults"
+        @detailed-outbound-send-status-change="session.onDetailedOutboundSendStatusChange"
+        @outbound-transfer-progress-enabled-change="session.onOutboundTransferProgressEnabledChange"
+        @message-timestamp-grouping-change="session.onMessageTimestampGroupingChange"
+        @bubble-color-change="session.onMessageBubbleColorChange"
     />
 
     <!-- Battery saver -->
     <BatterySettingsSection
-        :visible="showSection('battery')"
-        :battery-saver="batterySaver"
-        :battery-interface-rows="batteryInterfaceRows"
-        :battery-bitrate-busy="batteryBitrateBusy"
-        @enabled-change="onBatterySaverEnabledChange"
-        @patch="patchBatterySaver"
-        @apply-bitrates="applyBatteryBitrateLimitsNow"
-        @restore-bitrates="restoreBatteryBitrateLimitsNow"
+        :visible="session.showSection('battery')"
+        :battery-saver="session.batterySaver"
+        :battery-interface-rows="session.batteryInterfaceRows"
+        :battery-bitrate-busy="session.batteryBitrateBusy"
+        @enabled-change="session.onBatterySaverEnabledChange"
+        @patch="session.patchBatterySaver"
+        @apply-bitrates="session.applyBatteryBitrateLimitsNow"
+        @restore-bitrates="session.restoreBatteryBitrateLimitsNow"
     />
 
     <ExperimentalLiveSettingsSection
-        :visible="showSection('experimentalLive')"
-        :live-transport-mode="config.live_transport_mode || 'auto'"
-        :sidecar-enabled="config.webtransport_sidecar_enabled === true"
-        @mode-change="onLiveTransportModeChange"
-        @sidecar-change="onWebtransportSidecarChange"
+        :visible="session.showSection('experimentalLive')"
+        :live-transport-mode="session.config.live_transport_mode || 'auto'"
+        :sidecar-enabled="session.config.webtransport_sidecar_enabled === true"
+        @mode-change="session.onLiveTransportModeChange"
+        @sidecar-change="session.onWebtransportSidecarChange"
     />
 
     <VisualiserSettingsSection
-        :visible="showSection('visualiser')"
+        :visible="session.showSection('visualiser')"
         :renderer="visualiserRenderer"
         :view-mode="visualiserViewMode"
-        :show-disabled-interfaces="visualiserShowDisabledInterfaces"
-        :show-discovered-interfaces="visualiserShowDiscoveredInterfaces"
+        :show-disabled-interfaces="session.visualiserShowDisabledInterfaces"
+        :show-discovered-interfaces="session.visualiserShowDiscoveredInterfaces"
         @renderer-change="
             (v) => {
                 visualiserRenderer = v;
-                onVisualiserRendererChange();
+                session.onVisualiserRendererChange();
             }
         "
         @view-mode-change="
             (v) => {
                 visualiserViewMode = v;
-                onVisualiserViewModeChange();
+                session.onVisualiserViewModeChange();
             }
         "
-        @show-disabled-change="onVisualiserShowDisabledChange"
-        @show-discovered-change="onVisualiserShowDiscoveredChange"
+        @show-disabled-change="session.onVisualiserShowDisabledChange"
+        @show-discovered-change="session.onVisualiserShowDiscoveredChange"
     />
 
     <SettingsLocationSection
-        :show-section="showSection"
-        :config="config"
-        :update-config="updateConfig"
-        :is-android-location-source-available="isAndroidLocationSourceAvailable"
-        :map-overlay-limit-fields="mapOverlayLimitFields"
-        :on-map-overlay-limit-change="onMapOverlayLimitChange"
+        :show-section="session.showSection"
+        :config="session.config"
+        :update-config="session.updateConfig"
+        :is-android-location-source-available="session.isAndroidLocationSourceAvailable"
+        :map-overlay-limit-fields="session.mapOverlayLimitFields"
+        :on-map-overlay-limit-change="session.onMapOverlayLimitChange"
     />
 
     <!-- Language -->
     <LanguageSettingsSection
-        :visible="showSection('language')"
-        :language="config.language"
-        @change="onLanguageSectionChange"
+        :visible="session.showSection('language')"
+        :language="session.config.language"
+        @change="session.onLanguageSectionChange"
     />
 
-    <SettingsTranslationSection :show-section="showSection" :config="config" :update-config="updateConfig" />
+    <SettingsTranslationSection
+        :show-section="session.showSection"
+        :config="session.config"
+        :update-config="session.updateConfig"
+    />
 
     <SettingsNetworkSecuritySection
-        :show-section="showSection"
-        :config="config"
-        :update-config="updateConfig"
-        :on-announce-store-toggle="onAnnounceStoreToggle"
-        :on-announce-limits-change="onAnnounceLimitsChange"
+        :show-section="session.showSection"
+        :config="session.config"
+        :update-config="session.updateConfig"
+        :on-announce-store-toggle="session.onAnnounceStoreToggle"
+        :on-announce-limits-change="session.onAnnounceLimitsChange"
     />
 
     <BandwidthSettingsSection
-        :visible="showSection('bandwidth')"
-        :config="config"
-        @enabled-change="onLimitedBandwidthEnabledChange"
+        :visible="session.showSection('bandwidth')"
+        :config="session.config"
+        @enabled-change="session.onLimitedBandwidthEnabledChange"
     />
 
     <SettingsTransportSection
         v-model:remote-management-allowed-text="remoteManagementAllowedText"
         v-model:settings-mgmt-identity-path="settingsMgmtIdentityPath"
         v-model:rpc-key-visible="rpcKeyVisible"
-        :show-section="showSection"
-        :config="config"
-        :reticulum-instance="reticulumInstance"
-        :reticulum-instance-saving="reticulumInstanceSaving"
-        :settings-mgmt-identity-hash="settingsMgmtIdentityHash"
-        :displayed-rpc-config-snippet="displayedRpcConfigSnippet"
-        :on-is-transport-enabled-change-wrapper="onIsTransportEnabledChangeWrapper"
-        :on-share-instance-change="onShareInstanceChange"
-        :on-respond-to-probes-change="onRespondToProbesChange"
-        :on-enable-remote-management-change="onEnableRemoteManagementChange"
-        :save-remote-management-allowed="saveRemoteManagementAllowed"
-        :on-settings-mgmt-identity-hash="onSettingsMgmtIdentityHash"
-        :on-shared-instance-type-change="onSharedInstanceTypeChange"
-        :on-instance-name-change="onInstanceNameChange"
-        :copy-rpc-config-snippet="copyRpcConfigSnippet"
+        :show-section="session.showSection"
+        :config="session.config"
+        :reticulum-instance="session.reticulumInstance"
+        :reticulum-instance-saving="session.reticulumInstanceSaving"
+        :settings-mgmt-identity-hash="session.settingsMgmtIdentityHash"
+        :displayed-rpc-config-snippet="session.displayedRpcConfigSnippet"
+        :on-is-transport-enabled-change-wrapper="session.onIsTransportEnabledChangeWrapper"
+        :on-share-instance-change="session.onShareInstanceChange"
+        :on-respond-to-probes-change="session.onRespondToProbesChange"
+        :on-enable-remote-management-change="session.onEnableRemoteManagementChange"
+        :save-remote-management-allowed="session.saveRemoteManagementAllowed"
+        :on-settings-mgmt-identity-hash="session.onSettingsMgmtIdentityHash"
+        :on-shared-instance-type-change="session.onSharedInstanceTypeChange"
+        :on-instance-name-change="session.onInstanceNameChange"
+        :copy-rpc-config-snippet="session.copyRpcConfigSnippet"
     />
 
     <SettingsInterfacesSection
-        :show-section="showSection"
-        :config="config"
-        :on-show-suggested-community-interfaces-change-wrapper="onShowSuggestedCommunityInterfacesChangeWrapper"
+        :show-section="session.showSection"
+        :config="session.config"
+        :on-show-suggested-community-interfaces-change-wrapper="session.onShowSuggestedCommunityInterfacesChangeWrapper"
     />
 
-    <BlockedSettingsSection :visible="showSection('blocked')" />
+    <BlockedSettingsSection :visible="session.showSection('blocked')" />
 
     <SettingsPrivacySection
         v-model:screen-security-enabled="screenSecurityEnabled"
-        :show-section="showSection"
-        :config="config"
-        :reticulum-instance="reticulumInstance"
-        :reticulum-instance-saving="reticulumInstanceSaving"
-        :show-windows-screen-security="showWindowsScreenSecurity"
-        :screen-security-saving="screenSecuritySaving"
-        :trusted-telemetry-peers="trustedTelemetryPeers"
-        :on-local-message-auto-delete-enabled-change="onLocalMessageAutoDeleteEnabledChange"
-        :on-local-message-auto-delete-params-change="onLocalMessageAutoDeleteParamsChange"
-        :on-screen-security-change="onScreenSecurityChange"
-        :on-privacy-mode-change="onPrivacyModeChange"
-        :on-multi-session-warning-change="onMultiSessionWarningChange"
-        :on-local-hops-delta-change="onLocalHopsDeltaChange"
-        :on-tuning-change="onTuningChange"
-        :update-config="updateConfig"
-        :revoke-telemetry-trust="revokeTelemetryTrust"
+        :show-section="session.showSection"
+        :config="session.config"
+        :reticulum-instance="session.reticulumInstance"
+        :reticulum-instance-saving="session.reticulumInstanceSaving"
+        :show-windows-screen-security="session.showWindowsScreenSecurity"
+        :screen-security-saving="session.screenSecuritySaving"
+        :trusted-telemetry-peers="session.trustedTelemetryPeers"
+        :on-local-message-auto-delete-enabled-change="session.onLocalMessageAutoDeleteEnabledChange"
+        :on-local-message-auto-delete-params-change="session.onLocalMessageAutoDeleteParamsChange"
+        :on-screen-security-change="session.onScreenSecurityChange"
+        :on-privacy-mode-change="session.onPrivacyModeChange"
+        :on-multi-session-warning-change="session.onMultiSessionWarningChange"
+        :on-local-hops-delta-change="session.onLocalHopsDeltaChange"
+        :on-tuning-change="session.onTuningChange"
+        :update-config="session.updateConfig"
+        :revoke-telemetry-trust="session.revokeTelemetryTrust"
     />
 
     <SettingsAuthSection
         v-model:oidc-client-secret="oidcClientSecret"
-        :show-section="showSection"
-        :config="config"
-        :oidc-redirect-uri="oidcRedirectUri"
-        :on-auth-enabled-change="onAuthEnabledChange"
-        :on-oidc-enabled-change="onOidcEnabledChange"
-        :on-oidc-config-change="onOidcConfigChange"
-        :on-oidc-secret-change="onOidcSecretChange"
-        :clear-oidc-secret="clearOidcSecret"
+        :show-section="session.showSection"
+        :config="session.config"
+        :oidc-redirect-uri="session.oidcRedirectUri"
+        :on-auth-enabled-change="session.onAuthEnabledChange"
+        :on-oidc-enabled-change="session.onOidcEnabledChange"
+        :on-oidc-config-change="session.onOidcConfigChange"
+        :on-oidc-secret-change="session.onOidcSecretChange"
+        :clear-oidc-secret="session.clearOidcSecret"
     />
 
     <SettingsWebExposureSection
         v-model:exposure-ack-firewall="exposureAckFirewall"
         v-model:exposure-ack-vpn="exposureAckVpn"
-        :show-section="showSection"
-        :server-security="serverSecurity"
-        :persist-exposure-acknowledgements="persistExposureAcknowledgements"
-        :on-web-ui-allowlist-change="onWebUiAllowlistChange"
+        :show-section="session.showSection"
+        :server-security="session.serverSecurity"
+        :persist-exposure-acknowledgements="session.persistExposureAcknowledgements"
+        :on-web-ui-allowlist-change="session.onWebUiAllowlistChange"
     />
 
     <SettingsSourcesSection
-        :show-section="showSection"
-        :config="config"
-        :on-gitea-config-change="onGiteaConfigChange"
+        :show-section="session.showSection"
+        :config="session.config"
+        :on-gitea-config-change="session.onGiteaConfigChange"
     />
 
-    <SettingsCspSection :show-section="showSection" :config="config" :on-csp-config-change="onCspConfigChange" />
+    <SettingsCspSection
+        :show-section="session.showSection"
+        :config="session.config"
+        :on-csp-config-change="session.onCspConfigChange"
+    />
 
     <NotificationSoundSettings
-        v-show="showSection('notificationSounds')"
-        :config="config"
-        :show-section="showSection('notificationSounds')"
-        :update-config="updateConfig"
+        v-show="session.showSection('notificationSounds')"
+        :config="session.config"
+        :show-section="session.showSection('notificationSounds')"
+        :update-config="session.updateConfig"
     />
 
     <SettingsMessagesSection
-        :show-section="showSection"
-        :config="config"
-        :on-delivery-helptips-enabled-change-wrapper="onDeliveryHelptipsEnabledChangeWrapper"
+        :show-section="session.showSection"
+        :config="session.config"
+        :on-delivery-helptips-enabled-change-wrapper="session.onDeliveryHelptipsEnabledChangeWrapper"
         :on-auto-resend-failed-messages-when-announce-received-change-wrapper="
-            onAutoResendFailedMessagesWhenAnnounceReceivedChangeWrapper
+            session.onAutoResendFailedMessagesWhenAnnounceReceivedChangeWrapper
         "
         :on-allow-auto-resending-failed-messages-with-attachments-change-wrapper="
-            onAllowAutoResendingFailedMessagesWithAttachmentsChangeWrapper
+            session.onAllowAutoResendingFailedMessagesWithAttachmentsChangeWrapper
         "
         :on-auto-send-failed-messages-to-propagation-node-change-wrapper="
-            onAutoSendFailedMessagesToPropagationNodeChangeWrapper
+            session.onAutoSendFailedMessagesToPropagationNodeChangeWrapper
         "
-        :inbound-stamps-enabled="inboundStampsEnabled"
-        :on-inbound-stamps-enabled-change="onInboundStampsEnabledChange"
-        :on-lxmf-inbound-stamp-cost-change="onLxmfInboundStampCostChange"
-        :on-lxmf-flood-protection-enabled-change="onLxmfFloodProtectionEnabledChange"
-        :on-lxmf-flood-threshold-change="onLxmfFloodThresholdChange"
-        :on-lxmf-flood-max-stamp-cost-change="onLxmfFloodMaxStampCostChange"
-        :on-lxmf-flood-cooldown-change="onLxmfFloodCooldownChange"
+        :inbound-stamps-enabled="session.inboundStampsEnabled"
+        :on-inbound-stamps-enabled-change="session.onInboundStampsEnabledChange"
+        :on-lxmf-inbound-stamp-cost-change="session.onLxmfInboundStampCostChange"
+        :on-lxmf-flood-protection-enabled-change="session.onLxmfFloodProtectionEnabledChange"
+        :on-lxmf-flood-threshold-change="session.onLxmfFloodThresholdChange"
+        :on-lxmf-flood-max-stamp-cost-change="session.onLxmfFloodMaxStampCostChange"
+        :on-lxmf-flood-cooldown-change="session.onLxmfFloodCooldownChange"
     />
 
     <SettingsPropagationSection
@@ -317,50 +325,52 @@
         v-model:lxmf-incoming-delivery-custom-unit="lxmfIncomingDeliveryCustomUnit"
         v-model:lxmf-propagation-transfer-limit-input-mb="lxmfPropagationTransferLimitInputMb"
         v-model:lxmf-propagation-sync-limit-input-mb="lxmfPropagationSyncLimitInputMb"
-        :show-section="showSection"
-        :config="config"
-        :format-seconds-ago-for-i18n="formatSecondsAgoForI18n"
-        :format-byte-size="formatByteSize"
-        :on-lxmf-local-propagation-node-enabled-change-wrapper="onLxmfLocalPropagationNodeEnabledChangeWrapper"
-        :on-lxmf-preferred-propagation-node-auto-select-change="onLxmfPreferredPropagationNodeAutoSelectChange"
+        :show-section="session.showSection"
+        :config="session.config"
+        :format-seconds-ago-for-i18n="session.formatSecondsAgoForI18n"
+        :format-byte-size="session.formatByteSize"
+        :on-lxmf-local-propagation-node-enabled-change-wrapper="session.onLxmfLocalPropagationNodeEnabledChangeWrapper"
+        :on-lxmf-preferred-propagation-node-auto-select-change="session.onLxmfPreferredPropagationNodeAutoSelectChange"
         :on-lxmf-preferred-propagation-node-destination-hash-change="
-            onLxmfPreferredPropagationNodeDestinationHashChange
+            session.onLxmfPreferredPropagationNodeDestinationHashChange
         "
-        :save-preferred-propagation-node-hash="savePreferredPropagationNodeHash"
-        :on-preferred-propagation-node-paste="onPreferredPropagationNodePaste"
-        :paste-preferred-propagation-node-hash="pastePreferredPropagationNodeHash"
-        :clear-preferred-propagation-node-hash="clearPreferredPropagationNodeHash"
+        :save-preferred-propagation-node-hash="session.savePreferredPropagationNodeHash"
+        :on-preferred-propagation-node-paste="session.onPreferredPropagationNodePaste"
+        :paste-preferred-propagation-node-hash="session.pastePreferredPropagationNodeHash"
+        :clear-preferred-propagation-node-hash="session.clearPreferredPropagationNodeHash"
         :on-lxmf-preferred-propagation-node-auto-sync-interval-seconds-change="
-            onLxmfPreferredPropagationNodeAutoSyncIntervalSecondsChange
+            session.onLxmfPreferredPropagationNodeAutoSyncIntervalSecondsChange
         "
-        :on-lxmf-incoming-delivery-preset-change="onLxmfIncomingDeliveryPresetChange"
-        :on-lxmf-incoming-delivery-custom-change="onLxmfIncomingDeliveryCustomChange"
-        :on-lxmf-propagation-transfer-limit-change="onLxmfPropagationTransferLimitChange"
-        :on-lxmf-propagation-sync-limit-change="onLxmfPropagationSyncLimitChange"
-        :on-lxmf-propagation-node-stamp-cost-change="onLxmfPropagationNodeStampCostChange"
-        :on-lxmf-propagation-sequential-validation-change="onLxmfPropagationSequentialValidationChange"
-        :on-lxmf-propagation-static-peers-bypass-change="onLxmfPropagationStaticPeersBypassChange"
-        :on-lxmf-propagation-max-inbound-syncs-change="onLxmfPropagationMaxInboundSyncsChange"
+        :on-lxmf-incoming-delivery-preset-change="session.onLxmfIncomingDeliveryPresetChange"
+        :on-lxmf-incoming-delivery-custom-change="session.onLxmfIncomingDeliveryCustomChange"
+        :on-lxmf-propagation-transfer-limit-change="session.onLxmfPropagationTransferLimitChange"
+        :on-lxmf-propagation-sync-limit-change="session.onLxmfPropagationSyncLimitChange"
+        :on-lxmf-propagation-node-stamp-cost-change="session.onLxmfPropagationNodeStampCostChange"
+        :on-lxmf-propagation-sequential-validation-change="session.onLxmfPropagationSequentialValidationChange"
+        :on-lxmf-propagation-static-peers-bypass-change="session.onLxmfPropagationStaticPeersBypassChange"
+        :on-lxmf-propagation-max-inbound-syncs-change="session.onLxmfPropagationMaxInboundSyncsChange"
     />
 
     <SettingsReticulumStackSection
-        :show-section="showSection"
-        :reloading-rns="reloadingRns"
-        :reload-rns="reloadRns"
-        :reload-rns-status-message="reloadRnsStatusMessage"
+        :show-section="session.showSection"
+        :reloading-rns="session.reloadingRns"
+        :reload-rns="session.reloadRns"
+        :reload-rns-status-message="session.reloadRnsStatusMessage"
     />
 
     <SettingsShortcutsSection
         v-model:shortcuts-expanded="shortcutsExpanded"
-        :show-section="showSection"
-        :get-shortcut-keys="getShortcutKeys"
-        :save-shortcut="saveShortcut"
-        :delete-shortcut="deleteShortcut"
+        :show-section="session.showSection"
+        :get-shortcut-keys="session.getShortcutKeys"
+        :save-shortcut="session.saveShortcut"
+        :delete-shortcut="session.deleteShortcut"
     />
 </template>
 
 <script setup>
 // SPDX-License-Identifier: 0BSD
+
+import { proxyRefs } from "vue";
 
 import LanguageSettingsSection from "./sections/LanguageSettingsSection.vue";
 import DesktopSettingsSection from "./sections/DesktopSettingsSection.vue";
@@ -462,221 +472,8 @@ const androidRemoteBackendUrl = defineModel("androidRemoteBackendUrl", {
     validator: (value) => value == null || typeof value === "string",
 });
 
-defineProps({
-    showSection: { type: Function, required: true },
-    runSelfTest: { type: Function, required: true },
-    toggleSelfTestReason: { type: Function, required: true },
-    updateConfig: { type: Function, required: true },
-    reloadRns: { type: Function, required: true },
-    getShortcutKeys: { type: Function, required: true },
-    saveShortcut: { type: Function, required: true },
-    deleteShortcut: { type: Function, required: true },
-    saveAndroidBlockScreenshots: { type: Function, required: true },
-    saveAndroidClearClipboardOnBackground: { type: Function, required: true },
-    applyAndroidRemoteBackend: { type: Function, required: true },
-    clearAndroidRemoteBackend: { type: Function, required: true },
-    shareAndroidApk: { type: Function, required: true },
-    flushArchivedPages: { type: Function, required: true },
-    copyRpcConfigSnippet: { type: Function, required: true },
-    saveRemoteManagementAllowed: { type: Function, required: true },
-    pastePreferredPropagationNodeHash: { type: Function, required: true },
-    clearPreferredPropagationNodeHash: { type: Function, required: true },
-    savePreferredPropagationNodeHash: { type: Function, required: true },
-    clearOidcSecret: { type: Function, required: true },
-    revokeTelemetryTrust: { type: Function, required: true },
-    persistExposureAcknowledgements: { type: Function, required: true },
-    formatSecondsAgoForI18n: { type: Function, required: true },
-    formatByteSize: { type: Function, required: true },
-    onTelephoneEnabledChange: { type: Function, required: true },
-    onDesktopHardwareAccelerationEnabledChange: { type: Function, required: true },
-    onDesktopTrayEnabledChange: { type: Function, required: true },
-    onDesktopCloseBehaviorChange: { type: Function, required: true },
-    onPageArchiverEnabledChangeWrapper: { type: Function, required: true },
-    onNomadRendererMarkdownToggle: { type: Function, required: true },
-    onNomadRendererHtmlToggle: { type: Function, required: true },
-    onNomadRendererPlaintextToggle: { type: Function, required: true },
-    onNomadMicronWasmToggle: { type: Function, required: true },
-    onNomadMicronDefaultEngineSelect: { type: Function, required: true },
-    onNomadDefaultPagePathChange: { type: Function, required: true },
-    onNomadImageLoadingPolicyChange: { type: Function, required: true },
-    onCrawlerEnabledChange: { type: Function, required: true },
-    onCrawlerConfigChange: { type: Function, required: true },
-    onThemeChange: { type: Function, required: true },
-    onThemePresetChange: { type: Function, required: true },
-    onAccentColorChange: { type: Function, required: true },
-    onCustomCanvasColorChange: { type: Function, required: true },
-    onCustomSurfaceColorChange: { type: Function, required: true },
-    onMessagesSidebarPositionChange: { type: Function, required: true },
-    onAppSidebarLayoutChange: { type: Function, required: true },
-    onMessageFontSizeChange: { type: Function, required: true },
-    onMessageIconSizeChange: { type: Function, required: true },
-    onUiTransparencyChange: { type: Function, required: true },
-    onUiGlassEnabledChange: { type: Function, required: true },
-    onMessagesMultiPaneEnabledChange: { type: Function, required: true },
-    onNomadTabsEnabledChange: { type: Function, required: true },
-    onNomadPrivateTabsEnabledChange: { type: Function, required: true },
-    onNomadHistoryEnabledChange: { type: Function, required: true },
-    onUiFontFamilyChange: { type: Function, required: true },
-    onUiCustomFontChange: { type: Function, required: true },
-    onRrcEnabledChange: { type: Function, required: true },
-    onRrcUnreadBadgesEnabledChange: { type: Function, required: true },
-    resetAppearanceDefaults: { type: Function, required: true },
-    onDetailedOutboundSendStatusChange: { type: Function, required: true },
-    onOutboundTransferProgressEnabledChange: { type: Function, required: true },
-    onMessageTimestampGroupingChange: { type: Function, required: true },
-    onMessageBubbleColorChange: { type: Function, required: true },
-    onBatterySaverEnabledChange: { type: Function, required: true },
-    patchBatterySaver: { type: Function, required: true },
-    applyBatteryBitrateLimitsNow: { type: Function, required: true },
-    restoreBatteryBitrateLimitsNow: { type: Function, required: true },
-    onLiveTransportModeChange: { type: Function, required: true },
-    onWebtransportSidecarChange: { type: Function, required: true },
-    onVisualiserRendererChange: { type: Function, required: true },
-    onVisualiserViewModeChange: { type: Function, required: true },
-    onVisualiserShowDisabledChange: { type: Function, required: true },
-    onVisualiserShowDiscoveredChange: { type: Function, required: true },
-    onMapOverlayLimitChange: { type: Function, required: true },
-    onLanguageSectionChange: { type: Function, required: true },
-    onAnnounceStoreToggle: { type: Function, required: true },
-    onAnnounceLimitsChange: { type: Function, required: true },
-    onLimitedBandwidthEnabledChange: { type: Function, required: true },
-    onIsTransportEnabledChangeWrapper: { type: Function, required: true },
-    onShareInstanceChange: { type: Function, required: true },
-    onRespondToProbesChange: { type: Function, required: true },
-    onEnableRemoteManagementChange: { type: Function, required: true },
-    onSettingsMgmtIdentityHash: { type: Function, required: true },
-    onSharedInstanceTypeChange: { type: Function, required: true },
-    onInstanceNameChange: { type: Function, required: true },
-    onShowSuggestedCommunityInterfacesChangeWrapper: { type: Function, required: true },
-    onLocalMessageAutoDeleteEnabledChange: { type: Function, required: true },
-    onLocalMessageAutoDeleteParamsChange: { type: Function, required: true },
-    onScreenSecurityChange: { type: Function, required: true },
-    onPrivacyModeChange: { type: Function, required: true },
-    onMultiSessionWarningChange: { type: Function, required: true },
-    onLocalHopsDeltaChange: { type: Function, required: true },
-    onTuningChange: { type: Function, required: true },
-    onAuthEnabledChange: { type: Function, required: true },
-    onOidcEnabledChange: { type: Function, required: true },
-    onOidcConfigChange: { type: Function, required: true },
-    onOidcSecretChange: { type: Function, required: true },
-    onWebUiAllowlistChange: { type: Function, required: true },
-    onGiteaConfigChange: { type: Function, required: true },
-    onCspConfigChange: { type: Function, required: true },
-    onDeliveryHelptipsEnabledChangeWrapper: { type: Function, required: true },
-    onAutoResendFailedMessagesWhenAnnounceReceivedChangeWrapper: { type: Function, required: true },
-    onAllowAutoResendingFailedMessagesWithAttachmentsChangeWrapper: { type: Function, required: true },
-    onAutoSendFailedMessagesToPropagationNodeChangeWrapper: { type: Function, required: true },
-    onInboundStampsEnabledChange: { type: Function, required: true },
-    onLxmfInboundStampCostChange: { type: Function, required: true },
-    onLxmfFloodProtectionEnabledChange: { type: Function, required: true },
-    onLxmfFloodThresholdChange: { type: Function, required: true },
-    onLxmfFloodMaxStampCostChange: { type: Function, required: true },
-    onLxmfFloodCooldownChange: { type: Function, required: true },
-    onLxmfLocalPropagationNodeEnabledChangeWrapper: { type: Function, required: true },
-    onLxmfPreferredPropagationNodeAutoSelectChange: { type: Function, required: true },
-    onLxmfPreferredPropagationNodeDestinationHashChange: { type: Function, required: true },
-    onLxmfPreferredPropagationNodeAutoSyncIntervalSecondsChange: { type: Function, required: true },
-    onLxmfIncomingDeliveryPresetChange: { type: Function, required: true },
-    onLxmfIncomingDeliveryCustomChange: { type: Function, required: true },
-    onLxmfPropagationTransferLimitChange: { type: Function, required: true },
-    onLxmfPropagationSyncLimitChange: { type: Function, required: true },
-    onLxmfPropagationNodeStampCostChange: { type: Function, required: true },
-    onLxmfPropagationSequentialValidationChange: { type: Function, required: true },
-    onLxmfPropagationStaticPeersBypassChange: { type: Function, required: true },
-    onLxmfPropagationMaxInboundSyncsChange: { type: Function, required: true },
-    onPreferredPropagationNodePaste: { type: Function, required: true },
-    UPDATE_SYSTEM_ROLLOUT: { type: Boolean, required: true },
-    isMeshChatXAndroid: { type: Boolean, required: true },
-    selfTestRunning: { type: Boolean, default: false },
-    allSelfTestChecksPassed: { type: Boolean, default: false },
-    micronWasmBundledInBuild: { type: Boolean, default: false },
-    micronWasmReleaseIsOverride: { type: Boolean, default: false },
-    reticulumInstanceSaving: { type: Boolean, default: false },
-    screenSecuritySaving: { type: Boolean, default: false },
-    showWindowsScreenSecurity: { type: Boolean, default: false },
-    inboundStampsEnabled: { type: Boolean, default: false },
-    reloadingRns: { type: Boolean, default: false },
-    visualiserShowDisabledInterfaces: { type: Boolean, default: false },
-    visualiserShowDiscoveredInterfaces: { type: Boolean, default: false },
-    batteryBitrateBusy: { type: Boolean, default: false },
-    androidRemoteBackendActive: { type: Boolean, default: false },
-    isAndroidLocationSourceAvailable: { type: Boolean, default: false },
-    isSelfTestReasonExpanded: { type: Function, required: true },
-    selfTestResults: {
-        default: () => [],
-        validator: (value) => Array.isArray(value),
-    },
-    selfTestChecks: {
-        default: () => [],
-        validator: (value) => Array.isArray(value),
-    },
-    batteryInterfaceRows: {
-        default: () => [],
-        validator: (value) => Array.isArray(value),
-    },
-    trustedTelemetryPeers: {
-        default: () => [],
-        validator: (value) => Array.isArray(value),
-    },
-    mapOverlayLimitFields: {
-        default: () => [],
-        validator: (value) => Array.isArray(value),
-    },
-    config: {
-        default: null,
-        validator: (value) => value == null || (typeof value === "object" && !Array.isArray(value)),
-    },
-    androidShellPrivacy: {
-        default: null,
-        validator: (value) => value == null || (typeof value === "object" && !Array.isArray(value)),
-    },
-    desktopCloseSettings: {
-        default: null,
-        validator: (value) => value == null || (typeof value === "object" && !Array.isArray(value)),
-    },
-    batterySaver: {
-        default: null,
-        validator: (value) => value == null || (typeof value === "object" && !Array.isArray(value)),
-    },
-    reticulumInstance: {
-        default: null,
-        validator: (value) => value == null || (typeof value === "object" && !Array.isArray(value)),
-    },
-    serverSecurity: {
-        default: null,
-        validator: (value) => value == null || (typeof value === "object" && !Array.isArray(value)),
-    },
-    configStore: {
-        default: null,
-        validator: (value) => value == null || (typeof value === "object" && !Array.isArray(value)),
-    },
-    messageIconPreviewStyle: {
-        default: null,
-        validator: (value) => value == null || (typeof value === "object" && !Array.isArray(value)),
-    },
-    micronWasmReleaseLabel: {
-        default: "",
-        validator: (value) => value == null || typeof value === "string",
-    },
-    oidcRedirectUri: {
-        default: "",
-        validator: (value) => value == null || typeof value === "string",
-    },
-    settingsMgmtIdentityHash: {
-        default: "",
-        validator: (value) => value == null || typeof value === "string",
-    },
-    displayedRpcConfigSnippet: {
-        default: "",
-        validator: (value) => value == null || typeof value === "string",
-    },
-    androidEffectiveBackendUrl: {
-        default: "",
-        validator: (value) => value == null || typeof value === "string",
-    },
-    reloadRnsStatusMessage: {
-        default: "",
-        validator: (value) => value == null || typeof value === "string",
-    },
+const props = defineProps({
+    session: { type: Object, required: true },
 });
+const session = proxyRefs(props.session);
 </script>

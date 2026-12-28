@@ -34,6 +34,8 @@ export function buildNomadNetworkPageExpose(apis, extras) {
         isLoadingNodePage: extras.isLoadingNodePage,
         isSearchingNodes: extras.isSearchingNodes,
         isShowingNodePageSource: extras.isShowingNodePageSource,
+        isCrashTabRendering: extras.isCrashTabRendering,
+        wasmBundled: extras.wasmBundled,
         loadArchivedPage: apis.nomadNavigationApi.loadArchivedPage,
         loadedPartialIds: extras.loadedPartialIds,
         loadNodePage: apis.nomadPageContentApi.loadNodePage,

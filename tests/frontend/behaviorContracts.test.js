@@ -112,7 +112,11 @@ describe("behavior contracts: user-visible wiring must stay connected", () => {
         });
 
         it("Android MainActivity wires WebView downloads and the JS save bridge", () => {
-            const src = readSource("android/app/src/main/java/com/meshchatx/MainActivity.java");
+            const src = readSources([
+                "android/app/src/main/java/com/meshchatx/MainActivity.java",
+                "android/app/src/main/java/com/meshchatx/MeshChatWebViewBinder.java",
+                "android/app/src/main/java/com/meshchatx/MeshChatXAndroidBridge.java",
+            ]);
             expect(src).toContain("setDownloadListener");
             expect(src).toContain("saveDownload");
             expect(src).toContain("saveDownloadBegin");
@@ -122,7 +126,11 @@ describe("behavior contracts: user-visible wiring must stay connected", () => {
         });
 
         it("Android MainActivity supports opt-in screenshot and clipboard privacy", () => {
-            const src = readSource("android/app/src/main/java/com/meshchatx/MainActivity.java");
+            const src = readSources([
+                "android/app/src/main/java/com/meshchatx/MainActivity.java",
+                "android/app/src/main/java/com/meshchatx/MeshChatShellPrefs.java",
+                "android/app/src/main/java/com/meshchatx/MeshChatXAndroidBridge.java",
+            ]);
             expect(src).toContain("FLAG_SECURE");
             expect(src).toContain("PREF_BLOCK_SCREENSHOTS");
             expect(src).toContain("setBlockScreenshots");
@@ -134,7 +142,13 @@ describe("behavior contracts: user-visible wiring must stay connected", () => {
         });
 
         it("Android MainActivity supports configurable remote backend URL", () => {
-            const src = readSource("android/app/src/main/java/com/meshchatx/MainActivity.java");
+            const src = readSources([
+                "android/app/src/main/java/com/meshchatx/MainActivity.java",
+                "android/app/src/main/java/com/meshchatx/MeshChatShellPrefs.java",
+                "android/app/src/main/java/com/meshchatx/MeshChatBackendController.java",
+                "android/app/src/main/java/com/meshchatx/MeshChatXAndroidBridge.java",
+                "android/app/src/main/java/com/meshchatx/MeshChatNavigation.java",
+            ]);
             expect(src).toContain("PREF_REMOTE_BACKEND_URL");
             expect(src).toContain("setRemoteBackendUrlAndRestart");
             expect(src).toContain("isRemoteBackendMode");
@@ -219,7 +233,11 @@ describe("behavior contracts: user-visible wiring must stay connected", () => {
         });
 
         it("Android WebView opens external http(s) in the system browser", () => {
-            const src = readSource("android/app/src/main/java/com/meshchatx/MainActivity.java");
+            const src = readSources([
+                "android/app/src/main/java/com/meshchatx/MainActivity.java",
+                "android/app/src/main/java/com/meshchatx/MeshChatNavigation.java",
+                "android/app/src/main/java/com/meshchatx/MeshChatWebViewBinder.java",
+            ]);
             expect(src).toContain("openExternalBrowserUri");
             expect(src).toContain("Intent.ACTION_VIEW");
             expect(src).toContain("setAllowFileAccess(false)");
@@ -460,6 +478,7 @@ describe("behavior contracts: network visualiser performance", () => {
         const src = readSources([
             "meshchatx/src/frontend/components/network-visualiser/NetworkVisualiser.vue",
             "meshchatx/src/frontend/components/network-visualiser/useNetworkGraph.js",
+            "meshchatx/src/frontend/components/network-visualiser/useNetworkGraphRenderer.js",
         ]);
         expect(src).toContain("hideEdgesOnDrag: true");
         expect(src).toContain("hideEdgesOnZoom: true");
@@ -474,6 +493,7 @@ describe("behavior contracts: network visualiser performance", () => {
         const src = readSources([
             "meshchatx/src/frontend/components/network-visualiser/NetworkVisualiser.vue",
             "meshchatx/src/frontend/components/network-visualiser/useNetworkGraph.js",
+            "meshchatx/src/frontend/components/network-visualiser/useNetworkGraphRenderer.js",
         ]);
         expect(src).toContain("tryStartWebGL");
         expect(src).toContain("initVisNetwork");

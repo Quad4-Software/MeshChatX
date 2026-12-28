@@ -1108,7 +1108,7 @@ describe("RelayChatPage.vue", () => {
         const el = wrapper.find(".composer-pill textarea").element;
         Object.defineProperty(el, "scrollHeight", { value: 80, configurable: true });
 
-        await wrapper.setData({ composer: "line one\nline two" });
+        wrapper.vm.composer = "line one\nline two";
         await wrapper.vm.$nextTick();
         await wrapper.vm.$nextTick();
 

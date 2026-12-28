@@ -5,72 +5,80 @@
     <div
         class="flex-col shrink-0 border-r border-sem-border bg-sem-canvas relative transition-[width] duration-300 ease-in-out overflow-hidden"
         :class="[
-            selectedRoom ? 'hidden md:flex' : 'flex',
-            effectiveSidebarCollapsed ? 'w-16 min-w-16 max-w-16' : 'w-full md:w-72',
+            session.selectedRoom ? 'hidden md:flex' : 'flex',
+            session.effectiveSidebarCollapsed ? 'w-16 min-w-16 max-w-16' : 'w-full md:w-72',
         ]"
         :style="
-            smUp && !effectiveSidebarCollapsed && relaySidebarWidthPx
+            session.smUp && !session.effectiveSidebarCollapsed && session.relaySidebarWidthPx
                 ? {
-                      width: relaySidebarWidthPx + 'px',
-                      minWidth: relaySidebarWidthPx + 'px',
-                      maxWidth: relaySidebarWidthPx + 'px',
+                      width: session.relaySidebarWidthPx + 'px',
+                      minWidth: session.relaySidebarWidthPx + 'px',
+                      maxWidth: session.relaySidebarWidthPx + 'px',
                   }
                 : {}
         "
     >
         <!-- resize handle -->
         <div
-            v-if="!effectiveSidebarCollapsed && selectedRoom && smUp"
+            v-if="!session.effectiveSidebarCollapsed && session.selectedRoom && session.smUp"
             class="absolute right-0 top-0 bottom-0 w-1 cursor-ew-resize hover:bg-sem-accent/40 transition-colors z-10"
-            :class="{ 'bg-sem-accent/60': relaySidebarDragging }"
-            @mousedown="onSidebarResizeStart"
-            @touchstart="onSidebarResizeStart"
+            :class="{ 'bg-sem-accent/60': session.relaySidebarDragging }"
+            @mousedown="session.onSidebarResizeStart"
+            @touchstart="session.onSidebarResizeStart"
         ></div>
         <div
             class="flex h-10 shrink-0 items-center border-b border-sem-border px-2"
-            :class="effectiveSidebarCollapsed ? 'justify-center' : 'justify-between gap-2'"
+            :class="session.effectiveSidebarCollapsed ? 'justify-center' : 'justify-between gap-2'"
         >
-            <div v-if="!effectiveSidebarCollapsed" class="flex items-center gap-2 min-w-0">
+            <div v-if="!session.effectiveSidebarCollapsed" class="flex items-center gap-2 min-w-0">
                 <MaterialDesignIcon icon-name="forum" class="size-5 shrink-0 text-sem-accent" />
                 <span class="min-w-0 font-semibold truncate">{{ $t("relay_chat.title") }}</span>
             </div>
             <button
                 type="button"
                 class="rounded-lg p-1.5 text-sem-fg-muted hover:bg-sem-surface/60 dark:hover:bg-sem-surface/30 transition-colors"
-                :title="effectiveSidebarCollapsed ? $t('relay_chat.expand_sidebar') : $t('relay_chat.collapse_sidebar')"
+                :title="
+                    session.effectiveSidebarCollapsed
+                        ? $t('relay_chat.expand_sidebar')
+                        : $t('relay_chat.collapse_sidebar')
+                "
                 @click="relaySidebarCollapsed = !relaySidebarCollapsed"
             >
                 <MaterialDesignIcon
-                    :icon-name="effectiveSidebarCollapsed ? 'chevron-right' : 'chevron-left'"
+                    :icon-name="session.effectiveSidebarCollapsed ? 'chevron-right' : 'chevron-left'"
                     class="size-5"
                 />
             </button>
         </div>
 
-        <div v-if="effectiveSidebarCollapsed" class="flex flex-1 flex-col items-center gap-1 py-2 px-1">
+        <div v-if="session.effectiveSidebarCollapsed" class="flex flex-1 flex-col items-center gap-1 py-2 px-1">
             <button
                 type="button"
                 class="rounded-xl p-2 text-sem-fg-muted transition-colors hover:bg-sem-surface/60 hover:text-sem-accent"
                 :title="$t('relay_chat.add_hub')"
-                @click="openAddHub"
+                @click="session.openAddHub"
             >
                 <MaterialDesignIcon icon-name="plus" class="size-5" />
             </button>
             <button
-                v-for="hub in hubs"
+                v-for="hub in session.hubs"
                 :key="hub.hub_hash"
                 type="button"
                 class="relative rounded-xl p-2 transition-colors hover:bg-sem-surface/60"
-                :class="{ 'ring-2 ring-sem-accent': hub.hub_hash === selectedHubHash }"
-                :title="hubDisplayName(hub)"
-                @click="onCollapsedHubClick(hub)"
+                :class="{ 'ring-2 ring-sem-accent': hub.hub_hash === session.selectedHubHash }"
+                :title="session.hubDisplayName(hub)"
+                @click="session.onCollapsedHubClick(hub)"
             >
-                <MaterialDesignIcon :icon-name="hubIconName(hub)" class="size-6" :class="statusIconColor(hub.status)" />
+                <MaterialDesignIcon
+                    :icon-name="session.hubIconName(hub)"
+                    class="size-6"
+                    :class="session.statusIconColor(hub.status)"
+                />
                 <span
-                    v-if="showUnreadBadges && hubTotalUnread(hub) > 0"
+                    v-if="session.showUnreadBadges && session.hubTotalUnread(hub) > 0"
                     class="absolute -top-0.5 -right-0.5 min-w-[14px] rounded-full bg-sem-action-danger px-0.5 text-[9px] font-bold leading-tight text-sem-action-danger-text"
                 >
-                    {{ formatUnreadBadge(hubTotalUnread(hub)) }}
+                    {{ session.formatUnreadBadge(session.hubTotalUnread(hub)) }}
                 </span>
             </button>
         </div>
@@ -78,58 +86,62 @@
         <div
             v-else
             class="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-2"
-            @contextmenu="openSidebarContextMenu($event, {})"
+            @contextmenu="session.openSidebarContextMenu($event, {})"
         >
             <button
                 type="button"
                 class="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-sem-border/70 px-3 py-2.5 text-left text-sm text-sem-fg-muted transition-colors hover:border-sem-accent/50 hover:bg-sem-surface/40 hover:text-sem-accent"
-                @click="openAddHub"
+                @click="session.openAddHub"
             >
                 <MaterialDesignIcon icon-name="plus" class="size-4 shrink-0" />
                 <span class="font-medium">{{ $t("relay_chat.add_hub_card") }}</span>
             </button>
 
             <div
-                v-for="(hub, hubIndex) in hubs"
+                v-for="(hub, hubIndex) in session.hubs"
                 :key="hub.hub_hash"
                 class="relay-hub-card rounded-xl border border-sem-border/60 bg-sem-surface/40 overflow-hidden transition-shadow"
                 :class="{
                     'opacity-60': dragHubIndex === hubIndex,
-                    'ring-1 ring-sem-accent/40 border-sem-accent/40': hub.hub_hash === selectedHubHash,
+                    'ring-1 ring-sem-accent/40 border-sem-accent/40': hub.hub_hash === session.selectedHubHash,
                 }"
                 draggable="true"
-                @dragstart="onHubDragStart(hubIndex, $event)"
-                @dragover.prevent="onHubDragOver(hubIndex)"
-                @drop.prevent="onHubDrop(hubIndex)"
+                @dragstart="session.onHubDragStart(hubIndex, $event)"
+                @dragover.prevent="session.onHubDragOver(hubIndex)"
+                @drop.prevent="session.onHubDrop(hubIndex)"
                 @dragend="dragHubIndex = null"
-                @contextmenu="openSidebarContextMenu($event, { hub })"
+                @contextmenu="session.openSidebarContextMenu($event, { hub })"
             >
                 <button
                     type="button"
                     class="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-sem-surface/60 dark:hover:bg-sem-surface/30"
                     :class="{
-                        'bg-sem-surface/70 dark:bg-sem-surface/25': hub.hub_hash === selectedHubHash,
+                        'bg-sem-surface/70 dark:bg-sem-surface/25': hub.hub_hash === session.selectedHubHash,
                     }"
-                    @click="toggleHub(hub.hub_hash)"
+                    @click="session.toggleHub(hub.hub_hash)"
                 >
                     <MaterialDesignIcon
-                        :icon-name="isExpanded(hub.hub_hash) ? 'chevron-down' : 'chevron-right'"
+                        :icon-name="session.isExpanded(hub.hub_hash) ? 'chevron-down' : 'chevron-right'"
                         class="size-4 shrink-0 text-sem-fg-muted"
                     />
                     <MaterialDesignIcon
-                        :icon-name="hubIconName(hub)"
+                        :icon-name="session.hubIconName(hub)"
                         class="size-5 shrink-0"
-                        :class="statusIconColor(hub.status)"
+                        :class="session.statusIconColor(hub.status)"
                     />
                     <div class="min-w-0 flex-1">
-                        <div class="truncate font-medium leading-tight">{{ hubDisplayName(hub) }}</div>
+                        <div class="truncate font-medium leading-tight">{{ session.hubDisplayName(hub) }}</div>
                         <div
                             class="flex items-center gap-1 text-xs whitespace-nowrap overflow-hidden"
-                            :class="statusTextColor(hub.status)"
+                            :class="session.statusTextColor(hub.status)"
                         >
-                            <span class="truncate">{{ statusLabel(hub.status) }}</span>
+                            <span class="truncate">{{ session.statusLabel(hub.status) }}</span>
                             <template
-                                v-if="hasCapability('rrc_member_count') && hub.connected && hub.member_count != null"
+                                v-if="
+                                    session.hasCapability('rrc_member_count') &&
+                                    hub.connected &&
+                                    hub.member_count != null
+                                "
                             >
                                 <span class="text-sem-fg-muted shrink-0">·</span>
                                 <MaterialDesignIcon
@@ -143,7 +155,9 @@
                                     >{{ Math.min(hub.member_count, 999) }}{{ hub.member_count > 999 ? "+" : "" }}</span
                                 >
                             </template>
-                            <template v-if="hasCapability('rrc_hop_count') && hub.connected && hub.hop_count != null">
+                            <template
+                                v-if="session.hasCapability('rrc_hop_count') && hub.connected && hub.hop_count != null"
+                            >
                                 <span class="text-sem-fg-muted shrink-0">·</span>
                                 <MaterialDesignIcon
                                     icon-name="share-variant"
@@ -165,25 +179,25 @@
                         </div>
                     </div>
                     <span
-                        v-if="showUnreadBadges && hubTotalUnread(hub) > 0"
+                        v-if="session.showUnreadBadges && session.hubTotalUnread(hub) > 0"
                         class="shrink-0 min-w-[1.25rem] rounded-full bg-sem-action-danger px-1.5 py-0.5 text-center text-xs font-bold text-sem-action-danger-text"
                     >
-                        {{ formatUnreadBadge(hubTotalUnread(hub)) }}
+                        {{ session.formatUnreadBadge(session.hubTotalUnread(hub)) }}
                     </span>
                 </button>
 
                 <div
-                    v-show="isExpanded(hub.hub_hash)"
+                    v-show="session.isExpanded(hub.hub_hash)"
                     class="border-t border-sem-border/40 bg-sem-canvas/30 px-2.5 py-2.5 space-y-2.5"
                 >
                     <button
                         type="button"
                         class="flex w-full items-center gap-1.5 px-1 font-mono text-xs text-sem-fg-muted hover:text-sem-accent"
                         :title="$t('relay_chat.copy_hash')"
-                        @click.stop="copyHash(hub.hub_hash)"
+                        @click.stop="session.copyHash(hub.hub_hash)"
                     >
                         <MaterialDesignIcon icon-name="content-copy" class="size-3.5 shrink-0" />
-                        <span class="truncate">{{ formatHash(hub.hub_hash) }}</span>
+                        <span class="truncate">{{ session.formatHash(hub.hub_hash) }}</span>
                     </button>
                     <div class="flex items-center gap-1.5">
                         <button
@@ -204,7 +218,7 @@
                                       ? $t('relay_chat.disconnect')
                                       : $t('relay_chat.connect')
                             "
-                            @click.stop="hub.connected ? disconnectHub(hub) : connectHub(hub)"
+                            @click.stop="hub.connected ? session.disconnectHub(hub) : session.connectHub(hub)"
                         >
                             <MaterialDesignIcon
                                 :icon-name="hub.connected ? 'lan-disconnect' : 'lan-connect'"
@@ -214,17 +228,17 @@
                         </button>
                         <button
                             type="button"
-                            :class="btnIconSm"
+                            :class="session.btnIconSm"
                             :title="$t('relay_chat.settings')"
-                            @click.stop="openSettings(hub)"
+                            @click.stop="session.openSettings(hub)"
                         >
                             <MaterialDesignIcon icon-name="cog" class="size-4" />
                         </button>
                         <button
                             type="button"
-                            :class="btnDangerSm"
+                            :class="session.btnDangerSm"
                             :title="$t('relay_chat.remove_hub')"
-                            @click.stop="removeHub(hub)"
+                            @click.stop="session.removeHub(hub)"
                         >
                             <MaterialDesignIcon icon-name="trash-can-outline" class="size-4" />
                         </button>
@@ -232,53 +246,58 @@
 
                     <ul class="space-y-0.5">
                         <li
-                            v-for="(roomName, roomIndex) in orderedRoomsFor(hub)"
+                            v-for="(roomName, roomIndex) in session.orderedRoomsFor(hub)"
                             :key="roomName"
                             class="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-sm cursor-pointer transition-colors hover:bg-sem-surface/70 dark:hover:bg-sem-surface/35"
                             :class="{
                                 'bg-sem-action-primary/15 text-sem-accent font-semibold ring-1 ring-sem-accent/25':
-                                    hub.hub_hash === selectedHubHash && roomName === selectedRoom,
-                                'opacity-60': dragRoomHubHash === hub.hub_hash && dragRoomIndex === roomIndex,
+                                    hub.hub_hash === session.selectedHubHash && roomName === session.selectedRoom,
+                                'opacity-60':
+                                    session.dragRoomHubHash === hub.hub_hash && session.dragRoomIndex === roomIndex,
                             }"
-                            :draggable="orderedRoomsFor(hub).length > 1"
-                            @dragstart="onRoomDragStart(hub, roomIndex, $event)"
-                            @dragover.prevent="onRoomDragOver(hub, roomIndex)"
-                            @drop.prevent="onRoomDrop(hub, roomIndex)"
-                            @dragend="onRoomDragEnd"
-                            @click="selectRoom(hub.hub_hash, roomName)"
-                            @contextmenu="openSidebarContextMenu($event, { hub, room: roomName })"
+                            :draggable="session.orderedRoomsFor(hub).length > 1"
+                            @dragstart="session.onRoomDragStart(hub, roomIndex, $event)"
+                            @dragover.prevent="session.onRoomDragOver(hub, roomIndex)"
+                            @drop.prevent="session.onRoomDrop(hub, roomIndex)"
+                            @dragend="session.onRoomDragEnd"
+                            @click="session.selectRoom(hub.hub_hash, roomName)"
+                            @contextmenu="session.openSidebarContextMenu($event, { hub, room: roomName })"
                         >
                             <span class="flex min-w-0 items-center gap-1.5">
                                 <MaterialDesignIcon icon-name="pound" class="size-3.5 shrink-0 opacity-60" />
                                 <span class="truncate">{{ roomName }}</span>
                             </span>
                             <span
-                                v-if="showUnreadBadges && roomUnreadCount(hub, roomName) > 0"
+                                v-if="session.showUnreadBadges && session.roomUnreadCount(hub, roomName) > 0"
                                 class="shrink-0 min-w-[1.125rem] rounded-full bg-sem-action-danger px-1 text-center text-[10px] font-bold leading-4 text-sem-action-danger-text"
                             >
-                                {{ formatUnreadBadge(roomUnreadCount(hub, roomName)) }}
+                                {{ session.formatUnreadBadge(session.roomUnreadCount(hub, roomName)) }}
                             </span>
                         </li>
                         <li
-                            v-if="orderedRoomsFor(hub).length === 0 && availableRoomsFor(hub).length === 0"
+                            v-if="
+                                session.orderedRoomsFor(hub).length === 0 && session.availableRoomsFor(hub).length === 0
+                            "
                             class="px-2.5 py-1 text-xs text-sem-fg-muted"
                         >
                             {{ $t("relay_chat.no_rooms") }}
                         </li>
                     </ul>
 
-                    <div v-if="hub.connected || availableRoomsFor(hub).length > 0" class="space-y-0.5">
+                    <div v-if="hub.connected || session.availableRoomsFor(hub).length > 0" class="space-y-0.5">
                         <div
                             class="flex w-full items-center gap-1 px-2.5 pt-1 text-[10px] font-semibold uppercase tracking-wide text-sem-fg-muted"
                         >
                             <button
                                 type="button"
                                 class="flex min-w-0 flex-1 items-center gap-1 text-left transition-colors hover:text-sem-fg"
-                                @click="toggleAvailableRooms(hub.hub_hash)"
+                                @click="session.toggleAvailableRooms(hub.hub_hash)"
                             >
                                 <MaterialDesignIcon
                                     :icon-name="
-                                        isAvailableRoomsExpanded(hub.hub_hash) ? 'chevron-down' : 'chevron-right'
+                                        session.isAvailableRoomsExpanded(hub.hub_hash)
+                                            ? 'chevron-down'
+                                            : 'chevron-right'
                                     "
                                     class="size-3.5 shrink-0"
                                 />
@@ -287,29 +306,29 @@
                             <button
                                 type="button"
                                 class="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-sem-fg-muted transition-colors hover:bg-sem-surface/60 hover:text-sem-accent disabled:cursor-not-allowed disabled:opacity-40"
-                                :disabled="!hub.connected || isRefreshingAvailableRooms(hub.hub_hash)"
+                                :disabled="!hub.connected || session.isRefreshingAvailableRooms(hub.hub_hash)"
                                 :title="$t('relay_chat.refresh_available_rooms')"
-                                @click.stop="refreshAvailableRooms(hub)"
+                                @click.stop="session.refreshAvailableRooms(hub)"
                             >
                                 <MaterialDesignIcon
                                     icon-name="refresh"
                                     class="size-3.5"
                                     :class="{
-                                        'animate-spin': isRefreshingAvailableRooms(hub.hub_hash),
+                                        'animate-spin': session.isRefreshingAvailableRooms(hub.hub_hash),
                                     }"
                                 />
                             </button>
                         </div>
-                        <ul v-show="isAvailableRoomsExpanded(hub.hub_hash)" class="space-y-0.5">
+                        <ul v-show="session.isAvailableRoomsExpanded(hub.hub_hash)" class="space-y-0.5">
                             <li
-                                v-for="availableRoom in availableRoomsFor(hub)"
+                                v-for="availableRoom in session.availableRoomsFor(hub)"
                                 :key="availableRoom.name"
                                 :title="
                                     availableRoom.topic ||
                                     (availableRoom.has_key ? $t('relay_chat.host_room_keyed') : '')
                                 "
                                 class="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-sm cursor-pointer text-sem-fg-muted transition-colors hover:bg-sem-surface/60 dark:hover:bg-sem-surface/30"
-                                @click="joinAvailableRoom(hub, availableRoom.name)"
+                                @click="session.joinAvailableRoom(hub, availableRoom.name)"
                             >
                                 <span class="flex min-w-0 items-center gap-1.5">
                                     <MaterialDesignIcon
@@ -322,7 +341,7 @@
                                     type="button"
                                     class="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-sem-fg-muted transition-colors hover:bg-sem-surface/60 hover:text-sem-accent"
                                     :title="$t('relay_chat.join')"
-                                    @click.stop="joinAvailableRoom(hub, availableRoom.name)"
+                                    @click.stop="session.joinAvailableRoom(hub, availableRoom.name)"
                                 >
                                     <MaterialDesignIcon icon-name="plus" class="size-3.5" />
                                 </button>
@@ -330,10 +349,10 @@
                         </ul>
                     </div>
 
-                    <form class="flex flex-col gap-1.5 pt-0.5" @submit.prevent="joinRoom(hub)">
+                    <form class="flex flex-col gap-1.5 pt-0.5" @submit.prevent="session.joinRoom(hub)">
                         <div class="flex gap-1.5">
                             <input
-                                v-model="joinRoomForm(hub).name"
+                                v-model="session.joinRoomForm(hub).name"
                                 type="text"
                                 :data-rrc-join-name="hub.hub_hash"
                                 :placeholder="$t('relay_chat.join_room_placeholder')"
@@ -348,7 +367,7 @@
                             </button>
                         </div>
                         <input
-                            v-model="joinRoomForm(hub).key"
+                            v-model="session.joinRoomForm(hub).key"
                             type="password"
                             :placeholder="$t('relay_chat.join_room_key_placeholder')"
                             autocomplete="off"
@@ -364,6 +383,7 @@
 <script setup>
 // SPDX-License-Identifier: 0BSD
 
+import { proxyRefs } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 
 const relaySidebarCollapsed = defineModel("relaySidebarCollapsed", { type: Boolean, default: false });
@@ -372,72 +392,8 @@ const dragHubIndex = defineModel("dragHubIndex", {
     validator: (value) => value == null || typeof value === "number",
 });
 
-defineProps({
-    isPopoutMode: { type: Boolean, default: false },
-    selectedRoom: {
-        default: null,
-        validator: (value) => value == null || typeof value === "string",
-    },
-    effectiveSidebarCollapsed: { type: Boolean, default: false },
-    relaySidebarWidthPx: {
-        default: null,
-        validator: (value) => value == null || typeof value === "number",
-    },
-    smUp: { type: Boolean, default: false },
-    relaySidebarDragging: { type: Boolean, default: false },
-    showUnreadBadges: { type: Boolean, default: false },
-    hubs: { type: Array, required: true },
-    selectedHubHash: {
-        default: null,
-        validator: (value) => value == null || typeof value === "string",
-    },
-    dragRoomHubHash: {
-        default: null,
-        validator: (value) => value == null || typeof value === "string",
-    },
-    dragRoomIndex: {
-        default: null,
-        validator: (value) => value == null || typeof value === "number",
-    },
-    btnIconSm: { type: [String, Object], default: null },
-    btnDangerSm: { type: [String, Object], default: null },
-    onSidebarResizeStart: { type: Function, required: true },
-    openAddHub: { type: Function, required: true },
-    hubDisplayName: { type: Function, required: true },
-    onCollapsedHubClick: { type: Function, required: true },
-    hubIconName: { type: Function, required: true },
-    statusIconColor: { type: Function, required: true },
-    hubTotalUnread: { type: Function, required: true },
-    formatUnreadBadge: { type: Function, required: true },
-    openSidebarContextMenu: { type: Function, required: true },
-    onHubDragStart: { type: Function, required: true },
-    onHubDragOver: { type: Function, required: true },
-    onHubDrop: { type: Function, required: true },
-    toggleHub: { type: Function, required: true },
-    isExpanded: { type: Function, required: true },
-    hasCapability: { type: Function, required: true },
-    statusTextColor: { type: Function, required: true },
-    statusLabel: { type: Function, required: true },
-    copyHash: { type: Function, required: true },
-    formatHash: { type: Function, required: true },
-    connectHub: { type: Function, required: true },
-    disconnectHub: { type: Function, required: true },
-    openSettings: { type: Function, required: true },
-    removeHub: { type: Function, required: true },
-    orderedRoomsFor: { type: Function, required: true },
-    onRoomDragStart: { type: Function, required: true },
-    onRoomDragOver: { type: Function, required: true },
-    onRoomDrop: { type: Function, required: true },
-    onRoomDragEnd: { type: Function, required: true },
-    selectRoom: { type: Function, required: true },
-    roomUnreadCount: { type: Function, required: true },
-    availableRoomsFor: { type: Function, required: true },
-    toggleAvailableRooms: { type: Function, required: true },
-    isAvailableRoomsExpanded: { type: Function, required: true },
-    isRefreshingAvailableRooms: { type: Function, required: true },
-    refreshAvailableRooms: { type: Function, required: true },
-    joinAvailableRoom: { type: Function, required: true },
-    joinRoom: { type: Function, required: true },
-    joinRoomForm: { type: Function, required: true },
+const props = defineProps({
+    session: { type: Object, required: true },
 });
+const session = proxyRefs(props.session);
 </script>

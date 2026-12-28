@@ -69,10 +69,9 @@ describe("boot and load smoothness", () => {
         const colors = readFileSync(resolve(ROOT, "android/app/src/main/res/values/colors.xml"), "utf8");
         const themes = readFileSync(resolve(ROOT, "android/app/src/main/res/values/themes.xml"), "utf8");
         const layout = readFileSync(resolve(ROOT, "android/app/src/main/res/layout/activity_main.xml"), "utf8");
-        const activity = readFileSync(
-            resolve(ROOT, "android/app/src/main/java/com/meshchatx/MainActivity.java"),
-            "utf8"
-        );
+        const activity = ["MainActivity.java", "MeshChatShellPrefs.java", "MeshChatXAndroidBridge.java"]
+            .map((name) => readFileSync(resolve(ROOT, "android/app/src/main/java/com/meshchatx", name), "utf8"))
+            .join("\n");
 
         expect(colors).toContain("meshchat_canvas");
         expect(colors).toContain("#FF09090B");

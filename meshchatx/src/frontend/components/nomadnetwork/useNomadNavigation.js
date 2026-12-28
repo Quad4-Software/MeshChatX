@@ -40,6 +40,9 @@ import { getDestinationPath, runDestinationPathFinder } from "../../js/reticulum
 import { nextTick } from "vue";
 import { useNomadNavigationUrl } from "./useNomadNavigationUrl.js";
 import { useNomadNavigationGestures } from "./useNomadNavigationGestures.js";
+import { useNomadStandaloneMenus } from "./useNomadStandaloneMenus.js";
+import { useNomadArchives } from "./useNomadArchives.js";
+import { useNomadPageTransfers } from "./useNomadPageTransfers.js";
 
 export function useNomadNavigation(options = {}) {
     let exposedSetupState;
@@ -123,6 +126,10 @@ export function useNomadNavigation(options = {}) {
         standaloneContextMenu,
     } = options;
 
+    let nomadMenus = null;
+    let nomadArchives = null;
+    let nomadTransfers = null;
+
     function __syncBindings(o = options) {
         exposedSetupState = o.exposedSetupState;
         _startedWithDestination = o._startedWithDestination;
@@ -144,8 +151,30 @@ export function useNomadNavigation(options = {}) {
         nomadMicronWasmActive = o.nomadMicronWasmActive;
         nomadRenderOptions = o.nomadRenderOptions;
         nomadRenderedShellFullBleed = o.nomadRenderedShellFullBleed;
+        if (nomadMenus) {
+            nomadMenus.__syncBindings(o);
+            nomadArchives.__syncBindings(o);
+            nomadTransfers.__syncBindings(o);
+        }
     }
     __syncBindings();
+
+    nomadMenus = useNomadStandaloneMenus(options);
+    Object.assign(options, nomadMenus);
+    nomadArchives = useNomadArchives(options);
+    Object.assign(options, nomadArchives);
+    nomadTransfers = useNomadPageTransfers(options);
+    Object.assign(options, nomadTransfers);
+
+    function cancelPageDownload() {
+        return nomadTransfers.cancelPageDownload();
+    }
+    function fetchArchives() {
+        return nomadArchives.fetchArchives();
+    }
+    function loadArchivedPage(archiveId) {
+        return nomadArchives.loadArchivedPage(archiveId);
+    }
 
     function renderPageContent(path, content) {
         // Used for partials and tests. Full page paint runs in NomadCrashTab.
@@ -236,126 +265,6 @@ export function useNomadNavigation(options = {}) {
         }
         isShowingNodePageSource.value = true;
         return true;
-    }
-
-    async function toggleFavouriteFromContext() {
-        if (props.isPrivate) {
-            ToastUtils.info(t("nomadnet.private_browsing_hint"));
-            return false;
-        }
-        if (!selectedNode.value?.destination_hash) {
-            ToastUtils.warning(t("nomadnet.context_menu_page_unavailable"));
-            return false;
-        }
-        const wasFavourite = isFavourite(selectedNode.value.destination_hash);
-        const ok = wasFavourite ? await removeFavourite(selectedNode.value) : await addFavourite(selectedNode.value);
-        if (!ok) {
-            ToastUtils.error(t("nomadnet.context_menu_favourite_failed"));
-            return false;
-        }
-        ToastUtils.success(wasFavourite ? t("nomadnet.favourite_removed") : t("nomadnet.favourite_added"));
-        return true;
-    }
-
-    async function downloadPageToDisk() {
-        if (
-            !nodePageContent.value ||
-            !nodePagePath.value ||
-            isFailedPageContent(nodePageContent.value) ||
-            isCancelledPageContent(nodePageContent.value)
-        ) {
-            ToastUtils.warning(t("nomadnet.download_page_unavailable"));
-            return false;
-        }
-        const parsed = parseNomadnetworkUrl(nodePagePath.value);
-        // parsed.path may carry backtick field data (`key=val`); the
-        // download filename must come from the path portion only.
-        const pathPart = String(parsed?.path || nodePagePath.value || "").split("`")[0];
-        const segments = pathPart.split("/").filter(Boolean);
-        const filename = segments.length > 0 ? segments[segments.length - 1] : "nomad-page.txt";
-        try {
-            const blob = new Blob([nodePageContent.value], {
-                type: "text/plain;charset=utf-8",
-            });
-            await DownloadUtils.downloadFile(filename, blob);
-            ToastUtils.success(t("nomadnet.download_page_started"));
-            return true;
-        } catch (error) {
-            console.error("nomad page download failed", error);
-            ToastUtils.error(t("nomadnet.download_page_failed"));
-            return false;
-        }
-    }
-
-    function onPageContextMenu(event) {
-        openAppContextMenuUnlessTextSelection(
-            event,
-            (ev) => {
-                if (props.embedded && resolveNomadBrowserTabActions()) {
-                    resolveNomadBrowserTabActions().openContextMenu(ev);
-                    return;
-                }
-                openStandaloneContextMenu(ev);
-            },
-            {
-                touchPrefersNative: true,
-            }
-        );
-    }
-
-    function onCrashTabContextMenu(coords) {
-        const ev = {
-            clientX: coords.clientX,
-            clientY: coords.clientY,
-        };
-        if (props.embedded && resolveNomadBrowserTabActions()) {
-            resolveNomadBrowserTabActions().openContextMenu(ev);
-            return;
-        }
-        openStandaloneContextMenu(ev);
-    }
-
-    function openStandaloneContextMenu(event) {
-        standaloneContextMenu.value = {
-            show: true,
-            justOpened: true,
-            x: event.clientX,
-            y: event.clientY,
-        };
-        setTimeout(() => {
-            standaloneContextMenu.value.justOpened = false;
-        }, 50);
-    }
-
-    function closeStandaloneContextMenu() {
-        standaloneContextMenu.value.show = false;
-    }
-
-    async function runStandaloneContextAction(actionFn) {
-        try {
-            await actionFn();
-        } catch (error) {
-            console.error("nomad page context menu action failed", error);
-            ToastUtils.error(t("nomadnet.context_menu_action_failed"));
-        } finally {
-            closeStandaloneContextMenu();
-        }
-    }
-
-    function onStandaloneContextViewSource() {
-        runStandaloneContextAction(() => showPageSource());
-    }
-
-    function onStandaloneContextReload() {
-        runStandaloneContextAction(() => (exposedSetupState?.reloadNodePage ?? reloadNodePage)());
-    }
-
-    function onStandaloneContextFavorite() {
-        runStandaloneContextAction(() => toggleFavouriteFromContext());
-    }
-
-    function onStandaloneContextDownloadPage() {
-        runStandaloneContextAction(() => downloadPageToDisk());
     }
 
     async function reloadNodePage() {
@@ -482,6 +391,10 @@ export function useNomadNavigation(options = {}) {
         loadNodePage,
     });
     const { parseNomadnetworkUrl, onNodePageUrlClick } = nomadUrlNavigation;
+    Object.assign(options, { parseNomadnetworkUrl, onNodePageUrlClick });
+    nomadMenus.__syncBindings(options);
+    nomadArchives.__syncBindings(options);
+    nomadTransfers.__syncBindings(options);
 
     function onNodeClick(node) {
         const hash = node?.destination_hash;
@@ -584,137 +497,6 @@ export function useNomadNavigation(options = {}) {
         currentRouter().replace(routeOptions);
     }
 
-    function toggleArchiveDropdown() {
-        isArchiveDropdownOpen.value = !isArchiveDropdownOpen.value;
-        if (isArchiveDropdownOpen.value) {
-            fetchArchives();
-            nextTick(() => positionArchiveDropdown());
-        }
-    }
-
-    function positionArchiveDropdown() {
-        const viewer = nodeViewerRoot.value;
-        const anchor = [archiveAnchorMobile.value, archiveAnchorDesktop.value].find(
-            (el) => el && el.offsetParent !== null
-        );
-        if (!viewer || !anchor) {
-            return;
-        }
-        const viewerRect = viewer.getBoundingClientRect();
-        const anchorRect = anchor.getBoundingClientRect();
-        archiveDropdownStyle.value = {
-            top: `${anchorRect.bottom - viewerRect.top + 8}px`,
-            right: `${Math.max(8, viewerRect.right - anchorRect.right)}px`,
-        };
-    }
-
-    function fetchArchives() {
-        if (props.isPrivate) {
-            pageArchives.value = [];
-            isLoadingArchives.value = false;
-            return;
-        }
-        if (!selectedNode.value || !nodePagePath.value) return;
-        const parsed = parseNomadnetworkUrl(nodePagePath.value);
-        if (!parsed) return;
-        isLoadingArchives.value = true;
-        const sent = WebSocketConnection.send(
-            JSON.stringify({
-                type: "nomadnet.page.archives.get",
-                destination_hash: selectedNode.value.destination_hash,
-                page_path: parsed.path,
-            })
-        );
-        if (!sent) {
-            isLoadingArchives.value = false;
-        }
-    }
-
-    function loadArchivedPage(archiveId) {
-        if (props.isPrivate) {
-            return;
-        }
-        isArchiveDropdownOpen.value = false;
-
-        // Same teardown as loadNodePage so an in-flight page load cannot
-        // overwrite the archived content, and partial refresh timers do
-        // not keep arming mesh downloads into the archived frame.
-        nodePageRequestSequence.value += 1;
-        pendingNomadPageCancelWithoutId.value = false;
-        pageRenderAborted.value = false;
-        isCrashTabRendering.value = false;
-        clearPartials();
-        cancelStaleImageDownloads();
-        crashTabImages.value = [];
-        const parsedCurrent = parseNomadnetworkUrl(nodePagePath.value || "");
-        const currentDh = parsedCurrent?.destination_hash || selectedNode.value?.destination_hash;
-        const currentPath = parsedCurrent?.path;
-        if (currentDh && currentPath) {
-            retireNomadPageDownloadEntry(getNomadnetPageDownloadCallbackKey(currentDh, currentPath));
-        }
-        const previousDownloadId = currentPageDownloadId.value;
-        if (previousDownloadId !== null) {
-            currentPageDownloadId.value = null;
-            purgeDownloadCallbacksForId(previousDownloadId);
-            WebSocketConnection.send(
-                JSON.stringify({
-                    type: "nomadnet.download.cancel",
-                    download_id: previousDownloadId,
-                })
-            );
-        }
-        isLoadingNodePage.value = true;
-        isShowingArchivedVersion.value = false;
-        archivedAt.value = null;
-        nodePageProgress.value = 0;
-        pageLoadStartedAt.value = Date.now();
-        nodePageLoadPhase.value = null;
-        const archive = pageArchives.value.find((a) => a.id === archiveId);
-        if (archive) {
-            nodePagePath.value = `${archive.destination_hash}:${archive.page_path}`;
-            nodePagePathUrlInput.value = nodePagePath.value;
-        }
-
-        // Own the reply even when the local archive list is empty or stale.
-        // Without this, ownsNomadPageDownloadEvent rejects path-mismatched
-        // archive payloads and isLoadingNodePage stays true forever.
-        archiveDownloadSeq.value += 1;
-        const downloadId = -archiveDownloadSeq.value;
-        currentPageDownloadId.value = downloadId;
-        const sent = WebSocketConnection.send(
-            JSON.stringify({
-                type: "nomadnet.page.archive.load",
-                archive_id: archiveId,
-                download_id: downloadId,
-            })
-        );
-        if (sent === false) {
-            isLoadingNodePage.value = false;
-            nodePageLoadPhase.value = null;
-            currentPageDownloadId.value = null;
-            ToastUtils.error(t("nomadnet.tab_restore_failed"));
-        }
-    }
-
-    function manualArchive() {
-        if (props.isPrivate) {
-            ToastUtils.info(t("nomadnet.private_browsing_hint"));
-            return;
-        }
-        if (!selectedNode.value || !nodePagePath.value || !nodePageContent.value) return;
-        ToastUtils.info(t("nomadnet.archiving_page"));
-        const parsed = parseNomadnetworkUrl(nodePagePath.value);
-        if (!parsed) return;
-        WebSocketConnection.send(
-            JSON.stringify({
-                type: "nomadnet.page.archive.add",
-                destination_hash: selectedNode.value.destination_hash,
-                page_path: parsed.path,
-                content: nodePageContent.value,
-            })
-        );
-    }
-
     let pathRequest = 0;
 
     async function getNodePath(destinationHash) {
@@ -776,329 +558,6 @@ export function useNomadNavigation(options = {}) {
         }
     }
 
-    function downloadNomadNetFile(
-        destinationHash,
-        filePath,
-        data,
-        onSuccessCallback,
-        onFailureCallback,
-        onProgressCallback
-    ) {
-        try {
-            // set callbacks for nomadnet filePath download
-            const callbackKey = getNomadnetFileDownloadCallbackKey(destinationHash, filePath);
-            const previous = nomadnetFileDownloadCallbacks.value[callbackKey];
-            // The replaced entry may have an in-flight backend transfer;
-            // cancel it or its late events can tag or fail the
-            // replacement download.
-            if (previous && previous.downloadId != null) {
-                WebSocketConnection.send(
-                    JSON.stringify({
-                        type: "nomadnet.download.cancel",
-                        download_id: previous.downloadId,
-                    })
-                );
-                if (currentFileDownloadId.value === previous.downloadId) {
-                    currentFileDownloadId.value = null;
-                }
-            }
-            // The backend echoes request_id on every event for this
-            // transfer, letting the handlers drop events from a
-            // superseded request for the same file.
-            const requestId = data && data.request_id != null ? data.request_id : `nf-${++nomadRequestSeq.value}`;
-            const entry = {
-                onSuccessCallback: onSuccessCallback,
-                onFailureCallback: onFailureCallback,
-                onProgressCallback: onProgressCallback,
-                requestId: requestId,
-            };
-            nomadnetFileDownloadCallbacks.value[callbackKey] = entry;
-
-            // ask reticulum to download file from nomadnet
-            const payload = {
-                type: "nomadnet.file.download",
-                request_id: requestId,
-                nomadnet_file_download: {
-                    destination_hash: destinationHash,
-                    file_path: filePath,
-                    private: Boolean(props.isPrivate),
-                },
-            };
-            if (data != null) {
-                payload.nomadnet_file_download.data = data;
-            }
-            const payloadStr = JSON.stringify(payload);
-            if (!WebSocketConnection.send(payloadStr)) {
-                delete nomadnetFileDownloadCallbacks.value[callbackKey];
-                if (onFailureCallback) {
-                    onFailureCallback(t("nomadnet.websocket_not_connected"));
-                }
-            } else {
-                // kept so resendInFlightNomadDownloads() can re-issue
-                // this request after a websocket reconnect
-                entry.payload = payloadStr;
-                entry.sent = true;
-            }
-        } catch (e) {
-            console.error(e);
-        }
-    }
-
-    function downloadNomadNetPage(
-        destinationHash,
-        pagePath,
-        fieldData,
-        onSuccessCallback,
-        onFailureCallback,
-        onProgressCallback,
-        options = {}
-    ) {
-        const primary = options.primary === true;
-        const callbackKey = getNomadnetPageDownloadCallbackKey(destinationHash, pagePath);
-        const previous = nomadnetPageDownloadCallbacks.value[callbackKey];
-        if (previous && typeof previous.cancelPendingSend === "function") {
-            previous.cancelPendingSend();
-        }
-        // The replaced entry may have an in-flight backend transfer;
-        // cancel it or its late events can tag or fail the replacement
-        // download.
-        if (previous && previous.downloadId != null) {
-            WebSocketConnection.send(
-                JSON.stringify({
-                    type: "nomadnet.download.cancel",
-                    download_id: previous.downloadId,
-                })
-            );
-            if (currentPageDownloadId.value === previous.downloadId) {
-                currentPageDownloadId.value = null;
-            }
-        }
-
-        // The backend echoes request_id on every event for this
-        // transfer, letting the handlers drop events from a superseded
-        // request for the same page.
-        const requestId = `np-${++nomadRequestSeq.value}`;
-        const payload = JSON.stringify({
-            type: "nomadnet.page.download",
-            request_id: requestId,
-            nomadnet_page_download: {
-                destination_hash: destinationHash,
-                page_path: pagePath,
-                field_data: fieldData,
-                private: Boolean(props.isPrivate),
-            },
-        });
-        let pendingTimer = null;
-        let onWsRetry = null;
-        let pendingCancelled = false;
-        const requestToken = Symbol("nomad-page-download");
-        const cancelPendingSend = () => {
-            pendingCancelled = true;
-            if (pendingTimer != null) {
-                clearTimeout(pendingTimer);
-                pendingTimer = null;
-            }
-            if (onWsRetry) {
-                LiveTransport.off("connected", onWsRetry);
-                LiveTransport.off("ready", onWsRetry);
-                onWsRetry = null;
-            }
-        };
-        const entry = {
-            onSuccessCallback: onSuccessCallback,
-            onFailureCallback: onFailureCallback,
-            onProgressCallback: onProgressCallback,
-            primary,
-            requestId,
-            requestToken,
-            cancelPendingSend,
-        };
-        nomadnetPageDownloadCallbacks.value[callbackKey] = entry;
-        const isCurrentEntry = () => {
-            const current = nomadnetPageDownloadCallbacks.value[callbackKey];
-            return Boolean(current) && current.requestToken === requestToken && !pendingCancelled;
-        };
-        const failNotConnected = () => {
-            const stillCurrent = nomadnetPageDownloadCallbacks.value[callbackKey]?.requestToken === requestToken;
-            cancelPendingSend();
-            if (!stillCurrent) {
-                return;
-            }
-            delete nomadnetPageDownloadCallbacks.value[callbackKey];
-            const reason = typeof t === "function" ? t("nomadnet.websocket_not_connected") : "websocket_not_connected";
-            if (onFailureCallback) {
-                onFailureCallback(reason);
-                return;
-            }
-            if (primary && isLoadingNodePage.value) {
-                isLoadingNodePage.value = false;
-                nodePageLoadPhase.value = null;
-                currentPageDownloadId.value = null;
-                nodePageContent.value = `Failed loading page: ${reason}`;
-                ToastUtils.error(t("nomadnet.failed_to_load_page"));
-            }
-        };
-        const trySend = () => {
-            if (WebSocketConnection.send(payload)) {
-                // kept so resendInFlightNomadDownloads() can re-issue
-                // this request after a websocket reconnect
-                entry.payload = payload;
-                entry.sent = true;
-                cancelPendingSend();
-                return true;
-            }
-            return false;
-        };
-        try {
-            if (trySend()) {
-                return;
-            }
-            // Bootstrap / reconnect race: queue until the socket is usable.
-            onWsRetry = () => {
-                if (!isCurrentEntry()) {
-                    cancelPendingSend();
-                    return;
-                }
-                if (!trySend()) {
-                    failNotConnected();
-                }
-            };
-            LiveTransport.on("connected", onWsRetry);
-            LiveTransport.on("ready", onWsRetry);
-            pendingTimer = setTimeout(() => {
-                pendingTimer = null;
-                if (!isCurrentEntry()) {
-                    cancelPendingSend();
-                    return;
-                }
-                if (typeof LiveTransport.isOpen === "function" && LiveTransport.isOpen()) {
-                    onWsRetry();
-                    return;
-                }
-                failNotConnected();
-            }, 20000);
-        } catch (e) {
-            console.error(e);
-            failNotConnected();
-        }
-    }
-
-    function cancelPageDownload() {
-        if (!isLoadingNodePage.value && currentPageDownloadId.value === null) {
-            cancelCrashTabRender();
-            return;
-        }
-        const downloadId = currentPageDownloadId.value;
-        const parsed = parseNomadnetworkUrl(nodePagePath.value || "");
-        const dh = parsed?.destination_hash || selectedNode.value?.destination_hash;
-        const pathPart = parsed?.path;
-        if (dh && pathPart) {
-            const key = getNomadnetPageDownloadCallbackKey(dh, pathPart);
-            retireNomadPageDownloadEntry(key);
-        }
-        nodePageRequestSequence.value += 1;
-        if (downloadId !== null) {
-            pendingNomadPageCancelWithoutId.value = false;
-            currentPageDownloadId.value = null;
-            purgeDownloadCallbacksForId(downloadId);
-            WebSocketConnection.send(
-                JSON.stringify({
-                    type: "nomadnet.download.cancel",
-                    download_id: downloadId,
-                })
-            );
-        } else {
-            pendingNomadPageCancelWithoutId.value = true;
-        }
-        applyPageDownloadCancelledUi();
-    }
-
-    function retireNomadPageDownloadEntry(key) {
-        const entry = nomadnetPageDownloadCallbacks.value[key];
-        if (!entry) {
-            return;
-        }
-        entry.cancelPendingSend?.();
-        if (entry.sent && entry.downloadId == null) {
-            nomadnetPageDownloadCallbacks.value[key] = {
-                cancelled: true,
-            };
-        } else {
-            delete nomadnetPageDownloadCallbacks.value[key];
-        }
-    }
-
-    function purgeDownloadCallbacksForId(downloadId) {
-        if (downloadId == null) {
-            return;
-        }
-        for (const map of [
-            nomadnetPageDownloadCallbacks.value,
-            nomadnetFileDownloadCallbacks.value,
-            nomadImageDownloadCallbacks.value,
-        ]) {
-            for (const [key, entry] of Object.entries(map || {})) {
-                if (entry && entry.downloadId === downloadId) {
-                    entry.cancelPendingSend?.();
-                    delete map[key];
-                    if (map === nomadImageDownloadCallbacks.value) {
-                        dropNomadImageFileCallback(entry);
-                    }
-                }
-            }
-        }
-    }
-
-    function dropNomadImageFileCallback(context) {
-        if (!context) {
-            return;
-        }
-        const fileKey = getNomadnetFileDownloadCallbackKey(context.destinationHash, context.filePath);
-        const fileEntry = nomadnetFileDownloadCallbacks.value[fileKey];
-        if (fileEntry && (fileEntry.requestId == null || fileEntry.requestId === context.requestId)) {
-            delete nomadnetFileDownloadCallbacks.value[fileKey];
-        }
-    }
-
-    function downloadPhaseLabel(phase) {
-        if (phase === "finding_path") {
-            return t("nomadnet.load_phase_finding_path");
-        }
-        if (phase === "establishing_link") {
-            return t("nomadnet.load_phase_establishing_link");
-        }
-        if (phase === "requesting_page") {
-            return t("nomadnet.download_phase_requesting");
-        }
-        if (phase === "transferring") {
-            return t("nomadnet.download_phase_transferring");
-        }
-        return "";
-    }
-
-    function downloadEtaLabel(item) {
-        const eta = displayDownloadEta(item, nomadDownloads.now);
-        if (eta == null) {
-            return downloadPhaseLabel(item?.phase) || t("nomadnet.download_time_unknown");
-        }
-        return t("nomadnet.download_time_left", {
-            time: formatDownloadEta(eta),
-        });
-    }
-
-    function releasePageOwnedFileTransfers() {
-        for (const entry of Object.values(nomadnetFileDownloadCallbacks.value || {})) {
-            if (!entry || entry.cancelled) {
-                continue;
-            }
-            if (entry.sent || entry.downloadId != null) {
-                abandonNomadDownload(entry.requestId, entry.downloadId);
-            }
-        }
-        nomadnetFileDownloadCallbacks.value = {};
-        currentFileDownloadId.value = null;
-    }
-
     const nomadGestures = useNomadNavigationGestures({
         ...options,
         getExposedSetupState: () => exposedSetupState,
@@ -1129,17 +588,17 @@ export function useNomadNavigation(options = {}) {
         toggleNomadDisplayMode,
         toggleNodePageSource,
         showPageSource,
-        toggleFavouriteFromContext,
-        downloadPageToDisk,
-        onPageContextMenu,
-        onCrashTabContextMenu,
-        openStandaloneContextMenu,
-        closeStandaloneContextMenu,
-        runStandaloneContextAction,
-        onStandaloneContextViewSource,
-        onStandaloneContextReload,
-        onStandaloneContextFavorite,
-        onStandaloneContextDownloadPage,
+        toggleFavouriteFromContext: nomadMenus.toggleFavouriteFromContext,
+        downloadPageToDisk: nomadMenus.downloadPageToDisk,
+        onPageContextMenu: nomadMenus.onPageContextMenu,
+        onCrashTabContextMenu: nomadMenus.onCrashTabContextMenu,
+        openStandaloneContextMenu: nomadMenus.openStandaloneContextMenu,
+        closeStandaloneContextMenu: nomadMenus.closeStandaloneContextMenu,
+        runStandaloneContextAction: nomadMenus.runStandaloneContextAction,
+        onStandaloneContextViewSource: nomadMenus.onStandaloneContextViewSource,
+        onStandaloneContextReload: nomadMenus.onStandaloneContextReload,
+        onStandaloneContextFavorite: nomadMenus.onStandaloneContextFavorite,
+        onStandaloneContextDownloadPage: nomadMenus.onStandaloneContextDownloadPage,
         reloadNodePage,
         runPathFinderQuickRequest,
         runPathFinderForceFind,
@@ -1156,8 +615,8 @@ export function useNomadNavigation(options = {}) {
         onRenameFavourite,
         onRemoveFavourite,
         onCloseNodeViewer,
-        toggleArchiveDropdown,
-        positionArchiveDropdown,
+        toggleArchiveDropdown: nomadArchives.toggleArchiveDropdown,
+        positionArchiveDropdown: nomadArchives.positionArchiveDropdown,
         onNodeContainerTouchStart,
         onNodeContainerTouchMove,
         onNodeContainerTouchEnd,
@@ -1166,21 +625,21 @@ export function useNomadNavigation(options = {}) {
         resetNavGestureState,
         onCrashTabNavGesture,
         applyFrameNavGestureProgress,
-        fetchArchives,
-        loadArchivedPage,
-        manualArchive,
+        fetchArchives: nomadArchives.fetchArchives,
+        loadArchivedPage: nomadArchives.loadArchivedPage,
+        manualArchive: nomadArchives.manualArchive,
         getNodePath,
         identify,
         toggleIdentifyOnConnect,
-        downloadNomadNetFile,
-        downloadNomadNetPage,
-        cancelPageDownload,
-        retireNomadPageDownloadEntry,
-        purgeDownloadCallbacksForId,
-        dropNomadImageFileCallback,
-        downloadPhaseLabel,
-        downloadEtaLabel,
-        releasePageOwnedFileTransfers,
+        downloadNomadNetFile: nomadTransfers.downloadNomadNetFile,
+        downloadNomadNetPage: nomadTransfers.downloadNomadNetPage,
+        cancelPageDownload: nomadTransfers.cancelPageDownload,
+        retireNomadPageDownloadEntry: nomadTransfers.retireNomadPageDownloadEntry,
+        purgeDownloadCallbacksForId: nomadTransfers.purgeDownloadCallbacksForId,
+        dropNomadImageFileCallback: nomadTransfers.dropNomadImageFileCallback,
+        downloadPhaseLabel: nomadTransfers.downloadPhaseLabel,
+        downloadEtaLabel: nomadTransfers.downloadEtaLabel,
+        releasePageOwnedFileTransfers: nomadTransfers.releasePageOwnedFileTransfers,
         __syncBindings,
     };
 }

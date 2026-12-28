@@ -517,6 +517,12 @@ export function buildConversationViewerExpose(conversationBridge, extras) {
         get _freshInboundFlowTimers() {
             return conversationBridge._freshInboundFlowTimers;
         },
+        get _outboundQueue() {
+            return extras._outboundQueue ?? conversationBridge._outboundQueue;
+        },
+        get _outboundJobsByPendingHash() {
+            return extras._outboundJobsByPendingHash ?? conversationBridge._outboundJobsByPendingHash;
+        },
         $refs: conversationBridge.$refs,
     };
 }

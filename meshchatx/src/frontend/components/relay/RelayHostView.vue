@@ -2,14 +2,14 @@
 
 <template>
     <!-- host view -->
-    <div v-show="view === 'host'" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div v-show="session.view === 'host'" class="flex min-h-0 flex-1 flex-col overflow-hidden">
         <RelayHostModerationPage
-            v-if="hostModeration.hub"
-            :hub="hostModerationHub"
-            :initial-tab="hostModeration.tab"
-            :room-filter="hostModeration.room"
-            @back="closeHostModeration"
-            @refresh="fetchServers"
+            v-if="session.hostModeration.hub"
+            :hub="session.hostModerationHub"
+            :initial-tab="session.hostModeration.tab"
+            :room-filter="session.hostModeration.room"
+            @back="session.closeHostModeration"
+            @refresh="session.fetchServers"
         />
         <div v-else class="flex-1 overflow-y-auto custom-scrollbar p-3 sm:p-4">
             <div class="mx-auto w-full max-w-3xl space-y-4">
@@ -18,14 +18,14 @@
                         <h2 class="text-lg font-semibold">{{ $t("relay_chat.host_title") }}</h2>
                         <p class="text-sm text-sem-fg-muted">{{ $t("relay_chat.host_subtitle") }}</p>
                     </div>
-                    <button type="button" :class="btnPrimary" @click="openCreateHub">
+                    <button type="button" :class="session.btnPrimary" @click="session.openCreateHub">
                         <MaterialDesignIcon icon-name="plus" class="size-4" />
                         {{ $t("relay_chat.create_hub") }}
                     </button>
                 </div>
 
                 <div
-                    v-if="serverHubs.length === 0"
+                    v-if="session.serverHubs.length === 0"
                     class="flex flex-col items-center gap-2 rounded-xl border border-sem-border bg-sem-canvas p-8 text-center text-sm text-sem-fg-muted"
                 >
                     <MaterialDesignIcon icon-name="server-network-off" class="size-10 opacity-40" />
@@ -33,7 +33,7 @@
                 </div>
 
                 <div
-                    v-for="hub in serverHubs"
+                    v-for="hub in session.serverHubs"
                     :key="hub.id"
                     class="rounded-xl border border-sem-border bg-sem-canvas p-4 space-y-3"
                 >
@@ -50,45 +50,45 @@
                                 type="button"
                                 class="mt-1 flex items-center gap-1.5 text-xs font-mono text-sem-fg-muted hover:text-sem-accent"
                                 :title="$t('relay_chat.copy_hash')"
-                                @click="copyHash(hub.dest_hash)"
+                                @click="session.copyHash(hub.dest_hash)"
                             >
                                 <MaterialDesignIcon icon-name="content-copy" class="size-3.5" />
-                                <span class="truncate">{{ formatHash(hub.dest_hash) }}</span>
+                                <span class="truncate">{{ session.formatHash(hub.dest_hash) }}</span>
                             </button>
                         </div>
                         <div class="flex shrink-0 items-center gap-1.5">
                             <button
-                                v-if="!isHubAdded(hub.dest_hash)"
+                                v-if="!session.isHubAdded(hub.dest_hash)"
                                 type="button"
-                                :class="btnIcon"
+                                :class="session.btnIcon"
                                 :title="$t('relay_chat.host_join_as_client')"
                                 :disabled="!hub.running || !hub.dest_hash"
-                                @click="joinHostedAsClient(hub)"
+                                @click="session.joinHostedAsClient(hub)"
                             >
                                 <MaterialDesignIcon icon-name="login" class="size-4" />
                             </button>
                             <button
                                 v-else
                                 type="button"
-                                :class="btnIcon"
+                                :class="session.btnIcon"
                                 :title="$t('relay_chat.host_leave_as_client')"
-                                @click="leaveHostedAsClient(hub)"
+                                @click="session.leaveHostedAsClient(hub)"
                             >
                                 <MaterialDesignIcon icon-name="logout" class="size-4" />
                             </button>
                             <button
                                 type="button"
-                                :class="btnIcon"
+                                :class="session.btnIcon"
                                 :title="$t('relay_chat.share_hub')"
-                                @click="shareHubLink({ hub_hash: hub.dest_hash, name: hub.name })"
+                                @click="session.shareHubLink({ hub_hash: hub.dest_hash, name: hub.name })"
                             >
                                 <MaterialDesignIcon icon-name="share-variant" class="size-4" />
                             </button>
                             <button
                                 v-if="!hub.running"
                                 type="button"
-                                :class="[btnSecondary, 'px-2.5! py-1.5! text-xs!']"
-                                @click="startServerHub(hub)"
+                                :class="[session.btnSecondary, 'px-2.5! py-1.5! text-xs!']"
+                                @click="session.startServerHub(hub)"
                             >
                                 <MaterialDesignIcon icon-name="play" class="size-4" />
                                 {{ $t("relay_chat.host_start") }}
@@ -96,34 +96,34 @@
                             <button
                                 v-else
                                 type="button"
-                                :class="[btnSecondary, 'px-2.5! py-1.5! text-xs!']"
-                                @click="stopServerHub(hub)"
+                                :class="[session.btnSecondary, 'px-2.5! py-1.5! text-xs!']"
+                                @click="session.stopServerHub(hub)"
                             >
                                 <MaterialDesignIcon icon-name="stop" class="size-4" />
                                 {{ $t("relay_chat.host_stop") }}
                             </button>
                             <button
                                 type="button"
-                                :class="btnIcon"
+                                :class="session.btnIcon"
                                 :title="$t('relay_chat.host_hub_settings')"
-                                @click="openHostHubSettings(hub)"
+                                @click="session.openHostHubSettings(hub)"
                             >
                                 <MaterialDesignIcon icon-name="cog" class="size-4" />
                             </button>
                             <button
                                 type="button"
-                                :class="btnIcon"
+                                :class="session.btnIcon"
                                 :title="$t('relay_chat.host_announce')"
                                 :disabled="!hub.running"
-                                @click="announceServerHub(hub)"
+                                @click="session.announceServerHub(hub)"
                             >
                                 <MaterialDesignIcon icon-name="bullhorn-outline" class="size-4" />
                             </button>
                             <button
                                 type="button"
-                                :class="btnDanger"
+                                :class="session.btnDanger"
                                 :title="$t('relay_chat.host_delete')"
-                                @click="deleteServerHub(hub)"
+                                @click="session.deleteServerHub(hub)"
                             >
                                 <MaterialDesignIcon icon-name="trash-can-outline" class="size-4" />
                             </button>
@@ -143,7 +143,7 @@
                             <MaterialDesignIcon icon-name="clock-outline" class="size-3.5" />
                             {{
                                 $t("relay_chat.host_moderation_uptime", {
-                                    time: formatUptime(hostedHubUptimeSeconds(hub)),
+                                    time: session.formatUptime(session.hostedHubUptimeSeconds(hub)),
                                 })
                             }}
                         </span>
@@ -151,8 +151,8 @@
 
                     <button
                         type="button"
-                        :class="[btnSecondary, 'w-full py-2! text-xs!']"
-                        @click="openHostModeration(hub)"
+                        :class="[session.btnSecondary, 'w-full py-2! text-xs!']"
+                        @click="session.openHostModeration(hub)"
                     >
                         <MaterialDesignIcon icon-name="shield-account" class="size-4" />
                         {{ $t("relay_chat.host_moderate") }}
@@ -166,37 +166,12 @@
 <script setup>
 // SPDX-License-Identifier: 0BSD
 
+import { proxyRefs } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import RelayHostModerationPage from "./RelayHostModerationPage.vue";
 
-defineProps({
-    view: { type: String, required: true },
-    hostModeration: { type: Object, required: true },
-    hostModerationHub: {
-        default: null,
-        validator: (value) => value == null || (typeof value === "object" && !Array.isArray(value)),
-    },
-    btnPrimary: { type: [String, Object], default: null },
-    btnSecondary: { type: [String, Object], default: null },
-    btnIcon: { type: [String, Object], default: null },
-    btnDanger: { type: [String, Object], default: null },
-    serverHubs: { type: Array, required: true },
-    closeHostModeration: { type: Function, required: true },
-    fetchServers: { type: Function, required: true },
-    openCreateHub: { type: Function, required: true },
-    isHubAdded: { type: Function, required: true },
-    joinHostedAsClient: { type: Function, required: true },
-    leaveHostedAsClient: { type: Function, required: true },
-    shareHubLink: { type: Function, required: true },
-    startServerHub: { type: Function, required: true },
-    stopServerHub: { type: Function, required: true },
-    openHostHubSettings: { type: Function, required: true },
-    announceServerHub: { type: Function, required: true },
-    deleteServerHub: { type: Function, required: true },
-    copyHash: { type: Function, required: true },
-    formatHash: { type: Function, required: true },
-    hostedHubUptimeSeconds: { type: Function, required: true },
-    formatUptime: { type: Function, required: true },
-    openHostModeration: { type: Function, required: true },
+const props = defineProps({
+    session: { type: Object, required: true },
 });
+const session = proxyRefs(props.session);
 </script>

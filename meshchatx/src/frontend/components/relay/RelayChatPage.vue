@@ -3,7 +3,7 @@
 <template>
     <div class="flex flex-col flex-1 min-w-0 h-full bg-sem-canvas text-sem-fg">
         <div
-            v-if="!rrcEnabled"
+            v-if="!relayPage.rrcEnabled"
             class="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-sem-fg-muted"
         >
             <MaterialDesignIcon icon-name="forum-off-outline" class="size-12 opacity-40" />
@@ -13,34 +13,34 @@
         <template v-else>
             <!-- view tabs -->
             <div
-                v-if="!isPopoutMode"
+                v-if="!relayPage.isPopoutMode"
                 class="flex items-stretch h-9 shrink-0 border-b border-sem-border bg-sem-surface-muted overflow-x-auto"
                 role="tablist"
             >
                 <button
-                    v-for="(tab, tabIndex) in orderedTabs"
+                    v-for="(tab, tabIndex) in relayPage.orderedTabs"
                     :key="tab.id"
                     type="button"
                     role="tab"
-                    :aria-selected="view === tab.id"
+                    :aria-selected="relayPage.view === tab.id"
                     :aria-label="ICON_ONLY_TAB_IDS.has(tab.id) ? $t(tab.label) : undefined"
                     :title="ICON_ONLY_TAB_IDS.has(tab.id) ? $t(tab.label) : undefined"
                     draggable="true"
                     class="inline-flex items-center gap-1.5 px-2 sm:px-4 border-r border-sem-border text-sm transition-colors shrink-0"
                     :class="[
-                        view === tab.id
+                        relayPage.view === tab.id
                             ? 'bg-sem-canvas text-sem-fg font-medium'
                             : 'text-sem-fg-muted hover:bg-sem-surface/80 dark:hover:bg-sem-surface/30',
-                        dragTabIndex === tabIndex ? 'opacity-50' : '',
-                        dragOverTabIndex === tabIndex && dragTabIndex !== tabIndex
+                        relayPage.dragTabIndex === tabIndex ? 'opacity-50' : '',
+                        relayPage.dragOverTabIndex === tabIndex && relayPage.dragTabIndex !== tabIndex
                             ? 'border-l-2 border-sem-accent'
                             : '',
                     ]"
-                    @click="selectView(tab.id)"
-                    @dragstart="onTabDragStart(tabIndex, $event)"
-                    @dragover.prevent="onTabDragOver(tabIndex)"
-                    @drop.prevent="onTabDrop(tabIndex)"
-                    @dragend="onTabDragEnd"
+                    @click="relayPage.selectView(tab.id)"
+                    @dragstart="relayPage.onTabDragStart(tabIndex, $event)"
+                    @dragover.prevent="relayPage.onTabDragOver(tabIndex)"
+                    @drop.prevent="relayPage.onTabDrop(tabIndex)"
+                    @dragend="relayPage.onTabDragEnd"
                 >
                     <MaterialDesignIcon :icon-name="tab.icon" class="size-4 shrink-0 opacity-70" />
                     <span :class="{ 'hidden md:inline': ICON_ONLY_TAB_IDS.has(tab.id) }">{{ $t(tab.label) }}</span>
@@ -48,298 +48,78 @@
             </div>
 
             <!-- connect view -->
-            <div v-show="view === 'chat'" class="flex flex-1 min-w-0 overflow-hidden">
+            <div v-show="relayPage.view === 'chat'" class="flex flex-1 min-w-0 overflow-hidden">
                 <RelayHubSidebar
-                    v-if="!isPopoutMode"
-                    v-model:relay-sidebar-collapsed="relaySidebarCollapsed"
-                    v-model:drag-hub-index="dragHubIndex"
-                    :is-popout-mode="isPopoutMode"
-                    :selected-room="selectedRoom"
-                    :effective-sidebar-collapsed="effectiveSidebarCollapsed"
-                    :relay-sidebar-width-px="relaySidebarWidthPx"
-                    :sm-up="smUp"
-                    :relay-sidebar-dragging="relaySidebarDragging"
-                    :show-unread-badges="showUnreadBadges"
-                    :hubs="hubs"
-                    :selected-hub-hash="selectedHubHash"
-                    :drag-room-hub-hash="dragRoomHubHash"
-                    :drag-room-index="dragRoomIndex"
-                    :btn-icon-sm="btnIconSm"
-                    :btn-danger-sm="btnDangerSm"
-                    :on-sidebar-resize-start="onSidebarResizeStart"
-                    :open-add-hub="openAddHub"
-                    :hub-display-name="hubDisplayName"
-                    :on-collapsed-hub-click="onCollapsedHubClick"
-                    :hub-icon-name="hubIconName"
-                    :status-icon-color="statusIconColor"
-                    :hub-total-unread="hubTotalUnread"
-                    :format-unread-badge="formatUnreadBadge"
-                    :open-sidebar-context-menu="openSidebarContextMenu"
-                    :on-hub-drag-start="onHubDragStart"
-                    :on-hub-drag-over="onHubDragOver"
-                    :on-hub-drop="onHubDrop"
-                    :toggle-hub="toggleHub"
-                    :is-expanded="isExpanded"
-                    :has-capability="hasCapability"
-                    :status-text-color="statusTextColor"
-                    :status-label="statusLabel"
-                    :copy-hash="copyHash"
-                    :format-hash="formatHash"
-                    :connect-hub="connectHub"
-                    :disconnect-hub="disconnectHub"
-                    :open-settings="openSettings"
-                    :remove-hub="removeHub"
-                    :ordered-rooms-for="orderedRoomsFor"
-                    :on-room-drag-start="onRoomDragStart"
-                    :on-room-drag-over="onRoomDragOver"
-                    :on-room-drop="onRoomDrop"
-                    :on-room-drag-end="onRoomDragEnd"
-                    :select-room="selectRoom"
-                    :room-unread-count="roomUnreadCount"
-                    :available-rooms-for="availableRoomsFor"
-                    :toggle-available-rooms="toggleAvailableRooms"
-                    :is-available-rooms-expanded="isAvailableRoomsExpanded"
-                    :is-refreshing-available-rooms="isRefreshingAvailableRooms"
-                    :refresh-available-rooms="refreshAvailableRooms"
-                    :join-available-room="joinAvailableRoom"
-                    :join-room="joinRoom"
-                    :join-room-form="joinRoomForm"
+                    v-if="!relayPage.isPopoutMode"
+                    v-model:relay-sidebar-collapsed="relayPage.relaySidebarCollapsed"
+                    v-model:drag-hub-index="relayPage.dragHubIndex"
+                    :session="relayPageApi"
                 />
                 <RelayConversationPane
                     ref="relayConversationPaneRef"
-                    v-model:composer="composer"
-                    v-model:members-search="membersSearch"
-                    v-model:message-search="messageSearch"
-                    v-model:translate-target-modal-value="translateTargetModalValue"
-                    v-model:show-members="showMembers"
-                    v-model:show-search="showSearch"
-                    v-model:reply-target="replyTarget"
-                    :selected-room="selectedRoom"
-                    :selected-hub="selectedHub"
-                    :hub-display-name="hubDisplayName"
-                    :on-back-from-room="onBackFromRoom"
-                    :online-members="onlineMembers"
-                    :offline-members="offlineMembers"
-                    :btn-icon="btnIcon"
-                    :btn-danger="btnDanger"
-                    :btn-primary="btnPrimary"
-                    :sm-up="smUp"
-                    :popout-channel="popoutChannel"
-                    :clear-messages="clearMessages"
-                    :leave-room="leaveRoom"
-                    :open-chat-prefs="openChatPrefs"
-                    :on-messages-scroll="onMessagesScroll"
-                    :is-loading-previous="isLoadingPrevious"
-                    :has-more-previous="hasMorePrevious"
-                    :load-previous-messages="loadPreviousMessages"
-                    :message-timeline="messageTimeline"
-                    :use-virtual-message-list="useVirtualMessageList"
-                    :composer-content-pad="composerContentPad"
-                    :timeline-entry-key="timelineEntryKey"
-                    :relay-chat-page-self="relayChatPageSelf"
-                    :get-messages-scroll-element="getMessagesScrollElement"
-                    :relay-at-bottom="relayAtBottom"
-                    :scroll-fab-bottom="scrollFabBottom"
-                    :scroll-to-bottom="scrollToBottom"
-                    :new-messages-below="newMessagesBelow"
-                    :composer-chrome-style="composerChromeStyle"
-                    :translate-target-bar-open="translateTargetBarOpen"
-                    :translate-target-modal-context="translateTargetModalContext"
-                    :translate-target-select-options="translateTargetSelectOptions"
-                    :is-translate-target-modal-working="isTranslateTargetModalWorking"
-                    :confirm-relay-translate="confirmRelayTranslate"
-                    :close-relay-translate-bar="closeRelayTranslateBar"
-                    :send-message="sendMessage"
-                    :on-composer-keydown="onComposerKeydown"
-                    :is-translating-composer="isTranslatingComposer"
-                    :translation-packs="translationPacks"
-                    :toggle-relay-compose-translate="toggleRelayComposeTranslate"
-                    :sending="sending"
-                    :filtered-online-members="filteredOnlineMembers"
-                    :filtered-offline-members="filteredOfflineMembers"
-                    :member-dm-loading-hash="memberDmLoadingHash"
-                    :insert-mention="insertMention"
-                    :on-member-context-menu="onMemberContextMenu"
-                    :open-member-dm="openMemberDm"
-                    :member-avatar-style="memberAvatarStyle"
-                    :member-initial="memberInitial"
-                    :color-for-hash="colorForHash"
-                    :search-results="searchResults"
-                    :message-key="messageKey"
-                    :display-name="displayName"
-                    :name-style="nameStyle"
-                    :format-time="formatTime"
-                    :scroll-to-message="scrollToMessage"
+                    v-model:composer="relayPage.composer"
+                    v-model:members-search="relayPage.membersSearch"
+                    v-model:message-search="relayPage.messageSearch"
+                    v-model:translate-target-modal-value="relayPage.translateTargetModalValue"
+                    v-model:show-members="relayPage.showMembers"
+                    v-model:show-search="relayPage.showSearch"
+                    v-model:reply-target="relayPage.replyTarget"
+                    :session="relayPageApi"
                 />
             </div>
 
             <!-- discovery view -->
             <RelayDiscoveryView
-                v-show="view === 'discovery'"
-                v-model:discovery-search="discoverySearch"
+                v-show="relayPage.view === 'discovery'"
+                v-model:discovery-search="relayPage.discoverySearch"
                 class="flex-1 overflow-y-auto custom-scrollbar p-3 sm:p-4"
-                :btn-secondary="btnSecondary"
-                :btn-primary="btnPrimary"
-                :discovery-loading="discoveryLoading"
-                :discovered="discovered"
-                :refresh-discovered="refreshDiscovered"
-                :on-discovery-search="onDiscoverySearch"
-                :node-name="nodeName"
-                :copy-hash="copyHash"
-                :format-hash="formatHash"
-                :time-ago="timeAgo"
-                :is-hub-added="isHubAdded"
-                :open-discovered="openDiscovered"
-                :add-from-discovery="addFromDiscovery"
+                :session="relayPageApi"
             />
 
-            <RelayHostView
-                v-show="view === 'host'"
-                :view="view"
-                :host-moderation="hostModeration"
-                :host-moderation-hub="hostModerationHub"
-                :btn-primary="btnPrimary"
-                :btn-secondary="btnSecondary"
-                :btn-icon="btnIcon"
-                :btn-danger="btnDanger"
-                :server-hubs="serverHubs"
-                :close-host-moderation="closeHostModeration"
-                :fetch-servers="fetchServers"
-                :open-create-hub="openCreateHub"
-                :is-hub-added="isHubAdded"
-                :join-hosted-as-client="joinHostedAsClient"
-                :leave-hosted-as-client="leaveHostedAsClient"
-                :share-hub-link="shareHubLink"
-                :start-server-hub="startServerHub"
-                :stop-server-hub="stopServerHub"
-                :open-host-hub-settings="openHostHubSettings"
-                :announce-server-hub="announceServerHub"
-                :delete-server-hub="deleteServerHub"
-                :copy-hash="copyHash"
-                :format-hash="formatHash"
-                :hosted-hub-uptime-seconds="hostedHubUptimeSeconds"
-                :format-uptime="formatUptime"
-                :open-host-moderation="openHostModeration"
-            />
+            <RelayHostView v-show="relayPage.view === 'host'" :session="relayPageApi" />
             <!-- bots view -->
-            <div v-show="view === 'bots'" class="flex min-h-0 flex-1 flex-col overflow-hidden">
-                <RelayBotsPage v-if="view === 'bots'" :known-hubs="botsKnownHubs" />
+            <div v-show="relayPage.view === 'bots'" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <RelayBotsPage v-if="relayPage.view === 'bots'" :known-hubs="relayPage.botsKnownHubs" />
             </div>
 
             <!-- search view -->
-            <div v-show="view === 'search'" class="flex min-h-0 flex-1 flex-col overflow-hidden">
-                <RelaySearchPage v-if="view === 'search'" @open-room="openSearchResult" />
+            <div v-show="relayPage.view === 'search'" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <RelaySearchPage v-if="relayPage.view === 'search'" @open-room="relayPage.openSearchResult" />
             </div>
 
             <RelayHubDialogs
-                v-model:show-create-hub="showCreateHub"
-                v-model:show-host-hub-settings="showHostHubSettings"
-                v-model:show-add-hub="showAddHub"
-                v-model:show-settings="showSettings"
-                v-model:show-chat-prefs="showChatPrefs"
-                v-model:add-hub-advanced-open="addHubAdvancedOpen"
-                v-model:create-hub-form="createHubForm"
-                v-model:host-hub-settings-form="hostHubSettingsForm"
-                v-model:add-hub-form="addHubForm"
-                v-model:settings-form="settingsForm"
-                v-model:highlight-word-draft="highlightWordDraft"
-                :RELAY_HOST_MODAL_OVERLAY="RELAY_HOST_MODAL_OVERLAY"
-                :RELAY_HOST_MODAL_PANEL_COMPACT="RELAY_HOST_MODAL_PANEL_COMPACT"
-                :btn-secondary="btnSecondary"
-                :btn-primary="btnPrimary"
-                :create-announce-interval-minutes-shown="createAnnounceIntervalMinutesShown"
-                :announce-slider-pos-max="announceSliderPosMax"
-                :create-announce-interval-slider-pos="createAnnounceIntervalSliderPos"
-                :create-announce-interval-label="createAnnounceIntervalLabel"
-                :create-server-hub="createServerHub"
-                :on-create-announce-interval-focus="onCreateAnnounceIntervalFocus"
-                :on-create-announce-interval-input="onCreateAnnounceIntervalInput"
-                :on-create-announce-interval-blur="onCreateAnnounceIntervalBlur"
-                :on-create-announce-interval-slider="onCreateAnnounceIntervalSlider"
-                :host-announce-interval-minutes-shown="hostAnnounceIntervalMinutesShown"
-                :host-announce-interval-slider-pos="hostAnnounceIntervalSliderPos"
-                :host-announce-interval-label="hostAnnounceIntervalLabel"
-                :save-host-hub-settings="saveHostHubSettings"
-                :on-host-announce-interval-focus="onHostAnnounceIntervalFocus"
-                :on-host-announce-interval-input="onHostAnnounceIntervalInput"
-                :on-host-announce-interval-blur="onHostAnnounceIntervalBlur"
-                :on-host-announce-interval-slider="onHostAnnounceIntervalSlider"
-                :add-hub="addHub"
-                :settings-hub-icon-preview="settingsHubIconPreview"
-                :settings-hub-status-icon-class="settingsHubStatusIconClass"
-                :save-settings="saveSettings"
-                :open-icon-picker="openIconPicker"
-                :apply-options-to-all-hubs="applyOptionsToAllHubs"
-                :applying-options-to-all-hubs="applyingOptionsToAllHubs"
-                :hide-join-part="hideJoinPart"
-                :show-duplicate-count="showDuplicateCount"
-                :highlight-words="highlightWords"
-                :ignored-peers="ignoredPeers"
-                :set-hide-join-part="setHideJoinPart"
-                :set-show-duplicate-count="setShowDuplicateCount"
-                :add-highlight-word="addHighlightWord"
-                :remove-highlight-word="removeHighlightWord"
-                :remove-ignored-peer="removeIgnoredPeer"
+                v-model:show-create-hub="relayPage.showCreateHub"
+                v-model:show-host-hub-settings="relayPage.showHostHubSettings"
+                v-model:show-add-hub="relayPage.showAddHub"
+                v-model:show-settings="relayPage.showSettings"
+                v-model:show-chat-prefs="relayPage.showChatPrefs"
+                v-model:add-hub-advanced-open="relayPage.addHubAdvancedOpen"
+                v-model:create-hub-form="relayPage.createHubForm"
+                v-model:host-hub-settings-form="relayPage.hostHubSettingsForm"
+                v-model:add-hub-form="relayPage.addHubForm"
+                v-model:settings-form="relayPage.settingsForm"
+                v-model:highlight-word-draft="relayPage.highlightWordDraft"
+                :session="relayDialogSession"
             />
             <MdiIconPickerModal
-                :open="showIconPicker"
-                :selected-icon="settingsForm.hub_icon"
-                :preview-icon-class="settingsHubStatusIconClass"
-                @close="showIconPicker = false"
-                @select="onHubIconPicked"
+                :open="relayPage.showIconPicker"
+                :selected-icon="relayPage.settingsForm.hub_icon"
+                :preview-icon-class="relayPage.settingsHubStatusIconClass"
+                @close="relayPage.showIconPicker = false"
+                @select="relayPage.onHubIconPicked"
             />
 
             <RelayPageOverlays
-                v-model:translate-target-modal-value="translateTargetModalValue"
-                v-model:relay-translate-auto="relayTranslateAuto"
-                :sidebar-menu="sidebarMenu"
-                :close-sidebar-menu="closeSidebarMenu"
-                :open-add-hub-from-menu="openAddHubFromMenu"
-                :focus-join-room-from-menu="focusJoinRoomFromMenu"
-                :connect-hub-from-menu="connectHubFromMenu"
-                :disconnect-hub-from-menu="disconnectHubFromMenu"
-                :copy-hub-address-from-menu="copyHubAddressFromMenu"
-                :share-hub-from-menu="shareHubFromMenu"
-                :open-settings-from-menu="openSettingsFromMenu"
-                :leave-room-from-menu="leaveRoomFromMenu"
-                :remove-hub-from-menu="removeHubFromMenu"
-                :message-menu="messageMenu"
-                :close-message-menu="closeMessageMenu"
-                :can-quote-message="canQuoteMessage"
-                :reply-with-quote-from-menu="replyWithQuoteFromMenu"
-                :can-mention-message-author="canMentionMessageAuthor"
-                :mention-user-from-menu="mentionUserFromMenu"
-                :can-dm-message-author="canDmMessageAuthor"
-                :dm-user-from-menu="dmUserFromMenu"
-                :copy-message-from-menu="copyMessageFromMenu"
-                :copy-author-hash-from-menu="copyAuthorHashFromMenu"
-                :can-ignore-message-author="canIgnoreMessageAuthor"
-                :toggle-ignore-from-menu="toggleIgnoreFromMenu"
-                :is-ignored-author="isIgnoredAuthor"
-                :can-translate-relay-message="canTranslateRelayMessage"
-                :open-relay-translate-from-menu="openRelayTranslateFromMenu"
-                :can-moderate-selected-hub="canModerateSelectedHub"
-                :kick-user-from-menu="kickUserFromMenu"
-                :ban-user-from-menu="banUserFromMenu"
-                :translate-target-bar-open="translateTargetBarOpen"
-                :translate-target-modal-context="translateTargetModalContext"
-                :on-relay-translate-bar-click-outside="onRelayTranslateBarClickOutside"
-                :translate-target-select-options="translateTargetSelectOptions"
-                :is-translate-target-modal-working="isTranslateTargetModalWorking"
-                :confirm-relay-translate="confirmRelayTranslate"
-                :close-relay-translate-bar="closeRelayTranslateBar"
+                v-model:translate-target-modal-value="relayPage.translateTargetModalValue"
+                v-model:relay-translate-auto="relayPage.relayTranslateAuto"
+                :session="relayPageApi"
             />
         </template>
     </div>
 </template>
 
 <script setup>
-defineOptions({ name: "RelayChatPage" });
-const props = defineProps({
-    hubHash: { type: String, default: null },
-    room: { type: String, default: null },
-});
-
+import { proxyRefs } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import MdiIconPickerModal from "../MdiIconPickerModal.vue";
 import RelayBotsPage from "./RelayBotsPage.vue";
@@ -353,561 +133,34 @@ import RelayPageOverlays from "./RelayPageOverlays.vue";
 
 import { buildRelayChatPageExpose } from "./relayChatPageExpose.js";
 import { relayChatInternal } from "./relayChatExposedBridge.js";
-import { RELAY_HOST_MODAL_OVERLAY, RELAY_HOST_MODAL_PANEL_COMPACT } from "./relayChatPageConstants.js";
+import {
+    ICON_ONLY_TAB_IDS,
+    RELAY_HOST_MODAL_OVERLAY,
+    RELAY_HOST_MODAL_PANEL_COMPACT,
+} from "./relayChatPageConstants.js";
 
 import { useRelayChatPage } from "./useRelayChatPage.js";
 
-const {
-    translationServiceModulePromise,
-    loadTranslationService,
-    BTN_PRIMARY,
-    BTN_SECONDARY,
-    BTN_ICON,
-    BTN_ICON_SM,
-    BTN_DANGER,
-    BTN_DANGER_SM,
-    NAME_COLORS,
-    ICON_ONLY_TAB_IDS,
-    DEFAULT_ANNOUNCE_INTERVAL_SECONDS,
-    ANNOUNCE_INTERVAL_MIN_MINUTES,
-    ANNOUNCE_INTERVAL_MAX_MINUTES,
-    RELAY_NEAR_BOTTOM_PX,
-    resolveAnnounceIntervalSeconds,
-    clampAnnounceIntervalMinutes,
-    secondsToAnnounceMinutes,
-    HOST_RATE_LIMIT_MIN,
-    HOST_RATE_LIMIT_MAX,
-    HOST_RATE_LIMIT_DEFAULT,
-    clampHostRateLimit,
-    t,
-    instance,
-    resolveRoute,
-    resolveRouter,
-    exposedSetupState,
-    _suppressRelayLayoutPersist,
-    relayConversationPaneRef,
-    relayConversationChildRef,
-    composerInput,
-    composerOverlay,
-    messageListVirtual,
-    messageList,
-    btnPrimary,
-    btnSecondary,
-    btnIcon,
-    btnIconSm,
-    btnDanger,
-    btnDangerSm,
-    tabs,
-    view,
-    tabOrder,
-    dragTabIndex,
-    dragOverTabIndex,
-    discovered,
-    discoverySearch,
-    discoverySearchTimer,
-    discoveryLoading,
-    serverHubs,
-    roomForms,
-    announceSliderPosMax,
-    showCreateHub,
-    createHubForm,
-    createAnnounceIntervalDraft,
-    showHostHubSettings,
-    hostHubSettingsId,
-    hostHubSettingsForm,
-    hostAnnounceIntervalDraft,
-    hubs,
-    selectedHubHash,
-    selectedRoom,
-    expandedHubs,
-    availableRoomsExpanded,
-    availableRoomsRefreshing,
-    hostUptimeTick,
-    hostUptimeAnchorMs,
-    hostUptimeTimer,
-    relaySidebarCollapsed,
-    relaySidebarWidthPx,
-    relaySidebarDragging,
-    smUp,
-    smMq,
-    showMembers,
-    showSearch,
-    messageSearch,
-    membersSearch,
-    memberDmLoadingHash,
-    dragHubIndex,
-    dragRoomHubHash,
-    dragRoomIndex,
-    sidebarMenu,
-    messageMenu,
-    translationPacks,
-    messageTranslations,
-    translateTargetBarOpen,
-    translateTargetModalValue,
-    translateTargetModalContext,
-    isTranslateTargetModalWorking,
-    isTranslatingComposer,
-    relayTranslateAuto,
-    bubbleTranslateBarIgnoreOutsideUntil,
-    members,
-    composer,
-    replyTarget,
-    sending,
-    composerOverlayHeight,
-    relayAtBottom,
-    newMessagesBelow,
-    nickCycle,
-    deliveryFailToasted,
-    unreadDividerSeq,
-    ignoredPeers,
-    highlightWords,
-    hideJoinPart,
-    showDuplicateCount,
-    relayPrefsLoadedKey,
-    unwatchRelayIdentity,
-    applyingOptionsToAllHubs,
-    localMentionRooms,
-    showChatPrefs,
-    highlightWordDraft,
-    joinRoomForms,
-    removedHubHashes,
-    removedRoomKeys,
-    hubsLoaded,
-    badKeyPromptInFlight,
-    showAddHub,
-    addHubAdvancedOpen,
-    addHubForm,
-    showSettings,
-    showIconPicker,
-    settingsHubHash,
-    settingsForm,
-    hostModeration,
-    _invalidateMessageTimelineCache,
-    _rebuildMessageTimelineCache,
-    _prependMessageTimelineCache,
-    _onMessagesScrollState,
-    selectRoom,
-    isIgnoredMsg,
-    applyLocalHighlightFlags,
-    onRelayOlderMessages,
-    getMessagesScrollElement,
-    relayChatPageSelf,
-    composerByteCount,
-    composerByteWarning,
-    settingsHubStatusIconClass,
-    searchResults,
-    canQuoteMessage,
-    relayComposableOptions,
-    __relayBindings,
-    messages,
-    messageTimelineCache,
-    messageTimelineCacheSignature,
-    hasMorePrevious,
-    isLoadingPrevious,
-    loadPreviousInFlight,
-    roomSelectSequence,
-    expandedPresenceGroups,
-    tailTrimmed,
-    reloadingLatest,
-    messageTimeline,
-    oldestLoadedSeq,
-    loadPreviousMessages,
-    pushLiveMessage,
-    onMessagesScroll,
-    timelineEntryKey,
-    isPresenceGroupExpanded,
-    togglePresenceGroup,
-    formatPresenceGroupSummary,
-    lastDraftIdentityKey,
-    loadDraft,
-    saveDraft,
-    identityScope,
-    orderedTabs,
-    rrcEnabled,
-    composerByteLimit,
-    composerChromeStyle,
-    composerContentPad,
-    scrollFabBottom,
-    showUnreadBadges,
-    isPopoutMode,
-    canModerateSelectedHub,
-    botsKnownHubs,
-    effectiveSidebarCollapsed,
-    selectedHub,
-    settingsHub,
-    hostModerationHub,
-    settingsHubIconPreview,
-    createAnnounceIntervalMinutes,
-    createAnnounceIntervalSliderPos,
-    createAnnounceIntervalMinutesShown,
-    createAnnounceIntervalLabel,
-    hostAnnounceIntervalMinutes,
-    hostAnnounceIntervalSliderPos,
-    hostAnnounceIntervalMinutesShown,
-    hostAnnounceIntervalLabel,
-    translateTargetSelectOptions,
-    useVirtualMessageList,
-    filteredOnlineMembers,
-    filteredOfflineMembers,
-    onlineMembers,
-    offlineMembers,
-    _draftIdentityKey,
-    _relayDraftKey,
-    _scopedIdentityKey,
-    saveCurrentRoomDraft,
-    loadRelayPrefs,
-    persistRelayPrefs,
-    setHideJoinPart,
-    setShowDuplicateCount,
-    isOwnRelayMessage,
-    isIgnoredAuthor,
-    canIgnoreMessageAuthor,
-    purgeIgnoredMessages,
-    openChatPrefs,
-    addHighlightWord,
-    removeHighlightWord,
-    matchesHighlightWords,
-    clearLocalHighlightFlags,
-    refreshHighlightFlags,
-    shouldBumpRoomMention,
-    flagLocalRoomMention,
-    applyLocalMentionRooms,
-    clearLocalRoomMentionFlag,
-    onIdentitySwitched,
-    selectView,
-    onTabDragStart,
-    onTabDragOver,
-    onTabDrop,
-    onTabDragEnd,
-    persistRelayLayout,
-    restoreRelayLayout,
-    selectDefaultRoom,
-    orderedRoomsFor,
-    availableRoomsFor,
-    onCollapsedHubClick,
-    _setSelectedHub,
-    isExpanded,
-    toggleHub,
-    isAvailableRoomsExpanded,
-    toggleAvailableRooms,
-    isRefreshingAvailableRooms,
-    hostedHubUptimeSeconds,
-    formatUptime,
-    onCreateAnnounceIntervalSlider,
-    onCreateAnnounceIntervalFocus,
-    onCreateAnnounceIntervalInput,
-    onCreateAnnounceIntervalBlur,
-    onHostAnnounceIntervalSlider,
-    onHostAnnounceIntervalFocus,
-    onHostAnnounceIntervalInput,
-    onHostAnnounceIntervalBlur,
-    openHostHubSettings,
-    hasCapability,
-    onSidebarResizeStart,
-    statusLabel,
-    statusTextColor,
-    statusIconColor,
-    hubIconName,
-    hubDisplayName,
-    formatUnreadBadge,
-    hubTotalUnread,
-    roomUnreadCount,
-    updateUnreadBadge,
-    onSmMqChange,
-    onHubDragStart,
-    onHubDragOver,
-    onRoomDragStart,
-    onRoomDragOver,
-    onRoomDragEnd,
-    openSidebarContextMenu,
-    closeSidebarMenu,
-    closeMessageMenu,
-    openAddHubFromMenu,
-    focusJoinRoomFromMenu,
-    connectHubFromMenu,
-    disconnectHubFromMenu,
-    openSettingsFromMenu,
-    copyHubAddressFromMenu,
-    shareHubFromMenu,
-    removeHubFromMenu,
-    toggleIgnoreFromMenu,
-    removeIgnoredPeerForMessage,
-    removeIgnoredPeer,
-    onWebsocketReconnected,
-    softResyncOpenRoom,
-    refreshAvailableRooms,
-    saveHostHubSettings,
-    onHubDrop,
-    onRoomDrop,
-    leaveRoomFromMenu,
-    canMentionMessageAuthor,
-    replyWithQuoteFromMenu,
-    mentionUserFromMenu,
-    copyMessageFromMenu,
-    canDmMessageAuthor,
-    copyAuthorHashFromMenu,
-    _relayTranslationCacheScope,
-    _relayTranslatePrefsKey,
-    _readRelayTranslatePrefs,
-    _persistRelayTranslatePrefs,
-    _persistTranslateTargetLang,
-    canTranslateRelayMessage,
-    defaultRelayTranslatePair,
-    closeRelayTranslateBar,
-    onRelayTranslateBarClickOutside,
-    openRelayTranslateFromMenu,
-    autoTranslateLoadedRelay,
-    _maybeAutoTranslateRelay,
-    relayMessageTranslation,
-    kickUserFromMenu,
-    banUserFromMenu,
-    insertMention,
-    popoutChannel,
-    applyPopoutRoute,
-    applyRouteQuery,
-    messageKey,
-    scrollToMessage,
-    displayName,
-    colorForHash,
-    nameStyle,
-    memberInitial,
-    memberAvatarStyle,
-    onMemberContextMenu,
-    formatTime,
-    formatHash,
-    timeAgo,
-    encodeRoom,
-    scheduleHubRefresh,
-    scheduleRoomReadMark,
-    openSearchResult,
-    onBackFromRoom,
-    restoreViewAfterRoomClose,
-    dmUserFromMenu,
-    loadTranslationPacks,
-    hydrateRelayTranslationsFromCache,
-    toggleRelayComposeTranslate,
-    confirmRelayTranslate,
-    applyRelayComposeTranslation,
-    applyRelayMessageTranslation,
-    sendModerationCommand,
-    copyMemberHash,
-    openMemberDm,
-    openRelayRoomLink,
-    openGeoOnMap,
-    fetchHubs,
-    clearLocalRoomUnread,
-    roomTrackKey,
-    isHubGone,
-    isRoomGone,
-    bindComposerOverlayObserver,
-    scrollToBottom,
-    composerByteLength,
-    adjustComposerHeight,
-    onComposerKeydown,
-    buildQuotePrefix,
-    truncateToBytes,
-    joinRoomForm,
-    isBadKeyErrorText,
-    openAddHub,
-    openSettings,
-    openIconPicker,
-    onHubIconPicked,
-    isHubAdded,
-    nodeName,
-    onDiscoverySearch,
-    upsertDiscovered,
-    openDiscovered,
-    openCreateHub,
-    openHostModeration,
-    closeHostModeration,
-    copyHash,
-    onRrcChange,
-    onRrcMessage,
-    onRrcServerChange,
-    onAnnounceEvent,
-    markRoomRead,
-    refreshMembers,
-    sendMessage,
-    joinRoom,
-    joinAvailableRoom,
-    promptForRoomKey,
-    handleBadKeyError,
-    joinRoomByName,
-    leaveRoom,
-    clearMessages,
-    connectHub,
-    disconnectHub,
-    addHub,
-    removeHub,
-    saveSettings,
-    applyOptionsToAllHubs,
-    fetchDiscovered,
-    refreshDiscovered,
-    addFromDiscovery,
-    fetchServers,
-    createServerHub,
-    deleteServerHub,
-    startServerHub,
-    stopServerHub,
-    announceServerHub,
-    shareHubLink,
-    joinHostedAsClient,
-    leaveHostedAsClient,
-} = useRelayChatPage(props);
+defineOptions({ name: "RelayChatPage" });
+const props = defineProps({
+    hubHash: { type: String, default: null },
+    room: { type: String, default: null },
+});
+
+const relayPageApi = useRelayChatPage(props);
+const relayPage = proxyRefs(relayPageApi);
+const { relayConversationPaneRef } = relayPageApi;
+const relayDialogSession = {
+    ...relayPageApi,
+    RELAY_HOST_MODAL_OVERLAY,
+    RELAY_HOST_MODAL_PANEL_COMPACT,
+};
 
 defineExpose({
-    ...buildRelayChatPageExpose(__relayBindings, {
+    ...buildRelayChatPageExpose(relayPageApi.__relayBindings, {
         RELAY_HOST_MODAL_OVERLAY,
         RELAY_HOST_MODAL_PANEL_COMPACT,
-        btnPrimary,
-        btnSecondary,
-        ICON_ONLY_TAB_IDS,
-        btnIcon,
-        btnIconSm,
-        btnDanger,
-        btnDangerSm,
-        tabs,
-        view,
-        tabOrder,
-        dragTabIndex,
-        dragOverTabIndex,
-        discovered,
-        discoverySearch,
-        discoverySearchTimer,
-        discoveryLoading,
-        serverHubs,
-        roomForms,
-        announceSliderPosMax,
-        showCreateHub,
-        createHubForm,
-        createAnnounceIntervalDraft,
-        showHostHubSettings,
-        hostHubSettingsId,
-        hostHubSettingsForm,
-        hostAnnounceIntervalDraft,
-        hubs,
-        selectedHubHash,
-        selectedRoom,
-        expandedHubs,
-        availableRoomsExpanded,
-        availableRoomsRefreshing,
-        hostUptimeTick,
-        hostUptimeAnchorMs,
-        hostUptimeTimer,
-        relaySidebarCollapsed,
-        relaySidebarWidthPx,
-        relaySidebarDragging,
-        smUp,
-        smMq,
-        showMembers,
-        showSearch,
-        messageSearch,
-        membersSearch,
-        memberDmLoadingHash,
-        dragHubIndex,
-        dragRoomHubHash,
-        dragRoomIndex,
-        sidebarMenu,
-        messageMenu,
-        translationPacks,
-        messageTranslations,
-        translateTargetBarOpen,
-        translateTargetModalValue,
-        translateTargetModalContext,
-        isTranslateTargetModalWorking,
-        isTranslatingComposer,
-        relayTranslateAuto,
-        bubbleTranslateBarIgnoreOutsideUntil,
-        members,
-        composer,
-        replyTarget,
-        sending,
-        composerOverlayHeight,
-        relayAtBottom,
-        newMessagesBelow,
-        nickCycle,
-        deliveryFailToasted,
-        unreadDividerSeq,
-        ignoredPeers,
-        highlightWords,
-        hideJoinPart,
-        showDuplicateCount,
-        relayPrefsLoadedKey,
-        unwatchRelayIdentity,
-        applyingOptionsToAllHubs,
-        localMentionRooms,
-        showChatPrefs,
-        highlightWordDraft,
-        joinRoomForms,
-        removedHubHashes,
-        removedRoomKeys,
-        hubsLoaded,
-        badKeyPromptInFlight,
-        showAddHub,
-        addHubAdvancedOpen,
-        addHubForm,
-        showSettings,
-        showIconPicker,
-        settingsHubHash,
-        settingsForm,
-        hostModeration,
-        orderedTabs,
-        rrcEnabled,
-        composerByteLimit,
-        composerByteCount,
-        composerByteWarning,
-        composerChromeStyle,
-        composerContentPad,
-        scrollFabBottom,
-        showUnreadBadges,
-        isPopoutMode,
-        canModerateSelectedHub,
-        botsKnownHubs,
-        effectiveSidebarCollapsed,
-        selectedHub,
-        settingsHub,
-        hostModerationHub,
-        settingsHubIconPreview,
-        settingsHubStatusIconClass,
-        createAnnounceIntervalMinutes,
-        createAnnounceIntervalSliderPos,
-        createAnnounceIntervalMinutesShown,
-        createAnnounceIntervalLabel,
-        hostAnnounceIntervalMinutes,
-        hostAnnounceIntervalSliderPos,
-        hostAnnounceIntervalMinutesShown,
-        hostAnnounceIntervalLabel,
-        translateTargetSelectOptions,
-        useVirtualMessageList,
-        searchResults,
-        filteredOnlineMembers,
-        filteredOfflineMembers,
-        onlineMembers,
-        offlineMembers,
-        canQuoteMessage,
-        saveDraft,
-        loadDraft,
-        pushLiveMessage,
-        messages,
-        messageTimeline,
-        messageTimelineCache,
-        messageTimelineCacheSignature,
-        hasMorePrevious,
-        isLoadingPrevious,
-        loadPreviousInFlight,
-        roomSelectSequence,
-        expandedPresenceGroups,
-        tailTrimmed,
-        reloadingLatest,
-        oldestLoadedSeq,
-        loadPreviousMessages,
-        onMessagesScroll,
-        timelineEntryKey,
-        isPresenceGroupExpanded,
-        togglePresenceGroup,
-        formatPresenceGroupSummary,
-        lastDraftIdentityKey,
-        identityScope,
+        ...relayPageApi,
     }),
     get _suppressRelayLayoutPersist() {
         return relayChatInternal._suppressRelayLayoutPersist;
