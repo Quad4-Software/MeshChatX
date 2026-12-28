@@ -33,6 +33,16 @@ class Websocket(AppCollaborator):
         """Compatibility wrapper: older call sites predating the rename."""
         await self.app.websocket_broadcast(data)
 
+    def has_ws_topic_subscribers(self, topic: str) -> bool:
+        from meshchatx.src.backend.websocket_runtime import client_allows_topic
+
+        clients = getattr(self.app, "websocket_clients", None)
+        if not isinstance(clients, (list, set, tuple)):
+            return True
+        if not clients:
+            return False
+        return any(client_allows_topic(client, topic) for client in clients)
+
     async def websocket_broadcast(self, data, *, _skip_coalesce: bool = False):
         from meshchatx.src.backend.websocket_runtime import (
             WS_BROADCAST_SEND_TIMEOUT_SEC,
@@ -89,6 +99,15 @@ class Websocket(AppCollaborator):
         elif isinstance(data, list):
             data = json.dumps(data)
 
+        msg_type = payload_obj.get("type") if payload_obj else None
+        topic = topic_for_type(msg_type if isinstance(msg_type, str) else None)
+        clients_snapshot = list(self.app.websocket_clients)
+        targets_snapshot = [
+            c for c in clients_snapshot if client_allows_topic(c, topic)
+        ]
+        if not targets_snapshot:
+            return
+
         if payload_obj is not None and not _skip_coalesce:
             coalesce = getattr(self.app, "_ws_coalesce", None)
             if coalesce is not None and coalesce.offer(dict(payload_obj)):
@@ -97,21 +116,20 @@ class Websocket(AppCollaborator):
         if payload_obj is None and not isinstance(data, str):
             data = json.dumps(data)
 
-        msg_type = payload_obj.get("type") if payload_obj else None
-        topic = topic_for_type(msg_type if isinstance(msg_type, str) else None)
-
         # Serialize seq stamping, list mutation, and sends together so the
         # stamped order matches the order clients observe. Fan-out sends run
         # in parallel so one slow client does not stall every other socket.
         sessions_changed = False
         async with self.app._websocket_broadcast_lock:
+            clients = list(self.app.websocket_clients)
+            targets = [c for c in clients if client_allows_topic(c, topic)]
+            if not targets:
+                return
             if payload_obj is not None:
                 seq_state = getattr(self.app, "ws_seq_state", None)
                 if seq_state is not None:
                     await seq_state.stamp(payload_obj)
                 data = json.dumps(payload_obj)
-            clients = list(self.app.websocket_clients)
-            targets = [c for c in clients if client_allows_topic(c, topic)]
         if not isinstance(data, str):
             data = json.dumps(data)
 

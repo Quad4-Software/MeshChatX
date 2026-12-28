@@ -5,11 +5,21 @@ import os
 import re
 from contextlib import suppress
 
+from meshchatx.src.backend.android_rns_perf import _is_android
+
 _log = logging.getLogger("meshchatx.database")
 
 _PRAGMA_READ_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
 
 _ALLOWED_WAL_CHECKPOINT_MODES = frozenset({"PASSIVE", "FULL", "RESTART", "TRUNCATE"})
+
+
+def _normal_cache_size_kb() -> int:
+    return -2000 if _is_android() else -8000
+
+
+def _normal_mmap_size_bytes() -> int:
+    return 8388608 if _is_android() else 67108864
 
 
 def _sanitize_pragma_read_name(name: str | None) -> str | None:
@@ -63,8 +73,8 @@ class DatabasePragmaMixin:
             self.execute_sql("PRAGMA synchronous=NORMAL")
             self.execute_sql("PRAGMA wal_autocheckpoint=1000")
             self.execute_sql("PRAGMA temp_store=MEMORY")
-            self.execute_sql("PRAGMA cache_size=-8000")  # 8 MB
-            self.execute_sql("PRAGMA mmap_size=67108864")  # 64 MB
+            self.execute_sql(f"PRAGMA cache_size={_normal_cache_size_kb()}")
+            self.execute_sql(f"PRAGMA mmap_size={_normal_mmap_size_bytes()}")
             self.execute_sql("PRAGMA busy_timeout=5000")  # 5 s wait on lock contention
             self._sqlite_memory_relaxed = False
         except Exception as exc:
@@ -106,8 +116,8 @@ class DatabasePragmaMixin:
             else:
                 self.provider.prefer_temp_store_file = False
                 self.execute_sql("PRAGMA temp_store=MEMORY")
-                self.execute_sql("PRAGMA cache_size=-8000")
-                self.execute_sql("PRAGMA mmap_size=67108864")
+                self.execute_sql(f"PRAGMA cache_size={_normal_cache_size_kb()}")
+                self.execute_sql(f"PRAGMA mmap_size={_normal_mmap_size_bytes()}")
                 self._sqlite_memory_relaxed = False
             return True
         except Exception as exc:

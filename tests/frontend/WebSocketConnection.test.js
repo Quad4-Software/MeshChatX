@@ -233,6 +233,54 @@ describe("WebSocketConnection module", () => {
         WebSocketConnection.destroy();
     });
 
+    it("unsubscribes announce while hidden and resubscribes when visible", async () => {
+        const MockWS = makeWsImpl();
+        global.WebSocket = MockWS;
+        vi.stubGlobal("document", { visibilityState: "visible" });
+
+        const { default: WebSocketConnection } = await import("../../meshchatx/src/frontend/js/WebSocketConnection");
+
+        await WebSocketConnection.connect();
+        await vi.waitUntil(() => WebSocketConnection.ws?.readyState === MockWS.OPEN);
+
+        const sendSpy = vi.spyOn(WebSocketConnection.ws, "send");
+        document.visibilityState = "hidden";
+        WebSocketConnection.syncAnnounceVisibilitySubscription();
+        expect(sendSpy).toHaveBeenCalledWith(JSON.stringify({ type: "ws.unsubscribe", topics: ["announce"] }));
+
+        document.visibilityState = "visible";
+        WebSocketConnection.syncAnnounceVisibilitySubscription();
+        expect(sendSpy).toHaveBeenCalledWith(JSON.stringify({ type: "ws.subscribe", topics: ["announce"] }));
+        expect(sendSpy.mock.calls.some(([payload]) => payload.includes('"lxmf"'))).toBe(false);
+
+        WebSocketConnection.destroy();
+        vi.unstubAllGlobals();
+    });
+
+    it("unsubscribes announce on a socket that opens while hidden", async () => {
+        const MockWS = makeWsImpl();
+        const sent = [];
+        class HiddenWS extends MockWS {
+            send(data) {
+                sent.push(data);
+                super.send(data);
+            }
+        }
+        global.WebSocket = HiddenWS;
+        vi.stubGlobal("document", { visibilityState: "hidden" });
+
+        const { default: WebSocketConnection } = await import("../../meshchatx/src/frontend/js/WebSocketConnection");
+
+        await WebSocketConnection.connect();
+        await vi.waitUntil(() => WebSocketConnection.ws?.readyState === HiddenWS.OPEN);
+
+        await vi.waitUntil(() => sent.some((payload) => payload.includes('"type":"ws.unsubscribe"')));
+        expect(sent).toContain(JSON.stringify({ type: "ws.unsubscribe", topics: ["announce"] }));
+
+        WebSocketConnection.destroy();
+        vi.unstubAllGlobals();
+    });
+
     it("reconnect() does not thrash a connection attempt that is already in flight", async () => {
         const MockWS = makeWsImpl();
         global.WebSocket = MockWS;

@@ -17,6 +17,7 @@ from meshchatx.src.backend.meshchat_utils import (
     parse_nomadnetwork_node_display_name,
 )
 from meshchatx.src.backend.rrc import protocol as rrc_protocol
+from meshchatx.src.backend.websocket_runtime import app_has_ws_topic_subscribers
 
 
 class ReticulumMeshChatAnnounceApiMixin:
@@ -775,6 +776,8 @@ class ReticulumMeshChatAnnounceApiMixin:
         }
 
     def _broadcast_announce_event(self, announce_dict):
+        if not app_has_ws_topic_subscribers(self, "announce"):
+            return
         AsyncUtils.run_async(
             self.websocket_broadcast(
                 {

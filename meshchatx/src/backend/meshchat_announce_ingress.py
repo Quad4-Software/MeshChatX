@@ -36,8 +36,12 @@ from meshchatx.src.backend.lxmf_message_fields import (
 from meshchatx.src.backend.lxmf_utils import (
     is_lxmf_outbound_progress_terminal,
 )
-from meshchatx.src.backend.memory_pressure import prune_announce_timestamps
+from meshchatx.src.backend.memory_pressure import (
+    ANNOUNCE_RATE_HARD_CAP,
+    prune_announce_timestamps,
+)
 from meshchatx.src.backend.telemetry_utils import Telemeter
+from meshchatx.src.backend.websocket_runtime import app_has_ws_topic_subscribers
 
 logger = logging.getLogger("meshchatx")
 
@@ -273,10 +277,15 @@ class ReticulumMeshChatAnnounceIngressMixin:
     def _note_announce_timestamp(self) -> None:
         now = time.time()
         self.announce_timestamps.append(now)
-        self.announce_timestamps = prune_announce_timestamps(
-            self.announce_timestamps,
-            now=now,
-        )
+        if (
+            now - getattr(self, "_last_announce_ts_prune", 0.0) >= 15.0
+            or len(self.announce_timestamps) >= ANNOUNCE_RATE_HARD_CAP + 1024
+        ):
+            self.announce_timestamps = prune_announce_timestamps(
+                self.announce_timestamps,
+                now=now,
+            )
+            self._last_announce_ts_prune = now
 
     def on_telephone_announce_received(
         self,
@@ -327,15 +336,16 @@ class ReticulumMeshChatAnnounceIngressMixin:
                 announce_packet_hash,
                 defer=True,
             )
-            self._broadcast_announce_event(
-                self.build_pending_announce_dict(
-                    aspect,
-                    destination_hash,
-                    announced_identity,
-                    app_data,
-                    announce_packet_hash,
-                ),
-            )
+            if app_has_ws_topic_subscribers(self, "announce"):
+                self._broadcast_announce_event(
+                    self.build_pending_announce_dict(
+                        aspect,
+                        destination_hash,
+                        announced_identity,
+                        app_data,
+                        announce_packet_hash,
+                    ),
+                )
             return
 
         # upsert announce to database
@@ -354,14 +364,15 @@ class ReticulumMeshChatAnnounceIngressMixin:
             return
 
         # send database announce to all websocket clients
-        AsyncUtils.run_async(
-            self.websocket_broadcast(
-                {
-                    "type": "announce",
-                    "announce": self.convert_db_announce_to_dict(announce),
-                },
-            ),
-        )
+        if app_has_ws_topic_subscribers(self, "announce"):
+            AsyncUtils.run_async(
+                self.websocket_broadcast(
+                    {
+                        "type": "announce",
+                        "announce": self.convert_db_announce_to_dict(announce),
+                    },
+                ),
+            )
 
     def on_lxmf_announce_received(
         self,
@@ -422,15 +433,16 @@ class ReticulumMeshChatAnnounceIngressMixin:
                 announce_packet_hash,
                 defer=True,
             )
-            self._broadcast_announce_event(
-                self.build_pending_announce_dict(
-                    aspect,
-                    destination_hash,
-                    announced_identity,
-                    app_data,
-                    announce_packet_hash,
-                ),
-            )
+            if app_has_ws_topic_subscribers(self, "announce"):
+                self._broadcast_announce_event(
+                    self.build_pending_announce_dict(
+                        aspect,
+                        destination_hash,
+                        announced_identity,
+                        app_data,
+                        announce_packet_hash,
+                    ),
+                )
             return
 
         # upsert announce to database
@@ -449,14 +461,15 @@ class ReticulumMeshChatAnnounceIngressMixin:
             return
 
         # send database announce to all websocket clients
-        AsyncUtils.run_async(
-            self.websocket_broadcast(
-                {
-                    "type": "announce",
-                    "announce": self.convert_db_announce_to_dict(announce),
-                },
-            ),
-        )
+        if app_has_ws_topic_subscribers(self, "announce"):
+            AsyncUtils.run_async(
+                self.websocket_broadcast(
+                    {
+                        "type": "announce",
+                        "announce": self.convert_db_announce_to_dict(announce),
+                    },
+                ),
+            )
 
         # resend all failed messages that were intended for this destination
         if ctx.config.auto_resend_failed_messages_when_announce_received.get():
@@ -524,15 +537,16 @@ class ReticulumMeshChatAnnounceIngressMixin:
                 announce_packet_hash,
                 defer=True,
             )
-            self._broadcast_announce_event(
-                self.build_pending_announce_dict(
-                    aspect,
-                    destination_hash,
-                    announced_identity,
-                    app_data,
-                    announce_packet_hash,
-                ),
-            )
+            if app_has_ws_topic_subscribers(self, "announce"):
+                self._broadcast_announce_event(
+                    self.build_pending_announce_dict(
+                        aspect,
+                        destination_hash,
+                        announced_identity,
+                        app_data,
+                        announce_packet_hash,
+                    ),
+                )
             return
 
         # upsert announce to database
@@ -551,14 +565,15 @@ class ReticulumMeshChatAnnounceIngressMixin:
             return
 
         # send database announce to all websocket clients
-        AsyncUtils.run_async(
-            self.websocket_broadcast(
-                {
-                    "type": "announce",
-                    "announce": self.convert_db_announce_to_dict(announce),
-                },
-            ),
-        )
+        if app_has_ws_topic_subscribers(self, "announce"):
+            AsyncUtils.run_async(
+                self.websocket_broadcast(
+                    {
+                        "type": "announce",
+                        "announce": self.convert_db_announce_to_dict(announce),
+                    },
+                ),
+            )
 
     async def resend_failed_messages_for_destination(
         self,
@@ -862,15 +877,16 @@ class ReticulumMeshChatAnnounceIngressMixin:
                 announce_packet_hash,
                 defer=True,
             )
-            self._broadcast_announce_event(
-                self.build_pending_announce_dict(
-                    aspect,
-                    destination_hash,
-                    announced_identity,
-                    app_data,
-                    announce_packet_hash,
-                ),
-            )
+            if app_has_ws_topic_subscribers(self, "announce"):
+                self._broadcast_announce_event(
+                    self.build_pending_announce_dict(
+                        aspect,
+                        destination_hash,
+                        announced_identity,
+                        app_data,
+                        announce_packet_hash,
+                    ),
+                )
             return
 
         ctx.announce_manager.upsert_announce(
@@ -886,14 +902,15 @@ class ReticulumMeshChatAnnounceIngressMixin:
         if not announce:
             return
 
-        AsyncUtils.run_async(
-            self.websocket_broadcast(
-                {
-                    "type": "announce",
-                    "announce": self.convert_db_announce_to_dict(announce),
-                },
-            ),
-        )
+        if app_has_ws_topic_subscribers(self, "announce"):
+            AsyncUtils.run_async(
+                self.websocket_broadcast(
+                    {
+                        "type": "announce",
+                        "announce": self.convert_db_announce_to_dict(announce),
+                    },
+                ),
+            )
 
     def on_nomadnet_node_announce_received(
         self,
@@ -946,15 +963,16 @@ class ReticulumMeshChatAnnounceIngressMixin:
                 announce_packet_hash,
                 defer=True,
             )
-            self._broadcast_announce_event(
-                self.build_pending_announce_dict(
-                    aspect,
-                    destination_hash,
-                    announced_identity,
-                    app_data,
-                    announce_packet_hash,
-                ),
-            )
+            if app_has_ws_topic_subscribers(self, "announce"):
+                self._broadcast_announce_event(
+                    self.build_pending_announce_dict(
+                        aspect,
+                        destination_hash,
+                        announced_identity,
+                        app_data,
+                        announce_packet_hash,
+                    ),
+                )
             self.queue_crawler_task(
                 destination_hash.hex(),
                 ctx.config.nomad_default_page_path.get() or "/page/index.mu",
@@ -978,14 +996,15 @@ class ReticulumMeshChatAnnounceIngressMixin:
             return
 
         # send database announce to all websocket clients
-        AsyncUtils.run_async(
-            self.websocket_broadcast(
-                {
-                    "type": "announce",
-                    "announce": self.convert_db_announce_to_dict(announce),
-                },
-            ),
-        )
+        if app_has_ws_topic_subscribers(self, "announce"):
+            AsyncUtils.run_async(
+                self.websocket_broadcast(
+                    {
+                        "type": "announce",
+                        "announce": self.convert_db_announce_to_dict(announce),
+                    },
+                ),
+            )
 
         self.queue_crawler_task(
             destination_hash.hex(),
@@ -1035,15 +1054,16 @@ class ReticulumMeshChatAnnounceIngressMixin:
                 announce_packet_hash,
                 defer=True,
             )
-            self._broadcast_announce_event(
-                self.build_pending_announce_dict(
-                    aspect,
-                    destination_hash,
-                    announced_identity,
-                    app_data,
-                    announce_packet_hash,
-                ),
-            )
+            if app_has_ws_topic_subscribers(self, "announce"):
+                self._broadcast_announce_event(
+                    self.build_pending_announce_dict(
+                        aspect,
+                        destination_hash,
+                        announced_identity,
+                        app_data,
+                        announce_packet_hash,
+                    ),
+                )
             return
         ctx.announce_manager.upsert_announce(
             getattr(self, "reticulum", None),
@@ -1056,11 +1076,12 @@ class ReticulumMeshChatAnnounceIngressMixin:
         announce = ctx.database.announces.get_announce_by_hash(destination_hash.hex())
         if not announce:
             return
-        AsyncUtils.run_async(
-            self.websocket_broadcast(
-                {
-                    "type": "announce",
-                    "announce": self.convert_db_announce_to_dict(announce),
-                },
-            ),
-        )
+        if app_has_ws_topic_subscribers(self, "announce"):
+            AsyncUtils.run_async(
+                self.websocket_broadcast(
+                    {
+                        "type": "announce",
+                        "announce": self.convert_db_announce_to_dict(announce),
+                    },
+                ),
+            )

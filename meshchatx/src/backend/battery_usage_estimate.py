@@ -13,6 +13,8 @@ import os
 import time
 from typing import Any
 
+from meshchatx.src.backend.android_rns_perf import _is_android, read_proc_file_text
+
 # Rough calibration: one busy logical core ~ this many battery percent per hour
 # on a typical phone or thin laptop. Tuned to be conservative and capped.
 _ONE_CORE_PERCENT_PER_HOUR = 10.0
@@ -105,6 +107,8 @@ def estimate_battery_usage(
 
 def read_linux_host_battery() -> tuple[int | None, bool | None]:
     """Best-effort host pack reading from sysfs (Linux laptops and some SBCs)."""
+    if _is_android():
+        return None, None
     power_root = "/sys/class/power_supply"
     if not os.path.isdir(power_root):
         return None, None
@@ -156,8 +160,9 @@ def _proc_self_cpu_and_uptime() -> tuple[float | None, float | None]:
     /proc/self remains allowed. Returns (cpu_seconds, uptime_seconds).
     """
     try:
-        with open("/proc/self/stat", encoding="utf-8") as handle:
-            stat = handle.read()
+        stat = read_proc_file_text("/proc/self/stat")
+        if stat is None:
+            return None, None
         # comm (field 2) may contain spaces and parentheses, so parse the
         # fields after the last ')' where index 0 is state (field 3).
         tail = stat.rpartition(")")[2].split()
@@ -169,9 +174,11 @@ def _proc_self_cpu_and_uptime() -> tuple[float | None, float | None]:
         except (ValueError, OSError, AttributeError):
             ticks = 100  # USER_HZ is 100 on all Android/Linux kernels
         try:
-            with open("/proc/uptime", encoding="utf-8") as handle:
-                sys_uptime = float(handle.read().split()[0])
-        except OSError:
+            uptime_text = read_proc_file_text("/proc/uptime", 1024)
+            if uptime_text is None:
+                raise OSError("/proc/uptime unavailable")
+            sys_uptime = float(uptime_text.split()[0])
+        except (OSError, IndexError, ValueError):
             try:
                 # CLOCK_BOOTTIME shares the epoch of the /proc stat starttime
                 # jiffies counter, including time spent suspended. Plain

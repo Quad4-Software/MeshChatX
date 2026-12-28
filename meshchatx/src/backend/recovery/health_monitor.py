@@ -26,6 +26,8 @@ from typing import ClassVar
 
 import psutil
 
+from meshchatx.src.backend.android_rns_perf import _is_android
+
 try:
     import resource
 except ImportError:  # Windows has no resource module
@@ -342,6 +344,8 @@ class HealthMonitor:
     @staticmethod
     def _read_io_pressure():
         """Parse /proc/pressure/io some avg10, or None when PSI is absent."""
+        if _is_android():
+            return None
         try:
             with open("/proc/pressure/io") as fh:
                 first = fh.readline()

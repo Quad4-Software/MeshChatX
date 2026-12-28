@@ -317,6 +317,14 @@ def start_server(port=8000, app_files_dir=None, activity=None):
         asyncio_signal_patch = _patch_asyncio_signal_handlers_for_android()
         aiohttp_run_app_patch = _patch_aiohttp_run_app_for_android()
         _patch_rns_panic_for_android()
+        try:
+            from meshchatx.src.backend.android_rns_perf import (
+                install_android_rns_trim_patch,
+            )
+
+            install_android_rns_trim_patch()
+        except Exception as trim_patch_exc:
+            print(f"meshchat_wrapper: RNS trim patch skipped: {trim_patch_exc}")
         # Codec2 must be ready before any import that pulls LXST.Codecs (soft-import
         # locks Codec2=None for the process if pycodec2 fails on first import).
         try:

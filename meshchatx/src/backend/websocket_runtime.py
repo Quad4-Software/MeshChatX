@@ -114,7 +114,7 @@ for _prefix in (
     pass
 
 COALESCE_TYPES = frozenset({"announce", "lxmf.telemetry"})
-COALESCE_WINDOW_SEC = 0.08
+COALESCE_WINDOW_SEC = 0.25
 
 
 class WsRuntimeCounters:
@@ -217,6 +217,16 @@ def client_allows_topic(client, topic: str) -> bool:
     try:
         return topic in subs
     except TypeError:
+        return True
+
+
+def app_has_ws_topic_subscribers(app, topic: str) -> bool:
+    checker = getattr(app, "has_ws_topic_subscribers", None)
+    if not callable(checker):
+        return True
+    try:
+        return bool(checker(topic))
+    except Exception:
         return True
 
 

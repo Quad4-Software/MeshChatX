@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.webkit.ValueCallback;
 import android.webkit.WebView;
 import android.widget.ImageView;
@@ -24,6 +25,7 @@ import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
 public class MainActivity extends AppCompatActivity {
+    private static final String TAG = "MainActivity";
     private static final String MULTICAST_HOLDER = "activity";
     final MeshChatBridgeGate bridgeGate = new MeshChatBridgeGate();
     final MeshChatShellPrefs shellPrefs = new MeshChatShellPrefs(this);
@@ -185,6 +187,9 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        if (webView != null) {
+            webView.onResume();
+        }
         MeshChatMulticastLock.acquire(this, MULTICAST_HOLDER);
         stopService(new Intent(this, MeshChatForegroundService.class));
     }
@@ -199,14 +204,29 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onStop() {
+        if (webView != null && telephoneNativeSession == null && attachmentPcmRecorder == null) {
+            webView.onPause();
+        }
         if (shellPrefs.isClearClipboardOnBackgroundEnabled()) {
             shellPrefs.clearPrimaryClipboard();
         }
         if (!isFinishing() && !backendFailed && canRunBackgroundSync()) {
-            ContextCompat.startForegroundService(this, new Intent(this, MeshChatForegroundService.class));
+            try {
+                ContextCompat.startForegroundService(this, new Intent(this, MeshChatForegroundService.class));
+            } catch (IllegalStateException | SecurityException e) {
+                Log.w(TAG, "Unable to start foreground service from onStop", e);
+            }
         }
         MeshChatMulticastLock.release(MULTICAST_HOLDER);
         super.onStop();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (webView != null && level >= TRIM_MEMORY_UI_HIDDEN) {
+            webView.clearCache(false);
+        }
     }
 
     @Override

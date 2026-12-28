@@ -11,6 +11,10 @@ from typing import cast
 import RNS
 
 from meshchatx.src.backend import i2p_support
+from meshchatx.src.backend.android_rns_perf import (
+    _is_android,
+    install_android_rns_trim_patch,
+)
 from meshchatx.src.backend.async_utils import AsyncUtils
 from meshchatx.src.backend.limited_bandwidth import (
     limited_bandwidth_enabled,
@@ -29,6 +33,12 @@ from meshchatx.src.path_utils import is_loopback_bind_host
 from meshchatx.src.version import __version__ as app_version
 
 logger = logging.getLogger("meshchatx")
+
+if _is_android():
+    try:
+        install_android_rns_trim_patch()
+    except Exception as exc:
+        logger.debug("Android RNS trim patch skipped: %s", exc)
 
 
 class Startup(AppCollaborator):

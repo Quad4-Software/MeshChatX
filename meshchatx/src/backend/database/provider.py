@@ -9,6 +9,7 @@ import typing
 import weakref
 from datetime import datetime
 
+from meshchatx.src.backend.android_rns_perf import _is_android
 from meshchatx.src.backend.database.sqlite_errors import sqlite_error_is_retryable
 
 logger = logging.getLogger("meshchatx.database")
@@ -79,6 +80,17 @@ _SQLITE_BUSY_TIMEOUT_MS = 5000
 _IDLE_REAP_INTERVAL_SECONDS = 30
 _IDLE_CONNECTION_TIMEOUT_SECONDS = 120
 _MAX_CONNECTIONS_SOFT = 64
+_ANDROID_MAX_CONNECTIONS_SOFT = 16
+_ANDROID_IDLE_CONNECTION_TIMEOUT_SECONDS = 45
+
+
+def _normal_cache_size_kb() -> int:
+    return -2000 if _is_android() else -8000
+
+
+def _normal_mmap_size_bytes() -> int:
+    return 8388608 if _is_android() else 67108864
+
 
 # Wedge detection: when a WAL/SHM file is unlinked underneath open
 # connections (observed after a crash-recovery or a second process touching
@@ -130,6 +142,11 @@ class DatabaseProvider:
         self.prefer_temp_store_file = False
         self._reaper_stop = threading.Event()
         self._reaper_thread: threading.Thread | None = None
+        if _is_android():
+            self._MAX_CONNECTIONS_SOFT = _ANDROID_MAX_CONNECTIONS_SOFT
+            self._IDLE_CONNECTION_TIMEOUT_SECONDS = (
+                _ANDROID_IDLE_CONNECTION_TIMEOUT_SECONDS
+            )
         self._start_reaper()
 
     @property
@@ -159,8 +176,8 @@ class DatabaseProvider:
                 connection.execute("PRAGMA mmap_size=0")
             else:
                 connection.execute("PRAGMA temp_store=MEMORY")
-                connection.execute("PRAGMA cache_size=-8000")
-                connection.execute("PRAGMA mmap_size=67108864")
+                connection.execute(f"PRAGMA cache_size={_normal_cache_size_kb()}")
+                connection.execute(f"PRAGMA mmap_size={_normal_mmap_size_bytes()}")
         except sqlite3.OperationalError:
             pass
         try:

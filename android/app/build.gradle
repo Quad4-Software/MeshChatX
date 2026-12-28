@@ -334,7 +334,14 @@ tasks.register("syncMeshchatPython", Sync) {
             file("$projectDir/src/main/python/RNS")
         )
     }
-    from(meshchatSourceDir)
+    from(meshchatSourceDir) {
+        exclude("src/frontend/**")
+        exclude("**/__pycache__/**")
+        exclude("**/*.pyc")
+        exclude("**/*.pyo")
+        exclude("**/*.map")
+        exclude("**/.DS_Store")
+    }
     includeEmptyDirs = false
     /*
      * Chaquopy compiles app .py files into the APK and does not extract them, so
@@ -370,7 +377,12 @@ tasks.register("syncLxmfyPython", Sync) {
     doFirst {
         delete(file("$projectDir/src/main/python/lxmfy"))
     }
-    from(lxmfySourceDir)
+    from(lxmfySourceDir) {
+        exclude("**/__pycache__/**")
+        exclude("**/*.pyc")
+        exclude("**/*.pyo")
+        exclude("**/.DS_Store")
+    }
     includeEmptyDirs = false
     into(file("$projectDir/src/main/python/lxmfy"))
 }
@@ -394,7 +406,12 @@ tasks.register("syncRnsFilesyncPython", Sync) {
     doFirst {
         delete(file("$projectDir/src/main/python/rns_filesync"))
     }
-    from(rnsFilesyncSourceDir)
+    from(rnsFilesyncSourceDir) {
+        exclude("**/__pycache__/**")
+        exclude("**/*.pyc")
+        exclude("**/*.pyo")
+        exclude("**/.DS_Store")
+    }
     includeEmptyDirs = false
     into(file("$projectDir/src/main/python/rns_filesync"))
 }

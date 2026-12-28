@@ -17,6 +17,7 @@ import psutil
 import RNS
 from aiohttp import web
 
+from meshchatx.src.backend.android_rns_perf import _is_android
 from meshchatx.src.backend.app_security_settings import get_trusted_proxy_cidrs
 from meshchatx.src.backend.constants import API_V1_PREFIX
 from meshchatx.src.backend.http.errors import (
@@ -169,16 +170,17 @@ def register_app_info_routes(routes, app):
                 return []
 
         def _safe_net_io():
+            class _N:
+                bytes_sent = 0
+                bytes_recv = 0
+                packets_sent = 0
+                packets_recv = 0
+
+            if _is_android():
+                return _N()
             try:
                 return psutil.net_io_counters()
             except Exception:
-
-                class _N:
-                    bytes_sent = 0
-                    bytes_recv = 0
-                    packets_sent = 0
-                    packets_recv = 0
-
                 return _N()
 
         # psutil often raises on Android (restricted /proc), so never fail the whole payload.

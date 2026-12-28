@@ -58,6 +58,8 @@ class WebSocketConnection {
     _onVisibilityChange: (() => void) | null = null;
     _onWindowFocus: (() => void) | null = null;
     _onWindowOnline: (() => void) | null = null;
+    _announceVisibilityUnsubscribed = false;
+    _announceVisibilitySubscribeSent = false;
 
     /**
      * Swap the outbound channel to a live transport bridge (e.g. WebTransport).
@@ -111,6 +113,7 @@ class WebSocketConnection {
         if (typeof window !== "undefined" && window.addEventListener) {
             if (!this._hasEventListeners) {
                 this._onVisibilityChange = () => {
+                    this.syncAnnounceVisibilitySubscription();
                     if (typeof document !== "undefined" && document.visibilityState === "visible") {
                         this.handleForegroundOrNetworkChange();
                     }
@@ -230,6 +233,8 @@ class WebSocketConnection {
         const wsUrl = window.location.origin.replace(/^https/, "wss").replace(/^http/, "ws") + "/ws";
         const socket = new WebSocket(wsUrl);
         this.ws = socket;
+        this._announceVisibilityUnsubscribed = false;
+        this._announceVisibilitySubscribeSent = false;
         // The forced-close that spawned this attempt belongs to the previous
         // socket. Its close event arrives later and is ignored via the stale
         // socket guard, so the flag must not leak into this socket's lifecycle.
@@ -251,6 +256,7 @@ class WebSocketConnection {
             this._pendingReconnectUi = false;
             this._hadSuccessfulOpen = true;
             this._lastReceivedTime = Date.now();
+            this.syncAnnounceVisibilitySubscription();
             this.emit("connected", { isReconnect });
         });
 
@@ -330,6 +336,7 @@ class WebSocketConnection {
             }
             if (!this._sessionReady) {
                 this._sessionReady = true;
+                this.syncAnnounceVisibilitySubscription();
                 this.emit("ready");
                 this._flushOutboundQueue();
             }
@@ -338,6 +345,40 @@ class WebSocketConnection {
             }
             this.emit("message", message);
         };
+    }
+
+    syncAnnounceVisibilitySubscription(): void {
+        if (typeof document === "undefined" || !this.isOpen()) {
+            return;
+        }
+        const hidden = document.visibilityState === "hidden";
+        if (hidden) {
+            if (this._announceVisibilityUnsubscribed) {
+                return;
+            }
+            try {
+                if (this.send(JSON.stringify({ type: "ws.unsubscribe", topics: ["announce"] }))) {
+                    this._announceVisibilityUnsubscribed = true;
+                    this._announceVisibilitySubscribeSent = false;
+                }
+            } catch {
+                // ignore
+            }
+            return;
+        }
+        if (
+            document.visibilityState === "visible" &&
+            (this._announceVisibilityUnsubscribed || !this._announceVisibilitySubscribeSent)
+        ) {
+            try {
+                if (this.send(JSON.stringify({ type: "ws.subscribe", topics: ["announce"] }))) {
+                    this._announceVisibilityUnsubscribed = false;
+                    this._announceVisibilitySubscribeSent = true;
+                }
+            } catch {
+                // ignore
+            }
+        }
     }
 
     handleForegroundOrNetworkChange(): void {

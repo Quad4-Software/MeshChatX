@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import os
+import sys
+
 
 def _safe_child_name(proc) -> str:
     try:
@@ -52,10 +55,18 @@ def build_resource_breakdown(process, *, max_children: int = 8) -> list[dict]:
 
     add_row("backend", process)
 
-    try:
-        children = list(process.children(recursive=True))
-    except Exception:
+    is_android = (
+        hasattr(sys, "getandroidapilevel")
+        or "ANDROID_ROOT" in os.environ
+        or "ANDROID_ARGUMENT" in os.environ
+    )
+    if is_android:
         children = []
+    else:
+        try:
+            children = list(process.children(recursive=True))
+        except Exception:
+            children = []
 
     # Prefer largest children so About can show a useful top consumer.
     scored = []

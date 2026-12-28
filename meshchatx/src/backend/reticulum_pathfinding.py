@@ -9,6 +9,7 @@ from typing import Any, Optional, Protocol
 
 import RNS
 
+from meshchatx.src.backend.android_rns_perf import _is_android
 from meshchatx.src.backend.path_utils import path_response_window
 
 
@@ -36,6 +37,20 @@ IDX_PT_EXPIRES = 3
 DEFAULT_PATH_TABLE_SOFT_CAP = 15_000
 DEFAULT_PATH_PRUNE_BATCH = 500
 DEFAULT_PATH_PRUNE_TRIGGER = 10_000
+DEFAULT_ANDROID_PATH_TABLE_SOFT_CAP = 4_000
+DEFAULT_ANDROID_PATH_PRUNE_TRIGGER = 3_000
+
+
+def _default_path_prune_trigger() -> int:
+    if _is_android():
+        return DEFAULT_ANDROID_PATH_PRUNE_TRIGGER
+    return DEFAULT_PATH_PRUNE_TRIGGER
+
+
+def _default_path_table_soft_cap() -> int:
+    if _is_android():
+        return DEFAULT_ANDROID_PATH_TABLE_SOFT_CAP
+    return DEFAULT_PATH_TABLE_SOFT_CAP
 
 
 def _path_table_entry_is_expired_by_reticulum_rules(entry) -> bool:
@@ -70,12 +85,14 @@ def prune_expired_path_table_entries(
     reticulum: Optional["ReticulumLike"] = None,
     *,
     max_to_drop: int = DEFAULT_PATH_PRUNE_BATCH,
-    trigger_size: int = DEFAULT_PATH_PRUNE_TRIGGER,
+    trigger_size: int | None = None,
 ) -> int:
     """Drop expired path-table entries when the table is large.
 
     Returns the number of paths dropped.
     """
+    if trigger_size is None:
+        trigger_size = _default_path_prune_trigger()
     if max_to_drop <= 0:
         return 0
     size = path_table_size()
@@ -117,10 +134,12 @@ def prune_expired_path_table_entries(
 def prune_path_table_to_soft_cap(
     reticulum: Optional["ReticulumLike"] = None,
     *,
-    soft_cap: int = DEFAULT_PATH_TABLE_SOFT_CAP,
+    soft_cap: int | None = None,
     max_to_drop: int = DEFAULT_PATH_PRUNE_BATCH,
 ) -> int:
     """If still over soft_cap after expiry prune, drop oldest unresponsive paths."""
+    if soft_cap is None:
+        soft_cap = _default_path_table_soft_cap()
     if soft_cap <= 0 or max_to_drop <= 0:
         return 0
     size = path_table_size()
