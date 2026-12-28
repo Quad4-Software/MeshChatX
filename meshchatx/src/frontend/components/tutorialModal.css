@@ -17,7 +17,7 @@
 }
 
 /* LanguageSelector renders its own button; match the theme toggle's size/ring. */
-.tutorial-topbar :deep(button) {
+.tutorial-topbar button {
     @apply inline-flex size-11 items-center justify-center rounded-full text-sem-fg-muted transition-colors hover:bg-sem-surface-muted hover:text-sem-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sem-focus sm:size-10;
 }
 
@@ -284,23 +284,4 @@
     .tutorial-step .size-24 {
         @apply size-16;
     }
-}
-
-/* ---------- step transition ---------- */
-
-.fade-slide-enter-active,
-.fade-slide-leave-active {
-    transition:
-        opacity 0.22s ease-out,
-        transform 0.22s ease-out;
-}
-
-.fade-slide-enter-from {
-    opacity: 0;
-    transform: translateX(24px);
-}
-
-.fade-slide-leave-to {
-    opacity: 0;
-    transform: translateX(-24px);
 }

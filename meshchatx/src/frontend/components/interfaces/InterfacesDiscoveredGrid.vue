@@ -307,3 +307,5 @@ defineProps({
     },
 });
 </script>
+
+<style scoped src="./interfaceCard.css"></style>

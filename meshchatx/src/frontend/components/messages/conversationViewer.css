@@ -56,7 +56,7 @@
 .dark .audio-controls-dark {
     filter: invert(1) hue-rotate(180deg);
 }
-.markdown-content :deep(p) {
+.markdown-content p {
     margin: 0.5rem 0;
 }
 
@@ -64,52 +64,52 @@
     line-height: 1;
 }
 
-.markdown-content--single-emoji :deep(p) {
+.markdown-content--single-emoji p {
     margin: 0;
     line-height: 1;
 }
 
-.markdown-content :deep(strong) {
+.markdown-content strong {
     font-weight: 700;
 }
 
-.markdown-content :deep(em) {
+.markdown-content em {
     font-style: italic;
 }
 
-.markdown-content :deep(pre) {
+.markdown-content pre {
     margin: 0.75rem 0;
 }
 
-.markdown-content :deep(code) {
+.markdown-content code {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 }
 
-.markdown-content :deep(h1),
-.markdown-content :deep(h2),
-.markdown-content :deep(h3) {
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3 {
     line-height: 1.2;
 }
 
-.markdown-content :deep(a) {
+.markdown-content a {
     color: #0369a1;
     text-decoration: underline;
     text-underline-offset: 2px;
 }
 
-.dark .markdown-content :deep(a) {
+.dark .markdown-content a {
     color: #7dd3fc;
 }
 
-.markdown-content--outbound-theme :deep(a) {
+.markdown-content--outbound-theme a {
     color: #075985;
 }
 
-.dark .markdown-content--outbound-theme :deep(a) {
+.dark .markdown-content--outbound-theme a {
     color: #bae6fd;
 }
 
-.markdown-content--outbound-solid :deep(a) {
+.markdown-content--outbound-solid a {
     color: #dbeafe;
 }
 

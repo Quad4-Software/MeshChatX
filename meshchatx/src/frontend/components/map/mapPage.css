@@ -5,7 +5,7 @@
     border-radius: inherit;
 }
 
-.cursor-crosshair {
+:deep(.cursor-crosshair) {
     cursor: crosshair !important;
 }
 
@@ -64,11 +64,11 @@
     }
 }
 
-.animate-slide-up {
+:deep(.animate-slide-up) {
     animation: slide-up 0.3s ease-out;
 }
 
-.animate-fade-in {
+:deep(.animate-fade-in) {
     animation: fade-in 0.3s ease-out;
 }
 

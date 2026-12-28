@@ -436,4 +436,4 @@ defineExpose({
 });
 </script>
 
-<style scoped src="./tutorialModal.css"></style>
+<style src="./tutorialModal.css"></style>

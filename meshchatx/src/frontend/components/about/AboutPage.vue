@@ -1159,14 +1159,14 @@ defineExpose({
 
 <style scoped>
 @reference "../../style.css";
-.about-section {
+:deep(.about-section) {
     @apply w-full border-b border-sem-border/60 py-6 sm:py-8 last:border-0;
 }
 :deep(.about-btn:focus-visible) {
     outline: 2px solid rgba(59, 130, 246, 0.35);
     outline-offset: 2px;
 }
-.about-action-btn {
+:deep(.about-action-btn) {
     @apply min-w-0 min-h-[40px] justify-center whitespace-nowrap;
 }
 </style>

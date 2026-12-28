@@ -1025,7 +1025,7 @@ defineExpose({
     contain: content;
 }
 
-.archive-card-preview {
+:deep(.archive-card-preview) {
     mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
 }
 

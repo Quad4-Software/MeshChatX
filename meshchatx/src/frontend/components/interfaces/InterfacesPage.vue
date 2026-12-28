@@ -361,13 +361,13 @@ defineExpose({
 
 <style scoped>
 @reference "../../style.css";
-.interfaces-section {
+:deep(.interfaces-section) {
     @apply w-full border-b border-sem-border py-4 sm:py-6;
 }
-.interfaces-section--hero {
+:deep(.interfaces-section--hero) {
     @apply border-b border-sem-border py-4 sm:py-6;
 }
-.interfaces-subpanel {
+:deep(.interfaces-subpanel) {
     @apply mt-4 pt-4 border-t border-sem-border first:mt-0 first:pt-0 first:border-0;
 }
 .fill-up::before {

@@ -671,16 +671,16 @@ defineExpose({
 
 <style scoped>
 @reference "../../style.css";
-.glass-card {
+:deep(.glass-card) {
     @apply bg-sem-surface backdrop-blur-sm border border-sem-border rounded-3xl shadow-xl p-6;
 }
-.input-field {
+:deep(.input-field) {
     @apply bg-sem-surface-muted/90 dark:bg-sem-surface border border-sem-border text-sm rounded-2xl focus:ring-2 focus:ring-sem-info focus:border-sem-info dark:focus:ring-sem-focus dark:focus:border-sem-accent block w-full min-w-0 p-2.5 text-sem-fg transition;
 }
-.glass-label {
+:deep(.glass-label) {
     @apply mb-1.5 block text-xs uppercase font-bold text-sem-fg-muted tracking-wider;
 }
-.glass-field {
+:deep(.glass-field) {
     @apply space-y-1;
 }
 </style>

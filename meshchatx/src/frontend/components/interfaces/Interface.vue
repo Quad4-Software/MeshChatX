@@ -476,21 +476,10 @@ defineExpose({
 });
 </script>
 
+<style scoped src="./interfaceCard.css"></style>
+
 <style scoped>
 @reference "../../style.css";
-.interface-card {
-    @apply relative bg-sem-surface/90 backdrop-blur-sm border border-sem-border rounded-3xl shadow-lg p-4 space-y-3 hover:z-10 min-w-0;
-    overflow: visible;
-}
-.interface-card__icon {
-    @apply w-12 h-12 rounded-2xl bg-sem-accent/10 text-sem-accent flex items-center justify-center;
-}
-.type-chip {
-    @apply inline-flex items-center rounded-full bg-sem-surface-muted px-2 py-0.5 text-xs font-semibold text-sem-fg-secondary;
-}
-.stat-chip {
-    @apply inline-flex items-center rounded-full border border-sem-border px-2 py-0.5;
-}
 .stat-chip--zero-traffic {
     @apply border-sem-danger/60 bg-sem-danger/10 text-sem-danger font-semibold;
 }

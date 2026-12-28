@@ -562,13 +562,13 @@ const {
 .favourite-card--dragging {
     @apply opacity-60 ring-1 ring-sem-info;
 }
-.empty-state {
+:deep(.empty-state) {
     @apply flex flex-col items-center justify-center text-center gap-2 text-sem-fg-muted;
 }
-.empty-state--compact {
+:deep(.empty-state--compact) {
     @apply justify-center py-3;
 }
-.empty-state--panel {
+:deep(.empty-state--panel) {
     @apply min-h-[min(50vh,18rem)] py-10 sm:min-h-[min(45vh,20rem)];
 }
 </style>

@@ -732,4 +732,4 @@ defineExpose({
 });
 </script>
 
-<style scoped src="./conversationViewer.css"></style>
+<style src="./conversationViewer.css"></style>
