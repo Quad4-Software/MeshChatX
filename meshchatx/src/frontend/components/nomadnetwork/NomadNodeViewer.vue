@@ -319,7 +319,7 @@ defineProps({
     },
     selectedNodePath: {
         default: null,
-        validator: (value) => value == null || typeof value === "string",
+        validator: (value) => value == null || (typeof value === "object" && !Array.isArray(value)),
     },
     onDestinationPathClick: {
         type: Function,
@@ -671,7 +671,7 @@ defineProps({
     },
     downloadEtaLabel: {
         default: null,
-        validator: (value) => value == null || typeof value === "string",
+        validator: (value) => value == null || typeof value === "function",
     },
     cancelNomadDownload: {
         type: Function,

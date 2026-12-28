@@ -87,6 +87,8 @@ export function useNetworkGraph(options = {}) {
         getExposedSetupState: () => exposedSetupState,
         isVizUnmounted: () => _vizUnmounted,
         getScheduleUpdateLOD: () => graphLodApi?.scheduleUpdateLOD,
+        getManualUpdate: () => graphLodApi?.manualUpdate,
+        getProcessVisualization: () => graphProcess?.processVisualization,
     };
     let graphLodApi = null;
 

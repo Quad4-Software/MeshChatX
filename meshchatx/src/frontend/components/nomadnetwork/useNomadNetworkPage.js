@@ -73,6 +73,7 @@ import { getEffectiveMicronWasmReleaseLabel, MICRON_WASM_OVERRIDE_CHANGED_EVENT 
 import ClickPopover from "../ClickPopover.vue";
 import { saveFeatureSidebarCollapsed } from "../../js/browserLayoutStore";
 import { createNomadPageState } from "./createNomadPageState.js";
+import { createComponentBindingsProxy } from "../../js/componentBindings.js";
 import { isUnknownNodeDisplayName, resolveFavouriteUpsertDisplayName } from "../../js/nomadUnknownNodeName.js";
 import { useNomadNodesList } from "../../js/nomadnet/useNomadNodesList.js";
 import { useNomadDownloads } from "./useNomadDownloads.js";
@@ -749,14 +750,14 @@ export function useNomadNetworkPage(props, emit) {
         isRouteActive.value = false;
     });
 
-    exposedSetupState = instance?.setupState ?? instance?.proxy ?? null;
+    exposedSetupState = createComponentBindingsProxy(() => instance ?? getCurrentInstance());
     nomadComposableCtx.exposedSetupState = exposedSetupState;
     nomadNavigationApi.__syncBindings(nomadComposableCtx);
     nomadPageContentApi.__syncBindings(nomadComposableCtx);
     nomadDownloadsApi.__syncBindings(nomadComposableCtx);
 
     onMounted(() => {
-        exposedSetupState = instance?.setupState ?? instance?.proxy ?? getCurrentInstance()?.setupState ?? null;
+        exposedSetupState = createComponentBindingsProxy(() => instance ?? getCurrentInstance());
         nomadComposableCtx.exposedSetupState = exposedSetupState;
         nomadNavigationApi.__syncBindings(nomadComposableCtx);
         nomadPageContentApi.__syncBindings(nomadComposableCtx);

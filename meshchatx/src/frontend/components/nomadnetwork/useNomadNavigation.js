@@ -412,7 +412,11 @@ export function useNomadNavigation(options = {}) {
             return;
         }
         selectedNode.value = resolved || node;
-        (exposedSetupState?.loadNodePage ?? loadNodePage)(hash, defaultNodePagePath.value);
+        const pagePath =
+            typeof defaultNodePagePath?.value === "string" && defaultNodePagePath.value
+                ? defaultNodePagePath.value
+                : "/page/index.mu";
+        (exposedSetupState?.loadNodePage ?? loadNodePage)(hash, pagePath);
     }
 
     async function onRenameFavourite(favourite) {

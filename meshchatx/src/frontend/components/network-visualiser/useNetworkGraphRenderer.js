@@ -54,12 +54,15 @@ export function useNetworkGraphRenderer(options = {}, runtime = {}) {
     }
 
     function manualUpdate(...args) {
-        const fn = resolveExposedFn("manualUpdate", options.manualUpdate);
+        const fn = resolveExposedFn("manualUpdate", runtime.getManualUpdate?.() ?? options.manualUpdate);
         return fn?.(...args);
     }
 
     function processVisualization(...args) {
-        const fn = resolveExposedFn("processVisualization", options.processVisualization);
+        const fn = resolveExposedFn(
+            "processVisualization",
+            runtime.getProcessVisualization?.() ?? options.processVisualization
+        );
         return fn?.(...args);
     }
 

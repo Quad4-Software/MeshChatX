@@ -12,6 +12,7 @@ import {
     markRaw,
     getCurrentInstance,
 } from "vue";
+import { createComponentBindingsProxy } from "../../js/componentBindings.js";
 import { useNetworkStore } from "../../js/stores/networkStore";
 import { useVisualiserIconQueue } from "../../js/network/useVisualiserIconQueue.js";
 import { useNetworkGraph } from "./useNetworkGraph.js";
@@ -227,13 +228,11 @@ export function useNetworkVisualiser(hooks = {}) {
     });
 
     const displayNodeCount = computed(() => {
-        if (rendererMode.value === "webgl") return graphNodeCount.value;
-        return nodes.value.length;
+        return graphNodeCount.value;
     });
 
     const displayEdgeCount = computed(() => {
-        if (rendererMode.value === "webgl") return graphEdgeCount.value;
-        return edges.value.length;
+        return graphEdgeCount.value;
     });
 
     const hasRenderer = computed(() => {
@@ -733,11 +732,11 @@ export function useNetworkVisualiser(hooks = {}) {
         }, 80);
     });
 
-    exposedSetupState = instance?.setupState ?? instance?.proxy ?? null;
+    exposedSetupState = createComponentBindingsProxy(() => instance ?? getCurrentInstance());
     setExposedSetupState(exposedSetupState);
 
     onMounted(() => {
-        const setupState = instance?.setupState ?? instance?.proxy ?? getCurrentInstance()?.setupState ?? null;
+        const setupState = createComponentBindingsProxy(() => instance ?? getCurrentInstance());
         exposedSetupState = setupState;
         setExposedSetupState(setupState);
         const isMobile = window.innerWidth < 640;
