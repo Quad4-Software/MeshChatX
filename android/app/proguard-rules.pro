@@ -4,7 +4,7 @@
 # R8 strips these in release builds (minifyEnabled) since no Java code
 # references them, which silently disables LocalLink/Aware/NFC.
 -keep class org.meshchatx.** { *; }
--keepclassmembers class com.meshchatx.MainActivity$MeshChatXAndroidBridge {
+-keepclassmembers class com.meshchatx.MeshChatXAndroidBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
 -keep class com.hoho.android.usbserial.** { *; }
