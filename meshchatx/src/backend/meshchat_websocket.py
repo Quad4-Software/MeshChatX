@@ -7,34 +7,31 @@ import sys
 from aiohttp import WSCloseCode
 
 from meshchatx.src.backend.active_sessions import should_warn_multi_session
-from meshchatx.src.backend.meshchat_app_collaborator import (
-    AppBoundCollaborator,
-    get_collaborator,
-)
+from meshchatx.src.backend.meshchat_app_collaborator import AppCollaborator
 
 
-class Websocket(AppBoundCollaborator):
+class Websocket(AppCollaborator):
     def _broadcast_to_websocket_clients(self, payload: dict) -> None:
         """Thread-safe fire-and-forget broadcast from RNS callback threads."""
         try:
             run_async = sys.modules["meshchatx.meshchat"].AsyncUtils.run_async
-            run_async(self.websocket_broadcast(payload))
+            run_async(self.app.websocket_broadcast(payload))
         except Exception as e:
             print(f"websocket broadcast failed: {e}")
 
     def _on_rns_link_broadcast(self, payload: dict) -> None:
-        self._broadcast_to_websocket_clients(payload)
+        self.app._broadcast_to_websocket_clients(payload)
         if payload.get("type") == "rns.link.event":
-            plugin_manager = getattr(self, "plugin_manager", None)
+            plugin_manager = getattr(self.app, "plugin_manager", None)
             if plugin_manager is not None:
                 plugin_manager.on_rns_link_event(payload)
 
     async def _websocket_broadcast_coalesced(self, payload: dict) -> None:
-        await self.websocket_broadcast(payload, _skip_coalesce=True)
+        await self.app.websocket_broadcast(payload, _skip_coalesce=True)
 
     async def _broadcast_websocket_message(self, data):
         """Compatibility wrapper: older call sites predating the rename."""
-        await self.websocket_broadcast(data)
+        await self.app.websocket_broadcast(data)
 
     async def websocket_broadcast(self, data, *, _skip_coalesce: bool = False):
         from meshchatx.src.backend.websocket_runtime import (
@@ -64,7 +61,7 @@ class Websocket(AppBoundCollaborator):
                 # No client can receive the broadcast at this point anyway.
                 return
             future = asyncio.run_coroutine_threadsafe(
-                self.websocket_broadcast(data, _skip_coalesce=_skip_coalesce),
+                self.app.websocket_broadcast(data, _skip_coalesce=_skip_coalesce),
                 main_loop,
             )
             # Bound the wait so a loop that stops between the is_running()
@@ -76,7 +73,7 @@ class Websocket(AppBoundCollaborator):
                 print("websocket_broadcast: dispatch to main loop timed out")
             return
 
-        if not getattr(self, "websocket_clients", None):
+        if not getattr(self.app, "websocket_clients", None):
             return
 
         payload_obj = None
@@ -93,7 +90,7 @@ class Websocket(AppBoundCollaborator):
             data = json.dumps(data)
 
         if payload_obj is not None and not _skip_coalesce:
-            coalesce = getattr(self, "_ws_coalesce", None)
+            coalesce = getattr(self.app, "_ws_coalesce", None)
             if coalesce is not None and coalesce.offer(dict(payload_obj)):
                 return
 
@@ -107,13 +104,13 @@ class Websocket(AppBoundCollaborator):
         # stamped order matches the order clients observe. Fan-out sends run
         # in parallel so one slow client does not stall every other socket.
         sessions_changed = False
-        async with self._websocket_broadcast_lock:
+        async with self.app._websocket_broadcast_lock:
             if payload_obj is not None:
-                seq_state = getattr(self, "ws_seq_state", None)
+                seq_state = getattr(self.app, "ws_seq_state", None)
                 if seq_state is not None:
                     await seq_state.stamp(payload_obj)
                 data = json.dumps(payload_obj)
-            clients = list(self.websocket_clients)
+            clients = list(self.app.websocket_clients)
             targets = [c for c in clients if client_allows_topic(c, topic)]
         if not isinstance(data, str):
             data = json.dumps(data)
@@ -126,13 +123,13 @@ class Websocket(AppBoundCollaborator):
                     timeout=WS_BROADCAST_SEND_TIMEOUT_SEC,
                 )
                 touch_client_activity(websocket_client)
-                counters = getattr(self, "ws_counters", None)
+                counters = getattr(self.app, "ws_counters", None)
                 if counters is not None:
                     counters.msgs_out += 1
                 return None
             except Exception as e:
                 print(f"Failed to broadcast to websocket client: {e}")
-                counters = getattr(self, "ws_counters", None)
+                counters = getattr(self.app, "ws_counters", None)
                 if counters is not None:
                     counters.broadcast_failures += 1
                     if isinstance(e, (TimeoutError, asyncio.TimeoutError)):
@@ -150,13 +147,13 @@ class Websocket(AppBoundCollaborator):
             if item is not None:
                 dead.append(item)
         if dead:
-            async with self._websocket_broadcast_lock:
+            async with self.app._websocket_broadcast_lock:
                 for client in dead:
                     try:
-                        self.websocket_clients.remove(client)
+                        self.app.websocket_clients.remove(client)
                     except ValueError:
                         pass
-                    if self._detach_active_session(client):
+                    if self.app._detach_active_session(client):
                         sessions_changed = True
             for client in dead:
                 try:
@@ -164,7 +161,7 @@ class Websocket(AppBoundCollaborator):
                 except Exception:
                     pass
         if sessions_changed:
-            await self.send_active_sessions_to_websocket_clients()
+            await self.app.send_active_sessions_to_websocket_clients()
 
     async def on_websocket_binary_received(self, client, data: bytes):
         """Optional binary rns.link frames (msgpack). JSON path remains default."""
@@ -190,7 +187,7 @@ class Websocket(AppBoundCollaborator):
         if isinstance(decoded, dict):
             # The upgrade loop already priced this frame by type before
             # dispatch; nothing left to charge here.
-            await self.on_websocket_data_received(client, decoded)
+            await self.app.on_websocket_data_received(client, decoded)
 
     def _detach_active_session(self, websocket_response) -> bool:
         session_id = getattr(websocket_response, "_meshchatx_session_id", None)
@@ -200,13 +197,13 @@ class Websocket(AppBoundCollaborator):
             delattr(websocket_response, "_meshchatx_session_id")
         except Exception:
             pass
-        return self.active_sessions.remove(session_id)
+        return self.app.active_sessions.remove(session_id)
 
     def get_active_sessions_payload(self) -> dict:
-        snap = self.active_sessions.snapshot()
+        snap = self.app.active_sessions.snapshot()
         warning_enabled = True
         try:
-            cfg = getattr(self, "config", None)
+            cfg = getattr(self.app, "config", None)
             if cfg is not None and hasattr(cfg, "multi_session_warning_enabled"):
                 warning_enabled = bool(cfg.multi_session_warning_enabled.get())
         except Exception:
@@ -221,16 +218,16 @@ class Websocket(AppBoundCollaborator):
         }
 
     async def send_active_sessions_to_websocket_clients(self):
-        payload = self.get_active_sessions_payload()
+        payload = self.app.get_active_sessions_payload()
         payload["type"] = "app.sessions.updated"
-        await self.websocket_broadcast(payload)
+        await self.app.websocket_broadcast(payload)
 
     async def send_config_to_websocket_clients(self, context=None, changed_keys=None):
-        ctx = context or self.current_context
+        ctx = context or self.app.current_context
         if not ctx:
             return
-        config_dict = self.get_config_dict(context=ctx)
-        await self.websocket_broadcast(
+        config_dict = self.app.get_config_dict(context=ctx)
+        await self.app.websocket_broadcast(
             {
                 "type": "config",
                 "config": config_dict,
@@ -239,7 +236,7 @@ class Websocket(AppBoundCollaborator):
         keys = changed_keys
         if keys is None:
             keys = list(config_dict.keys()) if isinstance(config_dict, dict) else []
-        await self.websocket_broadcast(
+        await self.app.websocket_broadcast(
             {
                 "type": "config.changed",
                 "keys": keys,
@@ -247,10 +244,10 @@ class Websocket(AppBoundCollaborator):
         )
 
     async def send_announced_to_websocket_clients(self, context=None):
-        ctx = context or self.current_context
+        ctx = context or self.app.current_context
         if not ctx:
             return
-        await self.websocket_broadcast(
+        await self.app.websocket_broadcast(
             {
                 "type": "announced",
                 "identity_hash": ctx.identity_hash,
@@ -260,7 +257,7 @@ class Websocket(AppBoundCollaborator):
 
     async def _broadcast_blocked_destinations(self):
         try:
-            blocked = self.database.misc.get_blocked_destinations()
+            blocked = self.app.database.misc.get_blocked_destinations()
             blocked_list = [
                 {
                     "destination_hash": b["destination_hash"],
@@ -268,7 +265,7 @@ class Websocket(AppBoundCollaborator):
                 }
                 for b in blocked
             ]
-            await self.websocket_broadcast(
+            await self.app.websocket_broadcast(
                 {
                     "type": "blocked_destinations",
                     "blocked_destinations": blocked_list,
@@ -276,57 +273,3 @@ class Websocket(AppBoundCollaborator):
             )
         except Exception as e:
             print(f"_broadcast_blocked_destinations: failed: {e}")
-
-
-class ReticulumMeshChatWebsocketMixin:
-    def _broadcast_to_websocket_clients(self, payload: dict) -> None:
-        collab = get_collaborator(self, "websocket", Websocket)
-        return Websocket._broadcast_to_websocket_clients(collab, payload)
-
-    def _on_rns_link_broadcast(self, payload: dict) -> None:
-        collab = get_collaborator(self, "websocket", Websocket)
-        return Websocket._on_rns_link_broadcast(collab, payload)
-
-    async def _websocket_broadcast_coalesced(self, payload: dict) -> None:
-        collab = get_collaborator(self, "websocket", Websocket)
-        return await Websocket._websocket_broadcast_coalesced(collab, payload)
-
-    async def _broadcast_websocket_message(self, data):
-        collab = get_collaborator(self, "websocket", Websocket)
-        return await Websocket._broadcast_websocket_message(collab, data)
-
-    async def websocket_broadcast(self, data, *, _skip_coalesce: bool = False):
-        collab = get_collaborator(self, "websocket", Websocket)
-        return await Websocket.websocket_broadcast(
-            collab, data, _skip_coalesce=_skip_coalesce
-        )
-
-    async def on_websocket_binary_received(self, client, data: bytes):
-        collab = get_collaborator(self, "websocket", Websocket)
-        return await Websocket.on_websocket_binary_received(collab, client, data)
-
-    def _detach_active_session(self, websocket_response) -> bool:
-        collab = get_collaborator(self, "websocket", Websocket)
-        return Websocket._detach_active_session(collab, websocket_response)
-
-    def get_active_sessions_payload(self) -> dict:
-        collab = get_collaborator(self, "websocket", Websocket)
-        return Websocket.get_active_sessions_payload(collab)
-
-    async def send_active_sessions_to_websocket_clients(self):
-        collab = get_collaborator(self, "websocket", Websocket)
-        return await Websocket.send_active_sessions_to_websocket_clients(collab)
-
-    async def send_config_to_websocket_clients(self, context=None, changed_keys=None):
-        collab = get_collaborator(self, "websocket", Websocket)
-        return await Websocket.send_config_to_websocket_clients(
-            collab, context, changed_keys
-        )
-
-    async def send_announced_to_websocket_clients(self, context=None):
-        collab = get_collaborator(self, "websocket", Websocket)
-        return await Websocket.send_announced_to_websocket_clients(collab, context)
-
-    async def _broadcast_blocked_destinations(self):
-        collab = get_collaborator(self, "websocket", Websocket)
-        return await Websocket._broadcast_blocked_destinations(collab)

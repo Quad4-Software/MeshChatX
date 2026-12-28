@@ -119,17 +119,8 @@ from meshchatx.src.backend.meshchat_hot_reload import (
 from meshchatx.src.backend.meshchat_http_lifecycle import (
     ReticulumMeshChatHttpLifecycleMixin,
 )
-from meshchatx.src.backend.meshchat_identity_admin import (
-    ReticulumMeshChatIdentityAdminMixin,
-)
-from meshchatx.src.backend.meshchat_identity_lifecycle import (
-    ReticulumMeshChatIdentityLifecycleMixin,
-)
 from meshchatx.src.backend.meshchat_init import (
     ReticulumMeshChatInitMixin,
-)
-from meshchatx.src.backend.meshchat_lxmf_delivery import (
-    ReticulumMeshChatLxmfDeliveryMixin,
 )
 from meshchatx.src.backend.meshchat_lxmf_policy import (
     ReticulumMeshChatLxmfPolicyMixin,
@@ -164,14 +155,8 @@ from meshchatx.src.backend.meshchat_runtime_helpers import (
 from meshchatx.src.backend.meshchat_self_check import (
     ReticulumMeshChatSelfCheckMixin,
 )
-from meshchatx.src.backend.meshchat_startup import (
-    ReticulumMeshChatStartupMixin,
-)
 from meshchatx.src.backend.meshchat_utils import (
     normalize_identity_storage_hash,
-)
-from meshchatx.src.backend.meshchat_websocket import (
-    ReticulumMeshChatWebsocketMixin,
 )
 from meshchatx.src.backend.nomadnet_downloader import (
     clear_all_nomadnet_cached_links,
@@ -513,7 +498,6 @@ def _linux_pulse_server_present() -> bool:
 
 class ReticulumMeshChat(
     ReticulumMeshChatInitMixin,
-    ReticulumMeshChatLxmfDeliveryMixin,
     ReticulumMeshChatLxmfPolicyMixin,
     ReticulumMeshChatLxmfSieveMixin,
     ReticulumMeshChatPageServeMixin,
@@ -523,15 +507,11 @@ class ReticulumMeshChat(
     ReticulumMeshChatPathsMixin,
     ReticulumMeshChatDatabaseAdminMixin,
     ReticulumMeshChatAuthSessionMixin,
-    ReticulumMeshChatStartupMixin,
-    ReticulumMeshChatIdentityLifecycleMixin,
-    ReticulumMeshChatIdentityAdminMixin,
     ReticulumMeshChatAboutMixin,
     ReticulumMeshChatDiscoveryMixin,
     ReticulumMeshChatBackgroundLoopsMixin,
     ReticulumMeshChatReticulumConfigMixin,
     ReticulumMeshChatRealtimeCallbacksMixin,
-    ReticulumMeshChatWebsocketMixin,
     ReticulumMeshChatRnsLinkMixin,
     ReticulumMeshChatAnnounceApiMixin,
     ReticulumMeshChatHttpLifecycleMixin,
@@ -1330,6 +1310,13 @@ class ReticulumMeshChat(
 
     # convert database lxmf message to a dictionary
     # updates the lxmf user icon for the provided destination hash
+
+
+from meshchatx.src.backend.meshchat_app_collaborator import (  # noqa: E402
+    bind_meshchat_collaborator_methods,
+)
+
+bind_meshchat_collaborator_methods(ReticulumMeshChat)
 
 
 def _maybe_run_embedded_module():

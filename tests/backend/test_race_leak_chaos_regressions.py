@@ -26,9 +26,7 @@ from meshchatx.src.backend.meshchat_background_loops import (
 from meshchatx.src.backend.meshchat_http_lifecycle import (
     ReticulumMeshChatHttpLifecycleMixin,
 )
-from meshchatx.src.backend.meshchat_lxmf_delivery import (
-    ReticulumMeshChatLxmfDeliveryMixin,
-)
+from meshchatx.src.backend.meshchat_lxmf_delivery import LxmfDelivery
 from meshchatx.src.backend.meshchat_lxmf_sieve import ReticulumMeshChatLxmfSieveMixin
 from meshchatx.src.backend.page_node import (
     MAX_ACTIVE_LINKS,
@@ -649,8 +647,8 @@ def test_config_change_announce_timers_cancel_on_shutdown():
 
 
 def test_lxmf_propagation_requeue_skips_stopped_context():
-    mixin = ReticulumMeshChatLxmfDeliveryMixin()
-    mixin.current_context = None
+    app = SimpleNamespace(current_context=None)
+    collab = LxmfDelivery(app)
     ctx = SimpleNamespace(
         running=True,
         message_router=MagicMock(),
@@ -675,7 +673,7 @@ def test_lxmf_propagation_requeue_skips_stopped_context():
         "meshchatx.src.backend.meshchat_lxmf_delivery.threading.Thread",
         DeferredThread,
     ):
-        mixin.send_failed_message_via_propagation_node(message, context=ctx)
+        collab.send_failed_message_via_propagation_node(message, context=ctx)
     assert captured
     ctx.running = False
     captured[0]()

@@ -16,10 +16,7 @@ from meshchatx.src.backend.limited_bandwidth import (
     limited_bandwidth_enabled,
     read_stored_limited_bandwidth_enabled,
 )
-from meshchatx.src.backend.meshchat_app_collaborator import (
-    AppBoundCollaborator,
-    get_collaborator,
-)
+from meshchatx.src.backend.meshchat_app_collaborator import AppCollaborator
 from meshchatx.src.backend.meshchat_rns_bootstrap import (
     _install_reticulum_signal_handlers,
 )
@@ -34,7 +31,7 @@ from meshchatx.src.version import __version__ as app_version
 logger = logging.getLogger("meshchatx")
 
 
-class Startup(AppBoundCollaborator):
+class Startup(AppCollaborator):
     @staticmethod
     def _disable_rnode_interfaces_on_android(config_path: str) -> bool:
         """Disable enabled RNode* interfaces in Reticulum config (Android recovery helper)."""
@@ -58,18 +55,20 @@ class Startup(AppBoundCollaborator):
         API handlers that must distinguish a missing file (e.g. raw config GET) pass
         materialize=False to only normalize the directory path.
         """
-        config_dir = self._normalize_reticulum_config_dir(self.reticulum_config_dir)
-        self.reticulum_config_dir = config_dir
+        config_dir = self.app._normalize_reticulum_config_dir(
+            self.app.reticulum_config_dir,
+        )
+        self.app.reticulum_config_dir = config_dir
         if not materialize:
             return
-        if not getattr(self, "_reticulum_instance_name_startup_repair_done", False):
-            self._repair_reticulum_instance_name_corruption()
-            self._reticulum_instance_name_startup_repair_done = True
+        if not getattr(self.app, "_reticulum_instance_name_startup_repair_done", False):
+            self.app._repair_reticulum_instance_name_corruption()
+            self.app._reticulum_instance_name_startup_repair_done = True
         config_path = os.path.join(config_dir, "config")
         if not os.path.isfile(config_path):
             if not os.path.isdir(config_dir):
                 os.makedirs(config_dir, exist_ok=True)
-            self._write_rns_reticulum_default_config_file(config_path)
+            self.app._write_rns_reticulum_default_config_file(config_path)
         else:
             # Try to load the existing file. If it is readable, preserve the
             # user content and only add missing top-level sections. If it is
@@ -81,10 +80,10 @@ class Startup(AppBoundCollaborator):
             except Exception:
                 repair_unparseable_reticulum_config(
                     config_path,
-                    write_default=self._write_rns_reticulum_default_config_file,
+                    write_default=self.app._write_rns_reticulum_default_config_file,
                 )
                 if not reticulum_config_has_required_sections(config_path):
-                    self._write_rns_reticulum_default_config_file(config_path)
+                    self.app._write_rns_reticulum_default_config_file(config_path)
             else:
                 changed = False
                 for section in ("reticulum", "interfaces"):
@@ -159,32 +158,32 @@ class Startup(AppBoundCollaborator):
             )
 
     def _set_startup_stage(self, stage: str, error: str | None = None) -> None:
-        previous = getattr(self, "_startup_stage", None)
-        self._startup_stage = stage
+        previous = getattr(self.app, "_startup_stage", None)
+        self.app._startup_stage = stage
         if error is not None:
-            self._startup_error = error
+            self.app._startup_error = error
         # Same stage can be set from both the network-setup wrapper and
         # setup_identity. Only log transitions to keep console noise down.
         if previous != stage or error is not None:
             print(f"Startup stage: {stage}", flush=True)
 
     def _mark_network_ready(self) -> None:
-        self._network_ready = True
-        self._network_degraded = False
-        self._ui_ready = True
-        self._startup_stage = "ready"
-        self._startup_error = None
-        self._rns_recovery_actions = []
-        self._network_ready_event.set()
-        self._schedule_reticulum_signal_handlers()
+        self.app._network_ready = True
+        self.app._network_degraded = False
+        self.app._ui_ready = True
+        self.app._startup_stage = "ready"
+        self.app._startup_error = None
+        self.app._rns_recovery_actions = []
+        self.app._network_ready_event.set()
+        self.app._schedule_reticulum_signal_handlers()
 
     def _mark_network_degraded(self, error: str) -> None:
         """Keep HTTP/UI alive when the mesh stack cannot start."""
-        self._network_ready = False
-        self._network_degraded = True
-        self._ui_ready = True
-        self._startup_stage = "failed"
-        self._startup_error = error
+        self.app._network_ready = False
+        self.app._network_degraded = True
+        self.app._ui_ready = True
+        self.app._startup_stage = "failed"
+        self.app._startup_error = error
         print(f"Network degraded: {error}", flush=True)
 
     def _schedule_reticulum_signal_handlers(self) -> None:
@@ -227,63 +226,67 @@ class Startup(AppBoundCollaborator):
         ).start()
 
     def _ensure_sideband_telemetry_loop(self) -> None:
-        config = self.sideband_plugin_loader.get_config()
+        config = self.app.sideband_plugin_loader.get_config()
         should_run = bool(config.get("service_plugins_enabled"))
-        if should_run and not self._sideband_telemetry_running:
-            self._sideband_telemetry_running = True
+        if should_run and not self.app._sideband_telemetry_running:
+            self.app._sideband_telemetry_running = True
 
             def telemetry_job():
-                while self._sideband_telemetry_running:
+                while self.app._sideband_telemetry_running:
                     try:
-                        self.sideband_plugin_loader.update_telemetry()
+                        self.app.sideband_plugin_loader.update_telemetry()
                     except Exception:
                         pass
                     time.sleep(60)
 
-            self._sideband_telemetry_thread = threading.Thread(
+            self.app._sideband_telemetry_thread = threading.Thread(
                 target=telemetry_job,
                 daemon=True,
                 name="sideband-plugin-telemetry",
             )
-            self._sideband_telemetry_thread.start()
+            self.app._sideband_telemetry_thread.start()
         elif not should_run:
-            self._sideband_telemetry_running = False
+            self.app._sideband_telemetry_running = False
 
     def reticulum_config_choice_state(self) -> dict:
         from meshchatx.src.backend.reticulum_config_choice import private_config_dir
 
         return {
-            "required": bool(self._reticulum_config_choice_required),
-            "system_dir": self._reticulum_config_choice_system_dir,
-            "private_dir": private_config_dir(self.storage_dir),
+            "required": bool(self.app._reticulum_config_choice_required),
+            "system_dir": self.app._reticulum_config_choice_system_dir,
+            "private_dir": private_config_dir(self.app.storage_dir),
             "modes": ["private", "copy", "shared"],
         }
 
     def apply_reticulum_config_choice(self, mode) -> str:
-        if not self._reticulum_config_choice_required:
+        if not self.app._reticulum_config_choice_required:
             raise ValueError("Reticulum config choice is not required")
         from meshchatx.src.backend.reticulum_config_choice import apply_choice
 
         resolved = apply_choice(
             mode,
-            self.storage_dir,
-            self._reticulum_config_choice_system_dir,
+            self.app.storage_dir,
+            self.app._reticulum_config_choice_system_dir,
         )
-        self.reticulum_config_dir = self._normalize_reticulum_config_dir(resolved)
-        self._reticulum_config_choice_required = False
-        self._reticulum_config_choice_event.set()
-        recovery_obj = getattr(self, "_crash_recovery", None)
+        self.app.reticulum_config_dir = self.app._normalize_reticulum_config_dir(
+            resolved
+        )
+        self.app._reticulum_config_choice_required = False
+        self.app._reticulum_config_choice_event.set()
+        recovery_obj = getattr(self.app, "_crash_recovery", None)
         if recovery_obj is not None:
-            recovery_obj.update_paths(reticulum_config_dir=self.reticulum_config_dir)
-        self._set_startup_stage("starting")
-        return self.reticulum_config_dir
+            recovery_obj.update_paths(
+                reticulum_config_dir=self.app.reticulum_config_dir
+            )
+        self.app._set_startup_stage("starting")
+        return self.app.reticulum_config_dir
 
     def _startup_status_payload(self) -> dict:
         demo_fields = {
-            "demo_mode": self.demo_mode,
-            "auth_page_hint": self.auth_page_hint,
+            "demo_mode": self.app.demo_mode,
+            "auth_page_hint": self.app.auth_page_hint,
         }
-        if self._startup_stage == "failed" or self._startup_error:
+        if self.app._startup_stage == "failed" or self.app._startup_error:
             payload = {
                 "status": "failed",
                 "stage": "failed",
@@ -291,109 +294,116 @@ class Startup(AppBoundCollaborator):
                 "network_ready": False,
                 "network_degraded": True,
                 "ui_ready": True,
-                "listen_host": self.listen_host,
-                "listen_port": self.listen_port,
-                "https_enabled": self.use_https,
-                "is_loopback_bind": is_loopback_bind_host(self.listen_host),
-                "plugins_enabled": self.plugins_enabled,
+                "listen_host": self.app.listen_host,
+                "listen_port": self.app.listen_port,
+                "https_enabled": self.app.use_https,
+                "is_loopback_bind": is_loopback_bind_host(self.app.listen_host),
+                "plugins_enabled": self.app.plugins_enabled,
                 **demo_fields,
-                **self._landlock_status_dict(),
-                "webtransport": self._webtransport_status_dict(),
+                **self.app._landlock_status_dict(),
+                "webtransport": self.app._webtransport_status_dict(),
             }
-            if self._startup_error:
-                payload["error"] = self._startup_error
-            if self._rns_recovery_actions:
-                payload["recovery_actions"] = list(self._rns_recovery_actions)
+            if self.app._startup_error:
+                payload["error"] = self.app._startup_error
+            if self.app._rns_recovery_actions:
+                payload["recovery_actions"] = list(self.app._rns_recovery_actions)
             return payload
-        ready = bool(self._network_ready) and bool(
-            self.current_context and self.current_context.running,
+        ready = bool(self.app._network_ready) and bool(
+            self.app.current_context and self.app.current_context.running,
         )
-        stage = "ready" if ready else (self._startup_stage or "starting")
+        stage = "ready" if ready else (self.app._startup_stage or "starting")
         return {
             "status": "ok" if ready else "starting",
             "stage": stage,
             "version": app_version,
             "network_ready": ready,
             "network_degraded": False,
-            "ui_ready": True if ready else bool(self._ui_ready),
-            "listen_host": self.listen_host,
-            "listen_port": self.listen_port,
-            "https_enabled": self.use_https,
-            "is_loopback_bind": is_loopback_bind_host(self.listen_host),
-            "plugins_enabled": self.plugins_enabled,
+            "ui_ready": True if ready else bool(self.app._ui_ready),
+            "listen_host": self.app.listen_host,
+            "listen_port": self.app.listen_port,
+            "https_enabled": self.app.use_https,
+            "is_loopback_bind": is_loopback_bind_host(self.app.listen_host),
+            "plugins_enabled": self.app.plugins_enabled,
             **demo_fields,
-            **self._landlock_status_dict(),
-            "webtransport": self._webtransport_status_dict(),
+            **self.app._landlock_status_dict(),
+            "webtransport": self.app._webtransport_status_dict(),
         }
 
     def _webtransport_status_dict(self) -> dict:
-        state = getattr(self, "webtransport_state", None)
+        state = getattr(self.app, "webtransport_state", None)
         if state is None:
             from meshchatx.src.backend.webtransport_sidecar import (
                 WebTransportSidecarState,
             )
 
             state = WebTransportSidecarState()
-            self.webtransport_state = state
+            self.app.webtransport_state = state
         return state.status_dict()
 
     def wait_until_network_ready(self, timeout: float | None = None) -> bool:
         if (
-            self._network_ready
-            and self.current_context
-            and self.current_context.running
+            self.app._network_ready
+            and self.app.current_context
+            and self.app.current_context.running
         ):
             return True
-        return self._network_ready_event.wait(timeout)
+        return self.app._network_ready_event.wait(timeout)
 
     def start_network_setup_in_background(
         self,
         identity: RNS.Identity | None = None,
     ) -> None:
-        pending = identity if identity is not None else self._pending_identity
+        pending = identity if identity is not None else self.app._pending_identity
         if pending is None:
             raise RuntimeError("No identity available for network setup")
-        self._pending_identity = pending
+        self.app._pending_identity = pending
         if (
-            self._network_ready
-            and self.current_context
-            and self.current_context.running
+            self.app._network_ready
+            and self.app.current_context
+            and self.app.current_context.running
         ):
             return
-        with self._network_setup_lock:
-            if self._network_setup_thread and self._network_setup_thread.is_alive():
+        with self.app._network_setup_lock:
+            if (
+                self.app._network_setup_thread
+                and self.app._network_setup_thread.is_alive()
+            ):
                 return
-            self._set_startup_stage("starting")
+            self.app._set_startup_stage("starting")
             thread = threading.Thread(
-                target=self._run_network_setup,
+                target=self.app._run_network_setup,
                 name="meshchatx-network-setup",
                 daemon=True,
             )
-            self._network_setup_thread = thread
+            self.app._network_setup_thread = thread
             thread.start()
 
     def _run_network_setup(self) -> None:
-        identity = self._pending_identity
+        identity = self.app._pending_identity
         if identity is None:
-            self._set_startup_stage("failed", "No identity available for network setup")
+            self.app._set_startup_stage(
+                "failed", "No identity available for network setup"
+            )
             return
         try:
-            if self._reticulum_config_choice_required:
-                self._set_startup_stage("config_choice")
-                self._reticulum_config_choice_event.wait()
-            self.setup_identity(identity)
-            if self.config is not None and getattr(self, "session_secret_key", None):
+            if self.app._reticulum_config_choice_required:
+                self.app._set_startup_stage("config_choice")
+                self.app._reticulum_config_choice_event.wait()
+            self.app.setup_identity(identity)
+            if self.app.config is not None and getattr(
+                self.app, "session_secret_key", None
+            ):
                 try:
-                    self.config.auth_session_secret.set(self.session_secret_key)
+                    self.app.config.auth_session_secret.set(self.app.session_secret_key)
                 except Exception as exc:
                     print(f"Failed to persist session secret into config: {exc}")
-            self._mark_network_ready()
-            self._finish_deferred_startup_services()
+            self.app._mark_network_ready()
+            self.app._finish_deferred_startup_services()
             print("Network stack ready", flush=True)
-            if self.websocket_clients:
+            if self.app.websocket_clients:
                 try:
                     AsyncUtils.run_async(
-                        self.websocket_broadcast(
+                        self.app.websocket_broadcast(
                             {
                                 "type": "startup_status",
                                 "status": "ok",
@@ -406,11 +416,11 @@ class Startup(AppBoundCollaborator):
                     pass
         except Exception as exc:
             traceback.print_exc()
-            self._mark_network_degraded(str(exc))
-            if self.websocket_clients:
+            self.app._mark_network_degraded(str(exc))
+            if self.app.websocket_clients:
                 try:
                     AsyncUtils.run_async(
-                        self.websocket_broadcast(
+                        self.app.websocket_broadcast(
                             {
                                 "type": "startup_status",
                                 "status": "failed",
@@ -431,7 +441,7 @@ class Startup(AppBoundCollaborator):
             identity_hash = identity.hash.hex()
         except Exception:
             return False
-        ctx = self.current_context
+        ctx = self.app.current_context
         if (
             ctx is not None
             and getattr(ctx, "identity_hash", None) == identity_hash
@@ -439,7 +449,7 @@ class Startup(AppBoundCollaborator):
         ):
             return limited_bandwidth_enabled(ctx.config)
         database_path = os.path.join(
-            self.storage_dir,
+            self.app.storage_dir,
             "identities",
             identity_hash,
             "database.db",
@@ -454,81 +464,13 @@ class Startup(AppBoundCollaborator):
             )
 
             subject = identity
-            if subject is None and self.current_context is not None:
-                subject = self.current_context.identity
+            if subject is None and self.app.current_context is not None:
+                subject = self.app.current_context.identity
             enabled = (
-                self._limited_bandwidth_enabled_for_identity(subject)
+                self.app._limited_bandwidth_enabled_for_identity(subject)
                 if subject is not None
                 else False
             )
             set_discovery_autoconnect_paused(enabled)
         except Exception as exc:
             logger.debug("Could not apply limited-bandwidth discovery gate: %s", exc)
-
-
-class ReticulumMeshChatStartupMixin:
-    @staticmethod
-    def _disable_rnode_interfaces_on_android(config_path: str) -> bool:
-        return Startup._disable_rnode_interfaces_on_android(config_path)
-
-    def _ensure_reticulum_config(self, materialize: bool = True):
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup._ensure_reticulum_config(collab, materialize)
-
-    def _set_startup_stage(self, stage: str, error: str | None = None) -> None:
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup._set_startup_stage(collab, stage, error)
-
-    def _mark_network_ready(self) -> None:
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup._mark_network_ready(collab)
-
-    def _mark_network_degraded(self, error: str) -> None:
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup._mark_network_degraded(collab, error)
-
-    def _schedule_reticulum_signal_handlers(self) -> None:
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup._schedule_reticulum_signal_handlers(collab)
-
-    def _ensure_sideband_telemetry_loop(self) -> None:
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup._ensure_sideband_telemetry_loop(collab)
-
-    def reticulum_config_choice_state(self) -> dict:
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup.reticulum_config_choice_state(collab)
-
-    def apply_reticulum_config_choice(self, mode) -> str:
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup.apply_reticulum_config_choice(collab, mode)
-
-    def _startup_status_payload(self) -> dict:
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup._startup_status_payload(collab)
-
-    def _webtransport_status_dict(self) -> dict:
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup._webtransport_status_dict(collab)
-
-    def wait_until_network_ready(self, timeout: float | None = None) -> bool:
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup.wait_until_network_ready(collab, timeout)
-
-    def start_network_setup_in_background(
-        self, identity: RNS.Identity | None = None
-    ) -> None:
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup.start_network_setup_in_background(collab, identity)
-
-    def _run_network_setup(self) -> None:
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup._run_network_setup(collab)
-
-    def _limited_bandwidth_enabled_for_identity(self, identity: RNS.Identity) -> bool:
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup._limited_bandwidth_enabled_for_identity(collab, identity)
-
-    def _sync_discovery_autoconnect_pause(self, identity: RNS.Identity | None = None):
-        collab = get_collaborator(self, "startup", Startup)
-        return Startup._sync_discovery_autoconnect_pause(collab, identity)

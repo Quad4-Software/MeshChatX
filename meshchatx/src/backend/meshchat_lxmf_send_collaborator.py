@@ -30,7 +30,7 @@ from meshchatx.src.backend.lxmf_utils import (
 )
 from meshchatx.src.backend.memory_pressure import prune_lxmf_incoming_timestamps
 from meshchatx.src.backend.meshchat_app_collaborator import (
-    AppBoundCollaborator,
+    AppCollaborator,
 )
 from meshchatx.src.backend.meshchat_utils import (
     has_attachments,
@@ -47,7 +47,7 @@ TELEMETRY_STREAM_ENTRY_CAP = 64
 MAX_INBOUND_LXMF_CONTENT_CHARS = 1 * 1024 * 1024
 
 
-class LxmfSend(AppBoundCollaborator):
+class LxmfSend(AppCollaborator):
     async def send_message(
         self,
         destination_hash: str,
@@ -74,7 +74,7 @@ class LxmfSend(AppBoundCollaborator):
         LXMF = meshchat_mod.LXMF
         AsyncUtils = meshchat_mod.AsyncUtils
         convert_lxmf_message_to_dict = meshchat_mod.convert_lxmf_message_to_dict
-        ctx = context or self.current_context
+        ctx = context or self.app.current_context
         if not ctx:
             raise RuntimeError("No identity context available for sending message")
 
@@ -110,13 +110,13 @@ class LxmfSend(AppBoundCollaborator):
             raise ValueError(msg) from exc
 
         wants_propagated = delivery_method == "propagated"
-        is_local_self = self._is_self_lxmf_destination(destination_hash, ctx)
+        is_local_self = self.app._is_self_lxmf_destination(destination_hash, ctx)
         if is_local_self and wants_propagated:
             msg = "Propagated delivery is not available for messages to yourself."
             raise ValueError(msg)
 
         destination_identity = await asyncio.to_thread(
-            self.recall_identity,
+            self.app.recall_identity,
             destination_hash,
         )
         if destination_identity is None and is_local_self and ctx.identity:
@@ -178,12 +178,12 @@ class LxmfSend(AppBoundCollaborator):
                     False,
                 )
             else:
-                path_outcome = await self._await_transport_path(prop_node_bytes)
+                path_outcome = await self.app._await_transport_path(prop_node_bytes)
         else:
             # Reticulum keeps a live path table, and entries expire when peers move or links drop.
             # We cannot replay "old" paths from the app layer. Transport.request_path refreshes discovery.
             # Wait on lxmf.delivery, not an identity hash or some other aspect dest.
-            path_outcome = await self._await_transport_path(delivery_hash_bytes)
+            path_outcome = await self.app._await_transport_path(delivery_hash_bytes)
 
         # Pathless sends are reported to the caller as a timeout, but the
         # message still gets built below so it can be persisted as failed and
@@ -269,7 +269,7 @@ class LxmfSend(AppBoundCollaborator):
         if not is_reaction_only:
             lxmf_message.fields[LXMF.FIELD_RENDERER] = LXMF.RENDERER_MARKDOWN
 
-        if self._is_contact(destination_hash, context=ctx) and not is_reaction_only:
+        if self.app._is_contact(destination_hash, context=ctx) and not is_reaction_only:
             lxmf_message.include_ticket = True
 
         # add file attachments field
@@ -294,7 +294,7 @@ class LxmfSend(AppBoundCollaborator):
         if audio_field is not None:
             audio_bytes = audio_field.audio_bytes
             if audio_field.audio_mode == LXMF.AM_OPUS_OGG:
-                audio_bytes = self._convert_webm_opus_to_ogg(audio_bytes)
+                audio_bytes = self.app._convert_webm_opus_to_ogg(audio_bytes)
             lxmf_message.fields[LXMF.FIELD_AUDIO] = [
                 audio_field.audio_mode,
                 audio_bytes,
@@ -324,19 +324,19 @@ class LxmfSend(AppBoundCollaborator):
             lxmf_message.fields[LXMF_APP_EXTENSIONS_FIELD] = app_extensions
 
         # add icon appearance if configured and not already sent to this destination
-        current_icon_hash = self.get_current_icon_hash()
+        current_icon_hash = self.app.get_current_icon_hash()
         if current_icon_hash is not None and not is_reaction_only:
-            last_sent_icon_hash = self.database.misc.get_last_sent_icon_hash(
+            last_sent_icon_hash = self.app.database.misc.get_last_sent_icon_hash(
                 destination_hash,
             )
 
             if last_sent_icon_hash != current_icon_hash:
-                lxmf_user_icon_name = self.config.lxmf_user_icon_name.get()
+                lxmf_user_icon_name = self.app.config.lxmf_user_icon_name.get()
                 lxmf_user_icon_foreground_colour = (
-                    self.config.lxmf_user_icon_foreground_colour.get()
+                    self.app.config.lxmf_user_icon_foreground_colour.get()
                 )
                 lxmf_user_icon_background_colour = (
-                    self.config.lxmf_user_icon_background_colour.get()
+                    self.app.config.lxmf_user_icon_background_colour.get()
                 )
 
                 lxmf_message.fields[LXMF.FIELD_ICON_APPEARANCE] = [
@@ -361,7 +361,7 @@ class LxmfSend(AppBoundCollaborator):
             lxmf_message.progress = 1.0
             local_peer = ctx.local_lxmf_destination.hexhash
             if not no_display:
-                self.db_upsert_lxmf_message(
+                self.app.db_upsert_lxmf_message(
                     lxmf_message,
                     context=ctx,
                     path_finding_measure=reticulum_pathfinding.format_outbound_path_finding_measure(
@@ -374,13 +374,13 @@ class LxmfSend(AppBoundCollaborator):
                 ws_payload = convert_lxmf_message_to_dict(
                     lxmf_message,
                     include_attachments=False,
-                    reticulum=getattr(self, "reticulum", None),
+                    reticulum=getattr(self.app, "reticulum", None),
                     message_router=ctx.message_router,
                 )
                 ws_payload["state"] = "delivered"
                 ws_payload["method"] = "local"
                 ws_payload["progress"] = 100.0
-                await self.websocket_broadcast(
+                await self.app.websocket_broadcast(
                     {
                         "type": "lxmf_message_created",
                         "lxmf_message": ws_payload,
@@ -420,7 +420,7 @@ class LxmfSend(AppBoundCollaborator):
                     path_row_hex = bytes(prop_node_bytes).hex()
                 elif isinstance(delivery_hash_bytes, (bytes, bytearray)):
                     path_row_hex = delivery_hash_bytes.hex()
-                self.db_upsert_lxmf_message(
+                self.app.db_upsert_lxmf_message(
                     lxmf_message,
                     context=ctx,
                     path_finding_measure=reticulum_pathfinding.format_outbound_path_finding_measure(
@@ -429,13 +429,13 @@ class LxmfSend(AppBoundCollaborator):
                     path_row_hash_hex=path_row_hex,
                     state_override="failed",
                 )
-                await self.websocket_broadcast(
+                await self.app.websocket_broadcast(
                     {
                         "type": "lxmf_message_created",
                         "lxmf_message": convert_lxmf_message_to_dict(
                             lxmf_message,
                             include_attachments=False,
-                            reticulum=getattr(self, "reticulum", None),
+                            reticulum=getattr(self.app, "reticulum", None),
                             message_router=ctx.message_router,
                         ),
                     },
@@ -454,10 +454,10 @@ class LxmfSend(AppBoundCollaborator):
 
         # register delivery callbacks
         lxmf_message.register_delivery_callback(
-            lambda msg: self.on_lxmf_sending_state_updated(msg, context=ctx),
+            lambda msg: self.app.on_lxmf_sending_state_updated(msg, context=ctx),
         )
         lxmf_message.register_failed_callback(
-            lambda msg: self.on_lxmf_sending_failed(msg, context=ctx),
+            lambda msg: self.app.on_lxmf_sending_failed(msg, context=ctx),
         )
 
         # determine which router to use
@@ -480,7 +480,7 @@ class LxmfSend(AppBoundCollaborator):
                     path_row_hex = bytes(prop_node_bytes).hex()
                 else:
                     path_row_hex = delivery_hash_bytes.hex()
-            self.db_upsert_lxmf_message(
+            self.app.db_upsert_lxmf_message(
                 lxmf_message,
                 context=ctx,
                 path_finding_measure=reticulum_pathfinding.format_outbound_path_finding_measure(
@@ -491,13 +491,13 @@ class LxmfSend(AppBoundCollaborator):
 
         # tell all websocket clients that old failed message was deleted so it can remove from ui
         if not no_display:
-            await self.websocket_broadcast(
+            await self.app.websocket_broadcast(
                 {
                     "type": "lxmf_message_created",
                     "lxmf_message": convert_lxmf_message_to_dict(
                         lxmf_message,
                         include_attachments=False,
-                        reticulum=getattr(self, "reticulum", None),
+                        reticulum=getattr(self.app, "reticulum", None),
                         message_router=ctx.message_router,
                     ),
                 },
@@ -508,14 +508,14 @@ class LxmfSend(AppBoundCollaborator):
         # which results in the next message not showing up until the first message is finished
         if not no_display:
             AsyncUtils.run_async(
-                self.handle_lxmf_message_progress(lxmf_message, context=ctx),
+                self.app.handle_lxmf_message_progress(lxmf_message, context=ctx),
             )
 
         return lxmf_message
 
     def on_lxmf_delivery(self, lxmf_message: LXMF.LXMessage, context=None):
         """Handle inbound LXMF delivery from Reticulum (synchronous callback)."""
-        ctx = context or self.current_context
+        ctx = context or self.app.current_context
         if not ctx or not ctx.running or not ctx.database:
             logger.warning(
                 "Dropping inbound LXMF delivery: context not ready "
@@ -548,20 +548,20 @@ class LxmfSend(AppBoundCollaborator):
                 return
 
             # check if source is blocked - reject immediately
-            if self.is_destination_blocked(source_hash, context=ctx):
+            if self.app.is_destination_blocked(source_hash, context=ctx):
                 print(f"Rejecting LXMF message from blocked source: {source_hash}")
                 return
 
             # track incoming message timestamps for flood protection
-            flood_owner = self._lxmf_flood_state_owner(ctx)
-            with self._lxmf_flood_lock:
+            flood_owner = self.app._lxmf_flood_state_owner(ctx)
+            with self.app._lxmf_flood_lock:
                 flood_owner._lxmf_incoming_timestamps.append(time.time())
                 flood_owner._lxmf_incoming_timestamps = prune_lxmf_incoming_timestamps(
                     flood_owner._lxmf_incoming_timestamps,
                 )
-            self._check_lxmf_flood_protection(context=ctx)
+            self.app._check_lxmf_flood_protection(context=ctx)
 
-            if ctx.config.block_all_from_strangers.get() and not self._is_contact(
+            if ctx.config.block_all_from_strangers.get() and not self.app._is_contact(
                 source_hash,
                 context=ctx,
             ):
@@ -620,14 +620,14 @@ class LxmfSend(AppBoundCollaborator):
                                 errors="replace",
                             )
                         if isinstance(plugin_command, str) and plugin_command.strip():
-                            if not self._is_contact(source_hash, context=ctx):
+                            if not self.app._is_contact(source_hash, context=ctx):
                                 print(
                                     "Ignoring plugin command from non-contact: "
                                     f"{source_hash}",
                                 )
                             else:
                                 try:
-                                    self.sideband_plugin_loader.handle_plugin_command(
+                                    self.app.sideband_plugin_loader.handle_plugin_command(
                                         plugin_command,
                                         lxmf_message,
                                     )
@@ -652,17 +652,20 @@ class LxmfSend(AppBoundCollaborator):
                             f"Telemetry request from untrusted peer {source_hash}, ignoring",
                         )
                     else:
-                        lat, lon = self._resolve_location_for_telemetry()
+                        lat, lon = self.app._resolve_location_for_telemetry()
                         if lat is not None and lon is not None:
                             print(f"Responding to telemetry request from {source_hash}")
-                            self.handle_telemetry_request(source_hash)
+                            self.app.handle_telemetry_request(source_hash)
                         else:
-                            if not hasattr(self, "_telemetry_no_location_warned"):
-                                self._telemetry_no_location_warned = set()
-                            if source_hash not in self._telemetry_no_location_warned:
-                                if len(self._telemetry_no_location_warned) >= 256:
-                                    self._telemetry_no_location_warned.clear()
-                                self._telemetry_no_location_warned.add(source_hash)
+                            if not hasattr(self.app, "_telemetry_no_location_warned"):
+                                self.app._telemetry_no_location_warned = set()
+                            if (
+                                source_hash
+                                not in self.app._telemetry_no_location_warned
+                            ):
+                                if len(self.app._telemetry_no_location_warned) >= 256:
+                                    self.app._telemetry_no_location_warned.clear()
+                                self.app._telemetry_no_location_warned.add(source_hash)
                                 print(
                                     f"Cannot respond to telemetry request from {source_hash}: No location set. "
                                     "Set manual coordinates in Settings > Location to respond.",
@@ -695,7 +698,7 @@ class LxmfSend(AppBoundCollaborator):
             )
 
             # check spam keywords (reaction+body must not skip spam)
-            if not is_reaction_only and self.check_spam_keywords(
+            if not is_reaction_only and self.app.check_spam_keywords(
                 message_title,
                 message_content,
                 context=ctx,
@@ -708,7 +711,7 @@ class LxmfSend(AppBoundCollaborator):
             # reject attachments from blocked sources (already checked above, but double-check)
             attachments_stripped = False
             if has_attachments(lxmf_fields):
-                if self.is_destination_blocked(source_hash, context=ctx):
+                if self.app.is_destination_blocked(source_hash, context=ctx):
                     print(
                         f"Rejecting LXMF message with attachments from blocked source: {source_hash}",
                     )
@@ -722,7 +725,7 @@ class LxmfSend(AppBoundCollaborator):
                 # strip attachments from strangers (non-contacts) if setting is enabled
                 if (
                     ctx.config.block_attachments_from_strangers.get()
-                    and not self._is_contact(source_hash, context=ctx)
+                    and not self.app._is_contact(source_hash, context=ctx)
                 ):
                     for key in (
                         LXMF.FIELD_FILE_ATTACHMENTS,
@@ -738,38 +741,38 @@ class LxmfSend(AppBoundCollaborator):
                     )
 
             # upsert lxmf message to database with spam flag
-            self.db_upsert_lxmf_message(
+            self.app.db_upsert_lxmf_message(
                 lxmf_message,
                 is_spam=is_spam,
                 attachments_stripped=attachments_stripped,
                 context=ctx,
             )
-            self._maybe_store_path_at_send_for_lxmf(ctx, lxmf_message)
+            self.app._maybe_store_path_at_send_for_lxmf(ctx, lxmf_message)
 
             # allow_duplicate redeliveries re-upsert idempotently above, but
             # must not re-forward or re-broadcast the same message.
-            is_redelivery = self._lxmf_delivery_already_seen(
+            is_redelivery = self.app._lxmf_delivery_already_seen(
                 ctx,
                 _lxmf_hash_hex(getattr(lxmf_message, "hash", None)),
             )
 
             # handle forwarding
             if not is_redelivery and lxmf_signature_validated(lxmf_message):
-                self.handle_forwarding(lxmf_message, context=ctx)
+                self.app.handle_forwarding(lxmf_message, context=ctx)
 
-            self._apply_lxmf_sieve_folder_rule(
+            self.app._apply_lxmf_sieve_folder_rule(
                 source_hash,
                 context=ctx,
                 message_title=message_title,
                 message_content=message_content,
             )
-            self._apply_lxmf_sieve_banish_rule(
+            self.app._apply_lxmf_sieve_banish_rule(
                 source_hash,
                 context=ctx,
                 message_title=message_title,
                 message_content=message_content,
             )
-            self._apply_message_blocklist_banish_rule(
+            self.app._apply_message_blocklist_banish_rule(
                 source_hash,
                 context=ctx,
                 message_title=message_title,
@@ -783,7 +786,7 @@ class LxmfSend(AppBoundCollaborator):
 
                     # Single telemetry entry
                     if LXMF.FIELD_TELEMETRY in message_fields:
-                        self.process_incoming_telemetry(
+                        self.app.process_incoming_telemetry(
                             source_hash,
                             message_fields[LXMF.FIELD_TELEMETRY],
                             lxmf_message,
@@ -849,7 +852,7 @@ class LxmfSend(AppBoundCollaborator):
                                     if entry_timestamp is None:
                                         continue
                                     entry_data = entry[2]
-                                    self.process_incoming_telemetry(
+                                    self.app.process_incoming_telemetry(
                                         entry_source,
                                         entry_data,
                                         lxmf_message,
@@ -919,7 +922,7 @@ class LxmfSend(AppBoundCollaborator):
                             ):
                                 ctx.database.misc.delete_user_icon(source_hash)
                             else:
-                                self.update_lxmf_user_icon(
+                                self.app.update_lxmf_user_icon(
                                     source_hash,
                                     icon_name,
                                     foreground_colour,
@@ -947,15 +950,15 @@ class LxmfSend(AppBoundCollaborator):
             msg_dict = convert_lxmf_message_to_dict(
                 lxmf_message,
                 include_attachments=False,
-                reticulum=getattr(self, "reticulum", None),
+                reticulum=getattr(self.app, "reticulum", None),
             )
-            self._merge_stored_path_fields_from_db(
+            self.app._merge_stored_path_fields_from_db(
                 ctx,
                 _lxmf_hash_hex(getattr(lxmf_message, "hash", None)),
                 msg_dict,
             )
 
-            suppress_notifications = self._lxmf_sieve_suppresses_notifications(
+            suppress_notifications = self.app._lxmf_sieve_suppresses_notifications(
                 source_hash,
                 context=ctx,
                 message_title=message_title,
@@ -964,7 +967,7 @@ class LxmfSend(AppBoundCollaborator):
 
             if not is_redelivery:
                 AsyncUtils.run_async(
-                    self.websocket_broadcast(
+                    self.app.websocket_broadcast(
                         {
                             "type": "lxmf.delivery",
                             "remote_identity_name": sender_name,

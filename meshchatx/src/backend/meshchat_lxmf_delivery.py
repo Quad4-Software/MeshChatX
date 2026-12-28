@@ -24,10 +24,6 @@ from meshchatx.src.backend.lxmf_utils import (
     extract_sideband_command_entries,
     lxmf_fields_dict,
 )
-from meshchatx.src.backend.meshchat_app_collaborator import get_lxmf_delivery
-from meshchatx.src.backend.meshchat_lxmf_send import (
-    ReticulumMeshChatLxmfSendMixin,
-)
 from meshchatx.src.backend.meshchat_lxmf_send_collaborator import LxmfSend
 from meshchatx.src.backend.meshchat_rns_bootstrap import (
     _FAILED_PATH_REFRESH_COOLDOWN_S,
@@ -50,7 +46,7 @@ class LxmfDelivery(LxmfSend):
     def handle_forwarding(self, lxmf_message: LXMF.LXMessage, context=None):
         try:
             run_async = sys.modules["meshchatx.meshchat"].AsyncUtils.run_async
-            ctx = context or self.current_context
+            ctx = context or self.app.current_context
             if not ctx:
                 return
             if not lxmf_signature_validated(lxmf_message):
@@ -107,7 +103,7 @@ class LxmfDelivery(LxmfSend):
                     f"Forwarding reply from {source_hash} back to original sender {mapping['original_sender_hash']}",
                 )
                 run_async(
-                    self.send_message(
+                    self.app.send_message(
                         destination_hash=mapping["original_sender_hash"],
                         content=lxmf_message.content,
                         title=lxmf_message.title
@@ -149,7 +145,7 @@ class LxmfDelivery(LxmfSend):
                     f"Forwarding message from {source_hash} to {rule['forward_to_hash']} via alias {mapping['alias_hash']}",
                 )
                 run_async(
-                    self.send_message(
+                    self.app.send_message(
                         destination_hash=rule["forward_to_hash"],
                         content=lxmf_message.content,
                         title=lxmf_message.title
@@ -221,8 +217,8 @@ class LxmfDelivery(LxmfSend):
             if ctx and ctx.identity:
                 local_hashes.add(ctx.identity.hash.hex())
         with contextlib.suppress(Exception):
-            if self.local_lxmf_destination is not None:
-                local_hashes.add(self.local_lxmf_destination.hash.hex())
+            if self.app.local_lxmf_destination is not None:
+                local_hashes.add(self.app.local_lxmf_destination.hash.hex())
         with contextlib.suppress(Exception):
             if ctx and ctx.message_router:
                 pdest = ctx.message_router.propagation_destination
@@ -234,7 +230,7 @@ class LxmfDelivery(LxmfSend):
         if not RNS.Transport.has_path(destination_hash):
             return None, None
         hops = RNS.Transport.hops_to(destination_hash)
-        reticulum = getattr(self, "reticulum", None)
+        reticulum = getattr(self.app, "reticulum", None)
         next_hop_bytes = None
         if reticulum is not None:
             next_hop_bytes = reticulum.get_next_hop(destination_hash)
@@ -257,7 +253,7 @@ class LxmfDelivery(LxmfSend):
                 dest_bytes = lxmf_message.source_hash
             else:
                 dest_bytes = lxmf_message.destination_hash
-            hops, iface = self._reticulum_path_hops_and_interface_to_identity(
+            hops, iface = self.app._reticulum_path_hops_and_interface_to_identity(
                 ctx,
                 dest_bytes,
             )
@@ -274,7 +270,7 @@ class LxmfDelivery(LxmfSend):
     def on_lxmf_sending_state_updated(self, lxmf_message, context=None):
         meshchat_mod = sys.modules["meshchatx.meshchat"]
         run_async = meshchat_mod.AsyncUtils.run_async
-        ctx = context or self.current_context
+        ctx = context or self.app.current_context
         # Router callbacks can fire during/after identity teardown: a
         # stopped context must not write through its closed provider.
         if not ctx or not getattr(ctx, "running", True) or not ctx.database:
@@ -282,7 +278,7 @@ class LxmfDelivery(LxmfSend):
         # self.reticulum is deleted and recreated by reload/recovery; a
         # callback holding an old context must not dereference the mutable
         # attribute after it is gone.
-        reticulum = getattr(self, "reticulum", None)
+        reticulum = getattr(self.app, "reticulum", None)
 
         progress_pct = round(lxmf_message.progress * 100, 2)
         rssi = lxmf_message.rssi
@@ -319,7 +315,7 @@ class LxmfDelivery(LxmfSend):
             if not getattr(ctx, "running", True):
                 return
             raise
-        self._maybe_store_path_at_send_for_lxmf(ctx, lxmf_message)
+        self.app._maybe_store_path_at_send_for_lxmf(ctx, lxmf_message)
 
         msg_dict = meshchat_mod.convert_lxmf_message_to_dict(
             lxmf_message,
@@ -327,10 +323,12 @@ class LxmfDelivery(LxmfSend):
             reticulum=reticulum,
             message_router=ctx.message_router,
         )
-        self._merge_stored_path_fields_from_db(ctx, lxmf_message.hash.hex(), msg_dict)
+        self.app._merge_stored_path_fields_from_db(
+            ctx, lxmf_message.hash.hex(), msg_dict
+        )
 
         run_async(
-            self.websocket_broadcast(
+            self.app.websocket_broadcast(
                 {
                     "type": "lxmf_message_state_updated",
                     "lxmf_message": msg_dict,
@@ -339,7 +337,7 @@ class LxmfDelivery(LxmfSend):
         )
 
     def on_lxmf_sending_failed(self, lxmf_message, context=None):
-        ctx = context if context is not None else self.current_context
+        ctx = context if context is not None else self.app.current_context
         # Capture before the propagation fallback rewrites desired_method:
         # only a direct or opportunistic failure says anything about the
         # recipient path.
@@ -347,7 +345,7 @@ class LxmfDelivery(LxmfSend):
             lxmf_message.state == LXMF.LXMessage.FAILED
             and getattr(lxmf_message, "desired_method", None)
             != LXMF.LXMessage.PROPAGATED
-            and not self._lxmf_message_is_telemetry(lxmf_message)
+            and not self.app._lxmf_message_is_telemetry(lxmf_message)
         )
         # check if this failed message should fall back to sending via a propagation node
         if (
@@ -355,14 +353,14 @@ class LxmfDelivery(LxmfSend):
             and hasattr(lxmf_message, "try_propagation_on_fail")
             and lxmf_message.try_propagation_on_fail
         ):
-            self.send_failed_message_via_propagation_node(lxmf_message, context=ctx)
+            self.app.send_failed_message_via_propagation_node(lxmf_message, context=ctx)
 
         # update state
-        self.on_lxmf_sending_state_updated(lxmf_message, context=ctx)
+        self.app.on_lxmf_sending_state_updated(lxmf_message, context=ctx)
 
         if was_failed:
             with contextlib.suppress(Exception):
-                self._refresh_stale_path_after_failed_send(
+                self.app._refresh_stale_path_after_failed_send(
                     lxmf_message.destination_hash,
                     context=ctx,
                 )
@@ -404,21 +402,21 @@ class LxmfDelivery(LxmfSend):
     def _refresh_stale_path_after_failed_send(self, destination_hash, context=None):
         if not destination_hash:
             return
-        ctx = context if context is not None else self.current_context
+        ctx = context if context is not None else self.app.current_context
         local = getattr(ctx, "local_lxmf_destination", None) if ctx else None
         local_hash = getattr(local, "hash", None)
         if local_hash is not None and bytes(destination_hash) == bytes(local_hash):
             return
-        cooldowns = getattr(self, "_path_refresh_after_failed_send_at", None)
+        cooldowns = getattr(self.app, "_path_refresh_after_failed_send_at", None)
         if cooldowns is None:
-            cooldowns = self._path_refresh_after_failed_send_at = {}
+            cooldowns = self.app._path_refresh_after_failed_send_at = {}
         last = cooldowns.get(bytes(destination_hash), float("-inf"))
         now = time.time()
         if now - last < _FAILED_PATH_REFRESH_COOLDOWN_S:
             return
-        recent = getattr(self, "_path_refresh_after_failed_send_recent", None)
+        recent = getattr(self.app, "_path_refresh_after_failed_send_recent", None)
         if recent is None:
-            recent = self._path_refresh_after_failed_send_recent = deque()
+            recent = self.app._path_refresh_after_failed_send_recent = deque()
         while recent and now - recent[0] >= _FAILED_PATH_REFRESH_WINDOW_S:
             recent.popleft()
         if len(recent) >= _FAILED_PATH_REFRESH_MAX_PER_WINDOW:
@@ -431,9 +429,9 @@ class LxmfDelivery(LxmfSend):
             "Failed send to %s, dropping stale path and requesting a fresh one",
             RNS.prettyhexrep(destination_hash),
         )
-        if getattr(self, "reticulum", None):
+        if getattr(self.app, "reticulum", None):
             with contextlib.suppress(Exception):
-                self.reticulum.drop_path(destination_hash)
+                self.app.reticulum.drop_path(destination_hash)
         with contextlib.suppress(Exception):
             reticulum_pathfinding.request_path_rate_limited(destination_hash)
 
@@ -442,7 +440,7 @@ class LxmfDelivery(LxmfSend):
         lxmf_message: LXMF.LXMessage,
         context=None,
     ):
-        ctx = context or self.current_context
+        ctx = context or self.app.current_context
         if not ctx or not getattr(ctx, "running", True):
             return
 
@@ -500,7 +498,7 @@ class LxmfDelivery(LxmfSend):
 
     def _is_self_lxmf_destination(self, destination_hash: str, context=None) -> bool:
         """True when destination_hash refers to this identity's own LXMF peer."""
-        ctx = context or self.current_context
+        ctx = context or self.app.current_context
         if not ctx or not ctx.local_lxmf_destination:
             return False
         norm_dest = normalize_hex_identifier(destination_hash)
@@ -514,7 +512,7 @@ class LxmfDelivery(LxmfSend):
             if norm_dest == local_id:
                 return True
         try:
-            resolved = self.get_lxmf_destination_hash_for_identity_hash(norm_dest)
+            resolved = self.app.get_lxmf_destination_hash_for_identity_hash(norm_dest)
             if resolved and normalize_hex_identifier(resolved) == local_lxmf:
                 return True
         except Exception:
@@ -532,14 +530,14 @@ class LxmfDelivery(LxmfSend):
         state_override: str | None = None,
         method_override: str | None = None,
     ):
-        ctx = context or self.current_context
+        ctx = context or self.app.current_context
         if not ctx:
             return
 
         # convert lxmf message to dict
         lxmf_message_dict = convert_lxmf_message_to_dict(
             lxmf_message,
-            reticulum=getattr(self, "reticulum", None),
+            reticulum=getattr(self.app, "reticulum", None),
             message_router=ctx.message_router,
         )
         if state_override is not None:
@@ -578,7 +576,7 @@ class LxmfDelivery(LxmfSend):
         return reticulum_pathfinding.lxmf_path_wait_cap_seconds()
 
     async def _await_transport_path(self, destination_hash_bytes: bytes):
-        r = self.reticulum if hasattr(self, "reticulum") else None
+        r = self.app.reticulum if hasattr(self.app, "reticulum") else None
         return await reticulum_pathfinding.await_transport_path_for_outbound_lxmf(
             r,
             destination_hash_bytes,
@@ -591,108 +589,14 @@ class LxmfDelivery(LxmfSend):
         emoji: str,
         context=None,
     ) -> LXMF.LXMessage:
-        ctx = context or self.current_context
+        ctx = context or self.app.current_context
         if not ctx:
             raise RuntimeError("No identity context available for sending reaction")
-        return await self.send_message(
+        return await self.app.send_message(
             destination_hash=destination_hash,
             content="",
             delivery_method="opportunistic",
             reaction_to_hash=target_message_hash,
             reaction_emoji=emoji,
             context=context,
-        )
-
-
-class ReticulumMeshChatLxmfDeliveryMixin(ReticulumMeshChatLxmfSendMixin):
-    def handle_forwarding(self, lxmf_message: LXMF.LXMessage, context=None):
-        collab = get_lxmf_delivery(self)
-        return LxmfDelivery.handle_forwarding(collab, lxmf_message, context)
-
-    def _merge_stored_path_fields_from_db(self, ctx, msg_hash_hex, msg_dict):
-        collab = get_lxmf_delivery(self)
-        return LxmfDelivery._merge_stored_path_fields_from_db(
-            collab, ctx, msg_hash_hex, msg_dict
-        )
-
-    def _reticulum_path_hops_and_interface_to_identity(self, ctx, identity_hash_bytes):
-        collab = get_lxmf_delivery(self)
-        return LxmfDelivery._reticulum_path_hops_and_interface_to_identity(
-            collab, ctx, identity_hash_bytes
-        )
-
-    def _maybe_store_path_at_send_for_lxmf(self, ctx, lxmf_message):
-        collab = get_lxmf_delivery(self)
-        return LxmfDelivery._maybe_store_path_at_send_for_lxmf(
-            collab, ctx, lxmf_message
-        )
-
-    def on_lxmf_sending_state_updated(self, lxmf_message, context=None):
-        collab = get_lxmf_delivery(self)
-        return LxmfDelivery.on_lxmf_sending_state_updated(collab, lxmf_message, context)
-
-    def on_lxmf_sending_failed(self, lxmf_message, context=None):
-        collab = get_lxmf_delivery(self)
-        return LxmfDelivery.on_lxmf_sending_failed(collab, lxmf_message, context)
-
-    @staticmethod
-    def _lxmf_message_is_telemetry(lxmf_message) -> bool:
-        return LxmfDelivery._lxmf_message_is_telemetry(lxmf_message)
-
-    def _refresh_stale_path_after_failed_send(self, destination_hash, context=None):
-        collab = get_lxmf_delivery(self)
-        return LxmfDelivery._refresh_stale_path_after_failed_send(
-            collab, destination_hash, context
-        )
-
-    def send_failed_message_via_propagation_node(
-        self, lxmf_message: LXMF.LXMessage, context=None
-    ):
-        collab = get_lxmf_delivery(self)
-        return LxmfDelivery.send_failed_message_via_propagation_node(
-            collab, lxmf_message, context
-        )
-
-    def _is_self_lxmf_destination(self, destination_hash: str, context=None) -> bool:
-        collab = get_lxmf_delivery(self)
-        return LxmfDelivery._is_self_lxmf_destination(collab, destination_hash, context)
-
-    def db_upsert_lxmf_message(
-        self,
-        lxmf_message: LXMF.LXMessage,
-        is_spam: bool = False,
-        attachments_stripped: bool = False,
-        context=None,
-        path_finding_measure: str | None = None,
-        path_row_hash_hex: str | None = None,
-        state_override: str | None = None,
-        method_override: str | None = None,
-    ):
-        collab = get_lxmf_delivery(self)
-        return LxmfDelivery.db_upsert_lxmf_message(
-            collab,
-            lxmf_message,
-            is_spam,
-            attachments_stripped,
-            context,
-            path_finding_measure,
-            path_row_hash_hex,
-            state_override,
-            method_override,
-        )
-
-    def _lxmf_path_wait_seconds(self):
-        collab = get_lxmf_delivery(self)
-        return LxmfDelivery._lxmf_path_wait_seconds(collab)
-
-    async def _await_transport_path(self, destination_hash_bytes: bytes):
-        collab = get_lxmf_delivery(self)
-        return await LxmfDelivery._await_transport_path(collab, destination_hash_bytes)
-
-    async def send_reaction(
-        self, destination_hash: str, target_message_hash: str, emoji: str, context=None
-    ) -> LXMF.LXMessage:
-        collab = get_lxmf_delivery(self)
-        return await LxmfDelivery.send_reaction(
-            collab, destination_hash, target_message_hash, emoji, context
         )

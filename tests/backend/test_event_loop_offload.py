@@ -16,7 +16,7 @@ from meshchatx.src.backend.meshchat_background_loops import (
 from meshchatx.src.backend.meshchat_hot_reload import ReticulumMeshChatHotReloadMixin
 from meshchatx.src.backend.meshchat_identity_lifecycle import (
     MAX_KEEP_ALIVE_CONTEXTS,
-    ReticulumMeshChatIdentityLifecycleMixin,
+    IdentityLifecycle,
 )
 from meshchatx.src.backend.nomadnet_downloader import NomadnetDownloader
 from meshchatx.src.backend.telephone_manager import TelephoneManager
@@ -309,7 +309,7 @@ def test_keep_alive_contexts_stay_capped_and_evict_lru(tmp_path):
         def setup(self):
             self.running = True
 
-    class StubApp(ReticulumMeshChatIdentityLifecycleMixin):
+    class StubApp:
         def __init__(self, storage_dir):
             self.storage_dir = storage_dir
             self.contexts = {}
@@ -323,6 +323,16 @@ def test_keep_alive_contexts_stay_capped_and_evict_lru(tmp_path):
             self._crash_recovery = None
             self._health_monitor = object()
             self._propagation_sync_metrics = {}
+            self.identity_lifecycle = IdentityLifecycle(self)
+
+        def setup_identity(self, identity):
+            return self.identity_lifecycle.setup_identity(identity)
+
+        def _touch_identity_context(self, identity_hash):
+            return self.identity_lifecycle._touch_identity_context(identity_hash)
+
+        def _evict_excess_keep_alive_contexts(self):
+            return self.identity_lifecycle._evict_excess_keep_alive_contexts()
 
         def web_audio_required(self):
             return False
