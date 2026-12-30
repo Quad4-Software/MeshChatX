@@ -60,6 +60,17 @@ bin_dir = ROOT / "bin"
 if bin_dir.exists() and bin_dir.is_dir():
     include_files.append(("bin", "bin"))
 
+interfaces_dir = ROOT / "meshchatx" / "src" / "backend" / "data" / "interfaces"
+if interfaces_dir.is_dir():
+    include_files.extend(
+        (
+            str(interface_file),
+            f"lib/meshchatx/src/backend/data/interfaces/{interface_file.name}",
+        )
+        for interface_file in sorted(interfaces_dir.iterdir())
+        if interface_file.suffix == ".py" or interface_file.name.endswith(".LICENSE")
+    )
+
 # aiohttp pulls stdlib email at runtime. Ship the full tree in lib/ because
 # freeze tracing drops stdlib packages that only live in library.zip. Stage a
 # copy without __pycache__ dirs so the packaged tree has sources only.

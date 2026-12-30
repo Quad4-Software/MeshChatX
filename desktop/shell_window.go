@@ -25,6 +25,67 @@ func (s *shellState) applyMainWindowZoom() {
 const mainWindowMinW = 900
 const mainWindowMinH = 600
 
+type mainWindowGeometryController interface {
+	SetSize(width, height int) application.Window
+	SetPosition(x int, y int)
+	Maximise() application.Window
+	RegisterHook(eventType events.WindowEventType, callback func(event *application.WindowEvent)) func()
+}
+
+func mainWindowGeometryOptions(defaultW, defaultH int, st settings.WindowState, hasState bool, screens []settings.ScreenRect) (int, int, application.WindowStartPosition, int, int, application.WindowState, settings.WindowRestorePlan, bool) {
+	width, height := defaultW, defaultH
+	position := application.WindowCentered
+	startState := application.WindowStateNormal
+	if !hasState {
+		return width, height, position, 0, 0, startState, settings.WindowRestorePlan{}, false
+	}
+	plan := settings.PlanWindowRestore(st, screens, mainWindowMinW, mainWindowMinH)
+	if !plan.RestoreSize {
+		return width, height, position, 0, 0, startState, plan, false
+	}
+	width, height = st.Width, st.Height
+	x, y := 0, 0
+	if plan.RestorePosition {
+		position = application.WindowXY
+		x, y = st.X, st.Y
+	}
+	if st.Maximized {
+		startState = application.WindowStateMaximised
+	}
+	return width, height, position, x, y, startState, plan, true
+}
+
+func (s *shellState) initialMainWindowOptions(appName, effectiveTheme, mainLoadURL string) application.WebviewWindowOptions {
+	winW, winH := 1500, 800
+	if s.app != nil && s.app.Screen != nil {
+		if scr := s.app.Screen.GetPrimary(); scr != nil && scr.WorkArea.Width > 0 && scr.WorkArea.Height > 0 {
+			winW = min(winW, scr.WorkArea.Width*9/10)
+			winH = min(winH, scr.WorkArea.Height*9/10)
+		}
+	}
+	st, hasState := settings.LoadWindowState(s.storageDir)
+	width, height, position, x, y, startState, _, _ := mainWindowGeometryOptions(winW, winH, st, hasState, s.screenRects())
+	return application.WebviewWindowOptions{
+		Name:             "main",
+		Title:            appName,
+		Width:            width,
+		Height:           height,
+		InitialPosition:  position,
+		X:                x,
+		Y:                y,
+		StartState:       startState,
+		MinWidth:         mainWindowMinW,
+		MinHeight:        mainWindowMinH,
+		URL:              mainLoadURL,
+		BackgroundColour: themeColour(effectiveTheme),
+		DevToolsEnabled:  false,
+		Permissions: map[application.PermissionType]application.Permission{
+			application.PermissionMicrophone: application.PermissionAllow,
+			application.PermissionCamera:     application.PermissionAllow,
+		},
+	}
+}
+
 func (s *shellState) screenRects() []settings.ScreenRect {
 	if s.app == nil || s.app.Screen == nil {
 		return nil
@@ -42,7 +103,7 @@ func (s *shellState) screenRects() []settings.ScreenRect {
 
 // applySavedMainWindowGeometry reapplies persisted size and position when the
 // restore plan allows. Size is restored even with no known displays.
-func (s *shellState) applySavedMainWindowGeometry(win *application.WebviewWindow) (settings.WindowRestorePlan, bool) {
+func (s *shellState) applySavedMainWindowGeometry(win mainWindowGeometryController) (settings.WindowRestorePlan, bool) {
 	st, ok := settings.LoadWindowState(s.storageDir)
 	if !ok {
 		return settings.WindowRestorePlan{}, false
@@ -138,13 +199,13 @@ func (s *shellState) skipStartupWindowPersist(x, y, width, height int) bool {
 }
 
 // restoreWindowState reapplies the persisted main-window geometry when safe.
-func (s *shellState) restoreWindowState(win *application.WebviewWindow) {
+func (s *shellState) restoreWindowState(win mainWindowGeometryController) {
 	st, ok := settings.LoadWindowState(s.storageDir)
 	if !ok {
 		return
 	}
-	plan, applied := s.applySavedMainWindowGeometry(win)
-	if !applied {
+	plan := settings.PlanWindowRestore(st, s.screenRects(), mainWindowMinW, mainWindowMinH)
+	if !plan.RestoreSize {
 		return
 	}
 	s.noteWindowGeometryRestored(plan, st)

@@ -466,7 +466,7 @@ def _install_reticulum_signal_handlers() -> bool:
         install_meshchat_signal_handlers,
     )
 
-    return install_meshchat_signal_handlers()
+    return install_meshchat_signal_handlers(force=True)
 
 
 def _csrf_exempt_path(path: str) -> bool:

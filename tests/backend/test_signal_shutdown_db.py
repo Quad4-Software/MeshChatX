@@ -8,6 +8,8 @@ import asyncio
 import contextlib
 import signal
 import sqlite3
+import subprocess
+import sys
 import threading
 from concurrent.futures import Future
 from pathlib import Path
@@ -197,3 +199,71 @@ def test_durable_flush_all_databases_is_idempotent(tmp_path: Path):
     assert ss.durable_flush_all_databases(app) == 1
     # Second flush after close should not raise.
     assert ss.durable_flush_all_databases(app) >= 0
+
+
+def test_sigterm_does_not_cancel_aiohttp_shutdown_steps(tmp_path: Path):
+    script = tmp_path / "sigterm_app.py"
+    out = tmp_path / "out"
+    out.mkdir()
+    script.write_text(
+        """
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+from aiohttp import web
+
+from meshchatx.src.backend.lifecycle.signal_shutdown import install_meshchat_signal_handlers
+
+out = Path(sys.argv[1])
+
+async def on_startup(app):
+    install_meshchat_signal_handlers(force=True)
+    out.joinpath("ready").write_text("ready")
+
+async def on_shutdown(app):
+    steps = []
+    try:
+        for index in range(4):
+            await asyncio.sleep(0.03)
+            steps.append(index)
+            out.joinpath("steps.json").write_text(json.dumps(steps))
+    except asyncio.CancelledError:
+        out.joinpath("cancelled").write_text("cancelled")
+        raise
+
+app = web.Application()
+app.on_startup.append(on_startup)
+app.on_shutdown.append(on_shutdown)
+web.run_app(app, host="127.0.0.1", port=0, print=None)
+out.joinpath("exited").write_text("exited")
+"""
+    )
+    proc = subprocess.Popen(
+        [sys.executable, str(script), str(out)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        for _ in range(50):
+            if (out / "ready").exists():
+                break
+            if proc.poll() is not None:
+                break
+            import time
+
+            time.sleep(0.1)
+        assert (out / "ready").exists()
+        proc.send_signal(signal.SIGTERM)
+        stdout, stderr = proc.communicate(timeout=10)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.communicate()
+
+    assert proc.returncode == 0, stderr + stdout
+    assert (out / "steps.json").read_text() == "[0, 1, 2, 3]"
+    assert (out / "exited").exists()
+    assert not (out / "cancelled").exists()

@@ -13,6 +13,7 @@ interfaces, then raise aiohttp GracefulExit so on_shutdown can finish.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import signal
@@ -165,6 +166,22 @@ def ignore_sigpipe(*, signal_fn: Callable[..., Any] | None = None) -> bool:
         return False
 
 
+def _clear_asyncio_signal_handlers() -> None:
+    """Detach loop-level SIGINT/SIGTERM callbacks before installing ours."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        with contextlib.suppress(
+            RuntimeError,
+            NotImplementedError,
+            ValueError,
+            AttributeError,
+        ):
+            loop.remove_signal_handler(sig)
+
+
 def install_meshchat_signal_handlers(
     *,
     force: bool = False,
@@ -176,6 +193,7 @@ def install_meshchat_signal_handlers(
     keepalives included) surface as Python exceptions instead of process death.
     """
     global _HANDLERS_INSTALLED
+    _clear_asyncio_signal_handlers()
     if _HANDLERS_INSTALLED and not force:
         return True
     install = signal_fn or signal.signal

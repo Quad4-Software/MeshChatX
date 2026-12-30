@@ -249,28 +249,8 @@ func main() {
 	// backend and asks Go to navigate to the app URL when ready. Both live on
 	// the same loopback origin so WebKit keeps a single web process.
 	_, effectiveTheme := s.uiTheme()
-	winW, winH := 1500, 800
-	if scr := app.Screen.GetPrimary(); scr != nil && scr.WorkArea.Width > 0 && scr.WorkArea.Height > 0 {
-		winW = min(winW, scr.WorkArea.Width*9/10)
-		winH = min(winH, scr.WorkArea.Height*9/10)
-	}
 	mainLoadURL := appSrv.Origin() + "/__shell/loading.html?theme=" + effectiveTheme
-	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:             "main",
-		Title:            appName,
-		Width:            winW,
-		Height:           winH,
-		InitialPosition:  application.WindowCentered,
-		MinWidth:         900,
-		MinHeight:        600,
-		URL:              mainLoadURL,
-		BackgroundColour: themeColour(effectiveTheme),
-		DevToolsEnabled:  false,
-		Permissions: map[application.PermissionType]application.Permission{
-			application.PermissionMicrophone: application.PermissionAllow,
-			application.PermissionCamera:     application.PermissionAllow,
-		},
-	})
+	win := app.Window.NewWithOptions(s.initialMainWindowOptions(appName, effectiveTheme, mainLoadURL))
 	s.armBridgeToken(win)
 	s.mainWindow = win
 	s.setPageKind("loading")

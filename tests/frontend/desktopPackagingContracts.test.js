@@ -4,6 +4,8 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import os from "node:os";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DESKTOP = path.join(ROOT, "desktop");
@@ -121,6 +123,53 @@ describe("desktop packaging contracts", () => {
 
         // WebKitGTK helper path patching is part of the pipeline.
         expect(fs.existsSync(path.join(dir, "patch-webkitgtk.py"))).toBe(true);
+    });
+
+    it("backend manifest-only mode regenerates a verifiable manifest", () => {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshchatx-manifest-"));
+        fs.mkdirSync(path.join(tmp, "lib"), { recursive: true });
+        fs.writeFileSync(path.join(tmp, "lib", "module.txt"), "module payload");
+        fs.writeFileSync(path.join(tmp, ".gitkeep"), "");
+        fs.writeFileSync(path.join(tmp, "backend-manifest.json"), '{"stale":true}');
+
+        const generate = spawnSync("node", [path.join(ROOT, "scripts/build-backend.js"), "--manifest-only", tmp], {
+            cwd: ROOT,
+            encoding: "utf8",
+        });
+        expect(generate.status, generate.stderr).toBe(0);
+
+        const manifest = JSON.parse(fs.readFileSync(path.join(tmp, "backend-manifest.json"), "utf8"));
+        expect(manifest.files["lib/module.txt"]).toMatch(/^[0-9a-f]{64}$/);
+        expect(manifest.files["backend-manifest.json"]).toBeUndefined();
+        expect(manifest.files[".gitkeep"]).toBeUndefined();
+
+        const verify = spawnSync("node", [path.join(ROOT, "scripts/ci/github-verify-backend-manifest.mjs"), tmp], {
+            cwd: ROOT,
+            encoding: "utf8",
+        });
+        expect(verify.status, verify.stderr).toBe(0);
+        expect(verify.stdout).toContain("Backend manifest verified");
+    });
+
+    it("backend packaging strips static archives and refreshes the AppImage manifest", () => {
+        const buildBackend = fs.readFileSync(path.join(ROOT, "scripts/build-backend.js"), "utf8");
+        expect(buildBackend).toContain('ent.name.endsWith(".a")');
+        expect(buildBackend).toContain('"--manifest-only"');
+        expect(buildBackend.indexOf("stripFrozenPythonBloat(buildDir)")).toBeLessThan(
+            buildBackend.indexOf("generateManifest(buildDir, manifestPath)")
+        );
+
+        const appimage = read("build/linux/appimage/build.sh");
+        const prune = appimage.indexOf("prune_shadowed_backend_libs\n");
+        const regenerate = appimage.indexOf(
+            'node "$REPO_DIR/scripts/build-backend.js" --manifest-only "$backend_root"'
+        );
+        const verify = appimage.indexOf(
+            'node "$REPO_DIR/scripts/ci/github-verify-backend-manifest.mjs" "$backend_root"'
+        );
+        expect(prune).toBeGreaterThan(-1);
+        expect(regenerate).toBeGreaterThan(prune);
+        expect(verify).toBeGreaterThan(regenerate);
     });
 
     it("linux GTK application id stays com.meshchatx.app across packaging", () => {

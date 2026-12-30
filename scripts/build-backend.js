@@ -54,6 +54,28 @@ function stripFrozenPythonBloat(buildDir) {
     if (!fs.existsSync(lib)) {
         return;
     }
+    const staticArchives = [];
+    const collectArchives = (dir) => {
+        let entries;
+        try {
+            entries = fs.readdirSync(dir, { withFileTypes: true });
+        } catch {
+            return;
+        }
+        for (const ent of entries) {
+            const full = path.join(dir, ent.name);
+            if (ent.isDirectory()) {
+                collectArchives(full);
+            } else if (ent.name.endsWith(".a")) {
+                staticArchives.push(full);
+            }
+        }
+    };
+    collectArchives(lib);
+    for (const archive of staticArchives) {
+        console.log(`Removing static archive ${path.relative(buildDir, archive)} from cx_Freeze output.`);
+        fs.rmSync(archive, { force: true });
+    }
     for (const name of ["pydoc_data", "setuptools"]) {
         const p = path.join(lib, name);
         if (fs.existsSync(p)) {
@@ -315,6 +337,22 @@ function verifyBinaryArchitecture(buildDir, expectedArch, targetName) {
         return false;
     }
     return true;
+}
+
+const manifestOnlyIndex = process.argv.indexOf("--manifest-only");
+if (manifestOnlyIndex !== -1) {
+    const targetArg = process.argv[manifestOnlyIndex + 1];
+    if (!targetArg) {
+        console.error("usage: build-backend.js --manifest-only <dir>");
+        process.exit(2);
+    }
+    const targetDir = path.resolve(targetArg);
+    if (!fs.existsSync(targetDir) || !fs.statSync(targetDir).isDirectory()) {
+        console.error(`manifest target directory not found: ${targetDir}`);
+        process.exit(1);
+    }
+    generateManifest(targetDir, path.join(targetDir, "backend-manifest.json"));
+    process.exit(0);
 }
 
 try {

@@ -306,6 +306,15 @@ post_deploy() {
     fi
 
     prune_shadowed_backend_libs
+
+    local backend_root="$APPDIR/usr/lib/reticulum-meshchatx/backend"
+    if [ -d "$backend_root" ]; then
+        log "regenerating backend integrity manifest"
+        node "$REPO_DIR/scripts/build-backend.js" --manifest-only "$backend_root" \
+            || die "backend manifest regeneration failed"
+        node "$REPO_DIR/scripts/ci/github-verify-backend-manifest.mjs" "$backend_root" \
+            || die "backend manifest verification failed"
+    fi
 }
 
 # cx_Freeze bundles its own copies of libraries that linuxdeploy also places

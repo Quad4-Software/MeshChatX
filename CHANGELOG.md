@@ -10,6 +10,13 @@
 
 ### Fixed
 
+- Nomad Network: production builds load Nomad nodes and the network visualiser graph when setup state is empty.
+- Android: Reticulum memory-trim status reads are throttled to once per minute and use raw file descriptors, and SELinux-denied system probes are skipped. This stops the audit storm. Android uses tighter SQLite and path-table memory budgets, pauses and trims WebView memory in the background, guards Android 15 foreground-service startup in onStop, and drops unbuilt frontend source files from the APK. Hidden tabs and windows unsubscribe from live announce WebSocket broadcasts, and the backend skips building announce frames when nobody is subscribed.
+- UI: shared styles are restored for the onboarding tutorial wizard and split child components across Messages, About, Archives, Interfaces, Add Interface, Map, and Nomad Network.
+- Desktop: saved window size and position are applied through initial window options and the show hook. The shell applies geometry without calling SetSize before the GTK main loop starts, so relaunching with a saved window state does not hang.
+- Desktop: frozen builds bundle HTTPInterface.py and AwareInterface.py source files so Reticulum installs them into the interfaces folder at startup.
+- Linux packages: backend builds drop unused static archives before hashing, and AppImage builds regenerate backend-manifest.json after pruning shadowed shared libraries. AppImage and Flatpak no longer report false backend tampering warnings for those files.
+- Backend shutdown: MeshChatX signal handlers clear aiohttp's asyncio signal handlers first. SIGTERM cannot fire a second GracefulExit that cancels on_shutdown during teardown.
 - Android: incoming message and call notifications now fire from the Python delivery path. Those events are broadcast as objects, and the notification hook previously ignored anything that was not already a JSON string.
 - Android: voicemail now posts a system notification from the Python delivery path, including while the app is in the background.
 - Android: the local HTTPS certificate is pinned for the WebView and native clients. A different app can no longer impersonate the loopback backend by answering the status probe.

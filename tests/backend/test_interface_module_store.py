@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: 0BSD
 
 import os
+import runpy
+import sys
+import types
 
 import pytest
 
@@ -131,3 +134,33 @@ def test_ensure_bundled_interface_modules_warns_when_source_missing(
 
     assert written == []
     assert "FakeInterface.py was not found" in caplog.text
+
+
+def test_cx_freeze_stages_bundled_interface_sources(monkeypatch, tmp_path):
+    from meshchatx.src.backend.interface_module_store import _BUNDLED_INTERFACE_MODULES
+
+    captured = {}
+
+    def fake_setup(**kwargs):
+        captured.update(kwargs)
+
+    fake_cx = types.ModuleType("cx_Freeze")
+    fake_cx.Executable = lambda **kwargs: kwargs
+    fake_cx.setup = fake_setup
+    monkeypatch.setitem(sys.modules, "cx_Freeze", fake_cx)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setenv("CX_FREEZE_BUILD_EXE", str(tmp_path / "exe"))
+
+    runpy.run_path("cx_setup.py", run_name="__meshchatx_cx_test__")
+
+    include_files = captured["options"]["build_exe"]["include_files"]
+    staged = {str(dst): str(src) for src, dst in include_files}
+    for filename in _BUNDLED_INTERFACE_MODULES:
+        destination = f"lib/meshchatx/src/backend/data/interfaces/{filename}"
+        assert destination in staged
+        assert staged[destination].endswith(f"data/interfaces/{filename}")
+    license_destination = (
+        "lib/meshchatx/src/backend/data/interfaces/HTTPInterface.LICENSE"
+    )
+    assert license_destination in staged
+    assert staged[license_destination].endswith("data/interfaces/HTTPInterface.LICENSE")

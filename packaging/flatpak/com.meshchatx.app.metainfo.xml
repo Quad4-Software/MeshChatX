@@ -21,13 +21,15 @@
     </categories>
     <url type="homepage">https://meshchatx.com</url>
     <url type="bugtracker">https://github.com/Quad4-Software/MeshChatX/issues</url>
-    <url type="help">https://github.com/Quad4-Software/MeshChatX/discussions</url>
+    <url type="help">https://github.com/Quad4-Software/MeshChatX#readme</url>
     <url type="vcs-browser">https://github.com/Quad4-Software/MeshChatX</url>
     <content_rating type="oars-1.1">
         <content_attribute id="social-chat">intense</content_attribute>
         <content_attribute id="social-audio">intense</content_attribute>
     </content_rating>
     <releases>
+        <release version="5.0.0" date="2026-12-30"/>
+        <release version="4.13.0" date="2026-12-06"/>
         <release version="4.12.2" date="2026-11-27"/>
         <release version="4.12.1" date="2026-11-27"/>
         <release version="4.12.0" date="2026-11-21"/>
