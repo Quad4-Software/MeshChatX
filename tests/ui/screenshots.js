@@ -16,7 +16,7 @@ const VIEWPORTS = {
  * @property {string} id file base name, e.g. messages -> screenshots/messages.png
  * @property {string} path hash route path
  * @property {string|RegExp} ready ready signal (see ready.js kinds)
- * @property {"heading"|"text"|"placeholder"|"role"} [readyKind]
+ * @property {"heading"|"text"|"placeholder"|"role"|"testid"|"textarea-value"} [readyKind]
  * @property {string} [readyName] for role locators
  * @property {boolean} [mobile] also capture the mobile viewport
  * @property {number} [settleMs] extra settle time for animations/map tiles
@@ -49,9 +49,8 @@ const SCREENSHOT_PAGES = [
     {
         id: "relay-chat",
         path: "/relay-chat",
-        readyKind: "role",
-        ready: "tab",
-        readyName: /Connect/i,
+        readyKind: "text",
+        ready: "Welcome to the relay demo.",
         mobile: true,
     },
     {
@@ -64,9 +63,8 @@ const SCREENSHOT_PAGES = [
     {
         id: "map",
         path: "/map",
-        readyKind: "role",
-        ready: "button",
-        readyName: /Online Mode|Offline Mode/,
+        readyKind: "testid",
+        ready: "map-connectivity-toggle",
         mobile: true,
         settleMs: 1500,
     },
@@ -98,6 +96,13 @@ const SCREENSHOT_PAGES = [
         path: "/tools",
         readyKind: "placeholder",
         ready: /Search tools/i,
+    },
+    {
+        id: "translator",
+        path: "/translator",
+        readyKind: "text",
+        ready: /ENES/,
+        mobile: true,
     },
     {
         id: "bots",
@@ -147,8 +152,8 @@ const SCREENSHOT_PAGES = [
     {
         id: "reticulum-config-editor",
         path: "/tools/reticulum-config-editor",
-        readyKind: "text",
-        ready: "Reticulum Config Editor",
+        readyKind: "textarea-value",
+        ready: /\[reticulum\]/,
         mobile: true,
     },
     {

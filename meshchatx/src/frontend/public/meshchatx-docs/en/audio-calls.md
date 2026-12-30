@@ -2,6 +2,8 @@
 
 MeshChatX uses LXST for voice telephony over Reticulum. Telephone functionality is optional and controlled per identity in settings.
 
+![Call page with phonebook, dialer, and call controls](../assets/guides/audio-calls/01-calls-overview-dark.webp)
+
 ## Enable telephony
 
 Turn on **telephone** in settings before using the **Call** page. MeshChatX announces your callable destination under aspect lxst.telephony when announcing is enabled.
@@ -25,9 +27,15 @@ Call state changes arrive over the WebSocket (telephone_ringing, telephone_call_
 
 While connected, the Call screen shows link stats (packets, bytes, approximate bitrates, path hops, and interface).
 
+## Audio profiles and codecs
+
+MeshChatX supports LXST 0.6.2. Machines without Codec2 installed can still use profiles that do not require the Codec2 library. Codec2 profiles appear when the native library loads.
+
+The streaming profiles include **Balanced Streaming** and **High Quality Streaming**. Balanced Streaming is the safer choice for lossy radio links. High Quality Streaming uses more bandwidth and is better suited to local or backbone links. If audio breaks up, lower the profile before changing microphone settings.
+
 ## Audio path
 
-The frontend loads Codec2 assets for voice encoding (Codec2Loader.js). Browser and desktop builds use a Web Audio bridge at /ws/telephone/audio. Packaged desktop builds bundle the backend that negotiates LXST sessions.
+The frontend loads Codec2 assets for voice encoding when a Codec2 profile is selected (Codec2Loader.js). Browser and desktop builds use a Web Audio bridge at /ws/telephone/audio. Packaged desktop builds bundle the backend that negotiates LXST sessions.
 
 ## Voicemail
 
@@ -44,6 +52,8 @@ Voicemail events surface as new_voicemail on the WebSocket.
 The **Call** area keeps history of placed, received, and missed calls. You can record calls when the feature is enabled and policy allows storage on your device.
 
 Unread missed calls show as a red count on the Calls sidebar icon and the header phone button. Opening the Call page clears that count. Desktop and Android still show a one-shot missed-call notification when the event happens.
+
+Android can keep an active call running in the background with a persistent call notification. Voicemail notifications use private lock-screen display, so the message details stay hidden until the device is unlocked.
 
 ## Ringtones
 

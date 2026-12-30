@@ -4,19 +4,17 @@ MeshChatX can check for and install signed updates. The whole feature is
 off by default. With default settings the app makes no update-related
 network requests, registers no RNS destination, and announces nothing.
 
-Current builds ship the updater disabled while the staged rollout is
-finalized. The settings section is hidden and staged apply is a no-op.
-Set `MESHCHATX_UPDATE_ROLLOUT=1` in the environment to exercise it
-during development.
+![Updates settings with transport, signer, and mirror disclosure](../assets/guides/updates-privacy/01-updates-privacy-dark.webp)
 
 This page describes what is contacted, what is trusted, and how to pin
 your own signer and mirrors.
 
 ## What is contacted, and when
 
-Nothing happens until you enable updates in Settings, under Maintenance,
-in the Updates section. The section shows exactly what will be contacted
-before you turn it on:
+Nothing happens until you enable updates in the **Updates** section under **Maintenance** in **Settings**. The section shows exactly what will be contacted before you turn
+it on. The disclosure box lists the active mirrors and trusted signer hashes
+next to the transport selector, so you can review them before enabling the
+feature.
 
 - The mirror list. Defaults are the GitHub repository, the Forgejo
   mirror, and the project CDN. You can replace them with your own HTTPS
@@ -34,6 +32,21 @@ slow links.
 A no-change check is cheap: a few hundred bytes over HTTP (a 304 against
 the stored ETag) or a tiny probe over RNS that carries only the hash of
 the last accepted manifest.
+
+## Internet confirmation
+
+Enabling updates, running a manual check, or starting a download can use
+clearnet mirrors when transport is `auto` or `clearnet`. Before the first
+request, MeshChatX shows an **Internet connection required** prompt. The
+prompt names the mirror hosts after duplicate hosts are merged.
+
+Choose **Confirm** to continue. Choose **Cancel** to leave the current
+setting unchanged or to stop the check or download before it starts.
+Loopback and LAN mirrors skip the prompt. When transport is `rns`, there
+is no clearnet prompt because the update traffic stays on Reticulum.
+
+Privacy Mode remains the enforcement boundary. If it is enabled, guarded
+backend update requests are refused even after a confirmation.
 
 ## Trust model
 
@@ -108,7 +121,9 @@ interface is unaffected.
 ## Applying updates
 
 Verified artifacts stage into private update storage with an atomic
-`pending.json` marker. Nothing applies mid-session.
+`pending.json` marker. Nothing applies mid-session. The apply mode chooses
+whether the file is only revealed for manual installation or applied before
+the backend starts on the next launch.
 
 - `manual` (default): the UI shows the staged file and offers to reveal
   it. Self-apply covers AppImage installs (shell swap and relaunch) and
@@ -130,8 +145,9 @@ image or run `flatpak update`. Rollback keeps the previous AppImage as
 Everything works disconnected. You can verify a file you received by
 sneakernet or RNS filesync: place the artifact and its
 `<file>.manifest.rsm` sidecar (or rely on a previously stored manifest)
-and use "Apply update file" in the settings section. The file must
-match a signed manifest artifact by name or SHA-256, size, and hash.
+and use **Apply update file** in the settings section. The file must
+match a signed manifest artifact by name or SHA-256, size, and hash. The
+offline upload path does not contact a mirror.
 
 ## Signer pinning and custom mirrors
 

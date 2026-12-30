@@ -34,6 +34,14 @@ async function waitForPageReady(page, entry) {
         });
         return;
     }
+    if (kind === "testid") {
+        await expect(page.getByTestId(entry.ready)).toBeVisible({ timeout });
+        return;
+    }
+    if (kind === "textarea-value") {
+        await expect(page.locator("textarea").first()).toHaveValue(entry.ready, { timeout });
+        return;
+    }
     await expect(page.getByText(entry.ready, { exact: true }).first()).toBeVisible({ timeout });
 }
 
@@ -58,7 +66,7 @@ async function gotoUiPage(page, entry, baseURL) {
             await page.waitForLoadState("domcontentloaded").catch(() => {});
         }
     }
-    await expect(page).toHaveURL(new RegExp(`#${entry.path.replace(/\//g, "\\/")}`));
+    await expect(page).toHaveURL((url) => url.hash === `#${entry.path}`);
     await waitForBootReady(page);
     await waitForPageReady(page, entry);
 }

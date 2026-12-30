@@ -2,6 +2,18 @@
 
 The **Tools** page groups mesh diagnostics and helper apps. Each tool opens its own view with a back link to the grid.
 
+## Feature tools and guides
+
+- [Relay Chat](messaging.md) connects to RRC hubs and rooms for group text chat.
+- [Offline Translator](translation.md) translates text locally with Bergamot language packs.
+- [Maps and offline archives](offline-maps.md) covers online prompts, coordinate search, exports, and local tile archives.
+- [Network Visualiser](interfaces.md) shows mesh topology and node paths as a graph.
+- **Reticulum Config Editor** edits the raw Reticulum config with versioned backups and restore controls.
+- **Repository Server** hosts Python wheels for offline package installs on mesh-connected machines.
+- **RNode Flasher** updates supported LoRa RNode firmware.
+
+![Network visualiser graph](../assets/guides/network-visualiser/01-visualiser-overview-dark.webp)
+
 ## Network diagnostics
 
 | Tool               | Purpose                                            |
@@ -11,7 +23,7 @@ The **Tools** page groups mesh diagnostics and helper apps. Each tool opens its 
 | RNPath             | Inspect the path table                             |
 | RNPath-trace       | Trace hops toward a destination                    |
 | RNStatus           | Read node status information                       |
-| Network visualiser | Graph view of topology (also in main navigation)   |
+| Network visualiser | Graph view of topology (also in main navigation). See [Network Visualiser](interfaces.md) |
 | Nearby             | Link devices over local transports (Android)       |
 
 Use these when messages or pages fail despite interfaces showing as enabled. See [Nearby transports](platform-guides/nearby-transports.md) for the hotspot, WiFi Direct, WiFi Aware, and NFC flows.
@@ -53,15 +65,15 @@ Bot templates include echo, note, and reminder starters. They use the bundled lx
 
 | Tool                    | Purpose                                 |
 | ----------------------- | --------------------------------------- |
-| Reticulum config editor | Edit raw Reticulum configuration        |
-| Repository server       | Host Python wheels for offline installs |
+| Reticulum config editor | Edit raw Reticulum configuration with backups |
+| Repository server       | Host Python wheels for offline installs       |
 
 ## Hardware and translation
 
 | Tool          | Purpose                                                    |
 | ------------- | ---------------------------------------------------------- |
-| RNode flasher | Flash or update RNode firmware                             |
-| Translator    | Translate text on this device with Bergamot language packs |
+| RNode flasher | Flash or update RNode firmware. See [Reticulum interfaces](interfaces.md) |
+| Translator    | Translate text on this device with Bergamot language packs. See [Offline translator](translation.md) |
 
 Pack downloads stop while privacy mode is on. Translating text you already have packs for stays on this device.
 

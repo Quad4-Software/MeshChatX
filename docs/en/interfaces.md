@@ -2,6 +2,8 @@
 
 Interfaces connect your MeshChatX node to the Reticulum mesh. Manage them from the **Interfaces** page.
 
+![Interfaces overview with add, active cards, and controls](../assets/guides/interfaces-setup/01-interfaces-overview-dark.webp)
+
 ## What an interface does
 
 Each interface is a Reticulum transport definition. Examples include TCP over the internet, UDP discovery, LoRa through an RNode, serial KISS devices, I2P tunnels, and automatic LAN discovery.
@@ -35,13 +37,15 @@ Community-curated suggestions come from bundled community_interfaces.json, built
 
 Discovery can automatically connect to peers on your LAN or configured networks. You can maintain allowlists and blocklists, set autoconnect behaviour, and assign a network identity for discovered peers.
 
+Discovered IFAC passphrases are kept in memory only. They are not written to the interface export or the MeshChatX config database. Restarting the app can require discovery to run again before those peers reconnect.
+
 ## Import and export
 
 Export your interface set for backup or clone it to another machine. Import validates entries before applying them.
 
 ## RNode tools
 
-LoRa setups often need firmware management. **Tools -> RNode Flasher** opens the bundled flasher at /rnode-flasher/. Configure frequency, bandwidth, spreading factor, and TX power when adding an RNode interface.
+LoRa setups often need firmware management. **RNode Flasher** under **Tools** opens the bundled flasher at /rnode-flasher/. Configure frequency, bandwidth, spreading factor, and TX power when adding an RNode interface.
 
 ## Websocket server interface
 
@@ -49,11 +53,11 @@ MeshChatX includes a custom WebsocketServerInterface for WebSocket-based Reticul
 
 ## HTTP tunnel interface
 
-MeshChatX vendors [RNS-over-HTTP](https://github.com/Quad4-Software/RNS-over-HTTP) and installs HTTPInterface.py into your Reticulum interfacepath on startup. Use **Add interface -> HTTP Tunnel** for client or server mode when only HTTP/S egress is available. Default transport is HTTP/1.1. HTTP/2 and HTTP/3 need TLS and optional extra packages on the server side.
+MeshChatX vendors [RNS-over-HTTP](https://github.com/Quad4-Software/RNS-over-HTTP). Desktop packages bundle `HTTPInterface.py` and install it into your Reticulum interfacepath on startup. Use the **HTTP Tunnel** tile in **Add interface** for client or server mode when only HTTP/S egress is available. Default transport is HTTP/1.1. HTTP/2 and HTTP/3 need TLS and optional extra packages on the server side.
 
 ## Iodine DNS tunnel
 
-**Add interface -> DNS tunnel (iodine)** is a preset, not a new transport. It fills in a UDPInterface that rides an existing iodine DNS tunnel. MeshChatX does not ship or start iodine. Install it yourself and run it with root privileges, then point the interface at the tunnel IPs.
+The **DNS tunnel (iodine)** tile in **Add interface** is a preset, not a new transport. It fills in a UDPInterface that rides an existing iodine DNS tunnel. MeshChatX does not ship or start iodine. Install it yourself and run it with root privileges, then point the interface at the tunnel IPs.
 
 On the server host:
 
@@ -84,7 +88,7 @@ On Android there is no bundled iodine client. Run an external app such as AndIod
 
 ## WiFi Aware interface
 
-On Android, the bundled AwareInterface.py installs into the Reticulum interfacepath alongside HTTPInterface. It drives the same WiFi Aware session as the Nearby page and spawns one interface per established data path. A stanza looks like:
+On Android and in desktop packages, the bundled `AwareInterface.py` installs into the Reticulum interfacepath alongside `HTTPInterface.py`. It drives the same WiFi Aware session as the Nearby page and spawns one interface per established data path. A stanza looks like:
 
 ```
 [[WiFi Aware]]
@@ -94,7 +98,7 @@ On Android, the bundled AwareInterface.py installs into the Reticulum interfacep
   peers = 4
 ```
 
-`mode` is `publish` (be found, waits for initiators) or `subscribe` (find publishers). `peers` caps concurrent data paths and defaults to 4. The interface only works while the Android local-link bridge is available, so it stays an Android feature. On supported Android builds you can add it from **Add interface -> WiFi Aware**. The tile stays greyed out on desktop and web. For ad-hoc sessions, Tools -> Nearby drives the same underlying session without touching the config.
+`mode` is `publish` (be found, waits for initiators) or `subscribe` (find publishers). `peers` caps concurrent data paths and defaults to 4. The interface only works while the Android local-link bridge is available, so it stays an Android feature. On supported Android builds you can add it from the **WiFi Aware** tile in **Add interface**. The tile stays greyed out on desktop and web. For ad-hoc sessions, the Nearby tool drives the same underlying session without touching the config.
 
 ## Getting onto the mesh
 
@@ -118,7 +122,7 @@ LXMF, LXST, and Nomad features become reachable
 
 1. Pick a community interface or ask your mesh operator for TCP endpoint details.
 2. Add the interface and enable it.
-3. Watch the path table (**Tools -> RNPath**) if connectivity fails.
+3. Watch the path table (the **RNPath** tool) if connectivity fails.
 4. Enable **auto-announce** so your services are visible.
 
 ## I2P
@@ -129,22 +133,30 @@ MeshChatX allows one I2P interface, last in the list, with Transport Mode on. Ne
 
 ## Bundled documentation hints
 
-The Interfaces UI links into the Reticulum manual sections on interface options. Open **Documentation -> Reticulum** and search for interfaces if you need field-by-field reference.
+The Interfaces UI links into the Reticulum manual sections on interface options. Open the **Reticulum** manual from **Documentation** and search for interfaces if you need field-by-field reference.
 
 ## Network tuning (Reticulum 1.6)
 
-Reticulum 1.6 adds network-wide filters and proof-of-work "stamps". MeshChatX exposes the common ones under **Settings -> Transport -> Reticulum 1.6 tuning**. Everything else stays editable in the raw Reticulum config editor.
+Reticulum 1.6 adds network-wide filters and proof-of-work "stamps". MeshChatX exposes the common ones in the **Reticulum 1.6 tuning** section of **Transport** settings. Everything else stays editable in the raw Reticulum config editor.
 
-- **Required announces only** (`[filter] required_only`) drops announces for destination types this node does not use, before they are checked and stored. MeshChatX turns this on when transport is off and the option is unset, and it registers the types it uses (messages, propagation, calls, NomadNet, map data, update peers, file copy and remote management). A transport node is left unfiltered unless you set the option, so it can still forward other applications' announces. Other programs on a shared instance can request more types. The packets still arrive on the interface. This only skips processing the ones that are not used.
+- **Required announces only** (`[filter] required_only`) drops announces for destination types this node does not use, before they are checked and stored. MeshChatX turns this on when transport is off and the option is unset, and it registers the types it uses (messages, propagation, calls, NomadNet, map data, update peers, file copy and remote management). Transport nodes stay unfiltered unless you set the option, so they can still forward other applications' announces. Other programs on a shared instance can request more types. The packets still arrive on the interface. This only skips processing the ones that are not used.
 - **Hop limiter** (`[filter] hop_limiter`) caps pathfinder hops (0-128).
-- **Stamp options** (`[stamps]`) control proof-of-work stamps on announces, path requests and link requests, plus the cost/value and timeout values announced to peers. All stamp emission defaults to off in Reticulum 1.6.0. Enable `enforce_stamps` only on networks where peers actually stamp, or you will drop their traffic.
+- **Stamp options** (`[stamps]`) control proof-of-work stamps on announces, path requests and link requests, plus the cost/value and timeout values announced to peers. Reticulum 1.6.2 supports universal stamps across those traffic types. Enable `enforce_stamps` only on networks where peers actually stamp, or you will drop their traffic.
 - **Identity stamp value** (app setting, default 0) optionally stamps newly created identities. Stamped key generation is CPU-heavy, so keep it off unless you need it.
+- MeshChatX enforces a 15-minute floor for automatic announce cadence. Shorter timers are raised to that floor so battery and radio links are not spent on repeated announces.
 - Reticulum 1.6 stores known destinations, ratchets and the announce cache in SQLite databases under the Reticulum `storage/` directory (`known_destinations.db`, `cache/announces.db`), importing legacy files automatically on first run. The **RNStatus** page shows which backend is active plus path-table pool counts.
+
+## Network visualiser
+
+Open **Network Visualiser** to inspect the mesh graph after interfaces are running. The graph helps separate a local interface problem from a missing remote path. Node controls let you inspect endpoints and paths without leaving the graph.
+
+![Network visualiser graph and node controls](../assets/guides/network-visualiser/01-visualiser-overview-dark.webp)
 
 ## Tips
 
 - Run only the interfaces you need. Each open port or radio adds attack surface and power draw.
 - On Raspberry Pi and Android, prefer a single well-known TCP uplink if LoRa hardware is not attached.
+- On Android, stick to one or two stable TCP or Backbone hubs when battery life matters. Keep `autoconnect_discovered_interfaces` at 0 or 1 so discovery does not create a changing set of radio and TCP links. The Wi-Fi MulticastLock is held only while `AutoInterface` is enabled.
 - Interface changes apply live where possible: enabling, disabling, deleting, editing, and bitrate changes attach, detach, or reload the affected interface without restarting the RNS stack (requires RNS 1.5.5 runtime interface management). Use **Restart Interface** in the interface menu to bounce a running interface after editing its Reticulum config externally.
 - After editing Reticulum config externally, use the reload controls or restart MeshChatX so changes apply cleanly.
 - Keep firmware on RNodes current using the flasher tool before debugging RF issues.

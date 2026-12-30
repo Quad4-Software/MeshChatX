@@ -4,7 +4,7 @@ const { test } = require("@playwright/test");
 const { dismissMapOnboardingTooltip } = require("../e2e/helpers");
 const { VIEWPORTS } = require("./screenshots");
 const { seedUiDemoData, setUiTheme } = require("./seed");
-const { gotoUiPage, waitForBootReady, waitForPageReady } = require("./ready");
+const { waitForBootReady, waitForPageReady } = require("./ready");
 const { applyGuideAnnotations, clearGuideAnnotations } = require("./guide/annotate");
 const { startGuideRecording } = require("./guide/recorder");
 const { GUIDES } = require("./guide/guides");
@@ -57,6 +57,9 @@ test.describe("guide captures", () => {
                     const file = path.join(dir, `${shot.name}-${theme}.webp`);
                     await page.screenshot({ path: file, type: "webp", quality: 95, timeout: 45000 });
                     await clearGuideAnnotations(page);
+                    if (shot.afterActions) {
+                        await shot.afterActions(page);
+                    }
                 }
 
                 for (const clip of guide.clips || []) {

@@ -12,6 +12,8 @@ Each identity is a Reticulum key pair with its own:
 
 Create, import, or switch identities from **Identities**. Only one identity is active in the UI at a time. A switch can keep the previous context loaded so a later return is faster. At most four live contexts stay in memory. Older unused contexts are torn down so routers and managers do not leak state.
 
+![Identity page with active identity and management controls](../assets/guides/identity-security/01-identities-overview-dark.webp)
+
 Shared resources include the Reticulum process and interface configuration in ~/.reticulum unless you override paths.
 
 ## Announces
@@ -66,9 +68,9 @@ Password auth stays available alongside OIDC. If no local password is set, the l
 
 ### Demo mode
 
-MESHCHAT_DEMO_MODE=1 (or --demo) enables a public showcase profile: privacy mode on, plugins off, no outbound announces, and a default-deny HTTP mutation policy with mesh send blocked. Status reports demo_mode: true.
+MESHCHAT_DEMO_MODE=1 (or --demo) enables a public demo profile: privacy mode on, plugins off, no outbound announces, and a default-deny HTTP mutation policy with mesh send blocked. Status reports demo_mode: true.
 
-MESHCHAT_AUTH_PAGE_HINT sets optional plain text on the login page (independent of demo mode). Demo Docker compose defaults to username and password hints for the showcase account.
+MESHCHAT_AUTH_PAGE_HINT sets optional plain text on the login page (independent of demo mode). Demo Docker compose defaults to username and password hints for the demo account.
 
 MESHCHAT_AUTH_BYPASS=1 skips session auth for local testing only. Do not use it on internet-facing deployments.
 
@@ -84,6 +86,19 @@ MESHCHAT_AUTH_BYPASS=1 skips session auth for local testing only. Do not use it 
 
 The desktop shell loads the UI from the local HTTPS origin served by the embedded backend.
 
+## Desktop and Android hardening
+
+The desktop and Android shells treat even loopback traffic as a security boundary:
+
+- The shell pins the loopback HTTPS certificate it expects from the embedded backend. A different local certificate does not silently replace it.
+- JavaScript bridge objects are exposed only to the top-level application context. Embedded frames do not receive the same bridge access.
+- Local TLS probes require TLS 1.2 or newer.
+- NFC identity share requires an unlocked device before the share can proceed.
+- Android local network access uses HTTPS, password authentication, and certificate fingerprint verification. Access is limited to private network ranges. Arbitrary internet hosts are not accepted.
+- The experimental WebTransport sidecar is disabled when password or OIDC authentication is on. Authenticated sessions use the normal HTTPS and WebSocket channel.
+
+These checks limit what a malicious local process or injected frame can do. They do not replace operating system user separation.
+
 ## IP allowlisting
 
 app_security_settings can restrict which client IPs may use the web UI. Combine with auth when exposing the service beyond localhost.
@@ -95,6 +110,16 @@ app_security_settings can restrict which client IPs may use the web UI. Combine 
 Privacy mode does not disable Reticulum mesh traffic. It limits clearnet fetches from the app itself.
 
 External links are a different surface. When you open an http(s) link in the UI, the desktop and Android shells hand it to the system browser. Privacy mode does not block that hand-off. The flag governs what the app fetches, not which links you choose to open.
+
+## Internet access prompts
+
+User-triggered clearnet actions ask before connecting. Maps, Translator, and Updates show an **Internet connection required** dialog before remote tile loads, geocoding, tile export, catalog access, pack downloads, update checks, and update downloads. The dialog names the destination host, such as `s3.quad4.io` or `geocoder.quad4.io`, and says which action needs the connection.
+
+Cancel leaves the current offline or local state unchanged. For example, cancelling Online Mode in Maps keeps Offline Mode active. Cancelling a translator catalog request makes no catalog request.
+
+Loopback, `.local`, and private LAN URLs skip the prompt because they are local infrastructure. RNS-only update transport also skips it because no clearnet connection is needed.
+
+The prompt is a consent control, not the enforcement boundary. Privacy Mode is the hard block. When Privacy Mode is on, the backend refuses outbound clearnet HTTP from guarded features. The page Content Security Policy also strips the shipped public map tile and geocoder origins so the browser cannot silently retry those requests. Custom local services still work when they use loopback or LAN addresses.
 
 ## Third-party requests
 

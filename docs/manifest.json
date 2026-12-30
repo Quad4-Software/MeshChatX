@@ -95,6 +95,13 @@
                     }
                 },
                 {
+                    "path": "en/offline-maps.md",
+                    "lang": "en",
+                    "title": {
+                        "en": "Maps and offline archives"
+                    }
+                },
+                {
                     "path": "en/interfaces.md",
                     "lang": "en",
                     "title": {
@@ -109,10 +116,24 @@
                     }
                 },
                 {
+                    "path": "en/translation.md",
+                    "lang": "en",
+                    "title": {
+                        "en": "Offline translator"
+                    }
+                },
+                {
                     "path": "en/identity-and-security.md",
                     "lang": "en",
                     "title": {
                         "en": "Identities, privacy, and security"
+                    }
+                },
+                {
+                    "path": "en/updates.md",
+                    "lang": "en",
+                    "title": {
+                        "en": "Signed updates"
                     }
                 },
                 {

@@ -2,7 +2,7 @@
 
 Plugins extend MeshChatX with extra tools, nav items, and background behaviour. They are capability-gated: a plugin only gets what you grant at install time.
 
-Manage them from **Settings -> Plugins**. Disable every packaged plugin at startup:
+Manage them from the **Plugins** section in **Settings**. Disable every packaged plugin at startup:
 
 ```bash
 meshchatx --disable-plugins
@@ -53,7 +53,7 @@ Synchronous host calls use import `env.mcx_call(ptr, len, out_ptr, out_cap) -> i
 
 Asynchronous calls use `env.mcx_begin(ptr, len) -> i32`, which returns a positive call id or `-1` when the JSON is rejected. When the host promise settles, it calls export `mcx_complete(call_id, ok, ptr, len)` if present, with UTF-8 JSON `{"ok":true,"result":...}` or `{"ok":false,"error":string}`. Allowed `op` values:
 
-- `invoke` with `method` and `args`
+- `invoke` with `method` and `args`, forwarded to the backend when that grant is installed
 - `storage` with `action` `get`, `set`, `delete`, `keys`, or `clear` (requires `storage:isolated`)
 - `clipboardWrite` with `text` (requires `clipboard:write`)
 - `clipboardRead` (requires `clipboard:read`)
@@ -62,6 +62,8 @@ Asynchronous calls use `env.mcx_begin(ptr, len) -> i32`, which returns a positiv
 The module does not get `fetch`, DOM access, or a nested worker.
 
 ## Install flow
+
+![Plugins settings with upload and permission review](../assets/guides/plugins-wasm/01-plugins-wasm-dark.webp)
 
 ```
 Pick ZIP or .wasm file in Settings -> Plugins
@@ -81,6 +83,8 @@ Pick ZIP or .wasm file in Settings -> Plugins
 ```
 
 Invalid signatures hard-block install. Unsigned packages are allowed. Present-but-broken signatures are not.
+
+The review dialog is the permission boundary for the install. Read every requested grant before confirming. Frontend JavaScript and frontend WASM modules run in the same Web Worker and share the same grant model. Storage, clipboard, navigation, map, event, and backend invoke operations are checked against the permissions you leave enabled. Remove a grant when the plugin does not need it. You can install with fewer grants, but features depending on a removed grant will fail.
 
 After install, MeshChatX hashes the on-disk tree. If files change outside the app, the plugin is auto-disabled as tampered.
 

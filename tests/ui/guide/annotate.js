@@ -36,7 +36,7 @@ const OVERLAY_CSS = `
     position: fixed; backdrop-filter: blur(10px) saturate(0.6);
     border-radius: 8px;
 }
-#${LAYER_ID} .guide-dim { position: fixed. Background: var(--guide-dim); }
+#${LAYER_ID} .guide-dim { position: fixed; background: var(--guide-dim); }
 #${LAYER_ID} .guide-badge {
     position: fixed; width: 26px; height: 26px; border-radius: 999px;
     background: var(--guide-accent); color: var(--guide-accent-text);
@@ -92,6 +92,7 @@ const INJECT_FN = `
         layer.appendChild(el);
         return el;
     };
+    const noteRects = [];
     for (const a of annotations) {
         const rect = a.rect || null;
         if ((a.kind === "box" || a.kind === "spotlight") && rect) {
@@ -113,7 +114,29 @@ const INJECT_FN = `
                 else if (pos === "top") { style.left = bx + "px"; style.top = Math.max(8, by - 78) + "px"; }
                 else if (pos === "right") { style.left = bx + bw + 12 + "px"; style.top = by + "px"; }
                 else { style.left = Math.max(8, bx - 292) + "px"; style.top = by + "px"; }
-                add("guide-note", style).textContent = a.note;
+                style.left = (parseFloat(style.left) + (a.noteDx || 0)) + "px";
+                style.top = (parseFloat(style.top) + (a.noteDy || 0)) + "px";
+                const note = add("guide-note", style);
+                note.textContent = a.note;
+                const nw = note.offsetWidth || 280;
+                const nh = note.offsetHeight || 64;
+                let nx = parseFloat(note.style.left) || 0;
+                let ny = parseFloat(note.style.top) || 0;
+                nx = Math.min(Math.max(8, nx), Math.max(8, vw - nw - 8));
+                ny = Math.min(Math.max(8, ny), Math.max(8, vh - nh - 8));
+                const collision = (x, y) =>
+                    noteRects.find(
+                        (r) => x < r.x + r.w + 8 && r.x < x + nw + 8 && y < r.y + r.h + 8 && r.y < y + nh + 8,
+                    );
+                for (let attempt = 0; attempt < 12; attempt++) {
+                    const hit = collision(nx, ny);
+                    if (!hit) break;
+                    const below = hit.y + hit.h + 8;
+                    ny = below + nh <= vh - 8 ? below : Math.max(8, hit.y - nh - 8);
+                }
+                note.style.left = nx + "px";
+                note.style.top = ny + "px";
+                noteRects.push({ x: nx, y: ny, w: nw, h: nh });
             }
         } else if (a.kind === "blur" && rect) {
             add("guide-blur", { left: rect.x + "px", top: rect.y + "px", width: rect.w + "px", height: rect.h + "px" });
@@ -161,8 +184,16 @@ async function applyGuideAnnotations(page, annotations) {
     for (const a of annotations) {
         let rect = null;
         if (a.selector) {
-            const loc = page.locator(a.selector).first();
-            const box = await loc.boundingBox().catch(() => null);
+            const loc = page.locator(a.selector);
+            const count = await loc.count().catch(() => 0);
+            let box = null;
+            for (let i = 0; i < Math.min(count, 8); i++) {
+                box = await loc
+                    .nth(i)
+                    .boundingBox()
+                    .catch(() => null);
+                if (box) break;
+            }
             if (!box) {
                 missing.push(a.selector);
                 continue;

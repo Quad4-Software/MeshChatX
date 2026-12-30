@@ -1,3 +1,7 @@
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const JSZip = require("jszip");
 const {
     E2E_BACKEND_ORIGIN,
     E2E_SCROLL_PEER_HASH,
@@ -5,6 +9,7 @@ const {
     buildE2eLxmfRow,
     e2ePost,
     e2ePatch,
+    ensureE2eCsrf,
     prepareE2eSession,
     seedE2eLongConversationThread,
     seedE2eAltShortConversationThread,
@@ -135,6 +140,161 @@ const DEMO_THREAD_LINES = [
     "Already cached. The map holds up without any uplink.",
 ];
 
+function livePeerReady() {
+    const share = process.env.E2E_PEER_SHARE || path.join(os.tmpdir(), "meshchatx-e2e-peer-share");
+    const readyFile = path.join(share, "peer_ready.json");
+    if (!fs.existsSync(readyFile)) return null;
+    try {
+        return JSON.parse(fs.readFileSync(readyFile, "utf8"));
+    } catch {
+        return null;
+    }
+}
+
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Best-effort live relay seed. The default UI stack runs a real peer with an
+ * RRC hub. Adding and joining that hub makes relay screenshots show the same
+ * connected layout users see after setup. Missing or slow peers only skip the
+ * extra seed data; they never fail screenshot capture.
+ * @param {import('@playwright/test').APIRequestContext} request
+ */
+async function seedUiRelayDemo(request) {
+    const peer = livePeerReady();
+    const hubHash = peer && peer.hub_hash;
+    if (!hubHash) return;
+
+    try {
+        await e2ePost(request, `${E2E_BACKEND_ORIGIN}/api/v1/rrc/hubs`, {
+            hub_hash: hubHash,
+            name: "E2E Live Hub",
+            connect: true,
+        });
+    } catch {
+        return;
+    }
+
+    const deadline = Date.now() + 45000;
+    let connected = false;
+    while (Date.now() < deadline) {
+        try {
+            const res = await request.get(`${E2E_BACKEND_ORIGIN}/api/v1/rrc/hubs`);
+            if (res.ok()) {
+                const body = await res.json();
+                const hub = (body.hubs || []).find((h) => (h.hash || h.hub_hash) === hubHash);
+                if (hub && (hub.connected || hub.status === 2)) {
+                    connected = true;
+                    break;
+                }
+            }
+        } catch {
+            // keep polling until the deadline
+        }
+        await sleep(750);
+    }
+
+    try {
+        await e2ePost(request, `${E2E_BACKEND_ORIGIN}/api/v1/rrc/hubs/${hubHash}/rooms`, {
+            room: "lobby",
+        });
+        if (connected) {
+            await e2ePost(request, `${E2E_BACKEND_ORIGIN}/api/v1/rrc/hubs/${hubHash}/rooms/lobby/messages`, {
+                text: "Welcome to the relay demo.",
+            });
+            await e2ePost(request, `${E2E_BACKEND_ORIGIN}/api/v1/rrc/hubs/${hubHash}/rooms/lobby/messages`, {
+                text: "Messages echo through the live hub.",
+            });
+        }
+    } catch {
+        // best effort only
+    }
+}
+
+/**
+ * Install a tiny structurally valid translation pack. The model bytes are only
+ * placeholders, but the pack is enough for the pack library and language
+ * selectors to render their populated state during screenshot capture.
+ * @param {import('@playwright/test').APIRequestContext} request
+ */
+async function seedUiTranslationDemo(request) {
+    const zip = new JSZip();
+    zip.file("enes/model.enes.npz", "model");
+    zip.file("enes/lex.s2t.bin", "lex");
+    zip.file("enes/vocab.spm", "vocab");
+    const buffer = await zip.generateAsync({ type: "nodebuffer" });
+    let lastError = "translation pack import did not complete";
+
+    for (let attempt = 0; attempt < 6; attempt++) {
+        try {
+            const token = await ensureE2eCsrf(request, E2E_BACKEND_ORIGIN);
+            const res = await request.post(`${E2E_BACKEND_ORIGIN}/api/v1/translation/packs/import`, {
+                headers: { "X-CSRF-Token": token },
+                multipart: {
+                    file: {
+                        name: "enes-demo.zip",
+                        mimeType: "application/zip",
+                        buffer,
+                    },
+                },
+            });
+            if (!res.ok()) {
+                lastError = `import returned ${res.status()}: ${await res.text()}`;
+            } else {
+                const listRes = await request.get(`${E2E_BACKEND_ORIGIN}/api/v1/translation/packs`);
+                const body = listRes.ok() ? await listRes.json() : {};
+                if ((body.packs || []).some((pack) => pack.pair === "enes")) {
+                    return;
+                }
+                lastError = "import returned success but enes is not installed";
+            }
+        } catch (error) {
+            lastError = error instanceof Error ? error.message : String(error);
+        }
+        await sleep(1000);
+    }
+
+    throw new Error(`translation demo seed failed: ${lastError}`);
+}
+
+/**
+ * Create a small local Nomad node for browser screenshots. It is hosted by the
+ * same backend, so the first favourite can render a real page instead of the
+ * invalid-destination fallback used by the synthetic favourites.
+ * @param {import('@playwright/test').APIRequestContext} request
+ * @returns {Promise<string|null>} destination hash when the node starts
+ */
+async function seedUiNomadDemoNode(request) {
+    try {
+        const createRes = await e2ePost(request, `${E2E_BACKEND_ORIGIN}/api/v1/page-nodes`, {
+            name: "Ridge Node 0",
+            announce_enabled: true,
+        });
+        if (!createRes.ok()) return null;
+        const node = await createRes.json();
+        const nodeId = node.node_id;
+        if (!nodeId) return null;
+        await e2ePost(request, `${E2E_BACKEND_ORIGIN}/api/v1/page-nodes/${nodeId}/pages`, {
+            name: "index.mu",
+            content:
+                "Ridge Node 0\n\n" +
+                "Ridge relay status: online\n\n" +
+                "Radio link: up\n" +
+                "Relay queue: clear\n" +
+                "Last sync: just now\n",
+        });
+        const startRes = await e2ePost(request, `${E2E_BACKEND_ORIGIN}/api/v1/page-nodes/${nodeId}/start`, {});
+        if (!startRes.ok()) return null;
+        const started = await startRes.json();
+        await e2ePost(request, `${E2E_BACKEND_ORIGIN}/api/v1/page-nodes/${nodeId}/announce`, {}).catch(() => null);
+        return started.destination_hash || node.destination_hash || null;
+    } catch {
+        return null;
+    }
+}
+
 /**
  * Seed a small, realistic demo dataset for screenshots: named peers with icon
  * metadata and a short natural conversation.
@@ -147,6 +307,9 @@ async function seedUiDemoData(request) {
 
     // Suppress the testing/beta channel modal so it does not cover every page.
     await suppressChannelPrompt(request);
+
+    // Show the real dialer instead of the first-run disabled state in call screenshots.
+    await e2ePatch(request, `${E2E_BACKEND_ORIGIN}/api/v1/config`, { telephone_enabled: true }).catch(() => null);
 
     const contacts = DEMO_PEERS.map((peer) => ({
         name: peer.name,
@@ -207,15 +370,18 @@ async function seedUiDemoData(request) {
         });
     }
 
+    const nomadNodeHash = await seedUiNomadDemoNode(request);
     const favourites = [];
     for (let i = 0; i < 6; i++) {
         favourites.push({
-            destination_hash: padHash("n0", i),
+            destination_hash: i === 0 && nomadNodeHash ? nomadNodeHash : padHash("n0", i),
             display_name: `Ridge Node ${i}`,
             aspect: "nomadnetwork.node",
         });
     }
     await e2ePost(request, `${E2E_BACKEND_ORIGIN}/api/v1/favourites/import`, { favourites });
+    await seedUiRelayDemo(request);
+    await seedUiTranslationDemo(request);
 
     return { demoPeerHash: DEMO_PEERS[0].hash, localHash };
 }

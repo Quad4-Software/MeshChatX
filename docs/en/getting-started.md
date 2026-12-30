@@ -10,17 +10,49 @@ Reticulum is the mesh networking layer. It handles identities, paths, interfaces
 
 MeshChatX does not replace Reticulum. It runs Reticulum inside a Python process, exposes a web UI, and stores your per-identity data locally in SQLite.
 
+## First launch and onboarding
+
+On the first desktop launch, MeshChatX asks how it should use the Reticulum configuration:
+
+- **Create a private config** keeps MeshChatX separate from other Reticulum programs.
+- **Copy the system config** copies the existing `~/.reticulum` settings into the MeshChatX config, then future changes stay separate.
+- **Share the system config** uses the same live configuration as other Reticulum programs. Interface changes in one program can affect the others.
+
+Choose the private config when you are unsure. It avoids surprise changes to an existing Reticulum setup. Starting with `--reticulum-config-dir` or `--data-dir` bypasses the prompt because you have already chosen the storage layout.
+
+The onboarding wizard then walks through identity, interface, and privacy basics. You can skip it and reopen the same areas later. Nothing in the wizard is one-way.
+
+## Connect to the mesh
+
+Open **Interfaces** after onboarding. On a home or office LAN, `AutoInterface` can discover nearby Reticulum nodes without manual addresses. For internet or backbone access, add a TCP client interface or a Backbone hub supplied by your mesh operator. A single stable hub is enough for a first install.
+
+![Interfaces page with add and status controls](../assets/guides/interfaces-setup/01-interfaces-overview-dark.webp)
+
+If the sidebar warns that no interface is enabled, LXMF messages, calls, and Nomad pages cannot leave the device. Enable an interface first, then wait for the path table and announces to fill in. Open the **RNPath** tool when a peer still has no path.
+
+Announce your identity after connectivity works. Keep **auto-announce** on if you want other nodes to discover your LXMF address. Manual announce is useful on quiet radio networks.
+
+## Start your first conversation
+
+Open **Messages**. On an empty Conversations page, use **Show my QR** to let another MeshChatX user scan your address. On mobile, the Compose button offers the same QR exchange flow. You can also paste a 32-character destination hash into the address field.
+
+![Messages home with compose actions](../assets/guides/compose-message/01-overview-dark.webp)
+
+The empty Announces tab has quick actions for announcing yourself and opening interface setup. Use those when no peers appear after a few minutes.
+
+When you open a conversation on mobile, the header path badge shows **Direct**, a hop count, or **No path**. Tap the badge to open Path Finder and inspect the route. A missing path usually means the peer is offline, the interface is down, or neither side has a propagation node available.
+
+## Appearance and language
+
+Open **Settings** to set the theme, language, message density, and accessibility options before daily use. The appearance controls apply immediately and are stored per identity.
+
+![Settings appearance controls](../assets/guides/settings-appearance/01-settings-dark.webp)
+
 ## How the application is laid out
 
 When you open MeshChatX you work inside a single-page web interface. The sidebar lists the main areas of the app. The **Tools** page groups diagnostics and utilities. **Settings** holds per-identity configuration. **Identities** lets you create or switch between separate cryptographic identities.
 
-Typical first-day workflow:
-
-1. Install MeshChatX using a method that fits your device. See **Installation and setup**.
-2. Open the web UI. The default address is https://127.0.0.1:8000 when HTTPS is enabled.
-3. Go to **Interfaces** and add a way to reach the mesh. A TCP client, community interface suggestion, or LoRa RNode are common starting points.
-4. Wait for paths and announces to populate. Peers appear in the announces list and in feature-specific views.
-5. Open **Messages** to start an LXMF conversation, or **Nomad Network** to browse a page node.
+The shortest first-run path is: install, choose the Reticulum config layout, finish onboarding, enable one interface, announce, then scan or paste a peer address in Messages. The sections above cover each step.
 
 ## Runtime shape
 

@@ -1,88 +1,77 @@
-# Offline Translation
+# Offline translator
 
-MeshChatX uses the Bergamot Translator WebAssembly runtime for offline,
-browser-side translation. No translation requests leave your device and no
-language packs are bundled with MeshChatX releases.
+MeshChatX uses the Bergamot Translator WebAssembly runtime for local translation. Message text stays on this device. MeshChatX does not upload text to a cloud translation service, and releases do not bundle language packs.
+
+![Translator with an installed pack and language selectors](../assets/guides/translator/01-translator-overview-dark.webp)
 
 ## How it works
 
-- The Bergamot WASM engine is shipped with MeshChatX so it is available offline.
-- Language packs are separate archives you obtain and import yourself.
-- Imported packs are stored under the MeshChatX storage directory in
-  `translation-packs/` and served same-origin to the WASM worker.
-- Translation happens locally in the page: conversation messages, Relay chat
-  messages and the standalone Translator tool all use the same engine and pack
-  set.
+- The Bergamot WASM engine ships with MeshChatX, so it is available offline.
+- Language packs are separate archives you download or import yourself.
+- Imported packs live under the MeshChatX storage directory in `translation-packs/`. They are served same-origin to the translation worker.
+- Conversations, Relay Chat, and the standalone translator use the same engine and installed pack set.
+- A translation is stored on this device. Reopening the conversation shows it without running the model again. Editing the original message invalidates that stored translation.
 
-## Getting packs
+## Download packs with confirmation
 
-The Translator page can fetch packs directly from the MeshChatX archive at
-`s3.quad4.io`. Open **Download packs** to list the available language pairs,
-then download a single pair or use **Download all**. Downloads are verified
-against their published checksums before install.
+Open the **Translator** tool and choose **Download packs**. Before the catalog opens, MeshChatX shows an **Internet connection required** prompt. The prompt names the model server host, normally `s3.quad4.io` or the host from your custom `translation_models_url` setting.
 
-In **Settings > Translation** you can set a **Model server** base URL if packs
-should come from another mirror. A blank value uses the MeshChatX archive at
-`s3.quad4.io`.
+![Internet confirmation before the translation catalog opens](../assets/guides/translator/02-catalog-confirm-dark.webp)
 
-When a pair is already installed, the Translator offers **Update** if the
-archive copy does not match the installed pack. Fetching that update replaces
-the local files.
+Choose **Confirm** to open the catalog. Choose **Cancel** to keep the catalog closed. Cancel makes no catalog request.
 
-Pack downloads are outbound HTTPS requests, so they are blocked while privacy
-mode is enabled. Translations themselves remain local and keep working with
-privacy mode on.
+The same confirmation appears before downloading one language pack and before **Download all**. The action in the prompt says which operation is about to run. A loopback or LAN model server skips the prompt. This makes a local mirror practical for offline networks.
 
-You can also import pack archives you obtained elsewhere. A friend or
-organisation can share ready pack archives over the mesh, or another HTTPS host
-can serve them.
+In **Settings**, under **Translation**, the **Model server** field sets `translation_models_url`. A blank value uses the MeshChatX archive at `https://s3.quad4.io/firefox-models`. Downloads are checked against their published checksums before install. When the archive copy is newer than an installed pack, the row offers **Update**.
 
-Packs are ordinary zip or tar archives containing a `model`, `lex` and `vocab`
-file for a four-letter language pair such as `enes` (English to Spanish).
+Privacy Mode blocks these outbound downloads at the backend even after a confirmation. Translation with packs you already installed still works because it makes no network request.
 
-A pack archive can contain one of the following:
+## Import packs offline
+
+Use **Import pack** when you already have an archive. No internet prompt appears because the file stays local.
+
+A pack archive can be a `.zip` or `.tar` file with one of these layouts:
 
 - A top-level `pack.json` plus a directory named with the pair code.
 - A top-level `registry.json` describing multiple pair directories.
-- A single directory named with the pair code, with files named like
-  `model.<pair>.npz`, `lex.<pair>.s2t.bin` and `vocab.<pair>.spm`.
+- A single directory named with the pair code, with files named like `model.<pair>.npz`, `lex.<pair>.s2t.bin`, and `vocab.<pair>.spm`.
 
-## Importing a pack
+The pair code has four letters. For example, `enes` means English to Spanish. A friend or organisation can share pack archives over the mesh. You can also copy them to removable media and import them without any network connection.
 
-1. Open the **Tools > Translator** page.
-2. Choose **Import pack** and select a `.zip` or `.tar` archive.
-3. The pack is validated, extracted and listed under **Pack library**.
+## Use the standalone translator
 
-You can import as many packs as you like. The standalone translator and message
-translation pick from all installed packs.
+1. Open the **Translator** tool.
+2. Pick the source and target languages.
+3. Paste or type the text.
+4. Choose **Translate**.
 
-## Translating messages
+The output appears locally in the Translation box. Use **Copy** to copy it or **Clear** to empty the draft.
 
-Translation is opt-in and quiet:
+## Translate messages
 
-- Right-click or long-press a message and choose **Translate message**.
-- Pick a target language pair.
-- The translated text appears inline. Tap **Show original** to switch back.
-- The last target pair is remembered.
-- That translation is kept on this device. Opening the conversation again, or
-  restarting the app, shows it without running the model a second time. An
-  edited message is translated again. Relay chat works the same way.
-- If no pack is installed for the source/target pair, the UI explains the
-  situation and links to the pack library.
+Translation in conversations is opt-in:
 
-Relay chat messages and the standalone translator work the same way. In Relay chat, Translate message asks which pair to use. The composer has the same control for a draft. Auto-translate this conversation translates new messages in that room.
+1. Open the message menu with right-click or long-press.
+2. Choose **Translate message**.
+3. Pick a target pair.
+4. Read the translation inline. Choose **Show original** to switch back.
+
+The last target pair is remembered. If no installed pack covers the pair, the UI explains that and links to the pack library.
+
+Relay Chat uses the same message action. The room composer can translate a draft before sending. **Auto-translate this conversation** translates new messages in that room when a pack exists.
+
+## Remove packs
+
+Open the pack library and choose **Remove** on the pack row. Removing a pack deletes its local model files. Existing translations stored in conversations remain visible, but new translations for that pair stop working until you install the pack again.
+
+## Troubleshooting
+
+- **The catalog does not open.** You may have cancelled the confirmation prompt. Privacy Mode can also block the backend request.
+- **A custom mirror does not prompt.** Check the host first. Loopback, `.local`, and private LAN addresses skip the prompt by design.
+- **Import fails.** Check that the archive contains `model`, `lex`, and `vocab` files for a four-letter pair code.
+- **Translation is slow.** Large models use memory and CPU. Older phones and low-memory tablets can take several seconds for the first translation in a session.
+- **A pair is missing.** Install the reverse direction as well when you need two-way translation. Some archives ship directions as separate pairs.
 
 ## Privacy
 
-Because packs are local, translation works in privacy mode. No outbound network
-requests are made for translation. The Bergamot worker and pack files are served
-from the same origin. The remote model registry is only contacted when you
-choose to download packs, and that download path is blocked while privacy mode
-is enabled.
-
-## Platform notes
-
-WASM performance depends on the device. Some older or constrained platforms may
-load packs slowly or have limited memory for large models. If a pack import
-fails, check that the archive contains the required `model`, `lex` and `vocab`
-files and that the pair code is exactly four letters.
+Pack files and the Bergamot worker are loaded from the same origin. Text does not leave the device for translation. The only clearnet requests in this feature are catalog and pack downloads, and MeshChatX asks before starting them when the server is remote.
