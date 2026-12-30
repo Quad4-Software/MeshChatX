@@ -5824,6 +5824,22 @@
         "bytes_reused": "reused {count} from installed copy",
         "settings_failed": "Could not save update settings"
     },
+    "internet_confirm": {
+        "title": "インターネット接続が必要です",
+        "message_with_host": "インターネット（{host}）に接続して{action}。続行しますか？",
+        "message_generic": "インターネットに接続して{action}。続行しますか？",
+        "action_map_online": "オンライン地図タイルを使用します",
+        "action_map_tile_server": "地図タイルサーバーを変更します",
+        "action_map_export": "エクスポート用に地図タイルをダウンロードします",
+        "action_map_search": "場所を検索します",
+        "action_map_reverse_geocode": "この位置を調べます",
+        "action_translator_catalog": "翻訳パックカタログを読み込みます",
+        "action_translator_download_pack": "{language} の翻訳パックをダウンロードします",
+        "action_translator_download_all": "すべての翻訳パックをダウンロードします",
+        "action_updates_enable": "更新チェックを有効にします",
+        "action_updates_check": "更新を確認します",
+        "action_updates_download": "更新をダウンロードします"
+    },
     "reticulum_config_choice": {
         "title": "Choose a Reticulum configuration",
         "description": "MeshChatX found an existing Reticulum configuration. Choose where MeshChatX should keep its network settings.",

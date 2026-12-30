@@ -5824,6 +5824,22 @@
         "bytes_reused": "reused {count} from installed copy",
         "settings_failed": "Could not save update settings"
     },
+    "internet_confirm": {
+        "title": "İnternet bağlantısı gerekli",
+        "message_with_host": "{action} için internete ({host}) bağlanılacak. Devam edilsin mi?",
+        "message_generic": "{action} için internete bağlanılacak. Devam edilsin mi?",
+        "action_map_online": "çevrimiçi harita parçalarını kullanmak",
+        "action_map_tile_server": "harita parçası sunucusunu değiştirmek",
+        "action_map_export": "dışa aktarım için harita parçalarını indirmek",
+        "action_map_search": "yer aramak",
+        "action_map_reverse_geocode": "bu konumu aramak",
+        "action_translator_catalog": "çeviri paketi kataloğunu yüklemek",
+        "action_translator_download_pack": "{language} çeviri paketini indirmek",
+        "action_translator_download_all": "tüm çeviri paketlerini indirmek",
+        "action_updates_enable": "güncelleme kontrollerini açmak",
+        "action_updates_check": "güncellemeleri kontrol etmek",
+        "action_updates_download": "güncellemeyi indirmek"
+    },
     "reticulum_config_choice": {
         "title": "Choose a Reticulum configuration",
         "description": "MeshChatX found an existing Reticulum configuration. Choose where MeshChatX should keep its network settings.",

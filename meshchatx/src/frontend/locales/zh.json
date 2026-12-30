@@ -5824,6 +5824,22 @@
         "bytes_reused": "reused {count} from installed copy",
         "settings_failed": "Could not save update settings"
     },
+    "internet_confirm": {
+        "title": "需要互联网连接",
+        "message_with_host": "将连接互联网（{host}）以{action}。继续吗？",
+        "message_generic": "将连接互联网以{action}。继续吗？",
+        "action_map_online": "使用在线地图切片",
+        "action_map_tile_server": "更改地图切片服务器",
+        "action_map_export": "下载导出所需的地图切片",
+        "action_map_search": "搜索地点",
+        "action_map_reverse_geocode": "查询此位置",
+        "action_translator_catalog": "加载翻译包目录",
+        "action_translator_download_pack": "下载 {language} 翻译包",
+        "action_translator_download_all": "下载所有翻译包",
+        "action_updates_enable": "启用更新检查",
+        "action_updates_check": "检查更新",
+        "action_updates_download": "下载更新"
+    },
     "reticulum_config_choice": {
         "title": "Choose a Reticulum configuration",
         "description": "MeshChatX found an existing Reticulum configuration. Choose where MeshChatX should keep its network settings.",

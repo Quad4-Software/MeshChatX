@@ -302,6 +302,7 @@ class IdentityContext:
         self.repository_server_manager = RepositoryServerManager(
             self.storage_path,
             public_dir=self.app.get_public_path(),
+            config=self.config,
         )
         self.nomadnet_manager = NomadNetworkManager(
             self.config,

@@ -5824,6 +5824,22 @@
         "bytes_reused": "reused {count} from installed copy",
         "settings_failed": "Could not save update settings"
     },
+    "internet_confirm": {
+        "title": "인터넷 연결 필요",
+        "message_with_host": "{action} 위해 인터넷({host})에 연결합니다. 계속할까요?",
+        "message_generic": "{action} 위해 인터넷에 연결합니다. 계속할까요?",
+        "action_map_online": "온라인 지도 타일을 사용하기",
+        "action_map_tile_server": "지도 타일 서버를 변경하기",
+        "action_map_export": "내보내기용 지도 타일을 다운로드하기",
+        "action_map_search": "장소를 검색하기",
+        "action_map_reverse_geocode": "이 위치를 조회하기",
+        "action_translator_catalog": "번역 팩 카탈로그를 불러오하기",
+        "action_translator_download_pack": "{language} 번역 팩을 다운로드하기",
+        "action_translator_download_all": "모든 번역 팩을 다운로드하기",
+        "action_updates_enable": "업데이트 확인을 사용하기",
+        "action_updates_check": "업데이트를 확인하기",
+        "action_updates_download": "업데이트를 다운로드하기"
+    },
     "reticulum_config_choice": {
         "title": "Choose a Reticulum configuration",
         "description": "MeshChatX found an existing Reticulum configuration. Choose where MeshChatX should keep its network settings.",

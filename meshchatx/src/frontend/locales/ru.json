@@ -5824,6 +5824,22 @@
         "bytes_reused": "reused {count} from installed copy",
         "settings_failed": "Could not save update settings"
     },
+    "internet_confirm": {
+        "title": "Требуется подключение к интернету",
+        "message_with_host": "Будет выполнено подключение к интернету ({host}), чтобы {action}. Продолжить?",
+        "message_generic": "Будет выполнено подключение к интернету, чтобы {action}. Продолжить?",
+        "action_map_online": "использовать онлайн-тайлы карты",
+        "action_map_tile_server": "сменить сервер тайлов карты",
+        "action_map_export": "скачать тайлы карты для экспорта",
+        "action_map_search": "искать места",
+        "action_map_reverse_geocode": "найти это место",
+        "action_translator_catalog": "загрузить каталог языковых пакетов",
+        "action_translator_download_pack": "скачать языковой пакет {language}",
+        "action_translator_download_all": "скачать все языковые пакеты",
+        "action_updates_enable": "включить проверку обновлений",
+        "action_updates_check": "проверить обновления",
+        "action_updates_download": "скачать обновление"
+    },
     "reticulum_config_choice": {
         "title": "Choose a Reticulum configuration",
         "description": "MeshChatX found an existing Reticulum configuration. Choose where MeshChatX should keep its network settings.",

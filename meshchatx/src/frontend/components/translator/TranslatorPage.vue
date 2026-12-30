@@ -249,6 +249,8 @@ import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import ToolsPageHeader from "../tools/ToolsPageHeader.vue";
 import * as TranslationService from "../../js/TranslationService.js";
 import { copyTextToClipboard } from "../../js/clipboardUtils.js";
+import { apiPath } from "../../js/constants";
+import { confirmInternetAccess } from "../../js/internetAccessConfirm.js";
 import {
     catalogByPair,
     groupCatalogUiState,
@@ -282,6 +284,8 @@ const isDownloadingAll = ref(false);
 const catalogSearch = ref("");
 const fetchError = ref(null);
 const error = ref(null);
+const modelsUrl = ref("https://s3.quad4.io/firefox-models");
+let modelsUrlPromise = null;
 
 const canTranslate = computed(
     () => inputText.value.trim() && sourceLang.value && targetLang.value && sourceLang.value !== targetLang.value
@@ -406,12 +410,36 @@ function isGroupDownloading(group) {
     return Boolean(downloadingPairs.value[group.key]);
 }
 
+async function ensureModelsUrl() {
+    if (!modelsUrlPromise) {
+        modelsUrlPromise = (async () => {
+            try {
+                const response = await window.api.get(apiPath("/config"));
+                const configured = response?.data?.config?.translation_models_url;
+                modelsUrl.value = configured || "https://s3.quad4.io/firefox-models";
+            } catch {
+                modelsUrl.value = modelsUrl.value || "https://s3.quad4.io/firefox-models";
+            }
+            return modelsUrl.value;
+        })();
+    }
+    return modelsUrlPromise;
+}
+
 async function downloadGroup(group) {
     if (isGroupDownloading(group)) {
         return;
     }
     const toFetch = pairsToSyncForGroup(group, installedPairSet.value, installedPackMap.value, catalogPairMap.value);
     if (!toFetch.length) {
+        return;
+    }
+    const confirmed = await confirmInternetAccess({
+        t,
+        action: t("internet_confirm.action_translator_download_pack", { language: groupLabel(group) }),
+        url: await ensureModelsUrl(),
+    });
+    if (!confirmed) {
         return;
     }
     downloadingPairs.value = { ...downloadingPairs.value, [group.key]: true };
@@ -444,6 +472,17 @@ async function toggleCatalog() {
         showCatalog.value = false;
         return;
     }
+    if (!catalogPairs.value.length && !isLoadingCatalog.value) {
+        const confirmed = await confirmInternetAccess({
+            t,
+            action: t("internet_confirm.action_translator_catalog"),
+            url: await ensureModelsUrl(),
+        });
+        if (!confirmed) {
+            showCatalog.value = false;
+            return;
+        }
+    }
     showCatalog.value = true;
     if (catalogPairs.value.length || isLoadingCatalog.value) {
         return;
@@ -462,6 +501,14 @@ async function toggleCatalog() {
 
 async function downloadAll() {
     if (isDownloadingAll.value) {
+        return;
+    }
+    const confirmed = await confirmInternetAccess({
+        t,
+        action: t("internet_confirm.action_translator_download_all"),
+        url: await ensureModelsUrl(),
+    });
+    if (!confirmed) {
         return;
     }
     isDownloadingAll.value = true;
@@ -591,6 +638,8 @@ defineExpose({
     catalogSearch,
     fetchError,
     error,
+    modelsUrl,
+    ensureModelsUrl,
     canTranslate,
     installedPairs,
     installedPairSet,

@@ -184,12 +184,7 @@
                     </select>
                 </div>
                 <label class="setting-toggle">
-                    <Toggle
-                        v-model="config.map_offline_enabled"
-                        @update:model-value="
-                            updateConfig({ map_offline_enabled: config.map_offline_enabled }, 'map_offline_enabled')
-                        "
-                    />
+                    <Toggle v-model="config.map_offline_enabled" @update:model-value="onMapOfflineToggle" />
                     <span class="setting-toggle__label">
                         <span class="setting-toggle__title">{{ $t("app.map_offline_enabled") }}</span>
                     </span>
@@ -243,9 +238,18 @@
 <script setup>
 // SPDX-License-Identifier: 0BSD
 
+import { getCurrentInstance } from "vue";
 import Toggle from "../forms/Toggle.vue";
+import { confirmInternetAccess } from "../../js/internetAccessConfirm.js";
+import { PLANET_PM_TILES_URL } from "../../js/mapTileProviders.js";
 
-defineProps({
+const instance = getCurrentInstance();
+const t = (key, params) => {
+    const translate = instance?.proxy?.$t;
+    return typeof translate === "function" ? translate(key, params) : key;
+};
+
+const props = defineProps({
     showSection: {
         type: Function,
         required: true,
@@ -271,4 +275,20 @@ defineProps({
         required: true,
     },
 });
+
+async function onMapOfflineToggle(enabled) {
+    if (enabled === false) {
+        const confirmed = await confirmInternetAccess({
+            t,
+            action: t("internet_confirm.action_map_online"),
+            url: props.config?.map_tile_server_url || PLANET_PM_TILES_URL,
+        });
+        if (!confirmed) {
+            // eslint-disable-next-line vue/no-mutating-props
+            props.config.map_offline_enabled = true;
+            return;
+        }
+    }
+    props.updateConfig({ map_offline_enabled: enabled }, "map_offline_enabled");
+}
 </script>

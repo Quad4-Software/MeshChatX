@@ -1,363 +1,80 @@
 // SPDX-License-Identifier: 0BSD
 
-import {
-    ref,
-    reactive,
-    computed,
-    watch,
-    onMounted,
-    onBeforeUnmount,
-    nextTick,
-    toRefs,
-    markRaw,
-    getCurrentInstance,
-} from "vue";
-import { useTranslateUi } from "../../js/localeLoader.js";
-import { useConfigStore } from "../../js/stores/configStore";
+import { nextTick } from "vue";
 
 import "ol/ol.css";
 import "../../js/mapVectorWebFonts.js";
-import { apply as applyMapboxStyle } from "ol-mapbox-style";
-import { buildLocalPmtilesBaseMapLayer, buildPlanetPmtilesBaseMapLayer } from "../../js/mapPmtilesBasemap.js";
-import { buildMaplibreLocalPmtilesBaseMapLayer, buildMaplibrePlanetBaseMapLayer } from "../../js/mapMaplibreBasemap.js";
-import {
-    detectWebglSupport,
-    getBasemapRendererSetting,
-    setBasemapRendererSetting,
-    resolveBasemapRenderer,
-    MAP_BASEMAP_MODES,
-} from "../../js/mapRenderCapability.js";
-import OlMap from "ol/Map";
-import View from "ol/View";
-import LayerGroup from "ol/layer/Group";
-import TileLayer from "ol/layer/Tile";
-import VectorLayer from "ol/layer/Vector";
-import XYZ from "ol/source/XYZ";
-import TileState from "ol/TileState";
-import VectorSource from "ol/source/Vector";
-import Feature from "ol/Feature";
-import Point from "ol/geom/Point";
-import { getMdiIconPath } from "../../js/mdiIconNames.js";
-import { Style, Fill, Stroke, Circle as CircleStyle } from "ol/style";
-import { shared as olIconCache } from "ol/style/IconImageCache";
+
+import { setBasemapRendererSetting } from "../../js/mapRenderCapability.js";
+
 import { fromLonLat, toLonLat, transformExtent } from "ol/proj";
-import { defaults as defaultControls } from "ol/control";
-import ScaleLine from "ol/control/ScaleLine";
-import DragBox from "ol/interaction/DragBox";
-import Draw from "ol/interaction/Draw";
-import Modify from "ol/interaction/Modify";
-import Snap from "ol/interaction/Snap";
-import Select from "ol/interaction/Select";
-import Translate from "ol/interaction/Translate";
-import { getArea, getLength } from "ol/sphere";
-import { LineString, Polygon, Circle } from "ol/geom";
-import { fromCircle } from "ol/geom/Polygon";
-import { unByKey } from "ol/Observable";
-import Overlay from "ol/Overlay";
-import GeoJSON from "ol/format/GeoJSON";
-import {
-    extend as extendExtent,
-    extendCoordinate,
-    createEmpty as createEmptyExtent,
-    isEmpty as isExtentEmpty,
-} from "ol/extent";
-import {
-    extentDiagonal as computeExtentDiagonal,
-    buildClusterItems as buildClusterItemsHelper,
-    gridClusterCandidates,
-} from "./internal/clusterUtils.js";
-import { shouldPollKeepAliveEmbedded } from "../../js/keepAlivePoll.js";
-import { MAP_TELEMETRY_MS, documentIsHidden, noteVisibilityEdge, takeVisibleResume } from "../../js/idlePower.js";
-import { registerMapProvider, unregisterMapProvider } from "../../js/plugins/pluginMapBridge.js";
-import { getDiscoveredIconName as getDiscoveredIconNameHelper } from "./internal/discoveredIcons.js";
-import {
-    dedupeDiscoveredMapNodes as dedupeDiscoveredMapNodesHelper,
-    dedupeTelemetryMarkersForMap as dedupeTelemetryMarkersForMapHelper,
-} from "./internal/mapDedupe.js";
-import {
-    BADGE_SCALE_HOVER,
-    BADGE_SCALE_NORMAL,
-    DEFAULT_DISCOVERED_FACE,
-    DEFAULT_PEER_FACE,
-    DEFAULT_PEER_GLYPH,
-    getCachedClusterStyle,
-    getCachedPeerBadgeStyle,
-    shouldShowMarkerLabel,
-} from "./internal/markerStyles.js";
-import MaterialDesignIcon from "../MaterialDesignIcon.vue";
-import ContextMenuItem from "../contextmenu/ContextMenuItem.vue";
-import ContextMenuPanel from "../contextmenu/ContextMenuPanel.vue";
-import ContextMenuDivider from "../contextmenu/ContextMenuDivider.vue";
-import { shouldOpenCustomContextMenu } from "../../js/contextMenuUtils.js";
-import DOMPurify from "dompurify";
+
 import ToastUtils from "../../js/ToastUtils";
 import DialogUtils from "../../js/DialogUtils";
 import TileCache from "../../js/TileCache";
-import { mapViewStateKey } from "../../js/mapStateKeys.js";
-import GlobalEmitter from "../../js/GlobalEmitter";
-import { publishPatchedConfig } from "../../js/settings/settingsConfigService.js";
-import {
-    COORD_FORMATS,
-    ensureGeoCoordsReady,
-    formatCoordinate,
-    isValidLatLon,
-    normalizeCoordinateFormat,
-    parseCoordinateQuery,
-    logGeoFallbackInfoOnce,
-} from "../../js/mapGeoCoords.js";
-import {
-    attributionForTileUrl,
-    detectRasterTileProviderId,
-    nextRasterTileProviderId,
-    TILE_PROVIDER_URLS,
-    DEFAULT_TILE_SERVER_URL,
-    PLANET_PM_TILES_URL,
-    KNOWN_DEFAULT_BASEMAP_URLS,
-} from "../../js/mapTileProviders.js";
-import {
-    fetchTileBlobWithRetry,
-    fetchJsonWithRetry,
-    buildGeocoderSearchUrl,
-    buildGeocoderReverseUrl,
-    parseGeocoderResponse,
-    effectiveGeocoderBase,
-    DEFAULT_GEOCODER_BASE_URL,
-    neighborTileCoords,
-    expandTileUrl,
-    ResolvedTileJSON,
-    NOMINATIM_FETCH_TIMEOUT_MS,
-    NOMINATIM_FETCH_RETRIES,
-    NOMINATIM_FETCH_RETRY_BASE_DELAY_MS,
-} from "../../js/mapTileNetwork";
-import { onWsEvent, offWsEvent } from "../../js/registries/wsEventRegistry";
-import { apiPath, EMITTER_EVENTS, STORAGE_KEYS, WS_EVENTS } from "../../js/constants";
-import MapClusterPanel from "./internal/MapClusterPanel.vue";
-import MapMarkerPanel from "./internal/MapMarkerPanel.vue";
-import MapDrawingToolbar from "./internal/MapDrawingToolbar.vue";
-import MapBearingInstructions from "./internal/MapBearingInstructions.vue";
-import MapSearchBar from "./internal/MapSearchBar.vue";
-import MapExportInstructions from "./internal/MapExportInstructions.vue";
-import MapExportConfigPanel from "./internal/MapExportConfigPanel.vue";
-import MapExportProgressPanel from "./internal/MapExportProgressPanel.vue";
-import MapLoadingOverlay from "./internal/MapLoadingOverlay.vue";
-import MapSidePanel from "./internal/MapSidePanel.vue";
-import MapSaveDrawingModal from "./internal/MapSaveDrawingModal.vue";
-import MapLoadDrawingModal from "./internal/MapLoadDrawingModal.vue";
-import MapMobileNoteModal from "./internal/MapMobileNoteModal.vue";
-import { getAndroidPosition } from "../../js/androidLocation.js";
-import { readGeoJsonToFeatures, writeFeaturesToGeoJson } from "../../js/mapExchange/geoJsonCodec.js";
-import { readKmlToFeatures, writeFeaturesToKml } from "../../js/mapExchange/kmlCodec.js";
-import { readKmzToFeatures, writeFeaturesToKmzBlob } from "../../js/mapExchange/kmzCodec.js";
-import { readGpxToFeatures, writeFeaturesToGpx } from "../../js/mapExchange/gpxCodec.js";
-import {
-    applyFeatureMetadataEdits,
-    getDrawFeatureMetadataPayload,
-    getFeatureAnchorCoordinate,
-    splitTextWithLinks,
-} from "../../js/mapExchange/metadataUtils.js";
-import { styleFromMcxProperties } from "../../js/mapExchange/styleFromProperties.js";
-import { computeSegmentMetrics, buildBearingOverlayHtml, buildBearingLiveTooltipHtml } from "../../js/mapGeodesy.js";
-import { isLocalMapServiceUrl } from "../../js/mapLocalUrl.js";
-import * as lxmfApi from "../../js/api/lxmf.js";
-import { useMapPing } from "../../js/map/useMapPing.js";
+
+import { TILE_PROVIDER_URLS, PLANET_PM_TILES_URL } from "../../js/mapTileProviders.js";
+import { DEFAULT_GEOCODER_BASE_URL } from "../../js/mapTileNetwork";
+
+import { apiPath, STORAGE_KEYS } from "../../js/constants";
+
+import { confirmInternetAccess } from "../../js/internetAccessConfirm.js";
+
 import { useMapInteractionSearch } from "./useMapInteractionSearch.js";
-
-const DEFAULT_OSM_RASTER = DEFAULT_TILE_SERVER_URL;
-const OFFLINE_MB_TILES_URL = apiPath("/map/tiles/{z}/{x}/{y}.png");
-const OFFLINE_TRANSPARENT_TILE_PNG =
-    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-
-const MAX_EXPORT_TILES = 200000;
-
-const WORLD_MBTILES_BBOX = [-180, -85.051129, 180, 85.051129];
-
-const MAP_FEATURE_HIT_TOLERANCE = 15;
 
 export function useMapInteraction(options = {}) {
     const {
-        announceListenBusy,
-        announceListenEnabled,
-        arrowElement,
         arrowPath,
         arrowStyle,
         arrowSvgHeight,
         arrowSvgWidth,
-        attributionMount,
         basemapRenderer,
-        basemapRendererModes,
-        bearingFirstMapCoord,
-        bearingFromGps,
-        bearingGpsMapCoord,
-        bearingPreviewFeature,
         buildBaseMapLayer,
         cachingEnabled,
-        canEditSelectedDrawFeature,
-        clearDrawings,
-        clusterMarkersEnabled,
         config,
-        contextMenuCoord,
-        contextMenuCoordRows,
-        contextMenuFeature,
-        contextMenuPos,
-        conversationOptions,
-        coordinateFormat,
-        createMeasureTooltip,
-        currentCenter,
-        currentZoom,
-        cursorCoords,
-        discoveredLoading,
-        discoveredMarkers,
-        discoveredTypeFilter,
-        discoveredTypes,
-        discoveredVisible,
-        displayCoords,
-        dragBox,
-        draw,
-        drawFeatureDescriptionSanitized,
-        drawFeatureEditDescription,
-        drawFeatureEditName,
-        drawFeatureInfoEditing,
-        drawFeatureInfoElement,
-        drawFeatureInfoOverlay,
-        drawFeatureInfoPayload,
-        drawLayer,
-        drawSource,
-        drawType,
-        drawingTools,
-        editingFeature,
-        emit,
-        estimatedTiles,
         exportId,
         exportInterval,
         exportMaxZoom,
         exportMinZoom,
-        exportRegionPresets,
         exportStatus,
         exportTileLimitExceeded,
-        fileInput,
-        filteredDiscoveredMarkers,
-        formattedDisplayCoords,
-        geoWasmEpoch,
         getOnboardingAnchorEl,
-        getRoute,
-        getRouter,
         hasOfflineMap,
-        hasVectorDrawFeatures,
-        helpTooltip,
-        helpTooltipElement,
-        historyLayer,
-        historySource,
-        hoveredFeature,
-        hoveredMarker,
-        instance,
-        isBearingMode,
-        isDarkRasterBasemap,
-        isDrawing,
         isExportMode,
         isExporting,
-        isLoadingDrawings,
-        isMapDropTarget,
-        isMapLoaded,
-        isMapToolsOpen,
-        isMeasuring,
-        isMiniChatOpen,
-        isMobileScreen,
-        isMobileSearchOpen,
-        isPopoutMode,
-        isSearchFocused,
-        isSearching,
-        isSettingsOpen,
         isUploading,
         loadMBTilesList,
         map,
-        mapContainer,
-        mapDrawingToolbar,
-        mapPingSummary,
-        mapStateKey,
-        mapToolsButton,
-        mapViewOverlayRoot,
-        mapViewRotationRad,
-        markerLayer,
-        markerSource,
-        mbtilesDir,
-        mbtilesList,
-        measureTooltip,
-        measureTooltipElement,
-        measurementOverlays,
         metadata,
-        modify,
-        newDrawingName,
         nominatimApiUrl,
-        northIndicatorRotateStyle,
-        noteOverlay,
-        noteOverlayElement,
-        noteText,
         offlineEnabled,
-        openPingModalAt,
-        peers,
-        pingDestinationHash,
-        popoutRouteType,
-        props,
-        queryMarker,
-        remoteOverlayLayers,
-        remoteOverlayLoadGeneration,
-        saveDrawingModal,
         saveMapState,
-        savedDrawings,
-        scaleLineMount,
-        searchContainer,
         searchError,
-        searchGeneration,
-        searchQuery,
-        searchResults,
         searchTimeout,
-        select,
         selectedBbox,
-        selectedCluster,
-        selectedFeature,
-        selectedMarker,
-        sendMapPing,
         setActiveMBTiles,
-        settingsPanel,
-        settingsPanelDrag,
-        settingsPanelHeader,
-        settingsPanelPos,
-        showContextMenu,
-        showLoadDrawingModal,
-        showMapPingModal,
-        showMapToolbar,
-        showMetadataBadge,
-        showNoteModal,
         showOnboardingTooltip,
-        showSaveDrawingModal,
         showTileConnectivityBanner,
-        sketch,
-        snap,
         stopBearingMode,
-        stopDrawing,
-        styleCache,
         t,
-        telemetryList,
         tileConnectivityBannerTimer,
         tileErrorCount,
-        tileFailoverInProgress,
         tileProvidersAttempted,
         tileServerUrl,
         tooltipElement,
         tooltipStyle,
-        trackedPeers,
-        translate,
-        updateBearingPointerUi,
-        useTabToolbar,
         sharedPmtilesState,
-        exposedSetupState,
         isLocalUrl,
         isDefaultOnlineUrl,
         isKnownDefaultBasemapUrl,
         checkApiConnection,
-        formatArea,
-        formatLength,
     } = options;
+
+    let lastSavedTileServerUrl = tileServerUrl.value;
+
+    function previousTileServerUrl() {
+        return config.value?.map_tile_server_url || lastSavedTileServerUrl || PLANET_PM_TILES_URL;
+    }
 
     function dismissTileConnectivityBanner() {
         showTileConnectivityBanner.value = false;
@@ -458,6 +175,18 @@ export function useMapInteraction(options = {}) {
     }
 
     async function toggleOffline(enabled) {
+        if (!enabled) {
+            const targetTileUrl = tileServerUrl.value || PLANET_PM_TILES_URL;
+            const confirmed = await confirmInternetAccess({
+                t,
+                action: t("internet_confirm.action_map_online"),
+                url: targetTileUrl,
+            });
+            if (!confirmed) {
+                return;
+            }
+        }
+
         tileErrorCount.value = 0;
         dismissTileConnectivityBanner();
 
@@ -558,6 +287,14 @@ export function useMapInteraction(options = {}) {
 
     async function startExport() {
         if (!selectedBbox.value || exportTileLimitExceeded.value) return;
+        const confirmed = await confirmInternetAccess({
+            t,
+            action: t("internet_confirm.action_map_export"),
+            url: tileServerUrl.value || PLANET_PM_TILES_URL,
+        });
+        if (!confirmed) {
+            return;
+        }
         isExporting.value = true;
         try {
             const response = await window.api.post(apiPath("/map/export"), {
@@ -719,10 +456,27 @@ export function useMapInteraction(options = {}) {
     }
 
     async function saveTileServerUrl() {
+        const previousUrl = previousTileServerUrl();
+        const candidateUrl = tileServerUrl.value || PLANET_PM_TILES_URL;
+        if (!offlineEnabled.value && candidateUrl !== previousUrl) {
+            const confirmed = await confirmInternetAccess({
+                t,
+                action: t("internet_confirm.action_map_tile_server"),
+                url: candidateUrl,
+            });
+            if (!confirmed) {
+                tileServerUrl.value = previousUrl;
+                return;
+            }
+        }
         try {
             await window.api.patch(apiPath("/config"), {
                 map_tile_server_url: tileServerUrl.value,
             });
+            lastSavedTileServerUrl = tileServerUrl.value;
+            if (config.value) {
+                config.value.map_tile_server_url = tileServerUrl.value;
+            }
             dismissTileConnectivityBanner();
             await updateMapSource();
             ToastUtils.success(t("map.tile_server_saved"));

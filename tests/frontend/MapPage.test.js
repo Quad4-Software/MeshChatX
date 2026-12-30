@@ -19,6 +19,11 @@ vi.mock("ol-mapbox-style", () => ({
     apply: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock("@/js/internetAccessConfirm.js", async (importOriginal) => ({
+    ...(await importOriginal()),
+    confirmInternetAccess: vi.fn().mockResolvedValue(true),
+}));
+
 // The PMTiles basemap performs real network I/O (archive header, sprite);
 // unit tests must not depend on it.
 vi.mock("@/js/mapPmtilesBasemap.js", () => ({

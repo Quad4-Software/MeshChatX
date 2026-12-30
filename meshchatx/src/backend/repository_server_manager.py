@@ -20,6 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from meshchatx.src.backend.privacy_mode import ensure_outbound_http_allowed
 from meshchatx.src.env_utils import env_str
 from meshchatx.src.path_utils import safe_basename
 
@@ -86,9 +87,10 @@ def _pip_spec_stem(spec: str) -> str:
     return s.strip() or spec.strip()
 
 
-def _pypi_project_json(canonical_name: str) -> dict[str, Any] | None:
+def _pypi_project_json(canonical_name: str, config=None) -> dict[str, Any] | None:
     safe = urllib.parse.quote(canonical_name)
     url = f"https://pypi.org/pypi/{safe}/json"
+    ensure_outbound_http_allowed(config, feature="repository server PyPI refresh")
     req = urllib.request.Request(url, headers={"User-Agent": _PYPI_USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=90) as resp:  # noqa: S310 - pinned https PyPI endpoint
@@ -139,7 +141,10 @@ def _pypi_pick_wheel_entry(urls: list[dict[str, Any]]) -> dict[str, Any] | None:
     return wheels[0]
 
 
-def _download_http_to_file(url: str, dest_path: Path, timeout: float = 900.0) -> None:
+def _download_http_to_file(
+    url: str, dest_path: Path, timeout: float = 900.0, config=None
+) -> None:
+    ensure_outbound_http_allowed(config, feature="repository server PyPI refresh")
     req = urllib.request.Request(url, headers={"User-Agent": _PYPI_USER_AGENT})  # noqa: S310 - PyPI artifact URL
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     part = dest_path.with_name(dest_path.name + ".part")
@@ -161,9 +166,10 @@ def _download_wheel_via_pypi_index(
     dest: Path,
     *,
     timeout: float = 900.0,
+    config=None,
 ) -> tuple[bool, str | None]:
     name = _pip_spec_stem(package_spec)
-    data = _pypi_project_json(name)
+    data = _pypi_project_json(name, config)
     if data is None:
         return False, "pypi_not_found"
     urls = data.get("urls")
@@ -178,7 +184,7 @@ def _download_wheel_via_pypi_index(
         return False, "pypi_bad_wheel_entry"
     target = dest / fn
     try:
-        _download_http_to_file(url, target, timeout=timeout)
+        _download_http_to_file(url, target, timeout=timeout, config=config)
     except Exception as e:
         return False, str(e)[:2000]
     return True, None
@@ -218,6 +224,7 @@ def download_bundled_wheels_to_directory(
     dest: Path,
     *,
     on_package: Callable[[int, int, str], None] | None = None,
+    config=None,
 ) -> dict[str, Any]:
     """Populate dest with wheels for bundled_pip_targets.
 
@@ -231,7 +238,7 @@ def download_bundled_wheels_to_directory(
     for i, pkg in enumerate(packages):
         if on_package is not None:
             on_package(i, total, pkg)
-        g_http, e_http = _download_wheel_via_pypi_index(pkg, dest)
+        g_http, e_http = _download_wheel_via_pypi_index(pkg, dest, config=config)
         if g_http:
             ok.append(pkg)
         else:
@@ -418,11 +425,14 @@ def _safe_any_upload_filename(name: str) -> str | None:
 class RepositoryServerManager:
     """Keeps user uploads and build-staged bundled wheels (offline PyPI fetch is build-time only)."""
 
-    def __init__(self, storage_path: str, public_dir: str | None = None) -> None:
+    def __init__(
+        self, storage_path: str, public_dir: str | None = None, config=None
+    ) -> None:
         self.root = os.path.join(storage_path, "repository-server")
         self.uploads_dir = os.path.join(self.root, "uploads")
         self.bundled_dir = os.path.join(self.root, "bundled")
         self._public_dir = os.path.abspath(public_dir) if public_dir else None
+        self.config = config
         self._http_lock = threading.RLock()
         self._httpd: socketserver.ThreadingTCPServer | None = None
         self._http_thread: threading.Thread | None = None

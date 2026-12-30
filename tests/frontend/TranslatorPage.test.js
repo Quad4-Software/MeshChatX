@@ -1,12 +1,19 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import TranslatorPage from "@/components/translator/TranslatorPage.vue";
+import { confirmInternetAccess } from "@/js/internetAccessConfirm.js";
 import { mountToolsPageGlobals } from "./testI18n.js";
+
+vi.mock("@/js/internetAccessConfirm.js", async (importOriginal) => ({
+    ...(await importOriginal()),
+    confirmInternetAccess: vi.fn(),
+}));
 
 describe("TranslatorPage.vue", () => {
     let apiMock;
 
     beforeEach(() => {
+        confirmInternetAccess.mockResolvedValue(true);
         apiMock = {
             get: vi.fn(),
             post: vi.fn(),
@@ -408,5 +415,73 @@ describe("TranslatorPage.vue", () => {
         const deleted = apiMock.delete.mock.calls.map(([url]) => url);
         expect(deleted.some((u) => u.includes("enru"))).toBe(true);
         expect(deleted.some((u) => u.includes("ruen"))).toBe(true);
+    });
+
+    it("does not open or fetch the catalog when internet access is cancelled", async () => {
+        confirmInternetAccess.mockResolvedValue(false);
+        const wrapper = mountTranslatorPage();
+        await vi.waitFor(() => expect(wrapper.vm.packs.length).toBeGreaterThan(0));
+
+        const toggle = wrapper.findAll("button").find((b) => b.text() === "Download packs");
+        await toggle.trigger("click");
+        await vi.waitFor(() => expect(confirmInternetAccess).toHaveBeenCalled());
+
+        expect(wrapper.vm.showCatalog).toBe(false);
+        expect(apiMock.get.mock.calls.some(([url]) => url.includes("/translation/catalog"))).toBe(false);
+    });
+
+    it("does not download one translation pack when internet access is cancelled", async () => {
+        apiMock.get.mockImplementation((url) => {
+            if (url.includes("/api/v1/translation/catalog")) {
+                return Promise.resolve({
+                    data: {
+                        pairs: [{ pair: "fren", from: "fr", to: "en", architecture: "tiny", size: 2048 }],
+                    },
+                });
+            }
+            if (url.includes("/api/v1/translation/packs")) {
+                return Promise.resolve({ data: { packs: [] } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        const wrapper = mountTranslatorPage();
+        await vi.waitFor(() => expect(wrapper.vm.packs.length).toBe(0));
+        const toggle = wrapper.findAll("button").find((b) => b.text() === "Download packs");
+        await toggle.trigger("click");
+        await vi.waitFor(() => expect(wrapper.vm.catalogPairs.length).toBe(1));
+
+        confirmInternetAccess.mockResolvedValue(false);
+        const download = wrapper.findAll("button").find((b) => b.text() === "Download");
+        await download.trigger("click");
+        await vi.waitFor(() => expect(confirmInternetAccess).toHaveBeenCalledTimes(2));
+        expect(apiMock.post.mock.calls.some(([url]) => url.includes("/translation/packs/fetch"))).toBe(false);
+    });
+
+    it("does not download all translation packs when internet access is cancelled", async () => {
+        apiMock.get.mockImplementation((url) => {
+            if (url.includes("/api/v1/translation/catalog")) {
+                return Promise.resolve({
+                    data: {
+                        pairs: [{ pair: "fren", from: "fr", to: "en", architecture: "tiny", size: 2048 }],
+                    },
+                });
+            }
+            if (url.includes("/api/v1/translation/packs")) {
+                return Promise.resolve({ data: { packs: [] } });
+            }
+            return Promise.resolve({ data: {} });
+        });
+        const wrapper = mountTranslatorPage();
+        await vi.waitFor(() => expect(wrapper.vm.packs.length).toBe(0));
+        const toggle = wrapper.findAll("button").find((b) => b.text() === "Download packs");
+        await toggle.trigger("click");
+        await vi.waitFor(() => expect(wrapper.vm.catalogPairs.length).toBe(1));
+
+        confirmInternetAccess.mockResolvedValue(false);
+        const all = wrapper.findAll("button").find((b) => b.text() === "Download all");
+        await all.trigger("click");
+        await vi.waitFor(() => expect(confirmInternetAccess).toHaveBeenCalledTimes(2));
+        expect(apiMock.post.mock.calls.some(([url]) => url.includes("/translation/packs/fetch"))).toBe(false);
+        expect(wrapper.vm.isDownloadingAll).toBe(false);
     });
 });

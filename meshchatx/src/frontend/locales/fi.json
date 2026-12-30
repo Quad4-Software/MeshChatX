@@ -5824,6 +5824,22 @@
         "bytes_reused": "reused {count} from installed copy",
         "settings_failed": "Could not save update settings"
     },
+    "internet_confirm": {
+        "title": "Internet-yhteys vaaditaan",
+        "message_with_host": "Toiminto käyttää internet-yhteyttä ({host}): {action}. Jatketaanko?",
+        "message_generic": "Toiminto käyttää internet-yhteyttä: {action}. Jatketaanko?",
+        "action_map_online": "Online-karttatiilien käyttö",
+        "action_map_tile_server": "Karttatiilipalvelimen vaihto",
+        "action_map_export": "Karttatiilien lataus vientiä varten",
+        "action_map_search": "Paikkahaku",
+        "action_map_reverse_geocode": "Tämän sijainnin haku",
+        "action_translator_catalog": "Käännöspakettien luettelon lataus",
+        "action_translator_download_pack": "Käännöspaketin {language} lataus",
+        "action_translator_download_all": "Kaikkien käännöspakettien lataus",
+        "action_updates_enable": "Päivitystarkistusten käyttöönotto",
+        "action_updates_check": "Päivitysten tarkistus",
+        "action_updates_download": "Päivityksen lataus"
+    },
     "reticulum_config_choice": {
         "title": "Choose a Reticulum configuration",
         "description": "MeshChatX found an existing Reticulum configuration. Choose where MeshChatX should keep its network settings.",

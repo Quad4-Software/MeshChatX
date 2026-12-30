@@ -3,6 +3,12 @@
 import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import UpdatesSettingsSection from "../../meshchatx/src/frontend/components/settings/sections/UpdatesSettingsSection.vue";
+import { confirmInternetAccess } from "../../meshchatx/src/frontend/js/internetAccessConfirm.js";
+
+vi.mock("../../meshchatx/src/frontend/js/internetAccessConfirm.js", async (importOriginal) => ({
+    ...(await importOriginal()),
+    confirmInternetAccess: vi.fn(),
+}));
 
 vi.mock("../../meshchatx/src/frontend/js/DesktopUtils", () => ({
     default: {
@@ -92,6 +98,7 @@ function mountSection(api) {
 
 describe("UpdatesSettingsSection", () => {
     beforeEach(() => {
+        confirmInternetAccess.mockResolvedValue(true);
         vi.useFakeTimers({ shouldAdvanceTime: true });
     });
     afterEach(() => {
@@ -203,6 +210,82 @@ describe("UpdatesSettingsSection", () => {
         await vi.waitFor(() => expect(wrapper.text()).toContain("updates.pending_ready"));
         expect(wrapper.text()).toContain("pkg.whl");
         expect(wrapper.text()).toContain("install it manually");
+        wrapper.unmount();
+    });
+
+    it("does not enable updates when internet access is cancelled", async () => {
+        confirmInternetAccess.mockResolvedValue(false);
+        const api = makeApi({ status: STATUS_DISABLED });
+        const wrapper = mountSection(api);
+        await vi.waitFor(() => expect(wrapper.text()).toContain("4.12.0"));
+        const enableBox = wrapper.find('input[type="checkbox"]');
+        await enableBox.setValue(true);
+        await vi.waitFor(() => expect(confirmInternetAccess).toHaveBeenCalled());
+        expect(enableBox.element.checked).toBe(false);
+        expect(api.post.mock.calls.some((c) => c[0].endsWith("/update/settings"))).toBe(false);
+        wrapper.unmount();
+    });
+
+    it("does not check for updates when internet access is cancelled", async () => {
+        confirmInternetAccess.mockResolvedValue(false);
+        const api = makeApi({ status: STATUS_ENABLED });
+        const wrapper = mountSection(api);
+        await vi.waitFor(() => expect(wrapper.text()).toContain("4.12.0"));
+        const checkBtn = wrapper.findAll("button").find((b) => b.text().includes("updates.check_now"));
+        await checkBtn.trigger("click");
+        await vi.waitFor(() => expect(confirmInternetAccess).toHaveBeenCalled());
+        expect(api.post.mock.calls.some((c) => c[0].endsWith("/update/check"))).toBe(false);
+        wrapper.unmount();
+    });
+
+    it("does not download when internet access is cancelled", async () => {
+        const api = makeApi({ status: STATUS_ENABLED });
+        api.post = vi.fn((path) => {
+            if (path.endsWith("/update/check")) {
+                return Promise.resolve({
+                    data: {
+                        status: "update_available",
+                        update: {
+                            version: "9.9.9",
+                            artifact: { name: "meshchatx.zip", url: "https://github.com/download" },
+                        },
+                    },
+                });
+            }
+            return Promise.resolve({ data: { status: "ok" } });
+        });
+        const wrapper = mountSection(api);
+        await vi.waitFor(() => expect(wrapper.text()).toContain("4.12.0"));
+        const checkBtn = wrapper.findAll("button").find((b) => b.text().includes("updates.check_now"));
+        await checkBtn.trigger("click");
+        await vi.waitFor(() => expect(wrapper.text()).toContain("updates.available"));
+
+        confirmInternetAccess.mockResolvedValue(false);
+        await vi.waitFor(() => {
+            const button = wrapper.findAll("button").find((b) => b.text().includes("updates.download_apply"));
+            expect(button.attributes("disabled")).toBeUndefined();
+        });
+        const downloadBtn = wrapper.findAll("button").find((b) => b.text().includes("updates.download_apply"));
+        await downloadBtn.trigger("click");
+        await vi.waitFor(() => expect(confirmInternetAccess).toHaveBeenCalledTimes(2));
+        expect(api.post.mock.calls.some((c) => c[0].endsWith("/update/download"))).toBe(false);
+        wrapper.unmount();
+    });
+
+    it("uses RNS transport without an internet confirmation", async () => {
+        const rnsStatus = {
+            data: {
+                ...STATUS_ENABLED.data,
+                settings: { ...STATUS_ENABLED.data.settings, transport: "rns" },
+            },
+        };
+        const api = makeApi({ status: rnsStatus });
+        const wrapper = mountSection(api);
+        await vi.waitFor(() => expect(wrapper.text()).toContain("4.12.0"));
+        const checkBtn = wrapper.findAll("button").find((b) => b.text().includes("updates.check_now"));
+        await checkBtn.trigger("click");
+        await vi.waitFor(() => expect(api.post.mock.calls.some((c) => c[0].endsWith("/update/check"))).toBe(true));
+        expect(confirmInternetAccess).not.toHaveBeenCalled();
         wrapper.unmount();
     });
 });

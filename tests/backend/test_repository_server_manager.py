@@ -6,8 +6,10 @@ from unittest.mock import patch
 
 import pytest
 
+from meshchatx.src.backend.privacy_mode import OutboundHttpBlockedError
 from meshchatx.src.backend.repository_server_manager import (
     RepositoryServerManager,
+    _download_wheel_via_pypi_index,
     build_repository_index_html,
     bundled_pip_targets,
     download_bundled_wheels_to_directory,
@@ -150,6 +152,39 @@ def test_save_rejects_invalid_upload_filenames(tmp_path, name):
     mgr = RepositoryServerManager(str(tmp_path))
     ok, _err = mgr.save_upload(name, b"x")
     assert not ok
+
+
+def test_pypi_wheel_download_honours_privacy_mode(tmp_path):
+    class PrivacyConfig:
+        class privacy_mode_enabled:
+            @staticmethod
+            def get():
+                return True
+
+    with patch(
+        "meshchatx.src.backend.repository_server_manager.urllib.request.urlopen"
+    ) as mock_open:
+        with pytest.raises(OutboundHttpBlockedError):
+            _download_wheel_via_pypi_index("rns", tmp_path, config=PrivacyConfig)
+    mock_open.assert_not_called()
+
+
+@patch(
+    "meshchatx.src.backend.repository_server_manager.stage_local_meshchatx_wheel_into_bundled_dir",
+    return_value=None,
+)
+@patch("meshchatx.src.backend.repository_server_manager._download_wheel_via_pypi_index")
+def test_download_bundled_wheels_passes_config_to_pypi_downloads(
+    mock_pypi,
+    _mock_stage,
+    tmp_path,
+    monkeypatch,
+):
+    monkeypatch.setenv("MESHCHAT_REPOSITORY_EXTRA_PIP", "")
+    mock_pypi.return_value = (True, None)
+    config = object()
+    download_bundled_wheels_to_directory(tmp_path / "out", config=config)
+    assert mock_pypi.call_args.kwargs["config"] is config
 
 
 @patch(

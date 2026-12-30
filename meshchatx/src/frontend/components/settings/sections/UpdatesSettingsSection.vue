@@ -312,6 +312,7 @@ import {
     updateSettings,
 } from "../../../js/api/update.js";
 import DesktopUtils from "../../../js/DesktopUtils";
+import { confirmInternetAccess, isRemoteInternetUrl } from "../../../js/internetAccessConfirm.js";
 
 defineOptions({ name: "UpdatesSettingsSection" });
 
@@ -353,6 +354,18 @@ let progressTimer = null;
 const busy = computed(() => busyCheck.value || busyDownload.value || busyApply.value || busySettings.value);
 const downloading = computed(() => busyDownload.value);
 const disclosureMirrors = computed(() => (disclosure.value && disclosure.value.mirrors) || []);
+
+function clearnetUpdateUrls() {
+    if ((settings.value.transport || "auto") === "rns") {
+        return [];
+    }
+    const urls = [
+        ...disclosureMirrors.value.map((mirror) => mirror && mirror.url),
+        ...((settings.value && settings.value.custom_mirrors) || []),
+    ].filter(isRemoteInternetUrl);
+    return urls.length ? urls : ["https://github.com"];
+}
+
 const lastCheckLine = computed(() => {
     const lc = status.value.last_check;
     if (!lc) return "";
@@ -417,6 +430,18 @@ async function savePatch(patch) {
 
 async function onEnabledToggle(event) {
     const enabled = !!event.target.checked;
+    const urls = clearnetUpdateUrls();
+    if (enabled && urls.length) {
+        const confirmed = await confirmInternetAccess({
+            t,
+            action: t("internet_confirm.action_updates_enable"),
+            urls,
+        });
+        if (!confirmed) {
+            event.target.checked = false;
+            return;
+        }
+    }
     await savePatch({ enabled });
 }
 
@@ -443,6 +468,17 @@ async function onSeedsChange(event) {
 }
 
 async function check() {
+    const urls = clearnetUpdateUrls();
+    if (urls.length) {
+        const confirmed = await confirmInternetAccess({
+            t,
+            action: t("internet_confirm.action_updates_check"),
+            urls,
+        });
+        if (!confirmed) {
+            return;
+        }
+    }
     busyCheck.value = true;
     errorText.value = "";
     notice.value = "";
@@ -465,6 +501,17 @@ async function check() {
 }
 
 async function download() {
+    const urls = clearnetUpdateUrls();
+    if (urls.length) {
+        const confirmed = await confirmInternetAccess({
+            t,
+            action: t("internet_confirm.action_updates_download"),
+            urls,
+        });
+        if (!confirmed) {
+            return;
+        }
+    }
     busyDownload.value = true;
     errorText.value = "";
     startProgressPolling();

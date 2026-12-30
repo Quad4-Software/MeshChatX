@@ -5824,6 +5824,22 @@
         "bytes_reused": "reused {count} from installed copy",
         "settings_failed": "Could not save update settings"
     },
+    "internet_confirm": {
+        "title": "Internetverbinding vereist",
+        "message_with_host": "Er wordt verbinding met internet ({host}) gemaakt om {action}. Doorgaan?",
+        "message_generic": "Er wordt verbinding met internet gemaakt om {action}. Doorgaan?",
+        "action_map_online": "online kaarttegels te gebruiken",
+        "action_map_tile_server": "de kaarttegelserver te wijzigen",
+        "action_map_export": "kaarttegels voor export te downloaden",
+        "action_map_search": "naar plaatsen te zoeken",
+        "action_map_reverse_geocode": "deze locatie op te zoeken",
+        "action_translator_catalog": "de catalogus met vertaalpakketten te laden",
+        "action_translator_download_pack": "het vertaalpakket {language} te downloaden",
+        "action_translator_download_all": "alle vertaalpakketten te downloaden",
+        "action_updates_enable": "updatecontroles in te schakelen",
+        "action_updates_check": "op updates te controleren",
+        "action_updates_download": "de update te downloaden"
+    },
     "reticulum_config_choice": {
         "title": "Choose a Reticulum configuration",
         "description": "MeshChatX found an existing Reticulum configuration. Choose where MeshChatX should keep its network settings.",

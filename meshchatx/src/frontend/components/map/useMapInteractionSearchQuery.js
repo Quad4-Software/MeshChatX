@@ -2,6 +2,7 @@
 
 import { fromLonLat } from "ol/proj";
 import { ensureGeoCoordsReady, parseCoordinateQuery, isValidLatLon } from "../../js/mapGeoCoords.js";
+import { confirmInternetAccess } from "../../js/internetAccessConfirm.js";
 import {
     buildGeocoderSearchUrl,
     buildGeocoderReverseUrl,
@@ -58,10 +59,18 @@ export function useMapInteractionSearchQuery(options = {}) {
             if (parsed.ok && Number.isFinite(parsed.lat) && Number.isFinite(parsed.lon)) {
                 let label = parsed.kind || "coordinates";
                 if (!offlineEnabled.value) {
-                    const place = await lookupGeocoderReverse(parsed.lat, parsed.lon);
+                    const confirmed = await confirmInternetAccess({
+                        t,
+                        action: t("internet_confirm.action_map_reverse_geocode"),
+                        url: nominatimApiUrl.value || DEFAULT_GEOCODER_BASE_URL,
+                    });
                     if (gen !== searchGeneration.value) return;
-                    if (place) {
-                        label = place;
+                    if (confirmed) {
+                        const place = await lookupGeocoderReverse(parsed.lat, parsed.lon);
+                        if (gen !== searchGeneration.value) return;
+                        if (place) {
+                            label = place;
+                        }
                     }
                 }
                 (getExposedSetupState()?.selectSearchResult ?? selectSearchResult)({
@@ -90,6 +99,16 @@ export function useMapInteractionSearchQuery(options = {}) {
                     return;
                 }
             }
+
+            const confirmed = await confirmInternetAccess({
+                t,
+                action: t("internet_confirm.action_map_search"),
+                url: nominatimApiUrl.value || DEFAULT_GEOCODER_BASE_URL,
+            });
+            if (!confirmed) {
+                return;
+            }
+            if (gen !== searchGeneration.value) return;
 
             const url = buildGeocoderSearchUrl(nominatimApiUrl.value, query, {
                 limit: 8,
