@@ -3,6 +3,7 @@
 import os
 import shutil
 import zipfile
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -451,7 +452,7 @@ def test_populate_meshchatx_docs_generates_index_html(tmp_path):
 
     index_path = os.path.join(dm.meshchatx_docs_dir, "index.html")
     assert os.path.exists(index_path)
-    content = open(index_path, encoding="utf-8").read()
+    content = Path(index_path).read_text(encoding="utf-8")
     assert "MeshChatX Documentation" in content
     assert "en/intro.html" in content
     assert "Intro" in content

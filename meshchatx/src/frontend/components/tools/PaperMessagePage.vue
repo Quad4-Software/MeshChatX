@@ -270,7 +270,6 @@ import QRCode from "qrcode";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
 import WebSocketConnection from "../../js/WebSocketConnection";
 import ToastUtils from "../../js/ToastUtils";
-import Utils from "../../js/Utils";
 import {
     attachStreamToVideo,
     decodeQrFromVideo,
@@ -282,6 +281,7 @@ import ToolsPageHeader from "./ToolsPageHeader.vue";
 import { onWsEvent, offWsEvent } from "../../js/registries/wsEventRegistry";
 import GlobalEmitter from "../../js/GlobalEmitter";
 import { apiPath, EMITTER_EVENTS, WS_EVENTS } from "../../js/constants";
+import { renderPaperMessagePrintDocument } from "../../js/paperMessagePrint.js";
 
 defineOptions({ name: "PaperMessagePage" });
 
@@ -537,27 +537,11 @@ function printQRCode() {
         return;
     }
 
-    printWindow.document.write(`
-                <html>
-                    <head>
-                        <title>LXMF Paper Message</title>
-                        <style>
-                            body { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; font-family: sans-serif; }
-                            img { width: 400px; height: 400px; margin-bottom: 20px; }
-                            .hash { font-family: monospace; font-size: 12px; color: #666; }
-                            @media print { body { height: auto; padding: 20px; } }
-                        </style>
-                    </head>
-                    <body>
-                        <h1>LXMF Paper Message</h1>
-                        <img src="${Utils.escapeHtml(dataUrl)}" />
-                        <div class="hash">Recipient: ${Utils.escapeHtml(destinationHash.value)}</div>
-                        <p>Scan this code with an LXMF-compatible app to read the message.</p>
-                        <script>window.onload = () => { window.print(); window.close(); }</scr' + 'ipt>
-                    </body>
-                </html>
-            `);
-    printWindow.document.close();
+    renderPaperMessagePrintDocument(printWindow, {
+        dataUrl,
+        hashLabel: "Recipient",
+        hash: destinationHash.value,
+    });
 }
 
 function downloadQRCode() {

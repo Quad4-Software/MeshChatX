@@ -55,9 +55,6 @@ func TestVerifyBackendIntegrity(t *testing.T) {
 		if strings.Contains(issue, "Modified: app.bin") {
 			found = true
 		}
-		if strings.Contains(issue, "2024-01-01") {
-			// timestamp prepended
-		}
 	}
 	if !found {
 		t.Fatalf("missing modified issue: %v", res.Issues)

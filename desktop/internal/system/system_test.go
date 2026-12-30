@@ -72,7 +72,7 @@ func TestHardwareAccelerationDisabled(t *testing.T) {
 	if !HardwareAccelerationDisabled(dir, argv) {
 		t.Fatal("disable-gpu file not honored")
 	}
-	os.Remove(filepath.Join(dir, "disable-gpu"))
+	_ = os.Remove(filepath.Join(dir, "disable-gpu"))
 	if !HardwareAccelerationDisabled(dir, []string{"app", "--disable-gpu"}) {
 		t.Fatal("--disable-gpu arg not honored")
 	}
@@ -103,8 +103,8 @@ func TestApplyWebKitGpuEnv(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("linux-only")
 	}
-	os.Unsetenv("WEBKIT_DISABLE_COMPOSITING_MODE")
-	os.Unsetenv("WEBKIT_DISABLE_DMABUF_RENDERER")
+	_ = os.Unsetenv("WEBKIT_DISABLE_COMPOSITING_MODE")
+	_ = os.Unsetenv("WEBKIT_DISABLE_DMABUF_RENDERER")
 	ApplyWebKitGpuEnv(false)
 	if os.Getenv("WEBKIT_DISABLE_COMPOSITING_MODE") == "1" {
 		t.Fatal("env set when not disabled")
@@ -114,8 +114,8 @@ func TestApplyWebKitGpuEnv(t *testing.T) {
 		os.Getenv("WEBKIT_DISABLE_DMABUF_RENDERER") != "1" {
 		t.Fatal("env not set when disabled")
 	}
-	os.Unsetenv("WEBKIT_DISABLE_COMPOSITING_MODE")
-	os.Unsetenv("WEBKIT_DISABLE_DMABUF_RENDERER")
+	_ = os.Unsetenv("WEBKIT_DISABLE_COMPOSITING_MODE")
+	_ = os.Unsetenv("WEBKIT_DISABLE_DMABUF_RENDERER")
 }
 
 func TestBatteryStatusShape(t *testing.T) {

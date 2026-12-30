@@ -82,7 +82,7 @@ func TestApplyPendingUpdateNotAppImage(t *testing.T) {
 		"file": "new.AppImage", "sha256": sha256Sum(t, staged), "kind": "appimage",
 	})
 	// APPIMAGE unset -> not_appimage
-	os.Unsetenv("APPIMAGE")
+	_ = os.Unsetenv("APPIMAGE")
 	if res := ApplyPendingUpdate(dir); res["error"] != "not_appimage" {
 		t.Fatalf("res: %v", res)
 	}

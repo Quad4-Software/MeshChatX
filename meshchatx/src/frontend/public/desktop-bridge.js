@@ -594,8 +594,8 @@
     window.open = function (url, target, features) {
         var href = url == null ? "" : String(url);
         if (!href || href === "about:blank") {
-            // Used by print flows (document.write into a blank window). Deny
-            // silently like a popup blocker would; callers have fallbacks.
+            // Blank windows are denied silently like a popup blocker would. Callers
+            // have fallbacks.
             return null;
         }
         var size = featuresToSize(features);

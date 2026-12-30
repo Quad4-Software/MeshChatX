@@ -8,7 +8,6 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { mountToolsPageGlobals } from "./testI18n.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import LinkUtils from "@/js/LinkUtils.js";
-import Utils from "@/js/Utils.js";
 import RepositoryServerPage from "@/components/tools/RepositoryServerPage.vue";
 import PaperMessagePage from "@/components/tools/PaperMessagePage.vue";
 import PaperMessageModal from "@/components/messages/modals/PaperMessageModal.vue";
@@ -150,7 +149,7 @@ describe("repository URL and print XSS references", () => {
         });
     });
 
-    it("PaperMessagePage printQRCode escapes destinationHash in document.write", async () => {
+    it("PaperMessagePage printQRCode writes destinationHash as text", async () => {
         const destinationHash = '</div><script>alert(1)</script><div class="x">';
         const wrapper = mount(PaperMessagePage, {
             global: mountToolsPageGlobals(),
@@ -159,48 +158,48 @@ describe("repository URL and print XSS references", () => {
         wrapper.vm.generatedUri = "lxmf://paper";
         await flushPromises();
         wrapper.get("canvas").element.toDataURL = () => "data:image/png;base64,abc";
-        const writes = [];
+        const printDocument = document.implementation.createHTMLDocument("print");
         const printWindow = {
-            document: {
-                write: (html) => writes.push(html),
-                close: vi.fn(),
-            },
+            document: printDocument,
+            print: vi.fn(),
+            close: vi.fn(),
         };
         vi.spyOn(window, "open").mockReturnValue(printWindow);
         wrapper.vm.printQRCode();
-        expect(writes.length).toBe(1);
-        const html = writes[0];
-        const recipient = html.match(/Recipient:\s*([^<]*)/);
-        expect(recipient?.[1]).toBe(Utils.escapeHtml(destinationHash));
-        expect(html).toContain("&lt;script&gt;");
-        expect(html).not.toMatch(/Recipient:\s*<\/div><script/i);
+        const hashLine = printDocument.querySelector(".hash");
+        expect(hashLine?.textContent).toBe(`Recipient: ${destinationHash}`);
+        expect(printDocument.querySelectorAll("script")).toHaveLength(0);
+        expect(printDocument.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,abc");
+        printDocument.querySelector("img")?.dispatchEvent(new window.Event("load"));
+        expect(printWindow.print).toHaveBeenCalledTimes(1);
+        expect(printWindow.close).toHaveBeenCalledTimes(1);
         wrapper.unmount();
     });
 
-    it("PaperMessageModal printQRCode escapes messageHash in document.write", async () => {
+    it("PaperMessageModal printQRCode writes messageHash as text", async () => {
         const messageHash = "</div><img src=x onerror=alert(1)>";
         const wrapper = mountPaperModal(messageHash);
         await flushPromises();
         const canvas = wrapper.get("canvas");
         canvas.element.toDataURL = () => "data:image/png;base64,abc";
-        const writes = [];
+        const printDocument = document.implementation.createHTMLDocument("print");
         const printWindow = {
-            document: {
-                write: (html) => writes.push(html),
-                close: vi.fn(),
-            },
+            document: printDocument,
+            print: vi.fn(),
+            close: vi.fn(),
         };
         vi.spyOn(window, "open").mockReturnValue(printWindow);
         const printButton = wrapper.findAll("button").find((button) => button.text() === "Print");
 
         await printButton.trigger("click");
 
-        expect(writes.length).toBe(1);
-        const html = writes[0];
-        const hashLine = html.match(/Message Hash:\s*([^<]*)/);
-        expect(hashLine?.[1]).toBe(Utils.escapeHtml(messageHash));
-        expect(html).toContain("&lt;img");
-        expect(html).not.toMatch(/Message Hash:\s*<\/div><img/i);
+        const hashLine = printDocument.querySelector(".hash");
+        expect(hashLine?.textContent).toBe(`Message Hash: ${messageHash}`);
+        expect(printDocument.querySelectorAll("script")).toHaveLength(0);
+        expect(printDocument.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,abc");
+        printDocument.querySelector("img")?.dispatchEvent(new window.Event("load"));
+        expect(printWindow.print).toHaveBeenCalledTimes(1);
+        expect(printWindow.close).toHaveBeenCalledTimes(1);
     });
 
     it("PaperMessageModal emits close without a payload from the rendered close button", async () => {

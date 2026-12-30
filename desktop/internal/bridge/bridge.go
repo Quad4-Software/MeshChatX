@@ -697,7 +697,7 @@ func (b *Bridge) backendProbe(protocol string) map[string]any {
 		}
 		return map[string]any{"ok": false, "failure": map[string]any{"kind": kind, "message": msg}, "protocol": protocol}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	return map[string]any{
 		"ok":         true,
@@ -723,7 +723,7 @@ func (b *Bridge) backendConfig(protocol string) any {
 	if err != nil {
 		return nil
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil
 	}

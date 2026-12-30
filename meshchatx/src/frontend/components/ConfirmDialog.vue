@@ -75,7 +75,7 @@ interface ConfirmPayload {
 }
 
 function isComposingKey(event: KeyboardEvent) {
-    return Boolean(event && (event.isComposing || event.keyCode === 229));
+    return event.isComposing;
 }
 
 function isTextEntryTarget(target: EventTarget | null) {

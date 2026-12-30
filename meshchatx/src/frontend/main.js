@@ -511,13 +511,9 @@ if (networkReady) {
         // CSRF token will be retried on the next mutating request if needed.
     }
 
-    router.beforeEach(async (to, _from, next) => {
+    router.beforeEach(async (to) => {
         const decision = await resolveAuthNavigation(to, window.api);
-        if (decision.allow) {
-            next();
-            return;
-        }
-        next(decision.redirect);
+        return decision.allow ? true : decision.redirect;
     });
 
     function removeBootSplash(splash) {

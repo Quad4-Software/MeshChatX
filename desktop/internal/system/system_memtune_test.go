@@ -8,9 +8,6 @@ import (
 )
 
 func TestBackendMemoryEnvDefaults(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		// glibc vars are still set (harmless); no OS gate in BackendMemoryEnv.
-	}
 	env := BackendMemoryEnv([]string{"PATH=/bin"})
 	if env["MALLOC_ARENA_MAX"] != "2" || env["MALLOC_TRIM_THRESHOLD_"] != "131072" {
 		t.Fatalf("defaults missing: %v", env)

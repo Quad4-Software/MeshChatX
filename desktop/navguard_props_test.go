@@ -23,22 +23,16 @@ type propHarness struct {
 	ext     []string
 	crashes int
 
-	// scheduled callbacks tagged with the seq they will invoke.
 	pending []propCb
-	seqByCb map[int]uint64
-	nextCb  int
 }
 
 type propCb struct {
-	fn  func()
-	seq uint64 // seq captured inside the closure at fire time is unknown; store schedule-time seq
-	id  uint
+	fn func()
 }
 
 func newPropHarness() *propHarness {
 	return &propHarness{
-		now:     time.Now(),
-		seqByCb: map[int]uint64{},
+		now: time.Now(),
 	}
 }
 

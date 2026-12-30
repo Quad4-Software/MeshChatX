@@ -214,13 +214,9 @@ describe("router auth guard", () => {
                 data: { auth_enabled: true, authenticated: false },
             }),
         };
-        router.beforeEach(async (to, _from, next) => {
+        router.beforeEach(async (to) => {
             const decision = await resolveAuthNavigation(to, api);
-            if (decision.allow) {
-                next();
-                return;
-            }
-            next(decision.redirect);
+            return decision.allow ? true : decision.redirect;
         });
         await router.push("/");
         await router.isReady();

@@ -175,8 +175,8 @@ import QRCode from "qrcode";
 import MaterialDesignIcon from "../../MaterialDesignIcon.vue";
 import ToastUtils from "../../../js/ToastUtils";
 import { apiPath } from "../../../js/constants";
-import Utils from "../../../js/Utils";
 import { useTranslateUi } from "../../../js/localeLoader.js";
+import { renderPaperMessagePrintDocument } from "../../../js/paperMessagePrint.js";
 
 const t = useTranslateUi();
 
@@ -343,27 +343,11 @@ function printQRCode() {
         return;
     }
 
-    printWindow.document.write(`
-                <html>
-                    <head>
-                        <title>LXMF Paper Message</title>
-                        <style>
-                            body { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; font-family: sans-serif; }
-                            img { width: 400px; height: 400px; margin-bottom: 20px; }
-                            .hash { font-family: monospace; font-size: 12px; color: #666; }
-                            @media print { body { height: auto; padding: 20px; } }
-                        </style>
-                    </head>
-                    <body>
-                        <h1>LXMF Paper Message</h1>
-                        <img src="${Utils.escapeHtml(dataUrl)}" />
-                        <div class="hash">Message Hash: ${Utils.escapeHtml(props.messageHash || "")}</div>
-                        <p>Scan this code with an LXMF-compatible app to read the message.</p>
-                        <script>window.onload = () => { window.print(); window.close(); }</scr' + 'ipt>
-                    </body>
-                </html>
-            `);
-    printWindow.document.close();
+    renderPaperMessagePrintDocument(printWindow, {
+        dataUrl,
+        hashLabel: "Message Hash",
+        hash: props.messageHash || "",
+    });
 }
 </script>
 

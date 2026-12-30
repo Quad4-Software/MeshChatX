@@ -66,7 +66,7 @@ import { EMITTER_EVENTS } from "../js/constants";
 import MaterialDesignIcon from "./MaterialDesignIcon.vue";
 
 function isComposingKey(event: KeyboardEvent) {
-    return Boolean(event && (event.isComposing || event.keyCode === 229));
+    return event.isComposing;
 }
 
 const pendingPrompt = ref<{ message: string } | null>(null);

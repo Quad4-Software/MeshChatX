@@ -233,7 +233,7 @@ func (s *Server) serveShell(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	_, _ = io.Copy(w, f)
 }
 
@@ -299,21 +299,22 @@ func stripSecureCookieAttr(setCookie string) string {
 func (s *Server) newProxy() *httputil.ReverseProxy {
 	upstream := s.upstream
 	bridgeAddr := s.Addr()
-	proxy := httputil.NewSingleHostReverseProxy(upstream)
-	proxy.Transport = &http.Transport{
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // loopback upstream only
+	proxy := &httputil.ReverseProxy{
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // loopback upstream only
+		},
 	}
-	proxy.Director = func(req *http.Request) {
-		req.URL.Scheme = upstream.Scheme
-		req.URL.Host = upstream.Host
+	proxy.Rewrite = func(pr *httputil.ProxyRequest) {
+		pr.SetURL(upstream)
+		pr.Out.Header["X-Forwarded-For"] = pr.In.Header["X-Forwarded-For"]
+		pr.SetXForwarded()
 		// The browser-visible origin travels in X-Forwarded-Host so the
 		// backend can stamp the real app-server port into the opaque
 		// crash-tab CSP. Set always overwrites a client-supplied value.
-		req.Header.Set("X-Forwarded-Host", req.Host)
-		req.Host = upstream.Host
+		pr.Out.Header.Set("X-Forwarded-Host", pr.In.Host)
 		for _, h := range []string{"Origin", "Referer"} {
-			if v := req.Header.Get(h); v != "" {
-				req.Header.Set(h, rewriteBridgeOrigin(v, bridgeAddr, upstream))
+			if v := pr.Out.Header.Get(h); v != "" {
+				pr.Out.Header.Set(h, rewriteBridgeOrigin(v, bridgeAddr, upstream))
 			}
 		}
 	}

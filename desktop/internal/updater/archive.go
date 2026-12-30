@@ -20,6 +20,9 @@ import (
 // artifacts are already capped at 2 GiB compressed on staging.
 const maxExtractBytes = int64(4) << 30
 
+// tarTypeRegLegacy is the zero typeflag used by old tar archives.
+const tarTypeRegLegacy = 0
+
 // sanitizeRelPath turns an archive entry name into a safe path relative to
 // the extraction root. Rejects absolute paths, drive letters and any ".."
 // segment; both / and \ are treated as separators.
@@ -185,7 +188,7 @@ func extractZip(path string, s *extractState) error {
 	if err != nil {
 		return err
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	for _, f := range r.File {
 		mode := f.Mode()
 		full, err := s.destPath(f.Name)
@@ -203,7 +206,7 @@ func extractZip(path string, s *extractState) error {
 				return err
 			}
 			buf, err := io.ReadAll(io.LimitReader(rc, 4096))
-			rc.Close()
+			_ = rc.Close()
 			if err != nil {
 				return err
 			}
@@ -218,7 +221,7 @@ func extractZip(path string, s *extractState) error {
 				limit = sz
 			}
 			err = s.addFile(full, mode, rc, limit)
-			rc.Close()
+			_ = rc.Close()
 			if err != nil {
 				return err
 			}
@@ -234,14 +237,14 @@ func extractTar(path string, s *extractState, gzipped bool) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var r io.Reader = f
 	if gzipped {
 		gz, err := gzip.NewReader(f)
 		if err != nil {
 			return err
 		}
-		defer gz.Close()
+		defer func() { _ = gz.Close() }()
 		r = gz
 	}
 	tr := tar.NewReader(r)
@@ -262,7 +265,7 @@ func extractTar(path string, s *extractState, gzipped bool) error {
 			if err := s.addDir(full, hdr.FileInfo().Mode()); err != nil {
 				return err
 			}
-		case tar.TypeReg, tar.TypeRegA:
+		case tar.TypeReg, tarTypeRegLegacy:
 			limit := hdr.Size
 			if limit < 0 || limit > maxExtractBytes {
 				limit = maxExtractBytes

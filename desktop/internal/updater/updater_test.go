@@ -24,7 +24,7 @@ func stubPortableExe(t *testing.T, dir string) {
 
 // The apply path is gated behind the rollout flag; tests opt in via env.
 func TestMain(m *testing.M) {
-	os.Setenv("MESHCHATX_UPDATE_ROLLOUT", "1")
+	_ = os.Setenv("MESHCHATX_UPDATE_ROLLOUT", "1")
 	os.Exit(m.Run())
 }
 

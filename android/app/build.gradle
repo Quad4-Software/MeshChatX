@@ -43,7 +43,7 @@ if (meshchatxAbiPackaging != "universal" && meshchatxAbiPackaging != "split") {
 def enableAbiSplits = meshchatxAbiPackaging == "split" && selectedAndroidAbis.size() > 1
 
 android {
-    namespace 'com.meshchatx'
+    namespace = 'com.meshchatx'
     compileSdk 37
 
     defaultConfig {
@@ -61,19 +61,19 @@ android {
 
     splits {
         abi {
-            enable enableAbiSplits
+            enable = enableAbiSplits
             reset()
             if (enableAbiSplits) {
                 include(*selectedAndroidAbis as String[])
             }
-            universalApk enableAbiSplits
+            universalApk = enableAbiSplits
         }
     }
 
     buildTypes {
         release {
             minifyEnabled true
-            shrinkResources true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -90,8 +90,8 @@ android {
     }
 
     lint {
-        abortOnError true
-        checkReleaseBuilds false
+        abortOnError = true
+        checkReleaseBuilds = false
     }
 }
 
@@ -443,7 +443,7 @@ tasks.configureEach { task ->
 
 chaquopy {
     defaultConfig {
-        version "3.11"
+        version = "3.11"
 
         if (chaquopyBuildPython != null && !chaquopyBuildPython.trim().isEmpty()) {
             buildPython chaquopyBuildPython

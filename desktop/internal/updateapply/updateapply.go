@@ -21,7 +21,7 @@ func sha256File(filePath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", err
@@ -145,7 +145,7 @@ func copyFileSync(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }()
 	info, err := in.Stat()
 	if err != nil {
 		return err
@@ -199,24 +199,24 @@ func replaceFileByCopy(src, dst string, mode os.FileMode) error {
 	}()
 	in, err := os.Open(src)
 	if err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if _, err := io.Copy(tmp, in); err != nil {
-		in.Close()
-		tmp.Close()
+		_ = in.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := in.Close(); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := os.Chmod(tmpPath, mode); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Sync(); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {

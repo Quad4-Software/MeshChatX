@@ -370,7 +370,7 @@ while True:
 	if err != nil {
 		t.Skipf("cannot open pty slave with serial lib: %v", err)
 	}
-	defer port.Close()
+	defer func() { _ = port.Close() }()
 
 	msg := []byte("meshchatx-pty-probe")
 	if _, err := port.Write(msg); err != nil {

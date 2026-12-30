@@ -54,7 +54,7 @@ func TestServeShellAssets(t *testing.T) {
 			t.Fatalf("GET %s: %v", path, err)
 		}
 		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != 200 || string(body) != want {
 			t.Fatalf("GET %s = %d %q", path, resp.StatusCode, body)
 		}
@@ -83,7 +83,7 @@ func TestServeShellRejectsTraversalAndMethods(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GET %s: %v", p, err)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != 404 && resp.StatusCode != 400 {
 			t.Fatalf("GET %s = %d, want 404/400", p, resp.StatusCode)
 		}
@@ -94,7 +94,7 @@ func TestServeShellRejectsTraversalAndMethods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Fatalf("POST /__shell = %d, want 405", resp.StatusCode)
 	}
@@ -102,7 +102,7 @@ func TestServeShellRejectsTraversalAndMethods(t *testing.T) {
 
 func TestHostRebindingRejected(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("proxied"))
+		_, _ = w.Write([]byte("proxied"))
 	}))
 	defer up.Close()
 	u, _ := url.Parse(up.URL)
@@ -115,7 +115,7 @@ func TestHostRebindingRejected(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GET host=%s: %v", host, err)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusMisdirectedRequest {
 			t.Fatalf("Host %q = %d, want 421", host, resp.StatusCode)
 		}
@@ -131,7 +131,7 @@ func TestProxyPassesAndRewrites(t *testing.T) {
 		gotReferer = r.Header.Get("Referer")
 		gotCookie = r.Header.Get("Cookie")
 		w.Header().Add("Set-Cookie", "sess=abc; Secure; Path=/; HttpOnly")
-		w.Write([]byte("backend-ok"))
+		_, _ = w.Write([]byte("backend-ok"))
 	}))
 	defer up.Close()
 	u, _ := url.Parse(up.URL)
@@ -144,7 +144,7 @@ func TestProxyPassesAndRewrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != 200 || string(body) != "backend-ok" {
 		t.Fatalf("proxy = %d %q", resp.StatusCode, body)
 	}
@@ -167,7 +167,7 @@ func TestProxyOriginRefererRewrite(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotOrigin = r.Header.Get("Origin")
 		gotReferer = r.Header.Get("Referer")
-		w.Write([]byte("ok"))
+		_, _ = w.Write([]byte("ok"))
 	}))
 	defer up.Close()
 	u, _ := url.Parse(up.URL)
@@ -180,7 +180,7 @@ func TestProxyOriginRefererRewrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if gotOrigin != "http://"+u.Host {
 		t.Fatalf("Origin rewritten to %q, want %q", gotOrigin, "http://"+u.Host)
 	}
@@ -193,7 +193,7 @@ func TestProxySetsForwardedHost(t *testing.T) {
 	var gotXFH string
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotXFH = r.Header.Get("X-Forwarded-Host")
-		w.Write([]byte("ok"))
+		_, _ = w.Write([]byte("ok"))
 	}))
 	defer up.Close()
 	u, _ := url.Parse(up.URL)
@@ -205,7 +205,7 @@ func TestProxySetsForwardedHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if gotXFH != s.Addr() {
 		t.Fatalf("X-Forwarded-Host = %q, want incoming host %q", gotXFH, s.Addr())
 	}
@@ -232,7 +232,7 @@ func TestUpstreamDownRedirectsHTMLNavigation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("HTML nav = %d, want 302", resp.StatusCode)
 	}
@@ -246,7 +246,7 @@ func TestUpstreamDownRedirectsHTMLNavigation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp2.Body.Close()
+	_ = resp2.Body.Close()
 	if resp2.StatusCode != http.StatusBadGateway {
 		t.Fatalf("API = %d, want 502", resp2.StatusCode)
 	}
@@ -332,7 +332,7 @@ func TestShutdownStatusEndpoint(t *testing.T) {
 		t.Fatalf("GET status: %v", err)
 	}
 	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != 200 || !strings.Contains(string(body), `"waiting"`) {
 		t.Fatalf("GET status = %d %q", resp.StatusCode, body)
 	}
@@ -349,7 +349,7 @@ func TestShutdownStatusEndpoint(t *testing.T) {
 		t.Fatalf("GET status: %v", err)
 	}
 	body, _ = io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if !strings.Contains(string(body), `"databases"`) {
 		t.Fatalf("GET status = %q", body)
 	}
@@ -361,7 +361,7 @@ func TestShutdownStatusEndpoint(t *testing.T) {
 		t.Fatalf("GET status: %v", err)
 	}
 	body, _ = io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if !strings.Contains(string(body), `"waiting"`) {
 		t.Fatalf("GET status = %q", body)
 	}
@@ -376,7 +376,7 @@ func TestShellSecurityHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	for h, want := range map[string]string{
 		"X-Content-Type-Options": "nosniff",
 		"Referrer-Policy":        "no-referrer",
@@ -400,7 +400,7 @@ func TestShellSecurityHeaders(t *testing.T) {
 func TestProxyAddsHeadersOnlyWhenAbsent(t *testing.T) {
 	up := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write([]byte("<html>app</html>"))
+		_, _ = w.Write([]byte("<html>app</html>"))
 	}))
 	defer up.Close()
 	u, _ := url.Parse(up.URL)
@@ -409,7 +409,7 @@ func TestProxyAddsHeadersOnlyWhenAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
 		t.Fatalf("nosniff = %q", got)
 	}
@@ -427,7 +427,7 @@ func TestProxyPreservesBackendHeaders(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'")
 		w.Header().Set("X-Content-Type-Options", "sniff")
-		w.Write([]byte("<html>x</html>"))
+		_, _ = w.Write([]byte("<html>x</html>"))
 	}))
 	defer up.Close()
 	u, _ := url.Parse(up.URL)
@@ -436,7 +436,7 @@ func TestProxyPreservesBackendHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if got := resp.Header.Get("Content-Security-Policy"); got != "default-src 'none'" {
 		t.Fatalf("backend CSP overwritten: %q", got)
 	}
@@ -448,7 +448,7 @@ func TestProxyPreservesBackendHeaders(t *testing.T) {
 func TestProxyNoCSPForNonHTML(t *testing.T) {
 	up := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte("{}"))
+		_, _ = w.Write([]byte("{}"))
 	}))
 	defer up.Close()
 	u, _ := url.Parse(up.URL)
@@ -457,7 +457,7 @@ func TestProxyNoCSPForNonHTML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if got := resp.Header.Get("Content-Security-Policy"); got != "" {
 		t.Fatalf("CSP on non-HTML: %q", got)
 	}

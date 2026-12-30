@@ -235,7 +235,7 @@ func (m *Manager) notifyStartupFailure(code *int, signal string) {
 	paths := crashreport.DiagnosticPaths(m.deps.StorageDir(), m.deps.ReticulumConfigDir())
 	m.mu.Lock()
 	var stdout, stderr string
-	var at int64 = time.Now().UnixMilli()
+	at := time.Now().UnixMilli()
 	if m.lastCrash != nil {
 		if s, ok := m.lastCrash["stdout"].(string); ok {
 			stdout = s
@@ -357,7 +357,7 @@ func (m *Manager) buildSpawnArgs(extraArgs []string) []string {
 // so two concurrent callers cannot both spawn a backend.
 func (m *Manager) SpawnBackend(exePath string, integrityRef *integrity.Result) (map[string]any, error) {
 	if exePath == "" {
-		return nil, fmt.Errorf("Backend executable path is not set.")
+		return nil, fmt.Errorf("backend executable path is not set")
 	}
 	m.spawnMu.Lock()
 	defer m.spawnMu.Unlock()
@@ -368,7 +368,7 @@ func (m *Manager) SpawnBackend(exePath string, integrityRef *integrity.Result) (
 	}
 	if m.isMaintenanceRunningLocked() {
 		m.mu.Unlock()
-		return nil, fmt.Errorf("A backend maintenance task is still running.")
+		return nil, fmt.Errorf("backend maintenance task is still running")
 	}
 	m.mu.Unlock()
 
@@ -417,7 +417,7 @@ func (m *Manager) SpawnBackend(exePath string, integrityRef *integrity.Result) (
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("Failed to start backend process: %w", err)
+		return nil, fmt.Errorf("failed to start backend process: %w", err)
 	}
 	pid := cmd.Process.Pid
 

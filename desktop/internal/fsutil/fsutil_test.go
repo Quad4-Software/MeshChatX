@@ -37,7 +37,7 @@ func TestWriteFileAtomicFailureKeepsOld(t *testing.T) {
 	if err := os.Chmod(dir, 0o555); err != nil {
 		t.Fatal(err)
 	}
-	defer os.Chmod(dir, 0o755)
+	defer func() { _ = os.Chmod(dir, 0o755) }()
 	if err := WriteFileAtomic(path, []byte("new"), 0o644); err == nil {
 		t.Fatal("expected error writing into unwritable dir")
 	}

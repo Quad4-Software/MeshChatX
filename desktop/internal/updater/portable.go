@@ -87,7 +87,7 @@ func detectArchive(path string) string {
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	buf := make([]byte, 512)
 	n, _ := f.Read(buf)
 	buf = buf[:n]

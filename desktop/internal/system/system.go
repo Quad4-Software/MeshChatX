@@ -169,8 +169,8 @@ func ApplyWebKitGpuEnv(disabled bool) {
 	if !disabled || runtime.GOOS != "linux" {
 		return
 	}
-	os.Setenv("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
-	os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+	_ = os.Setenv("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
+	_ = os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 }
 
 // ---- memory tuning ---------------------------------------------------------
@@ -329,13 +329,13 @@ func ApplyMemoryTuningEnv(argv []string) {
 		return
 	}
 	if os.Getenv("GSK_RENDERER") == "" {
-		os.Setenv("GSK_RENDERER", "cairo")
+		_ = os.Setenv("GSK_RENDERER", "cairo")
 	}
 	if os.Getenv("WEBKIT_DISABLE_COMPOSITING_MODE") == "" {
-		os.Setenv("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
+		_ = os.Setenv("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
 	}
 	if os.Getenv("WEBKIT_DISABLE_DMABUF_RENDERER") == "" {
-		os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+		_ = os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 	}
 }
 
