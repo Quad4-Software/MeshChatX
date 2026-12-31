@@ -32,6 +32,51 @@ describe("desktop packaging contracts", () => {
         expect(task).toContain("x-scheme-handler/rns");
     });
 
+    it("linux nfpm ships the backend tree in both deb and rpm", () => {
+        // nfpm silently drops contents entries whose `packager` value does not
+        // match the format being built, so the backend must use `type: tree`.
+        const nfpm = read("build/linux/nfpm/nfpm.yaml");
+        const backendEntry = nfpm.slice(nfpm.indexOf("./bin/backend"));
+        expect(backendEntry).toMatch(/type:\s*"?tree"?/);
+        expect(nfpm).not.toContain('packager: "tree"');
+        expect(nfpm).not.toContain("packager: tree");
+    });
+
+    it("linux rpm packaging requires the staged backend like deb", () => {
+        const task = read("build/linux/Taskfile.yml");
+        const rpmIdx = task.indexOf("create:rpm:");
+        const debIdx = task.indexOf("create:deb:");
+        expect(rpmIdx).toBeGreaterThan(-1);
+        const rpmBlock = task.slice(rpmIdx, task.indexOf("create:zip:", rpmIdx));
+        expect(rpmBlock).toContain("preconditions:");
+        expect(rpmBlock).toContain("test -d {{.ROOT_DIR}}/bin/backend");
+        const debBlock = task.slice(debIdx, rpmIdx);
+        expect(debBlock).toContain("test -d {{.ROOT_DIR}}/bin/backend");
+    });
+
+    it("linux dotdesktop generation cannot duplicate the MimeType line", () => {
+        const task = read("build/linux/Taskfile.yml");
+        const idx = task.indexOf("generate:dotdesktop:");
+        const block = task.slice(idx, idx + 1500);
+        // Repeated task runs must first drop existing MimeType lines, or each
+        // run adds another copy to the desktop entry.
+        expect(block).toContain("/^MimeType=/d");
+    });
+
+    it("backend build strips sibling bytecode artifacts on every platform", () => {
+        // flatpak-builder zeroes the mtime header of any .pyc sitting next to
+        // its .py source after the manifest is written, so the frozen backend
+        // must never ship such pairs on any platform, not only on darwin.
+        const buildBackend = fs.readFileSync(path.join(ROOT, "scripts/build-backend.js"), "utf8");
+        const strip = buildBackend.indexOf("stripPythonBytecodeArtifacts(buildDir);");
+        expect(strip).toBeGreaterThan(-1);
+        const before = buildBackend.slice(Math.max(0, strip - 200), strip);
+        expect(before).not.toContain("if (isDarwin)");
+        const fn = buildBackend.slice(buildBackend.indexOf("function stripPythonBytecodeArtifacts"));
+        expect(fn).toContain('ent.name === "__pycache__"');
+        expect(fn).toContain("fs.existsSync(siblingPy)");
+    });
+
     it("windows nsis registers lxmf/rns protocol handlers", () => {
         const nsi = read("build/windows/nsis/project.nsi");
         expect(nsi).toContain('WriteRegStr HKCR "lxmf"');

@@ -25,7 +25,7 @@ contents:
   # Frozen Python backend resolved via <exe>/../lib/reticulum-meshchatx/backend
   - src: "./bin/backend"
     dst: "/usr/local/lib/reticulum-meshchatx/backend"
-    packager: "tree"
+    type: "tree"
 
 depends:
   - libgtk-4-1

@@ -74,6 +74,9 @@ tasks:
 
   create:rpm:
     summary: Creates a rpm package
+    preconditions:
+      - sh: test -d {{.ROOT_DIR}}/bin/backend
+        msg: "bin/backend missing - run 'pnpm run build-backend' at repo root, then 'cd desktop && task linux:build'"
     deps:
       - task: build
         vars:
@@ -131,7 +134,9 @@ tasks:
     cmds:
       - wails3 generate .desktop -name "{{.APP_NAME}}" -exec "{{.EXEC}}" -icon "{{.ICON}}" -outputfile {{.ROOT_DIR}}/build/linux/{{.APP_NAME}}.desktop -categories "{{.CATEGORIES}}"
       - |
-        # Register the lxmf/rns URL schemes on the desktop entry.
+        # Register the lxmf/rns URL schemes on the desktop entry. Drop any
+        # existing MimeType lines first so repeated runs cannot duplicate them.
+        sed -i '/^MimeType=/d' {{.ROOT_DIR}}/build/linux/{{.APP_NAME}}.desktop || true
         sed -i 's|^Categories=.*|Categories=Network;\nMimeType=x-scheme-handler/lxmf;x-scheme-handler/rns;|' {{.ROOT_DIR}}/build/linux/{{.APP_NAME}}.desktop || true
     vars:
       ROOT_DIR: '{{.ROOT_DIR}}'
