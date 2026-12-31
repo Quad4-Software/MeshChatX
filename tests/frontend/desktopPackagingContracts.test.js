@@ -50,8 +50,12 @@ describe("desktop packaging contracts", () => {
         const rpmBlock = task.slice(rpmIdx, task.indexOf("create:zip:", rpmIdx));
         expect(rpmBlock).toContain("preconditions:");
         expect(rpmBlock).toContain("test -d {{.ROOT_DIR}}/bin/backend");
+        // Taskfile deps run in parallel, so generate:deb/rpm must run in cmds
+        // after build finishes copying bin/backend to avoid tar write-too-long races.
+        expect(rpmBlock).toMatch(/cmds:\s*\n\s*- task: generate:rpm/);
         const debBlock = task.slice(debIdx, rpmIdx);
         expect(debBlock).toContain("test -d {{.ROOT_DIR}}/bin/backend");
+        expect(debBlock).toMatch(/cmds:\s*\n\s*- task: generate:deb/);
     });
 
     it("linux dotdesktop generation cannot duplicate the MimeType line", () => {

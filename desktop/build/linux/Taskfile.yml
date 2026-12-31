@@ -69,7 +69,7 @@ tasks:
       - task: build
         vars:
           PRODUCTION: "true"
-      - task: generate:dotdesktop
+    cmds:
       - task: generate:deb
 
   create:rpm:
@@ -81,7 +81,7 @@ tasks:
       - task: build
         vars:
           PRODUCTION: "true"
-      - task: generate:dotdesktop
+    cmds:
       - task: generate:rpm
 
   create:zip:
