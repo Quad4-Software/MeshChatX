@@ -693,6 +693,8 @@ tasks:
             # setuptools merges package-data into build/lib; a stale tree piles
             # old hashed Vite chunks and leftovers into every subsequent wheel.
             - rm -rf build/lib build/bdist.* reticulum_meshchatx.egg-info
+            - node scripts/bake_build_meta.js
+            - cp -f CHANGELOG.md meshchatx/public/CHANGELOG.md
             - "{{.PYTHON}} scripts/ci/check-public-packaging.py"
             - uv build --wheel
             - "{{.PYTHON}} scripts/move_wheels.py"

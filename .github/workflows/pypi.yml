@@ -164,6 +164,8 @@ jobs:
                   # setuptools merges package-data into build/lib; wipe so old
                   # hashed Vite chunks cannot pile into the wheel.
                   rm -rf build/lib build/bdist.* reticulum_meshchatx.egg-info
+                  node scripts/bake_build_meta.js
+                  cp -f CHANGELOG.md meshchatx/public/CHANGELOG.md
                   python3 scripts/ci/check-public-packaging.py
                   uvx --from "build==1.6.1" pyproject-build
 
@@ -191,6 +193,12 @@ jobs:
                       sys.exit(1)
                   if not any(n.startswith("meshchatx/public/assets/") for n in names):
                       print("missing: meshchatx/public/assets/", file=sys.stderr)
+                      sys.exit(1)
+                  if "meshchatx/src/_build_meta_baked.py" not in names:
+                      print("missing: meshchatx/src/_build_meta_baked.py", file=sys.stderr)
+                      sys.exit(1)
+                  if "meshchatx/public/CHANGELOG.md" not in names:
+                      print("missing: meshchatx/public/CHANGELOG.md", file=sys.stderr)
                       sys.exit(1)
                   print("wheel contains meshchatx/public frontend paths")
                   PY

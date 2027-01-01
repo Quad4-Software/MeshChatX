@@ -491,10 +491,7 @@ def register_app_info_routes(routes, app):
 
         if not os.path.exists(changelog_path):
             # try project root if not found in package
-            changelog_path = os.path.join(
-                os.path.dirname(os.path.dirname(__file__)),
-                "CHANGELOG.md",
-            )
+            changelog_path = str(Path(__file__).resolve().parents[5] / "CHANGELOG.md")
 
         if not os.path.exists(changelog_path):
             fallback_markdown = (

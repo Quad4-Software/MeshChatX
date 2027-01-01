@@ -44,7 +44,7 @@ def test_pyproject_version_matches_package():
 def test_android_version_matches_package():
     version = _package_version()
     major, minor, patch = (int(part) for part in version.split(".")[:3])
-    version_code = major * 10000 + minor * 1000 + patch
+    version_code = major * 100000 + minor * 1000 + patch
     gradle = _text("android/app/build.gradle")
     assert f'versionName "{version}"' in gradle
     assert f"versionCode {version_code}" in gradle

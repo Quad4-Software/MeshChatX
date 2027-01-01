@@ -300,4 +300,27 @@ describe("desktop packaging contracts", () => {
         expect(pkg.scripts["desktop:build"]).toBeTruthy();
         expect(pkg.scripts["dist:linux"]).toBeTruthy();
     });
+
+    it("python packaging bakes release metadata and bundles the changelog", () => {
+        // The v5.0.0 GitHub wheel and pyz files fell back to the `local`
+        // channel because nothing ran bake_build_meta.js before packaging,
+        // and /api/v1/app/changelog served the fallback text because the
+        // changelog never made it into meshchatx/public.
+        const ciAssets = fs.readFileSync(path.join(ROOT, "scripts/ci/github-build-linux-release-assets.sh"), "utf8");
+        expect(ciAssets).toContain("node scripts/bake_build_meta.js");
+        expect(ciAssets).toContain("cp -f CHANGELOG.md meshchatx/public/CHANGELOG.md");
+
+        const pypi = fs.readFileSync(path.join(ROOT, ".github/workflows/pypi.yml"), "utf8");
+        expect(pypi).toContain("node scripts/bake_build_meta.js");
+        expect(pypi).toContain("cp -f CHANGELOG.md meshchatx/public/CHANGELOG.md");
+        expect(pypi).toContain('"meshchatx/src/_build_meta_baked.py" not in names');
+        expect(pypi).toContain('"meshchatx/public/CHANGELOG.md" not in names');
+    });
+
+    it("pyproject excludes backend data bytecode from wheels", () => {
+        const pyproject = fs.readFileSync(path.join(ROOT, "pyproject.toml"), "utf8");
+        expect(pyproject).toContain('"src/backend/data/**/__pycache__/*"');
+        expect(pyproject).toContain('"src/backend/data/**/*.pyc"');
+        expect(pyproject).toContain('"src/backend/data/**/*.pyo"');
+    });
 });

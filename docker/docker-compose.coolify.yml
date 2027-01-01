@@ -11,7 +11,7 @@
 
 services:
     meshchatx:
-        image: ${MESHCHAT_IMAGE:-quad4io/meshchatx:4.13.0@sha256:46a444f44cd42460133a4e4960698126f0e12cbec8c663f51dbfffc21a387cad}
+        image: ${MESHCHAT_IMAGE:-quad4io/meshchatx:5.0.0@sha256:bcef8c674e998cbfd51238c1a0a48c5e9689a906822391009d529389d86b8c8b}
         restart: unless-stopped
         init: true
         user: "1000:1000"

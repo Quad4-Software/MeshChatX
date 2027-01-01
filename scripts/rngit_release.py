@@ -216,6 +216,15 @@ def cmd_build(args) -> int:
     out.mkdir(parents=True, exist_ok=True)
     if not args.skip_wheel:
         uv = shutil.which("uv") or fail("uv not found on PATH")
+        node = shutil.which("node")
+        if node:
+            subprocess.run([node, "scripts/bake_build_meta.js"], cwd=ROOT, check=True)
+        if (ROOT / "CHANGELOG.md").is_file() and (
+            ROOT / "meshchatx" / "public"
+        ).is_dir():
+            shutil.copyfile(
+                ROOT / "CHANGELOG.md", ROOT / "meshchatx" / "public" / "CHANGELOG.md"
+            )
         subprocess.run([uv, "build", "--wheel"], cwd=ROOT, check=True)
         subprocess.run(
             [sys.executable, str(ROOT / "scripts" / "move_wheels.py")],

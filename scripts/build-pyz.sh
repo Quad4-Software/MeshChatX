@@ -48,6 +48,12 @@ else
     rm -f dist/reticulum_meshchatx-*.whl
     # setuptools merges into build/lib; wipe so public/ assets do not pile up.
     rm -rf build/lib build/bdist.* reticulum_meshchatx.egg-info
+    if command -v node >/dev/null 2>&1; then
+        node scripts/bake_build_meta.js
+    fi
+    if [ -f CHANGELOG.md ] && [ -d meshchatx/public ]; then
+        cp -f CHANGELOG.md meshchatx/public/CHANGELOG.md
+    fi
     uv build --wheel
     WHEEL="$(ls dist/reticulum_meshchatx-*.whl | head -n 1)"
 fi

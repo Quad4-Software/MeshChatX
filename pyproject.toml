@@ -87,6 +87,10 @@ meshchatx = [
   "public/repository-server-bundled/**",
   # Belt-and-suspenders if a dirty public/ tree is present at pack time.
   "public/**/tailwind-v3.4.3-forms-v0.5.7.js",
+  # Local bytecode pollution must never leak into wheels.
+  "src/backend/data/**/__pycache__/*",
+  "src/backend/data/**/*.pyc",
+  "src/backend/data/**/*.pyo",
 ]
 
 [build-system]

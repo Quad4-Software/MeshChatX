@@ -52,6 +52,10 @@ require_node_min 24
 
 mkdir -p release-assets
 
+# Bake release metadata before any packaging so the wheel, pyz files and
+# prebuilt-frontend desktop builds all carry meshchatx/src/_build_meta_baked.py.
+node scripts/bake_build_meta.js
+
 HOST_ARCH="$(uname -m)"
 case "$HOST_ARCH" in
     x86_64) NATIVE_ARCH="x64" ;;
@@ -128,6 +132,9 @@ run_desktop_package() {
 if [ "${SKIP_WHEEL:-0}" != 1 ]; then
     if [ "$NATIVE_ARCH" = "x64" ]; then
         echo "Building Python wheel..."
+        if [ -f CHANGELOG.md ] && [ -d meshchatx/public ]; then
+            cp -f CHANGELOG.md meshchatx/public/CHANGELOG.md
+        fi
         task build:wheel
     else
         echo "Skipping wheel on $NATIVE_ARCH runner (pure-Python wheel built on x64)."

@@ -78,7 +78,8 @@ function refName() {
     return (
         envTrim("MESHCHATX_BUILD_REF") ||
         envTrim("GITHUB_REF_NAME") ||
-        envTrim("GITHUB_REF").replace(/^refs\/(heads|tags)\//, "")
+        envTrim("GITHUB_REF").replace(/^refs\/(heads|tags)\//, "") ||
+        git(["describe", "--tags", "--exact-match", "HEAD"])
     );
 }
 
