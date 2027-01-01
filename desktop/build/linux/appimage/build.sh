@@ -236,6 +236,42 @@ stage_gstreamer() {
     done
 }
 
+# purego shells dlopen() the GTK/WebKit stack at runtime
+# instead of linking it through DT_NEEDED, so linuxdeploy never discovers
+# those libraries in ldd output. Resolve each soname on the build host and
+# pass it explicitly or the AppImage would miss the whole UI stack.
+resolve_purego_lib() {
+    local soname="$1"; shift
+    local dir
+    for dir in "$@"; do
+        [ -n "$dir" ] || continue
+        if [ -e "$dir/$soname" ]; then
+            printf '%s\n' "$dir/$soname"
+            return 0
+        fi
+    done
+    local arch_re='x86-64'
+    [ "$ARCH" = arm64 ] && arch_re='AArch64'
+    local resolved
+    resolved="$(ldconfig -p 2>/dev/null | awk -v s="$soname" -v a="$arch_re" '$1 == s && $0 ~ a {print $NF; exit}')"
+    if [ -n "$resolved" ] && [ -e "$resolved" ]; then
+        # ldconfig may hand back the versioned real file; dlopen needs the
+        # exact soname, so prefer the sibling carrying the soname as its name.
+        if [ "$(basename "$resolved")" != "$soname" ] && [ -e "$(dirname "$resolved")/$soname" ]; then
+            printf '%s\n' "$(dirname "$resolved")/$soname"
+        else
+            printf '%s\n' "$resolved"
+        fi
+        return 0
+    fi
+    resolved="$(find /usr/lib* -maxdepth 3 -name "$soname" 2>/dev/null | head -1)"
+    if [ -n "$resolved" ]; then
+        printf '%s\n' "$resolved"
+        return 0
+    fi
+    return 1
+}
+
 # ------------------------------------------------------------- deploy ------
 
 deploy() {
@@ -256,6 +292,32 @@ deploy() {
     for f in WebKitWebProcess WebKitNetworkProcess WebKitGPUProcess jsc; do
         [ -f "$APPDIR/$WK_APPDIR_REL/$f" ] && extra_exes+=(--executable "$APPDIR/$WK_APPDIR_REL/$f")
     done
+    # The 7 libraries Wails purego opens with dlopen at runtime. linuxdeploy
+    # cannot see them in DT_NEEDED of a purego binary, so they must
+    # be passed explicitly. Fail the build when any is missing: an AppImage
+    # without them starts nothing at all.
+    local wk_libdir gtk_libdir soup_libdir glib_libdir jsc_libdir
+    wk_libdir="$(pkg-config --variable=libdir webkitgtk-6.0 2>/dev/null || true)"
+    gtk_libdir="$(pkg-config --variable=libdir gtk4 2>/dev/null || true)"
+    soup_libdir="$(pkg-config --variable=libdir libsoup-3.0 2>/dev/null || true)"
+    glib_libdir="$(pkg-config --variable=libdir glib-2.0 2>/dev/null || true)"
+    jsc_libdir="$(pkg-config --variable=libdir javascriptcoregtk-6.0 2>/dev/null || true)"
+    local -a extra_libs=()
+    local soname libpath
+    for soname in \
+        libgtk-4.so.1 \
+        libwebkitgtk-6.0.so.4 \
+        libjavascriptcoregtk-6.0.so.1 \
+        libsoup-3.0.so.0 \
+        libgio-2.0.so.0 \
+        libgobject-2.0.so.0 \
+        libglib-2.0.so.0
+    do
+        libpath="$(resolve_purego_lib "$soname" "$wk_libdir" "$gtk_libdir" "$soup_libdir" "$glib_libdir" "$jsc_libdir")" \
+            || die "purego runtime library not found on build host: $soname"
+        extra_libs+=(--library "$libpath")
+        log "bundling purego runtime library: $libpath"
+    done
     DEPLOY_GTK_VERSION=4 \
         "$TOOLS_DIR/linuxdeploy" \
             --appdir "$APPDIR" \
@@ -263,6 +325,7 @@ deploy() {
             --plugin gtk \
             --plugin gstreamer \
             "${extra_exes[@]}" \
+            "${extra_libs[@]}" \
         || die "linuxdeploy failed"
 }
 

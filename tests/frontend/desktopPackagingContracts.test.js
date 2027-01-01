@@ -42,6 +42,40 @@ describe("desktop packaging contracts", () => {
         expect(nfpm).not.toContain("packager: tree");
     });
 
+    it("linux build uses the purego backend so deb and rpm run on older GTK", () => {
+        // cgo wails builds hard-link GTK symbols like gdk_monitor_get_scale
+        // (GTK 4.14+) into DT_NEEDED and fail to start on Ubuntu 22.04's
+        // GTK 4.6. purego resolves GTK through dlopen at runtime instead.
+        // linkmode=external keeps the binary a conventional ELF: internally
+        // linked Go binaries are corrupted by the patchelf rpath rewrite
+        // linuxdeploy performs during the AppImage build.
+        const task = read("build/linux/Taskfile.yml");
+        const buildIdx = task.indexOf("  build:");
+        const buildBlock = task.slice(buildIdx, task.indexOf("  package:", buildIdx));
+        expect(buildBlock).toContain("-tags production,purego");
+        expect(buildBlock).toContain("-tags purego");
+        expect(buildBlock).toContain("-linkmode=external");
+        expect(buildBlock).not.toContain("CGO_ENABLED: 0");
+    });
+
+    it("appimage build bundles the purego runtime libraries explicitly", () => {
+        // purego binaries have no DT_NEEDED entries for the GTK stack,
+        // so linuxdeploy cannot discover them. build.sh must pass each one
+        // with --library or the AppImage ships without its whole UI stack.
+        const build = fs.readFileSync(path.join(DESKTOP, "build/linux/appimage/build.sh"), "utf8");
+        for (const soname of [
+            "libgtk-4.so.1",
+            "libwebkitgtk-6.0.so.4",
+            "libjavascriptcoregtk-6.0.so.1",
+            "libsoup-3.0.so.0",
+        ]) {
+            expect(build).toContain(soname);
+        }
+        expect(build).toContain("--library");
+        expect(build).toContain("pkg-config --variable=libdir webkitgtk-6.0");
+        expect(build).toContain("extra_libs");
+    });
+
     it("linux rpm packaging requires the staged backend like deb", () => {
         const task = read("build/linux/Taskfile.yml");
         const rpmIdx = task.indexOf("create:rpm:");

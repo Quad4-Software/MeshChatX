@@ -16,7 +16,7 @@ tasks:
           OS: linux
           ARCH: '{{.ARCH | default ARCH}}'
     vars:
-      BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production -trimpath -buildvcs=false -ldflags="-w -s"{{else}}-buildvcs=false -gcflags=all="-l"{{end}}'
+      BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production,purego -trimpath -buildvcs=false -ldflags="-w -s -linkmode=external"{{else}}-tags purego -buildvcs=false -gcflags=all="-l" -ldflags=-linkmode=external{{end}}'
     env:
       GOOS: linux
       CGO_ENABLED: 1

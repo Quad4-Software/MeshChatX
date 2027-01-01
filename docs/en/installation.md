@@ -255,7 +255,7 @@ The .deb, .rpm and Arch packages pull these in automatically.
 
 **AppImage**
 
-The AppImage bundles the shell, GTK 4, WebKitGTK 6.0, GStreamer plugins and the backend, but not the C runtime: it runs against the host's glibc, libstdc++ and GPU/X11 driver stack. It is built on a recent distribution (glibc 2.44 at the time of writing), so use it on similarly recent hosts. The deb/rpm packages are the better choice for older distributions.
+The AppImage bundles the shell, GTK 4, WebKitGTK 6.0, GStreamer plugins and the backend, but not the C runtime: it runs against the host's glibc, libstdc++ and GPU/X11 driver stack. Release AppImages are built on Ubuntu 24.04, so they need glibc 2.38 or newer on the host. On Ubuntu 22.04 and other older-glibc hosts, use the .deb package or the Flatpak instead.
 
 The AppImage needs FUSE to mount itself: `/dev/fuse` plus the FUSE 2 userspace pieces the runtime calls (`fusermount` and `libfuse.so.2`). On Ubuntu 24.04 and later that is the `libfuse2t64` package. On older releases it is `libfuse2` or `fuse`. On hosts without FUSE, extract-and-run works instead:
 
