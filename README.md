@@ -4,7 +4,7 @@
 
 ## Project status
 
-After the v5.0 release, MeshChatX will be in maintenance only mode for the next 12 months. End of life is the 1st of January 2028.
+As of v5.0 the project will be in maintenance only mode (no new features) till January 1st 2028, but could be extended to 2029. Exception can be made for new features if its necessary.
 
 ## About
 
