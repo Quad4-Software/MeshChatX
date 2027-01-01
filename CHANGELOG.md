@@ -1,3 +1,14 @@
+## [5.0.1] - unreleased
+
+### Fixed
+
+- Python packages: CI wheel, PyPI, `.pyz`, and `rngit` builds now run `scripts/bake_build_meta.js` before packaging, so `/api/v1/app/info` reports the real release channel and git commit instead of falling back to `local`.
+- Python packages: wheel and `.pyz` builds now bundle `CHANGELOG.md` under `meshchatx/public/CHANGELOG.md`, so `/api/v1/app/changelog` serves the release notes. Setuptools also excludes `src/backend/data/**/__pycache__` and `.pyc` files from wheels.
+
+### Changed
+
+- Docker and Ansible: default Compose files and Ansible role defaults now pin the published `quad4io/meshchatx:5.0.0` multi-arch image digest.
+
 ## [5.0.0] - 2027-01-01 [released]
 
 ### Added
