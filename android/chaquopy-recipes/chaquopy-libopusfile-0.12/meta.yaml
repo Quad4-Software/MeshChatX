@@ -1,0 +1,17 @@
+package:
+    name: chaquopy-libopusfile
+    version: "0.12"
+
+build:
+    number: 0
+
+source:
+    url: https://ftp.osuosl.org/pub/xiph/releases/opus/opusfile-0.12.tar.gz
+
+requirements:
+    host:
+        - chaquopy-libogg 1.3.5
+        - chaquopy-libopus 1.5.2
+
+about:
+    license_file: COPYING

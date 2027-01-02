@@ -331,9 +331,15 @@ def start_server(port=8000, app_files_dir=None, activity=None):
             from meshchatx.android_codec2 import (
                 ensure_codec2_native_library,
                 ensure_lxst_codec2_binding,
+                ensure_opus_native_libraries,
                 probe_pycodec2,
             )
+            from meshchatx.src.backend.lxst_pyogg_ctypes_compat import (
+                ensure_lxst_pyogg_ctypes_compat,
+            )
 
+            ensure_lxst_pyogg_ctypes_compat()
+            ensure_opus_native_libraries(force=True)
             ensure_codec2_native_library(force=True)
             ok, err = probe_pycodec2()
             if ok:

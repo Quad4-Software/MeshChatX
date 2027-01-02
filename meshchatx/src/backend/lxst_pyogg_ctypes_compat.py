@@ -11,9 +11,12 @@ does not, so MeshChatX applies the same fix before importing LXST.
 
 from __future__ import annotations
 
+import ctypes
 import importlib.abc
+import importlib.machinery
 import importlib.metadata
 import importlib.util
+import os
 import sys
 from ctypes import POINTER, c_char_p, c_float, c_int, c_ubyte
 from pathlib import Path
@@ -142,6 +145,120 @@ class _OggCompatFinder(importlib.abc.MetaPathFinder):
         )
 
 
+_LOADER_MODULE = "LXST.Codecs.libs.pyogg.library_loader"
+
+
+def _fallback_load_other(name, paths=None, tests=()):
+    """Resolve lib{name}.so directly when ctypes.util.find_library cannot.
+
+    find_library relies on ldconfig, gcc, or objdump. None of those exist on
+    Android, and minimal Linux containers often lack them too, so pyogg would
+    report libogg/libopus/libopusfile as missing even when the shared
+    libraries are present in the app native library directory or the
+    Chaquopy lib folder.
+    """
+    candidates = []
+    for env_key in ("MESHCHAT_NATIVE_LIB_DIR", "ANDROID_NATIVE_LIBRARY_DIR"):
+        native_dir = os.environ.get(env_key)
+        if native_dir:
+            candidates.append(os.path.join(native_dir, f"lib{name}.so"))
+    for entry in sys.path:
+        if not entry:
+            continue
+        candidates.append(os.path.join(entry, "chaquopy", "lib", f"lib{name}.so"))
+        candidates.append(os.path.join(entry, f"lib{name}.so"))
+    candidates.append(f"lib{name}.so")
+    candidates.append(f"lib{name}.so.0")
+
+    rtld = getattr(ctypes, "RTLD_GLOBAL", None)
+    for candidate in candidates:
+        try:
+            if rtld is not None:
+                lib = ctypes.CDLL(candidate, mode=rtld)
+            else:
+                lib = ctypes.CDLL(candidate)
+        except (OSError, TypeError):
+            continue
+        try:
+            if not tests or all(test(lib) for test in tests):
+                return lib
+        except Exception:
+            continue
+    return None
+
+
+def patch_pyogg_library_loader(module) -> bool:
+    """Patch ExternalLibrary.load_other on a library_loader module object.
+
+    The upstream loader returns None on platforms where ctypes.util.find_library
+    is non-functional. The patched version falls back to direct soname
+    resolution. Returns True when the patch is active afterwards.
+    """
+    external = getattr(module, "ExternalLibrary", None)
+    if external is None:
+        return False
+    current = getattr(external, "load_other", None)
+    if current is None or getattr(current, "_meshchatx_fallback", False):
+        return current is not None
+    original = current
+
+    def load_other(name, paths=None, tests=None):
+        if tests is None:
+            tests = []
+        try:
+            lib = original(name, paths, tests)
+        except Exception:
+            lib = None
+        if lib is not None:
+            return lib
+        return _fallback_load_other(name, paths, tests)
+
+    load_other._meshchatx_fallback = True
+    external.load_other = staticmethod(load_other)
+    return True
+
+
+class _LibraryLoaderCompatFinder(importlib.abc.MetaPathFinder):
+    """Wrap the library_loader import so the fallback patch lands before use."""
+
+    def find_spec(self, fullname, path, target=None):
+        if fullname != _LOADER_MODULE:
+            return None
+        if fullname in sys.modules:
+            return None
+        spec = importlib.machinery.PathFinder.find_spec(fullname, path)
+        if spec is None or spec.loader is None:
+            return None
+        original_loader = spec.loader
+        if getattr(original_loader, "_meshchatx_loader_wrap", False):
+            return None
+
+        class _Wrapper(importlib.abc.Loader):
+            _meshchatx_loader_wrap = True
+
+            def create_module(self, loader_spec):
+                create = getattr(original_loader, "create_module", None)
+                if create is not None:
+                    return create(loader_spec)
+                return None
+
+            def exec_module(self, module):
+                original_loader.exec_module(module)
+                patch_pyogg_library_loader(module)
+
+        spec.loader = _Wrapper()
+        return spec
+
+
+def install_library_loader_hook() -> bool:
+    """Install a meta path finder patching library_loader on import."""
+    for finder in sys.meta_path:
+        if isinstance(finder, _LibraryLoaderCompatFinder):
+            return False
+    sys.meta_path.insert(0, _LibraryLoaderCompatFinder())
+    return True
+
+
 def install_import_hook() -> bool:
     """Install a one-shot meta path finder for read-only site-packages."""
     global _HOOK_INSTALLED
@@ -167,9 +284,13 @@ def ensure_lxst_pyogg_ctypes_compat() -> str:
     except OSError:
         status = "readonly"
     install_import_hook()
+    install_library_loader_hook()
     existing = sys.modules.get(_OGG_MODULE)
     if existing is not None:
         inject_ctypes_aliases(existing)
+    existing_loader = sys.modules.get(_LOADER_MODULE)
+    if existing_loader is not None:
+        patch_pyogg_library_loader(existing_loader)
     return status
 
 

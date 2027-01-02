@@ -48,14 +48,13 @@ public class MeshChatApplication extends PyApplication {
                 "Could not set MESHCHAT_NATIVE_LIB_DIR: " + e.getMessage()
             );
         }
-        java.io.File absoluteLib = null;
         if (nativeDir != null && !nativeDir.isEmpty()) {
-            absoluteLib = new java.io.File(nativeDir, "libcodec2.so");
-            if (absoluteLib.isFile()) {
+            java.io.File codec2Lib = new java.io.File(nativeDir, "libcodec2.so");
+            if (codec2Lib.isFile()) {
                 try {
                     android.system.Os.setenv(
                         "MESHCHAT_LIBCODEC2_PATH",
-                        absoluteLib.getAbsolutePath(),
+                        codec2Lib.getAbsolutePath(),
                         true
                     );
                 } catch (Exception e) {
@@ -64,34 +63,45 @@ public class MeshChatApplication extends PyApplication {
                         "Could not set MESHCHAT_LIBCODEC2_PATH: " + e.getMessage()
                     );
                 }
-            } else {
-                absoluteLib = null;
             }
         }
+        // Preload in dependency order so later dlopen calls from Python ctypes
+        // and extension modules resolve their NEEDED entries. Absolute
+        // System.load helps some linkers expose the SONAME even after
+        // loadLibrary succeeded.
+        String[] audioLibs = {"codec2", "ogg", "opus", "opusfile", "lxst_filterlib"};
+        for (String name : audioLibs) {
+            preloadOneNativeLibrary(nativeDir, name);
+        }
+    }
+
+    private void preloadOneNativeLibrary(String nativeDir, String name) {
         try {
-            System.loadLibrary("codec2");
-            android.util.Log.i("MeshChatX", "Loaded libcodec2 via System.loadLibrary");
+            System.loadLibrary(name);
+            android.util.Log.i("MeshChatX", "Loaded lib" + name + " via System.loadLibrary");
         } catch (UnsatisfiedLinkError e) {
             android.util.Log.w(
                 "MeshChatX",
-                "System.loadLibrary(codec2) failed before Python start: " + e.getMessage()
+                "System.loadLibrary(" + name + ") failed before Python start: " + e.getMessage()
             );
         }
-        // Absolute System.load helps some linkers expose the SONAME for later
-        // Python ctypes / extension dlopen even after loadLibrary succeeded.
-        if (absoluteLib == null) {
+        if (nativeDir == null || nativeDir.isEmpty()) {
+            return;
+        }
+        java.io.File absoluteLib = new java.io.File(nativeDir, "lib" + name + ".so");
+        if (!absoluteLib.isFile()) {
             return;
         }
         try {
             System.load(absoluteLib.getAbsolutePath());
             android.util.Log.i(
                 "MeshChatX",
-                "Loaded libcodec2 via System.load(" + absoluteLib.getAbsolutePath() + ")"
+                "Loaded lib" + name + " via System.load(" + absoluteLib.getAbsolutePath() + ")"
             );
         } catch (UnsatisfiedLinkError e) {
             android.util.Log.w(
                 "MeshChatX",
-                "System.load(libcodec2.so) failed: " + e.getMessage()
+                "System.load(lib" + name + ".so) failed: " + e.getMessage()
             );
         }
     }

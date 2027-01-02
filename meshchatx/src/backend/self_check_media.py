@@ -130,6 +130,7 @@ def check_cbor_roundtrip() -> dict[str, str]:
 
 def _lxst_filterlib_path() -> Any:
     """Return the expected LXST filterlib native artifact path if it exists."""
+    import contextlib
     import importlib.util
     import sysconfig
     from pathlib import Path
@@ -139,12 +140,57 @@ def _lxst_filterlib_path() -> Any:
         return None
     root = Path(next(iter(spec.submodule_search_locations)))
     ext = sysconfig.get_config_var("EXT_SUFFIX") or ""
-    if sys.platform == "win32" and (root / "filterlib.dll").is_file():
-        return root / "filterlib.dll"
+
+    if sys.platform == "win32":
+        dll = root / "filterlib.dll"
+        if dll.is_file():
+            return dll
+
+    # Android jniLibs copy in the app native library directory. Loading from
+    # nativeLibraryDir also works on GrapheneOS with strict storage DCL
+    # policies, where dlopen from writable app storage is blocked.
+    for env_key in ("MESHCHAT_NATIVE_LIB_DIR", "ANDROID_NATIVE_LIBRARY_DIR"):
+        native_dir = os.environ.get(env_key)
+        if not native_dir:
+            continue
+        candidate = Path(native_dir) / "liblxst_filterlib.so"
+        if candidate.is_file():
+            return candidate
+
+    # Chaquopy ships LXST/filterlib.so as a lazily extracted asset. The spec
+    # origin does not exist on disk until create_module runs, so trigger the
+    # extraction before testing the path. Only accept origins inside the LXST
+    # package root so a foreign installation cannot leak in when LXST itself
+    # is mocked.
+    try:
+        filterlib_spec = importlib.util.find_spec("LXST.filterlib")
+    except (ImportError, AttributeError, ValueError):
+        filterlib_spec = None
+    if filterlib_spec is not None and isinstance(filterlib_spec.origin, str):
+        origin = Path(filterlib_spec.origin)
+        try:
+            origin.relative_to(root)
+            in_root = True
+        except ValueError:
+            in_root = False
+        if in_root:
+            if not origin.exists():
+                loader = getattr(filterlib_spec, "loader", None)
+                create_module = getattr(loader, "create_module", None)
+                if callable(create_module):
+                    with contextlib.suppress(Exception):
+                        create_module(filterlib_spec)
+            if origin.is_file():
+                return origin
+
     if ext:
         candidate = root / f"filterlib{ext}"
         if candidate.is_file():
             return candidate
+
+    plain = root / "filterlib.so"
+    if plain.is_file():
+        return plain
     return None
 
 
@@ -155,6 +201,13 @@ def check_lxst_telephony() -> dict[str, str]:
     )
 
     ensure_lxst_pyogg_ctypes_compat()
+
+    try:
+        from meshchatx import android_codec2
+
+        android_codec2.ensure_opus_native_libraries()
+    except Exception:
+        pass
 
     try:
         filterlib_path = _lxst_filterlib_path()
@@ -188,6 +241,49 @@ def check_lxst_telephony() -> dict[str, str]:
             android_codec2.ensure_lxst_codec2_binding()
         except Exception:
             pass
+
+        from LXST.Codecs.libs.pyogg import opus as _pyogg_opus
+
+        libopus = getattr(_pyogg_opus, "libopus", None)
+        if libopus is None:
+            try:
+                from meshchatx import android_codec2 as _ac2
+
+                on_android = _ac2._is_chaquopy_android()
+            except Exception:
+                on_android = False
+            if on_android:
+                return _status(
+                    False,
+                    "LXST Opus native library (libopus) is missing",
+                )
+        else:
+            try:
+                import types as _types
+
+                import numpy as np
+                from LXST.Codecs import Opus as _Opus
+
+                opus_codec = _Opus(profile=_Opus.PROFILE_VOICE_MEDIUM)
+                samplerate = opus_codec.output_samplerate
+                opus_codec.source = _types.SimpleNamespace(samplerate=samplerate)
+                opus_codec.sink = _types.SimpleNamespace(
+                    samplerate=samplerate,
+                    channels=opus_codec.output_channels,
+                )
+                samples = int(samplerate * 0.02)
+                frame = np.zeros(
+                    (samples, opus_codec.input_channels),
+                    dtype=np.float32,
+                )
+                encoded = opus_codec.encode(frame)
+                if not encoded:
+                    return _status(False, "LXST Opus encode returned no bytes")
+                decoded = opus_codec.decode(encoded)
+                if decoded is None or decoded.shape[0] == 0:
+                    return _status(False, "LXST Opus decode returned no samples")
+            except Exception as exc:
+                return _status(False, f"LXST Opus encode/decode failed: {exc}")
 
         from LXST.Codecs import Codec2
 
@@ -279,6 +375,17 @@ def check_audio_codec_roundtrip() -> dict[str, str]:
     import tempfile
 
     from meshchatx.src.backend import audio_codec
+    from meshchatx.src.backend.lxst_pyogg_ctypes_compat import (
+        ensure_lxst_pyogg_ctypes_compat,
+    )
+
+    ensure_lxst_pyogg_ctypes_compat()
+    try:
+        from meshchatx import android_codec2
+
+        android_codec2.ensure_opus_native_libraries()
+    except Exception:
+        pass
 
     try:
         from LXST.Codecs.libs.pyogg import opus as _pyogg_opus

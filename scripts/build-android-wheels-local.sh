@@ -33,7 +33,7 @@ Options:
   --api-level N              Android API level for wheel tag (default: 24)
   --pycodec2-version V       pycodec2 version to build (default: 4.1.1)
   --numpy-version V          NumPy version used during pycodec2 build (default: 1.26.2)
-  --lxst-version V           LXST wheel version for metadata patch (default: 0.6.1)
+  --lxst-version V           LXST wheel version for metadata patch (default: 0.6.2)
   --bleak-version V          bleak pure-python wheel version to vendor (default: 3.0.2)
   --httpx-version V          httpx pure-python wheel version to vendor (default: 0.28.1)
   --usbserial4a-version V    usbserial4a version to build from sdist (default: 0.4.0)
@@ -65,7 +65,7 @@ API_LEVEL="24"
 PYCODEC2_VERSION="4.1.1"
 LIBCODEC2_VERSION="1.2.0"
 NUMPY_VERSION="1.26.2"
-LXST_VERSION="0.6.1"
+LXST_VERSION="0.6.2"
 BLEAK_VERSION="3.0.2"
 HTTPX_VERSION="0.28.1"
 USBSERIAL4A_VERSION="0.4.0"
@@ -308,10 +308,20 @@ if "chaquopy_python_abi3_link" not in text:
     insert = needle + """
 
         # chaquopy_python_abi3_link: PyO3 0.29 abi3 Android builds link libpython3.so (PEP 738).
+        # Newer target zips ship libpython3.so as a real shim library which
+        # exports nothing and only NEEDEDs libpythonX.Y.so. lld does not
+        # resolve symbols through transitive NEEDED entries with
+        # --no-undefined, so cryptography/rust linking fails. Replace the
+        # shim with a symlink to the real interpreter library so -lpython3
+        # resolves every Py* symbol directly.
         python_soname = f"libpython{self.python}.so"
         python_abi3_link = "libpython3.so"
-        if exists(f"{reqs_lib_dir}/{python_soname}") and not exists(f"{reqs_lib_dir}/{python_abi3_link}"):
-            run(f"ln -s {python_soname} {reqs_lib_dir}/{python_abi3_link}")"""
+        if exists(f"{reqs_lib_dir}/{python_soname}"):
+            abi3_path = f"{reqs_lib_dir}/{python_abi3_link}"
+            if exists(abi3_path) and not os.path.islink(abi3_path):
+                run(f"rm {abi3_path}")
+            if not exists(abi3_path):
+                run(f"ln -s {python_soname} {abi3_path}")"""
     text = text.replace(needle, insert, 1)
     changed = True
 
@@ -795,6 +805,9 @@ if [[ "${PATCH_LXST}" == "1" && -z "${ONLY_RECIPES}" ]]; then
     PATCHED_LXST_WHEEL="${OUT_DIR}/lxst-${LXST_VERSION}-py3-none-any.whl"
 
     "${VENV_DIR}/bin/python" - <<PY
+import csv
+import io
+import re
 import zipfile
 from pathlib import Path
 
@@ -844,25 +857,143 @@ def codec_type(header_byte):
         return Codec2
 """
 
+# Desktop-only binary payloads are dead weight inside the Android APK: the
+# macOS/Windows pyogg helper binaries and the desktop filterlib artifacts.
+# Android gets its own filterlib through lxst_filterlib_android.
+def is_desktop_binary(name):
+    if name.startswith("LXST/Codecs/libs/pyogg/libs/macos/"):
+        return True
+    if name.startswith("LXST/Codecs/libs/pyogg/libs/win_amd64/"):
+        return True
+    if name == "LXST/filterlib.dll":
+        return True
+    return re.fullmatch(r"LXST/filterlib\.cpython-[^/]+\.so", name) is not None
+
+stripped = []
+applied = []
+
+def require(needle, text, what):
+    if needle not in text:
+        raise SystemExit(f"LXST patch needle missing for {what}; upstream layout changed")
+    applied.append(what)
+
 with zipfile.ZipFile(src, "r") as zin, zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zout:
     for item in zin.infolist():
+        if is_desktop_binary(item.filename):
+            stripped.append(item.filename)
+            continue
         data = zin.read(item.filename)
         if item.filename == "LXST/Codecs/__init__.py":
+            text = data.decode("utf-8")
+            require("from .Codec2 import Codec2 as Codec2", text, "Codecs soft-import")
             data = patched_codecs_init.encode("utf-8")
         elif item.filename == "LXST/Filters.py":
             text = data.decode("utf-8")
-            # Chaquopy's importer returns a spec whose origin .so is only
-            # extracted when a module is created. filterlib has no PyInit, so
-            # nothing ever imports it and dlopen(origin) hits a missing file.
-            # Force the lazy extraction through create_module first.
-            old_spec = '                if not filterlib_spec or filterlib_spec.origin == None: raise ImportError("Could not locate pre-compiled LXST.filterlib module")\n'
-            new_spec = old_spec + (
-                '                if not os.path.exists(filterlib_spec.origin):\n'
-                '                    try: filterlib_spec.loader.create_module(filterlib_spec)\n'
-                '                    except Exception: pass\n'
+            # Prefer the jniLibs copy in the app native library directory: on
+            # GrapheneOS with strict storage DCL policies, dlopen from
+            # nativeLibraryDir works even when execute permission on writable
+            # app storage is blocked. Fall back to the Chaquopy wheel asset,
+            # whose lazy extraction must be forced through create_module.
+            old_block = (
+                '            if not RNS.vendor.platformutils.is_windows():\n'
+                '                filterlib_spec = find_spec("LXST.filterlib")\n'
+                '                if not filterlib_spec or filterlib_spec.origin == None: raise ImportError("Could not locate pre-compiled LXST.filterlib module")\n'
+                '                with open(os.path.join(c_src_path, "Filters.h"), "r") as f: ffi.cdef(f.read())\n'
+                '                native_functions = ffi.dlopen(filterlib_spec.origin)\n'
+                '                USE_NATIVE_FILTERS = True\n'
             )
-            if old_spec in text and new_spec not in text:
-                text = text.replace(old_spec, new_spec)
+            new_block = (
+                '            if not RNS.vendor.platformutils.is_windows():\n'
+                '                with open(os.path.join(c_src_path, "Filters.h"), "r") as f: ffi.cdef(f.read())\n'
+                '                native_filterlib_path = None\n'
+                '                for env_key in ("MESHCHAT_NATIVE_LIB_DIR", "ANDROID_NATIVE_LIBRARY_DIR"):\n'
+                '                    env_dir = os.environ.get(env_key)\n'
+                '                    if env_dir and os.path.isfile(os.path.join(env_dir, "liblxst_filterlib.so")):\n'
+                '                        native_filterlib_path = os.path.join(env_dir, "liblxst_filterlib.so")\n'
+                '                        break\n'
+                '                if native_filterlib_path:\n'
+                '                    native_functions = ffi.dlopen(native_filterlib_path)\n'
+                '                else:\n'
+                '                    filterlib_spec = find_spec("LXST.filterlib")\n'
+                '                    if not filterlib_spec or filterlib_spec.origin == None: raise ImportError("Could not locate pre-compiled LXST.filterlib module")\n'
+                '                    if not os.path.exists(filterlib_spec.origin):\n'
+                '                        try: filterlib_spec.loader.create_module(filterlib_spec)\n'
+                '                        except Exception: pass\n'
+                '                    native_functions = ffi.dlopen(filterlib_spec.origin)\n'
+                '                USE_NATIVE_FILTERS = True\n'
+            )
+            require(old_block, text, "Filters.py native loader")
+            text = text.replace(old_block, new_block)
+            data = text.encode("utf-8")
+        elif item.filename == "LXST/Codecs/libs/pyogg/library_loader.py":
+            text = data.decode("utf-8")
+            # ctypes.util.find_library relies on ldconfig/gcc/objdump, none of
+            # which exist on Android, so it returns None even when the shared
+            # libraries are present. Fall back to direct soname resolution
+            # through the app native library directory (jniLibs), the Chaquopy
+            # lib folder on sys.path, and the plain linker namespace.
+            old_loader = (
+                '    @staticmethod\n'
+                '    def load_other(name, paths = None, tests = []):\n'
+                '        os.environ["PATH"] += ";" + ";".join((os.getcwd(), _here))\n'
+                '        if paths: os.environ["PATH"] += ";" + ";".join(paths)\n'
+                '\n'
+                '        for style in _other_styles:\n'
+                '            candidate = style.format(name)\n'
+                '            library = ctypes.util.find_library(candidate)\n'
+                '            if library:\n'
+                '                try:\n'
+                '                    lib = ctypes.CDLL(library)\n'
+                '                    if tests and all(run_tests(lib, tests)):\n'
+                '                        return lib\n'
+                '                except:\n'
+                '                    pass\n'
+            )
+            new_loader = (
+                '    @staticmethod\n'
+                '    def load_other(name, paths = None, tests = []):\n'
+                '        os.environ["PATH"] = os.environ.get("PATH", "") + ";" + ";".join((os.getcwd(), _here))\n'
+                '        if paths: os.environ["PATH"] += ";" + ";".join(paths)\n'
+                '\n'
+                '        for style in _other_styles:\n'
+                '            candidate = style.format(name)\n'
+                '            library = ctypes.util.find_library(candidate)\n'
+                '            if library:\n'
+                '                try:\n'
+                '                    lib = ctypes.CDLL(library)\n'
+                '                    if tests and all(run_tests(lib, tests)):\n'
+                '                        return lib\n'
+                '                except:\n'
+                '                    pass\n'
+                '\n'
+                '        # meshchatx-android-libfallback: direct soname resolution for\n'
+                '        # platforms where ctypes.util.find_library returns None even\n'
+                '        # when the libraries are present (Android, minimal Linux).\n'
+                '        rtld_mode = getattr(ctypes, "RTLD_GLOBAL", 0) or 0\n'
+                '        direct_candidates = []\n'
+                '        for env_key in ("MESHCHAT_NATIVE_LIB_DIR", "ANDROID_NATIVE_LIBRARY_DIR"):\n'
+                '            native_dir = os.environ.get(env_key)\n'
+                '            if native_dir:\n'
+                '                direct_candidates.append(os.path.join(native_dir, "lib{}.so".format(name)))\n'
+                '        for entry in sys.path:\n'
+                '            if entry:\n'
+                '                direct_candidates.append(os.path.join(entry, "chaquopy", "lib", "lib{}.so".format(name)))\n'
+                '                direct_candidates.append(os.path.join(entry, "lib{}.so".format(name)))\n'
+                '        direct_candidates.append("lib{}.so".format(name))\n'
+                '        direct_candidates.append("lib{}.so.0".format(name))\n'
+                '        for candidate in direct_candidates:\n'
+                '            try:\n'
+                '                if rtld_mode:\n'
+                '                    lib = ctypes.CDLL(candidate, mode=rtld_mode)\n'
+                '                else:\n'
+                '                    lib = ctypes.CDLL(candidate)\n'
+                '                if not tests or all(run_tests(lib, tests)):\n'
+                '                    return lib\n'
+                '            except (OSError, TypeError):\n'
+                '                pass\n'
+            )
+            require(old_loader, text, "pyogg library_loader fallback")
+            text = text.replace(old_loader, new_loader)
             data = text.encode("utf-8")
         elif item.filename == "LXST/Primitives/Telephony.py":
             text = data.decode("utf-8")
@@ -876,6 +1007,8 @@ with zipfile.ZipFile(src, "r") as zin, zipfile.ZipFile(dst, "w", compression=zip
         elif profile == Profiles.QUALITY_MAX:         return Opus(profile=Opus.PROFILE_VOICE_MAX)
         elif profile == Profiles.LATENCY_LOW:         return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
         elif profile == Profiles.LATENCY_ULTRA_LOW:   return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
+        elif profile == Profiles.STREAM_BALANCED:     return Opus(profile=Opus.PROFILE_AUDIO_MEDIUM)
+        elif profile == Profiles.STREAM_HIGH:         return Opus(profile=Opus.PROFILE_AUDIO_HIGH)
         else:                                         return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
 """
             new_get_codec = """    @staticmethod
@@ -889,31 +1022,55 @@ with zipfile.ZipFile(src, "r") as zin, zipfile.ZipFile(dst, "w", compression=zip
         elif profile == Profiles.QUALITY_MAX:         return Opus(profile=Opus.PROFILE_VOICE_MAX)
         elif profile == Profiles.LATENCY_LOW:         return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
         elif profile == Profiles.LATENCY_ULTRA_LOW:   return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
+        elif profile == Profiles.STREAM_BALANCED:     return Opus(profile=Opus.PROFILE_AUDIO_MEDIUM)
+        elif profile == Profiles.STREAM_HIGH:         return Opus(profile=Opus.PROFILE_AUDIO_HIGH)
         else:                                         return Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
 """
-            if old_get_codec in text:
-                text = text.replace(old_get_codec, new_get_codec)
-            # LXST 0.6.0 declares destination-type interest via
-            # Reticulum.get_instance() unguarded; skip it when no instance
-            # exists so Telephone() still constructs in bare environments.
+            require(old_get_codec, text, "Telephony get_codec Codec2 guard")
+            text = text.replace(old_get_codec, new_get_codec)
+            # LXST declares destination-type interest via Reticulum.get_instance()
+            # unguarded; skip it when no instance exists so Telephone() still
+            # constructs in bare environments.
             unguarded_wants = '        RNS.Reticulum.get_instance().wants_destination_type(f"{APP_NAME}.{PRIMITIVE_NAME}")\n'
             guarded_wants = (
                 '        _reticulum_instance = RNS.Reticulum.get_instance()\n'
                 '        if _reticulum_instance is not None:\n'
                 '            _reticulum_instance.wants_destination_type(f"{APP_NAME}.{PRIMITIVE_NAME}")\n'
             )
-            if unguarded_wants in text:
-                text = text.replace(unguarded_wants, guarded_wants)
+            require(unguarded_wants, text, "Telephony Reticulum.get_instance guard")
+            text = text.replace(unguarded_wants, guarded_wants)
             data = text.encode("utf-8")
         elif item.filename.endswith(".dist-info/METADATA"):
             text = data.decode("utf-8")
             text = text.replace("Requires-Dist: numpy>=2.3.4", "Requires-Dist: numpy==${NUMPY_VERSION}")
             text = text.replace("Requires-Dist: cffi==1.15.1", "Requires-Dist: cffi>=1.15.1")
-            # LXST 0.5.0 pins cffi>=2.0.0. Chaquopy Android may resolve older
+            # LXST pins cffi>=2.0.0. Chaquopy Android may resolve older
             # cffi wheels, so keep the lower bound flexible like prior releases.
             text = text.replace("Requires-Dist: cffi>=2.0.0", "Requires-Dist: cffi>=1.15.1")
             data = text.encode("utf-8")
+        elif item.filename.endswith(".dist-info/RECORD"):
+            # Stripped desktop binaries must also leave RECORD: Chaquopy's
+            # pip_install trusts RECORD paths when moving pure requirements
+            # into the common tree and fails on entries missing from the
+            # archive.
+            record_text = data.decode("utf-8")
+            rows_out = io.StringIO()
+            writer = csv.writer(rows_out, lineterminator="\n")
+            for row in csv.reader(io.StringIO(record_text)):
+                if not row or not row[0]:
+                    continue
+                if is_desktop_binary(row[0]):
+                    continue
+                writer.writerow(row)
+            data = rows_out.getvalue().encode("utf-8")
         zout.writestr(item, data)
+
+if len(applied) < 5:
+    raise SystemExit(f"LXST patch incomplete, only applied: {applied}")
+if not stripped:
+    raise SystemExit("LXST desktop binary strip matched nothing; upstream layout changed")
+print(f"LXST patch applied {len(applied)} patches, stripped {len(stripped)} desktop binaries")
+
 PY
 
     # Cross-compile LXST Filters.c with the NDK into per-ABI wheels carrying
@@ -1291,7 +1448,61 @@ if [[ -n "${ONLY_RECIPES}" ]]; then
 fi
 if [[ -d "${CUSTOM_RECIPES_DIR}" ]]; then
     echo "Building custom Android recipes from ${CUSTOM_RECIPES_DIR}"
-    for RECIPE_SRC in "${CUSTOM_RECIPES_DIR}"/*; do
+    # Order recipes so host requirements on sibling custom recipes build first
+    # (e.g. chaquopy-libogg/chaquopy-libopus before chaquopy-libopusfile).
+    # Glob order alone is locale-dependent, so sort topologically.
+    mapfile -t ORDERED_RECIPES < <("${VENV_DIR}/bin/python" - "${CUSTOM_RECIPES_DIR}" <<'PYORDER'
+import re
+import sys
+from pathlib import Path
+
+recipes_dir = Path(sys.argv[1])
+entries = {}
+for recipe in sorted(recipes_dir.iterdir()):
+    if not recipe.is_dir():
+        continue
+    meta_path = recipe / "meta.yaml"
+    if not meta_path.is_file():
+        entries[recipe.name] = (recipe.name, [])
+        continue
+    meta = meta_path.read_text()
+    name_match = re.search(r'(?m)^\s*name:\s*"?(.*?)"?\s*$', meta)
+    package = name_match.group(1) if name_match else recipe.name
+    host_block = re.search(r'(?ms)^\s*host:\s*\n((?:\s+-[^\n]+\n?)*)', meta)
+    hosts = []
+    if host_block:
+        for line in host_block.group(1).splitlines():
+            dep = re.match(r'\s+-\s*"?([A-Za-z0-9_.+-]+?)"?(?:\s|$)', line)
+            if dep:
+                hosts.append(dep.group(1))
+    entries[recipe.name] = (package, hosts)
+
+by_package = {pkg: recipe for recipe, (pkg, _hosts) in entries.items()}
+ordered = []
+visiting = set()
+done = set()
+
+def visit(recipe):
+    if recipe in done:
+        return
+    if recipe in visiting:
+        raise SystemExit(f"dependency cycle involving {recipe}")
+    visiting.add(recipe)
+    for host in entries[recipe][1]:
+        dep_recipe = by_package.get(host)
+        if dep_recipe and dep_recipe != recipe:
+            visit(dep_recipe)
+    visiting.discard(recipe)
+    done.add(recipe)
+    ordered.append(recipe)
+
+for recipe in entries:
+    visit(recipe)
+for recipe in ordered:
+    print(str(recipes_dir / recipe))
+PYORDER
+)
+    for RECIPE_SRC in "${ORDERED_RECIPES[@]}"; do
         if [[ ! -d "${RECIPE_SRC}" ]]; then
             continue
         fi

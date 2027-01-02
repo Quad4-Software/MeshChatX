@@ -329,8 +329,39 @@ class TelephoneManager:
         except Exception:
             return False
 
+    def opus_available(self) -> bool:
+        """Return whether LXST can construct Opus codecs (pyogg + libopus)."""
+        try:
+            from meshchatx.src.backend.lxst_pyogg_ctypes_compat import (
+                ensure_lxst_pyogg_ctypes_compat,
+            )
+
+            ensure_lxst_pyogg_ctypes_compat()
+        except Exception:
+            pass
+        try:
+            from meshchatx import android_codec2
+
+            android_codec2.ensure_opus_native_libraries()
+        except Exception:
+            pass
+        try:
+            from LXST.Codecs.libs.pyogg import opus as pyogg_opus
+
+            if getattr(pyogg_opus, "libopus", None) is None:
+                return False
+        except Exception:
+            return False
+        try:
+            from LXST.Codecs import Opus
+
+            Opus(profile=Opus.PROFILE_VOICE_MEDIUM)
+            return True
+        except Exception:
+            return False
+
     def resolve_audio_profile_id(self, profile_id=None):
-        """Return a valid LXST profile id, falling back when Codec2 is unavailable."""
+        """Return a valid LXST profile id, falling back when codecs are unavailable."""
         from LXST.Primitives.Telephony import Profiles
 
         available = set(Profiles.available_profiles())
@@ -356,6 +387,13 @@ class TelephoneManager:
                 RNS.LOG_WARNING,
             )
             pid = Profiles.DEFAULT_PROFILE
+        if pid not in codec2_profiles and not self.opus_available():
+            if self.codec2_available():
+                RNS.log(
+                    "TelephoneManager: Opus unavailable, falling back to Codec2 low-bandwidth profile",
+                    RNS.LOG_WARNING,
+                )
+                pid = Profiles.BANDWIDTH_LOW
         return pid
 
     def apply_preferred_profile(self, profile_id=None):
@@ -515,6 +553,7 @@ class TelephoneManager:
         self.preferred_mode_id = self.resolve_call_mode_id()
 
         self._install_link_table_cleanup()
+        self._install_caller_identified_guard()
         self.refresh_call_policy()
 
         self.telephone.set_ringing_callback(self.on_telephone_ringing)
@@ -581,6 +620,47 @@ class TelephoneManager:
 
         _link_closed._meshchatx_link_cleanup = True
         phone._Telephone__link_closed = _link_closed
+
+    def _install_caller_identified_guard(self):
+        """Keep a codec init failure from wedging the phone on an inbound call.
+
+        LXST assigns active_call before building the audio pipelines. When a
+        codec constructor raises (for example a missing Opus library), the
+        exception escapes with active_call still set, so every later call is
+        rejected as busy while the phone shows available. Tear the half-open
+        call down instead.
+        """
+        phone = self.telephone
+        if phone is None:
+            return
+        previous = getattr(phone, "_Telephone__caller_identified", None)
+        if (
+            previous is None
+            or getattr(previous, "_meshchatx_caller_guard", False) is True
+        ):
+            return
+
+        def _caller_identified(link, identity, previous=previous, phone=phone):
+            try:
+                previous(link, identity)
+            except Exception as exc:
+                RNS.log(
+                    "TelephoneManager: inbound call setup failed "
+                    f"({exc}), tearing down half-open call",
+                    RNS.LOG_ERROR,
+                )
+                if getattr(phone, "active_call", None) is link:
+                    with contextlib.suppress(Exception):
+                        phone.active_call = None
+                link_id = getattr(link, "link_id", None)
+                if link_id is not None:
+                    with contextlib.suppress(Exception):
+                        phone.links.pop(link_id, None)
+                with contextlib.suppress(Exception):
+                    link.teardown()
+
+        _caller_identified._meshchatx_caller_guard = True
+        phone._Telephone__caller_identified = _caller_identified
 
     def _release_phone(self, phone):
         with self._phone_lock:

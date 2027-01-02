@@ -2,6 +2,8 @@
 
 ### Fixed
 
+- Android: bundle `libogg.so`, `libopus.so`, `libopusfile.so`, and `liblxst_filterlib.so` for `arm64-v8a`, `x86_64`, and `armeabi-v7a`, update Android LXST to `0.6.2`, and add direct native library resolution in `pyogg` and `LXST.Filters` so Opus calls between Android (including GrapheneOS) and Desktop establish. Inbound call setup failures tear down the half-open link so the phone does not stay stuck on Available.
+- Android: fix telephony self-diagnostics for `LXST.filterlib` and `libopus` by checking `nativeLibraryDir`, triggering Chaquopy lazy extraction for `LXST/filterlib.so`, and reporting Opus availability accurately in `/api/v1/telephone/audio-profiles` with Codec2 fallback when `libopus` is absent.
 - Python packages: CI wheel, PyPI, `.pyz`, and `rngit` builds now run `scripts/bake_build_meta.js` before packaging, so `/api/v1/app/info` reports the real release channel and git commit instead of falling back to `local`.
 - Python packages: wheel and `.pyz` builds now bundle `CHANGELOG.md` under `meshchatx/public/CHANGELOG.md`, so `/api/v1/app/changelog` serves the release notes. Setuptools also excludes `src/backend/data/**/__pycache__` and `.pyc` files from wheels.
 

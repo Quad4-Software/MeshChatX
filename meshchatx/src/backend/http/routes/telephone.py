@@ -696,6 +696,7 @@ def register_telephone_routes(routes, app):
         def _profiles():
             probe_ok, _probe_err = android_codec2.probe_pycodec2()
             codec2_ok = bool(probe_ok and app.telephone_manager.codec2_available())
+            opus_ok = bool(app.telephone_manager.opus_available())
             codec2_ids = {
                 Profiles.BANDWIDTH_ULTRA_LOW,
                 Profiles.BANDWIDTH_VERY_LOW,
@@ -711,12 +712,16 @@ def register_telephone_routes(routes, app):
                 if profile_id in codec2_ids and not codec2_ok:
                     entry["available"] = False
                     entry["unavailable_reason"] = "codec2"
+                elif profile_id not in codec2_ids and not opus_ok:
+                    entry["available"] = False
+                    entry["unavailable_reason"] = "opus"
                 audio_profiles.append(entry)
             return {
                 "default_audio_profile_id": app.telephone_manager.resolve_audio_profile_id(
                     Profiles.DEFAULT_PROFILE,
                 ),
                 "codec2_available": codec2_ok,
+                "opus_available": opus_ok,
                 "audio_profiles": audio_profiles,
             }
 

@@ -11,7 +11,7 @@ def repositoryBundledWheelsDir = new File(meshchatSourceDir, "public/repository-
 def chaquopyBuildPython = System.getenv("CHAQUOPY_BUILD_PYTHON")
 def pythonTempDir = new File(buildDir, "python-tmp")
 def vendorWheelDir = new File(rootProject.projectDir, "vendor")
-def lxstPatchedWheel = new File(rootProject.projectDir, "vendor/lxst-0.6.1-py3-none-any.whl")
+def lxstPatchedWheel = new File(rootProject.projectDir, "vendor/lxst-0.6.2-py3-none-any.whl")
 def bleakPatchedWheel = new File(rootProject.projectDir, "vendor/bleak-3.0.2-py3-none-any.whl")
 def rnsPatchedWheel = new File(rootProject.projectDir, "vendor/rns-1.6.2-py3-none-any.whl")
 def allAndroidAbis = ["arm64-v8a", "x86_64", "armeabi-v7a"]
@@ -237,12 +237,29 @@ tasks.register("verifyVendorWheels") {
                         "Run: bash scripts/build-android-wheels-local.sh"
                 )
             }
+            ["chaquopy_libogg", "chaquopy_libopus", "chaquopy_libopusfile"].each { audioLib ->
+                if (!wheels.any { it.startsWith("${audioLib}-") && it.contains("android_24_${abiTag}") }) {
+                    throw new org.gradle.api.GradleException(
+                        "Missing ${audioLib} wheel for ${abi} in ${vendorWheelDir}. " +
+                            "Run: bash scripts/build-android-wheels-local.sh --only-recipes ${audioLib}-*"
+                    )
+                }
+            }
             def jniLib = file("${projectDir}/src/main/jniLibs/${abi}/libcodec2.so")
             if (!jniLib.isFile() || jniLib.length() < 100_000) {
                 throw new org.gradle.api.GradleException(
                     "Missing or tiny jniLibs/${abi}/libcodec2.so after sync. " +
                         "Expected a real Codec2 shared library for Android calls."
                 )
+            }
+            ["libogg.so", "libopus.so", "libopusfile.so", "liblxst_filterlib.so"].each { soname ->
+                def audioJniLib = file("${projectDir}/src/main/jniLibs/${abi}/${soname}")
+                if (!audioJniLib.isFile() || audioJniLib.length() < 1_000) {
+                    throw new org.gradle.api.GradleException(
+                        "Missing or tiny jniLibs/${abi}/${soname} after sync. " +
+                            "Expected the shared library synced from its vendor wheel."
+                    )
+                }
             }
             // LXST native filters: per-ABI wheel carrying LXST/filterlib.so so
             // find_spec resolves instead of falling back to slow Python
@@ -475,7 +492,10 @@ chaquopy {
             install lxstPatchedWheel.absolutePath
             // Per-ABI wheel carrying LXST/filterlib.so so LXST finds a native
             // filter blob via find_spec instead of runtime-compiling Filters.c.
-            install "lxst-filterlib-android==0.6.1"
+            install "lxst-filterlib-android==0.6.2"
+            install "chaquopy-libogg==1.3.5"
+            install "chaquopy-libopus==1.5.2"
+            install "chaquopy-libopusfile==0.12"
             if (!bleakPatchedWheel.exists()) {
                 throw new org.gradle.api.GradleException("Missing patched bleak wheel at ${bleakPatchedWheel}")
             }

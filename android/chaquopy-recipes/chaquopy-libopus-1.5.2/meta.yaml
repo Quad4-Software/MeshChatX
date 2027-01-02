@@ -1,0 +1,12 @@
+package:
+    name: chaquopy-libopus
+    version: "1.5.2"
+
+build:
+    number: 0
+
+source:
+    url: https://ftp.osuosl.org/pub/xiph/releases/opus/opus-1.5.2.tar.gz
+
+about:
+    license_file: COPYING

@@ -246,6 +246,124 @@ def ensure_lxst_codec2_binding() -> bool:
         return False
 
 
+_opus_preload_error: str | None = None
+_opus_preload_ok = False
+_opus_preload_attempted = False
+
+_OPUS_LOAD_ORDER = ("ogg", "opus", "opusfile")
+
+
+def _opus_lib_candidates(name: str) -> list[Path]:
+    """Return candidate paths for lib{name}.so without importing pyogg."""
+    candidates: list[Path] = []
+    seen: set[str] = set()
+
+    def add(path: Path) -> None:
+        key = str(path)
+        if key in seen:
+            return
+        seen.add(key)
+        candidates.append(path)
+
+    for env_key in ("MESHCHAT_NATIVE_LIB_DIR", "ANDROID_NATIVE_LIBRARY_DIR"):
+        native_dir = Path(env_str(env_key) or "")
+        if native_dir.is_dir():
+            add(native_dir / f"lib{name}.so")
+
+    for entry in sys.path:
+        if not entry:
+            continue
+        root = Path(entry)
+        add(root / "chaquopy" / "lib" / f"lib{name}.so")
+        add(root / f"lib{name}.so")
+
+    return candidates
+
+
+def ensure_opus_native_libraries(*, force: bool = False) -> bool:
+    """Preload libogg/libopus/libopusfile so pyogg binds them on Android.
+
+    ctypes.util.find_library cannot resolve anything on Android, so pyogg
+    would report the Opus stack as missing even when the shared libraries
+    are present. Loading them first with RTLD_GLOBAL in dependency order
+    lets both the pyogg ctypes bindings and libopusfile's own NEEDED entries
+    resolve. Returns True when libogg and libopus are available (libopusfile
+    is best effort: voicemail decode degrades, live calls are unaffected).
+    """
+    global _opus_preload_attempted, _opus_preload_error, _opus_preload_ok
+
+    if _opus_preload_ok and not force:
+        return True
+    if _opus_preload_attempted and not force and _opus_preload_error is not None:
+        return False
+
+    _opus_preload_attempted = True
+    _opus_preload_error = None
+
+    if not _is_chaquopy_android():
+        _opus_preload_ok = True
+        return True
+
+    missing: list[str] = []
+    for name in _OPUS_LOAD_ORDER:
+        loaded = False
+        if _java_system_load_library(name):
+            logger.info("Loaded lib%s via Java System.loadLibrary", name)
+            loaded = True
+        try:
+            _cdll_load(f"lib{name}.so")
+            loaded = True
+        except OSError:
+            pass
+        last_error: str | None = None
+        for lib_path in _opus_lib_candidates(name):
+            if not lib_path.is_file():
+                continue
+            if _java_system_load_absolute(lib_path):
+                loaded = True
+                logger.info("Loaded lib%s via Java System.load(%s)", name, lib_path)
+            try:
+                _cdll_load(str(lib_path))
+                logger.info("Loaded lib%s native library from %s", name, lib_path)
+                loaded = True
+                break
+            except OSError as exc:
+                last_error = f"{lib_path}: {exc}"
+        if not loaded:
+            missing.append(name)
+            if last_error:
+                logger.warning("lib%s preload failed: %s", name, last_error)
+
+    if "ogg" in missing or "opus" in missing:
+        _opus_preload_ok = False
+        _opus_preload_error = "missing opus stack libraries: " + ",".join(missing)
+        logger.warning("Opus native preload failed: %s", _opus_preload_error)
+        return False
+
+    if "opusfile" in missing:
+        logger.warning(
+            "libopusfile preload failed; Opus call audio still works, "
+            "voicemail/greeting decode may degrade",
+        )
+
+    _opus_preload_ok = True
+    _opus_preload_error = None
+    return True
+
+
+def opus_preload_error() -> str | None:
+    """Return the last Opus preload failure message, if any."""
+    return _opus_preload_error
+
+
+def reset_opus_preload_state_for_tests() -> None:
+    """Clear Opus preload memoization (tests only)."""
+    global _opus_preload_attempted, _opus_preload_error, _opus_preload_ok
+    _opus_preload_attempted = False
+    _opus_preload_ok = False
+    _opus_preload_error = None
+
+
 def codec2_preload_error() -> str | None:
     """Return the last preload failure message, if any."""
     return _codec2_preload_error

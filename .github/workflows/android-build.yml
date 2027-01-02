@@ -70,6 +70,7 @@ env:
         plugins.gradle.org:443
         jitpack.io:443
         chaquo.com:443
+        ftp.osuosl.org:443
         auth.docker.io:443
         registry-1.docker.io:443
         download.docker.com:443
@@ -217,7 +218,7 @@ jobs:
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: .local/chaquopy-build-wheel
-                  key: chaquopy-work-${{ hashFiles('uv.lock', 'android/**/*.gradle', 'scripts/build-android-wheels-local.sh') }}-${{ env.CHAQUOPY_REF }}
+                  key: chaquopy-work-${{ hashFiles('uv.lock', 'android/**/*.gradle', 'scripts/build-android-wheels-local.sh', 'android/chaquopy-recipes/**') }}-${{ env.CHAQUOPY_REF }}
 
             - name: Install Rust toolchain
               run: |
@@ -285,6 +286,18 @@ jobs:
                       "chaquopy_libcodec2-*-android_24_arm64_v8a.whl"
                       "chaquopy_libcodec2-*-android_24_x86_64.whl"
                       "chaquopy_libcodec2-*-android_24_armeabi_v7a.whl"
+                      "chaquopy_libogg-*-android_24_arm64_v8a.whl"
+                      "chaquopy_libogg-*-android_24_x86_64.whl"
+                      "chaquopy_libogg-*-android_24_armeabi_v7a.whl"
+                      "chaquopy_libopus-*-android_24_arm64_v8a.whl"
+                      "chaquopy_libopus-*-android_24_x86_64.whl"
+                      "chaquopy_libopus-*-android_24_armeabi_v7a.whl"
+                      "chaquopy_libopusfile-*-android_24_arm64_v8a.whl"
+                      "chaquopy_libopusfile-*-android_24_x86_64.whl"
+                      "chaquopy_libopusfile-*-android_24_armeabi_v7a.whl"
+                      "lxst_filterlib_android-*-android_24_arm64_v8a.whl"
+                      "lxst_filterlib_android-*-android_24_x86_64.whl"
+                      "lxst_filterlib_android-*-android_24_armeabi_v7a.whl"
                       "lxst-*-py3-none-any.whl"
                       "bleak-*-py3-none-any.whl"
                       "httpx-0.28.1-*py3-none-any.whl"
