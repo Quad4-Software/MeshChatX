@@ -77,6 +77,7 @@ HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
 globalThis.__MESHCHATX_TEST_VISUALISER_WASM_BUNDLED__ = false;
 
 import NetworkVisualiser from "@/components/network-visualiser/NetworkVisualiser.vue";
+import { clearVisualiserCache } from "@/js/networkVisualiserCache.js";
 
 describe("NetworkVisualiser.vue", () => {
     let axiosMock;
@@ -157,6 +158,16 @@ describe("NetworkVisualiser.vue", () => {
     });
 
     afterEach(async () => {
+        for (const wrapper of mountedWrappers.splice(0)) {
+            try {
+                if (wrapper.exists()) {
+                    wrapper.unmount();
+                }
+            } catch {
+                // already unmounted by the test itself
+            }
+        }
+        await clearVisualiserCache("deadbeef");
         delete window.api;
         globalThis.__MESHCHATX_TEST_VISUALISER_WASM_BUNDLED__ = false;
         vi.clearAllMocks();
@@ -180,8 +191,10 @@ describe("NetworkVisualiser.vue", () => {
         localStorage.clear();
     });
 
+    const mountedWrappers = [];
+
     const mountVisualiser = () => {
-        return mount(NetworkVisualiser, {
+        const mountedWrapper = mount(NetworkVisualiser, {
             global: {
                 mocks: {
                     $t: (msg) => {
@@ -209,6 +222,8 @@ describe("NetworkVisualiser.vue", () => {
                 },
             },
         });
+        mountedWrappers.push(mountedWrapper);
+        return mountedWrapper;
     };
 
     it("renders the component and loads initial data", async () => {
@@ -339,19 +354,30 @@ describe("NetworkVisualiser.vue", () => {
     it("filters nodes based on search query", async () => {
         const wrapper = mountVisualiser();
         // Initial load is real: initVisNetwork -> manualUpdate -> update.
-        // Poll until the graph exists instead of a fixed sleep.
-        await vi.waitFor(() => expect(wrapper.vm.nodes.length).toBeGreaterThan(0), { timeout: 5000 });
+        // A stale persisted graph can satisfy a bare node-count check before
+        // the path-table data for this test arrives, so wait for the update
+        // to settle and node1 to exist instead.
+        await vi.waitFor(
+            () => {
+                expect(wrapper.vm.isUpdating).toBe(false);
+                expect(wrapper.vm.nodes.get("node1")).toBeTruthy();
+            },
+            { timeout: 5000 }
+        );
 
         const searchInput = wrapper.find("input.search-input-compact");
         expect(searchInput.exists()).toBe(true);
         await searchInput.setValue("Remote Node");
         expect(wrapper.vm.searchQuery).toBe("Remote Node");
 
-        await vi.waitFor(() => {
-            expect(wrapper.vm.nodes.get("node1")).toBeTruthy();
-            expect(wrapper.vm.nodes.get("me")).toBeFalsy();
-            expect(wrapper.vm.nodes.get("eth0")).toBeFalsy();
-        });
+        await vi.waitFor(
+            () => {
+                expect(wrapper.vm.nodes.get("node1")).toBeTruthy();
+                expect(wrapper.vm.nodes.get("me")).toBeFalsy();
+                expect(wrapper.vm.nodes.get("eth0")).toBeFalsy();
+            },
+            { timeout: 5000 }
+        );
         expect(wrapper.vm.nodes.get("node1").label || wrapper.vm.nodes.get("node1").title || "").toMatch(
             /Remote Node/i
         );

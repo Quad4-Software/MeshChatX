@@ -569,3 +569,36 @@ def patch_nonstarting_thread_safe():
     from tests.backend.support.thread_control import patch_nonstarting_thread
 
     return patch_nonstarting_thread()
+
+
+def test_compat_module_loads_standalone_without_meshchatx_package():
+    """Docker builder loads this file before the meshchatx package exists.
+
+    docker/Dockerfile copies only lxst_pyogg_ctypes_compat.py and runs the
+    patch script in a stage where `import meshchatx` fails. The module must
+    not import meshchatx at top level.
+    """
+    import builtins
+
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "meshchatx"
+        / "src"
+        / "backend"
+        / "lxst_pyogg_ctypes_compat.py"
+    )
+    real_import = builtins.__import__
+
+    def blocking_import(name, *args, **kwargs):
+        if name == "meshchatx" or name.startswith("meshchatx."):
+            raise ModuleNotFoundError(f"No module named {name!r}")
+        return real_import(name, *args, **kwargs)
+
+    spec = _importlib_util.spec_from_file_location(
+        "lxst_pyogg_ctypes_compat_standalone",
+        path,
+    )
+    module = _importlib_util.module_from_spec(spec)
+    with patch.object(builtins, "__import__", side_effect=blocking_import):
+        spec.loader.exec_module(module)
+    assert hasattr(module, "patch_cli")

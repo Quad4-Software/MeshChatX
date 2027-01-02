@@ -21,8 +21,6 @@ import sys
 from ctypes import POINTER, c_char_p, c_float, c_int, c_ubyte
 from pathlib import Path
 
-from meshchatx.src.env_utils import env_str
-
 _MARKER = "# meshchatx-lxst-pyogg-ctypes-compat (do not remove; idempotency)\n"
 
 _LEGACY_MARKER = (
@@ -159,9 +157,17 @@ def _fallback_load_other(name, paths=None, tests=()):
     libraries are present in the app native library directory or the
     Chaquopy lib folder.
     """
+    # env_str is imported lazily: the Docker builder loads this file
+    # standalone before the meshchatx package exists, so a top-level import
+    # would crash the build. test_env_access_contract forbids os.environ.
+    try:
+        from meshchatx.src.env_utils import env_str
+    except ImportError:
+        env_str = None
+
     candidates = []
     for env_key in ("MESHCHAT_NATIVE_LIB_DIR", "ANDROID_NATIVE_LIBRARY_DIR"):
-        native_dir = env_str(env_key)
+        native_dir = env_str(env_key) if env_str is not None else ""
         if native_dir:
             candidates.append(os.path.join(native_dir, f"lib{name}.so"))
     for entry in sys.path:
