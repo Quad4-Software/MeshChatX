@@ -119,7 +119,7 @@
         "lighthouse": "13.9.1",
         "marked": "^18.4.4",
         "micron-parser": "github:RFnexus/micron-parser-js#ce24ce44adf804230a16520a9f79cd5f183c0bb5",
-        "minimatch": "^11.0.22",
+        "minimatch": "^11.0.25",
         "ol": "^10.11.0",
         "ol-mapbox-style": "13.11.0",
         "pinia": "^4.1.1",
