@@ -954,12 +954,48 @@ class RRCHub(
     def _confirm_delivery(self, mid):
         """Confirm a pending own-message echo. True when one was pending."""
         msg = None
+        already_recorded = False
         with self._lock:
             entry = self._pending_delivery.pop(mid, None)
             if entry is not None:
                 msg = entry[0]
                 msg.delivery = "sent"
-        if msg is not None:
+                # A fast echo can land before _record_message assigned a
+                # sequence number. In that case the record path notifies
+                # and persists once with delivery == sent, so doing it here
+                # would emit a seq=None update and write the row twice.
+                already_recorded = msg.seq is not None
+        if msg is not None and already_recorded:
+            self.manager._notify_messages(self, msg)
+            self._persist_delivery(msg)
+        return msg is not None
+
+    def _confirm_pending_delivery_by_content(self, kind, room, text, mid_b=None):
+        """Confirm an in-flight own send when a hub echo lost its message id.
+
+        Some hubs strip or rewrite the id field on fanout, so the echo can
+        no longer match the pending row by id. Matching on kind, room, and
+        text confirms the oldest identical in-flight send. When nothing
+        matching is pending locally (the message came from another client
+        using the same identity) the caller records it normally.
+        """
+        msg = None
+        already_recorded = False
+        with self._lock:
+            for pending_mid, (pending_msg, _ts) in list(self._pending_delivery.items()):
+                if (
+                    pending_msg.kind == kind
+                    and pending_msg.room == room
+                    and pending_msg.text == text
+                ):
+                    self._pending_delivery.pop(pending_mid, None)
+                    pending_msg.delivery = "sent"
+                    if mid_b is not None:
+                        self._mark_envelope_seen(mid_b, room)
+                    already_recorded = pending_msg.seq is not None
+                    msg = pending_msg
+                    break
+        if msg is not None and already_recorded:
             self.manager._notify_messages(self, msg)
             self._persist_delivery(msg)
         return msg is not None

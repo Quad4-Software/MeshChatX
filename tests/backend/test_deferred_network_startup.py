@@ -567,3 +567,69 @@ def test_concurrent_status_payload_reads_during_setup(mock_identity, temp_dir):
         assert results
         for payload in results:
             assert_matches_schema(payload, API_V1_STATUS_SCHEMA)
+
+
+def test_first_startup_true_when_profile_new(mock_identity, temp_dir):
+    app = _make_deferred_app(mock_identity, temp_dir, profile_was_new=True)
+    payload = app._startup_status_payload()
+    assert payload["status"] == "starting"
+    assert payload["first_startup"] is True
+    assert_matches_schema(payload, API_V1_STATUS_SCHEMA)
+
+
+def test_first_startup_false_when_profile_exists(mock_identity, temp_dir):
+    app = _make_deferred_app(mock_identity, temp_dir, profile_was_new=False)
+    payload = app._startup_status_payload()
+    assert payload["first_startup"] is False
+    assert_matches_schema(payload, API_V1_STATUS_SCHEMA)
+
+
+def test_first_startup_false_when_not_passed(mock_identity, temp_dir):
+    app = _make_deferred_app(mock_identity, temp_dir)
+    payload = app._startup_status_payload()
+    assert payload["first_startup"] is False
+    assert_matches_schema(payload, API_V1_STATUS_SCHEMA)
+
+
+def test_first_startup_present_in_ready_payload(mock_identity, temp_dir):
+    ready = threading.Event()
+
+    def fake_setup(self, identity):
+        context = MagicMock()
+        context.running = True
+        context.config = MagicMock()
+        context.config.auth_session_secret.set = MagicMock()
+        self.current_context = context
+        ready.set()
+
+    with (
+        patch("meshchatx.meshchat.AsyncUtils.ensure_background_loop"),
+        patch("meshchatx.meshchat.AsyncUtils.run_async"),
+        patch.object(ReticulumMeshChat, "setup_identity", fake_setup),
+    ):
+        app = ReticulumMeshChat(
+            identity=mock_identity,
+            storage_dir=temp_dir,
+            reticulum_config_dir=temp_dir,
+            reticulum_config_dir_explicit=True,
+            defer_network_setup=True,
+            profile_was_new=True,
+        )
+        app.session_secret_key = "test-secret"
+        app.start_network_setup_in_background()
+        assert ready.wait(timeout=5)
+        assert app.wait_until_network_ready(timeout=5)
+        payload = app._startup_status_payload()
+        assert payload["status"] == "ok"
+        assert payload["first_startup"] is True
+        assert_matches_schema(payload, API_V1_STATUS_SCHEMA)
+
+
+def test_first_startup_present_in_failed_payload(mock_identity, temp_dir):
+    app = _make_deferred_app(mock_identity, temp_dir, profile_was_new=True)
+    app._startup_stage = "failed"
+    app._startup_error = "boom"
+    payload = app._startup_status_payload()
+    assert payload["status"] == "failed"
+    assert payload["first_startup"] is True
+    assert_matches_schema(payload, API_V1_STATUS_SCHEMA)

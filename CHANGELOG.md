@@ -11,6 +11,8 @@
 - Translation: pack endpoints return HTTP 503 when the pack manager is unavailable, imports reject empty and dot filenames with HTTP 400, and failed imports delete partial archives.
 - Voicemail: greeting generation with `espeak-ng` enforces a 30-second subprocess timeout.
 - API: boolean fields sent as the strings `"false"` or `"0"` parse as false across RNCP, RNSh, FileSync, interfaces, favourites, inbox, database, sticker, GIF, translation, blocklist, and RNS Link endpoints.
+- Startup: show the first-startup banner and boot message only when launching a new profile, reported as `first_startup` on `/api/v1/status`. Returning startups display neutral Reticulum startup text across all locales, skip the starting banner if RNS finishes during boot, and restore `networkReady` when recovering RNS from degraded mode.
+- Relay chat: history reloads apply delivery-state updates (`sending` to `sent`) without incrementing `dup_count`, fixing `x2` badges on reloaded own messages. In-flight own echoes confirm by content when a hub omits or rewrites the message id, and fast echoes arriving before local recording defer notification and persistence until a sequence number is assigned.
 
 ## [5.0.2] - 2027-01-02 [released]
 

@@ -570,6 +570,8 @@ export function useAppShellLifecycle(options = {}) {
             if (response.data?.status?.network_ready) {
                 useNetworkStore().networkDegraded = false;
                 useNetworkStore().networkDegradedError = null;
+                useNetworkStore().networkStarting = false;
+                useNetworkStore().networkReady = true;
                 ToastUtils.success(response.data.message || t("app.network_recovered"));
                 return;
             }

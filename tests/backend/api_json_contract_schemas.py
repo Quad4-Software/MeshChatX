@@ -259,6 +259,7 @@ API_V1_STATUS_SCHEMA: dict = {
         },
         "version": {"type": "string"},
         "network_ready": {"type": "boolean"},
+        "first_startup": {"type": "boolean"},
         "network_degraded": {"type": "boolean"},
         "ui_ready": {"type": "boolean"},
         "landlock_abi": {"type": "integer"},

@@ -43,6 +43,13 @@ function assertInterpretMatches(result, data) {
     if (result.kind === "starting") {
         expect(uiReady).toBe(false);
     }
+
+    const firstStartup = own("first_startup") && data.first_startup === true;
+    if (firstStartup && (result.kind === "ui" || result.kind === "starting")) {
+        expect(result.firstStartup).toBe(true);
+    } else {
+        expect(result.firstStartup).toBeUndefined();
+    }
 }
 
 function mulberry32(seed) {
@@ -124,6 +131,7 @@ describe("networkStartupWait adversarial / reference", () => {
                 stage: stages[Math.floor(rand() * stages.length)],
                 network_ready: rand() < 0.3 ? true : rand() < 0.5 ? false : rand() < 0.5 ? 1 : "true",
                 ui_ready: rand() < 0.3 ? true : rand() < 0.5 ? false : rand() < 0.5 ? 1 : "yes",
+                first_startup: rand() < 0.5 ? rand() < 0.5 : undefined,
                 network_degraded: rand() < 0.2,
                 error: rand() < 0.2 ? "err" : rand() < 0.1 ? 123 : undefined,
             };

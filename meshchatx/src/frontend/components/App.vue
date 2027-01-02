@@ -22,7 +22,7 @@
             :show-ws-reconnected="wsReconnectedBanner"
             :ws-reconnected-label="$t('app.backend_reconnected')"
             :show-network-starting="showNetworkStartingBanner"
-            :network-starting-label="$t('app.network_starting')"
+            :network-starting-label="isFirstStartup ? $t('app.network_starting_first_run') : $t('app.network_starting')"
             :show-lan-bind-no-auth="showLanBindNoAuthBanner"
             :lan-bind-no-auth-label="$t('app.lan_bind_no_auth_banner')"
             :dismiss-lan-bind-no-auth-label="$t('app.lan_bind_no_auth_dismiss')"
@@ -592,6 +592,7 @@ const {
     showNetworkStartingBanner,
     showLanBindNoAuthBanner,
     showInsecureRemoteAccessBanner,
+    isFirstStartup,
     networkDegradedBannerLabel,
     showDatabaseRecoveryActions,
     identitySidebarLabel,

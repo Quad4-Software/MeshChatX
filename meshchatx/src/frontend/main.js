@@ -470,6 +470,9 @@ const networkReady = await waitForNetworkReady({
         networkStore.networkStarting = false;
         networkStore.networkReady = false;
     },
+    onFirstStartup: (isFirst) => {
+        networkStore.firstStartup = Boolean(isFirst);
+    },
 });
 if (networkReady) {
     if (networkReady === "degraded") {
@@ -486,6 +489,27 @@ if (networkReady) {
     try {
         const statusResponse = await window.api.get(apiPath("/status"));
         authStore.demoMode = !!statusResponse.data?.demo_mode;
+        if (typeof statusResponse.data?.first_startup === "boolean") {
+            networkStore.firstStartup = statusResponse.data.first_startup;
+        }
+        if (
+            networkStore.networkStarting &&
+            (statusResponse.data?.network_ready === true || statusResponse.data?.status === "ok")
+        ) {
+            // RNS finished while the extra status fetch was in flight.
+            // Without this the starting banner flashes after the splash.
+            networkStore.networkStarting = false;
+            networkStore.networkReady = true;
+            networkStore.networkDegraded = false;
+            networkStore.networkDegradedError = null;
+        }
+        if (statusResponse.data?.status === "failed") {
+            networkStore.networkDegraded = true;
+            networkStore.networkDegradedError =
+                statusResponse.data?.error || networkStore.networkDegradedError || "RNS unavailable";
+            networkStore.networkStarting = false;
+            networkStore.networkReady = false;
+        }
         if (typeof statusResponse.data?.is_loopback_bind === "boolean") {
             authStore.isLoopbackBind = statusResponse.data.is_loopback_bind;
         }

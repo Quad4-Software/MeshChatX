@@ -287,6 +287,17 @@ class RRCHubPacketsMixin:
         body_safe = self._wire_text(body, MAX_WIRE_BODY_BYTES)
         if body_safe is None:
             return
+        # A hub that strips or rewrites the message id on fanout echoes
+        # our own send back with no way to match it by mid. Confirm the
+        # in-flight send by content instead of folding the echo into the
+        # row as a dup_count=2 duplicate stuck in sending.
+        if is_own and self._confirm_pending_delivery_by_content(
+            kind,
+            self._sanitize_wire_room(room),
+            body_safe,
+            mid_b,
+        ):
+            return
         msg_ts = (
             ts
             if isinstance(ts, int) and 0 < ts <= proto.now_ms() + 300_000

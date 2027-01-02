@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+    FIRST_STARTUP_RNS_LABEL,
     STARTUP_STAGE_LABELS,
     interpretStartupStatus,
     waitForNetworkReady,
@@ -218,5 +219,90 @@ describe("networkStartupWait", () => {
         expect(ready).toBe(false);
         expect(errors).toEqual(["error"]);
         expect(lines.at(-1)).toContain("timed out");
+    });
+
+    it("rns label is neutral and never mentions first launch or stamps", () => {
+        expect(STARTUP_STAGE_LABELS.rns).not.toContain("first launch");
+        expect(STARTUP_STAGE_LABELS.rns).not.toContain("network stamps");
+    });
+
+    it("starting rns without first_startup keeps the neutral label and shape", () => {
+        expect(
+            interpretStartupStatus({
+                status: "starting",
+                stage: "rns",
+                ui_ready: true,
+                first_startup: false,
+            })
+        ).toEqual({
+            kind: "ui",
+            stage: "rns",
+            label: STARTUP_STAGE_LABELS.rns,
+        });
+    });
+
+    it("starting rns with first_startup uses the first-startup label and flag", () => {
+        expect(
+            interpretStartupStatus({
+                status: "starting",
+                stage: "rns",
+                ui_ready: true,
+                first_startup: true,
+            })
+        ).toEqual({
+            kind: "ui",
+            stage: "rns",
+            label: FIRST_STARTUP_RNS_LABEL,
+            firstStartup: true,
+        });
+    });
+
+    it("first_startup on a non-rns stage keeps the stage label", () => {
+        const result = interpretStartupStatus({
+            status: "starting",
+            stage: "identity",
+            ui_ready: true,
+            first_startup: true,
+        });
+        expect(result.label).toBe(STARTUP_STAGE_LABELS.identity);
+        expect(result.firstStartup).toBe(true);
+    });
+
+    it("waitForNetworkReady reports first startup through onFirstStartup", async () => {
+        const seen = [];
+        await waitForNetworkReady({
+            fetchImpl: async () => ({
+                ok: true,
+                json: async () => ({
+                    status: "starting",
+                    stage: "rns",
+                    ui_ready: true,
+                    first_startup: true,
+                }),
+            }),
+            sleep: async () => {},
+            timeoutMs: 1000,
+            onFirstStartup: (isFirst) => seen.push(isFirst),
+        });
+        expect(seen).toEqual([true]);
+    });
+
+    it("waitForNetworkReady reports returning startup as not first", async () => {
+        const seen = [];
+        await waitForNetworkReady({
+            fetchImpl: async () => ({
+                ok: true,
+                json: async () => ({
+                    status: "starting",
+                    stage: "rns",
+                    ui_ready: true,
+                    first_startup: false,
+                }),
+            }),
+            sleep: async () => {},
+            timeoutMs: 1000,
+            onFirstStartup: (isFirst) => seen.push(isFirst),
+        });
+        expect(seen).toEqual([false]);
     });
 });

@@ -396,7 +396,13 @@ class RRCHubHistoryMixin:
                             int(getattr(existing, "dup_count", 1) or 1),
                             int(getattr(m, "dup_count", 1) or 1),
                         )
-                    else:
+                    elif e.get(H_DELIVERY) is None:
+                        # Rows without a repeat count are either genuine
+                        # repeats from files written before counts existed
+                        # (no delivery state) or delivery-state updates
+                        # (sending -> sent). Only the former mean another
+                        # delivery; counting the latter marked every
+                        # reloaded own message x2.
                         existing.dup_count = (
                             int(getattr(existing, "dup_count", 1) or 1) + 1
                         )

@@ -736,3 +736,140 @@ def test_rejoin_retry_pass_skips_dead_link(tmp_path):
     assert calls == []
     assert getattr(msg, "_auto_retried", False) is False
     hub.link = link
+
+
+def test_history_reload_confirmed_delivery_stays_single_count(tmp_path):
+    """Delivery-state update rows must not count as repeats on reload."""
+    _server, hub = _loopback_client_hub(tmp_path)
+    mid = hub.send_message("general", "count check")
+    hub.messages["general"] = []
+    hub._load_history()
+    rows = [m for m in hub.messages["general"] if getattr(m, "mid", None) == mid]
+    assert len(rows) == 1
+    assert rows[0].delivery == "sent"
+    assert getattr(rows[0], "dup_count", 1) == 1
+    assert "dup_count" not in rows[0].to_dict()
+
+
+def test_restored_failed_delivery_reloads_single_count(tmp_path):
+    """A restored failed send still reloads with dup_count at 1."""
+    _server, hub = _loopback_client_hub(tmp_path)
+    mid = hub.send_message("general", "flaky echo")
+    row = [m for m in hub.messages["general"] if getattr(m, "mid", None) == mid][-1]
+    row.delivery = "failed"
+    env = proto.make_envelope(
+        proto.T_MSG,
+        src=b"\x22" * 16,
+        room="general",
+        body="flaky echo",
+        mid=mid,
+    )
+    hub._handle_msg(env)
+    assert row.delivery == "sent"
+    hub._persist_delivery(row)
+    hub.messages["general"] = []
+    hub._load_history()
+    rows = [m for m in hub.messages["general"] if getattr(m, "mid", None) == mid]
+    assert len(rows) == 1
+    assert rows[0].delivery == "sent"
+    assert getattr(rows[0], "dup_count", 1) == 1
+
+
+def test_fast_echo_before_record_defers_notify_and_persist(tmp_path):
+    """A fast echo before recording stays silent until the row is persisted."""
+    _server, hub = _loopback_client_hub(tmp_path)
+    msg = proto.RRCMessage("msg", "general", b"\x22" * 16, "me", "fast echo", 0)
+    msg.delivery = "sending"
+    msg.mid = b"\x97" * 8
+    assert msg.seq is None
+    hub._pending_delivery[msg.mid] = (msg, time.monotonic())
+
+    notifications = []
+    original_notify = hub.manager._notify_messages
+
+    def tracking_notify(*args, **kwargs):
+        notifications.append(args)
+        return original_notify(*args, **kwargs)
+
+    hub.manager._notify_messages = tracking_notify
+    confirmed = hub._confirm_delivery(msg.mid)
+    assert confirmed is True
+    assert msg.delivery == "sent"
+    assert notifications == []
+
+    hub._record_message(msg)
+    assert msg.seq is not None
+
+    hub.messages["general"] = []
+    hub._load_history()
+    rows = [m for m in hub.messages["general"] if getattr(m, "mid", None) == msg.mid]
+    assert len(rows) == 1
+    assert rows[0].delivery == "sent"
+    assert getattr(rows[0], "dup_count", 1) == 1
+
+
+def test_rewritten_mid_echo_confirms_pending_by_content(tmp_path):
+    """A rewritten message id echo still confirms the in-flight send."""
+    _server, hub = _loopback_client_hub(tmp_path)
+    msg = proto.RRCMessage("msg", "general", b"\x22" * 16, "me", "rewritten id", 0)
+    msg.delivery = "sending"
+    msg.mid = b"\x99" * 8
+    hub._pending_delivery[msg.mid] = (msg, time.monotonic())
+    hub.messages["general"].append(msg)
+    msg.seq = 9200
+
+    env = proto.make_envelope(
+        proto.T_MSG,
+        src=b"\x22" * 16,
+        room="general",
+        body="rewritten id",
+        mid=b"\x88" * 8,
+    )
+    hub._handle_msg(env)
+    assert msg.delivery == "sent"
+    assert getattr(msg, "dup_count", 1) == 1
+    assert msg.mid not in hub._pending_delivery
+    rows = [m for m in hub.messages["general"] if m.text == "rewritten id"]
+    assert len(rows) == 1
+
+
+def test_missing_mid_echo_confirms_pending_by_content(tmp_path):
+    """A hub echo with no message id at all still confirms by content."""
+    _server, hub = _loopback_client_hub(tmp_path)
+    msg = proto.RRCMessage("msg", "general", b"\x22" * 16, "me", "id stripped", 0)
+    msg.delivery = "sending"
+    msg.mid = b"\x99" * 8
+    hub._pending_delivery[msg.mid] = (msg, time.monotonic())
+    hub.messages["general"].append(msg)
+    msg.seq = 9201
+
+    env = proto.make_envelope(
+        proto.T_MSG,
+        src=b"\x22" * 16,
+        room="general",
+        body="id stripped",
+    )
+    hub._handle_msg(env)
+    assert msg.delivery == "sent"
+    assert getattr(msg, "dup_count", 1) == 1
+    rows = [m for m in hub.messages["general"] if m.text == "id stripped"]
+    assert len(rows) == 1
+
+
+def test_own_echo_from_other_device_records_normally(tmp_path):
+    """An own echo matching nothing pending records as a normal row."""
+    _server, hub = _loopback_client_hub(tmp_path)
+    env = proto.make_envelope(
+        proto.T_MSG,
+        src=b"\x22" * 16,
+        room="general",
+        body="from my other device",
+        mid=b"\x77" * 8,
+    )
+    before = len(hub.messages["general"])
+    hub._handle_msg(env)
+    rows = [m for m in hub.messages["general"] if m.text == "from my other device"]
+    assert len(rows) == 1
+    assert len(hub.messages["general"]) == before + 1
+    assert getattr(rows[0], "dup_count", 1) == 1
+    assert rows[0].delivery is None

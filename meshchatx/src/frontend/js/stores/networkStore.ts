@@ -5,6 +5,7 @@ export interface NetworkState {
     networkDegradedError: string | null;
     networkStarting: boolean;
     networkReady: boolean;
+    firstStartup: boolean;
     liveTransportReady: boolean;
 }
 
@@ -17,6 +18,7 @@ export const useNetworkStore = defineStore("network", {
         networkDegradedError: null,
         networkStarting: false,
         networkReady: true,
+        firstStartup: false,
         liveTransportReady: false,
     }),
 });

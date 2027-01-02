@@ -475,7 +475,10 @@ export function useAppShellChrome(options) {
         return isDarkTheme.value ? t("app.light_theme") : t("app.dark_theme");
     });
 
+    const isFirstStartup = computed(() => Boolean(useNetworkStore().firstStartup));
+
     return {
+        isFirstStartup,
         isNavItemVisible,
         navBadgeCount,
         navBadgeText,

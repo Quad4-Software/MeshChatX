@@ -65,6 +65,9 @@ class ReticulumMeshChatInitMixin:
 
         attach_meshchat_collaborators(self)
         self.running = True
+        self._first_startup: bool = (
+            bool(profile_was_new) if profile_was_new is not None else False
+        )
         self.plugins_enabled = plugins_enabled
         self.demo_mode = bool(demo_mode)
         self.auth_page_hint = auth_page_hint_from_env()

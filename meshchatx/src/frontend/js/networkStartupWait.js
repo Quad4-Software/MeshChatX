@@ -4,10 +4,13 @@ import { apiPath } from "./constants";
 
 const PER_POLL_TIMEOUT_MS = 8000;
 
+export const FIRST_STARTUP_RNS_LABEL =
+    "First startup is preparing your identity and network settings. This can take a few minutes.";
+
 export const STARTUP_STAGE_LABELS = {
     http: "Getting things ready…",
     starting: "Getting RNS ready…",
-    rns: "Starting RNS… first launch can take a few minutes while network stamps are generated.",
+    rns: "Starting RNS…",
     identity: "Almost there…",
     ready: "Ready",
     failed: "Startup failed",
@@ -30,6 +33,7 @@ export function interpretStartupStatus(data) {
     const uiReady = own("ui_ready") && data.ui_ready === true;
     const networkDegraded = own("network_degraded") && data.network_degraded === true;
     const error = own("error") && typeof data.error === "string" ? data.error : undefined;
+    const firstStartup = own("first_startup") && data.first_startup === true;
 
     if (status === "failed") {
         // HTTP is up and the backend marked UI as usable: mount the app in
@@ -52,19 +56,24 @@ export function interpretStartupStatus(data) {
     }
     if (status === "starting" || status === undefined) {
         const resolvedStage = stage || "starting";
-        const label = STARTUP_STAGE_LABELS[resolvedStage] || "Starting RNS…";
+        const label =
+            resolvedStage === "rns" && firstStartup
+                ? FIRST_STARTUP_RNS_LABEL
+                : STARTUP_STAGE_LABELS[resolvedStage] || "Starting RNS…";
         // HTTP is bound and the shell may mount while RNS/identity finish.
         if (uiReady) {
             return {
                 kind: "ui",
                 stage: resolvedStage,
                 label,
+                ...(firstStartup ? { firstStartup: true } : {}),
             };
         }
         return {
             kind: "starting",
             stage: resolvedStage,
             label,
+            ...(firstStartup ? { firstStartup: true } : {}),
         };
     }
     return { kind: "invalid", stage };
@@ -93,6 +102,7 @@ export async function waitForNetworkReady(options = {}) {
     const onLine = options.onLine || (() => {});
     const onErrorState = options.onErrorState || (() => {});
     const onDegraded = options.onDegraded || (() => {});
+    const onFirstStartup = options.onFirstStartup || (() => {});
     const statusUrl = options.statusUrl || apiPath("/status");
     const mountOnUiReady = options.mountOnUiReady !== false;
 
@@ -123,6 +133,9 @@ export async function waitForNetworkReady(options = {}) {
                 }
                 if (interpreted.kind === "ready") {
                     return "ready";
+                }
+                if (interpreted.kind === "ui" || interpreted.kind === "starting") {
+                    onFirstStartup(Boolean(interpreted.firstStartup));
                 }
                 if (interpreted.kind === "ui" && mountOnUiReady) {
                     onLine(interpreted.label || "Opening the app…");
