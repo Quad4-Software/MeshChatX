@@ -7,6 +7,7 @@ import sys
 from typing import Any
 
 from meshchatx.src.backend.self_check_common import _status
+from meshchatx.src.env_utils import env_str
 
 
 def check_rnode_support() -> dict[str, str]:
@@ -150,7 +151,7 @@ def _lxst_filterlib_path() -> Any:
     # nativeLibraryDir also works on GrapheneOS with strict storage DCL
     # policies, where dlopen from writable app storage is blocked.
     for env_key in ("MESHCHAT_NATIVE_LIB_DIR", "ANDROID_NATIVE_LIBRARY_DIR"):
-        native_dir = os.environ.get(env_key)
+        native_dir = env_str(env_key)
         if not native_dir:
             continue
         candidate = Path(native_dir) / "liblxst_filterlib.so"
