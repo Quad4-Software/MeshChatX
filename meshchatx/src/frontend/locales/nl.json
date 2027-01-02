@@ -390,6 +390,7 @@
         "oidc_enable": "OIDC single sign-on inschakelen",
         "oidc_enable_description": "Toon een inlogknop voor uw identiteitsprovider op de inlogpagina.",
         "oidc_env_managed": "OIDC wordt geconfigureerd via de omgevingsvariabelen MESHCHAT_OIDC_*. Pas de omgeving aan om het te wijzigen.",
+        "auth_env_managed": "Authenticatie wordt afgedwongen door --auth of MESHCHAT_AUTH. Verwijder de opstartvlag of omgevingsvariabele om dit uit te schakelen.",
         "oidc_issuer_url": "Issuer-URL",
         "oidc_issuer_placeholder": "https://idp.example.com/application/o/meshchatx/",
         "oidc_client_id": "Client-ID",

@@ -390,6 +390,7 @@
         "oidc_enable": "Wlacz logowanie jednokrotne OIDC",
         "oidc_enable_description": "Pokaz przycisk logowania do dostawcy tozsamosci na stronie logowania.",
         "oidc_env_managed": "OIDC jest konfigurowany przez zmienne srodowiskowe MESHCHAT_OIDC_*. Zmien srodowisko, aby to zmodyfikowac.",
+        "auth_env_managed": "Uwierzytelnianie jest wymuszane przez --auth lub MESHCHAT_AUTH. Usun flage uruchomieniowa lub zmienna srodowiskowa, aby je wylaczyc.",
         "oidc_issuer_url": "URL wystawcy",
         "oidc_issuer_placeholder": "https://idp.example.com/application/o/meshchatx/",
         "oidc_client_id": "ID klienta",

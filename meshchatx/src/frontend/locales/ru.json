@@ -390,6 +390,7 @@
         "oidc_enable": "Включить единый вход OIDC",
         "oidc_enable_description": "Показывать кнопку входа через поставщика удостоверений на странице входа.",
         "oidc_env_managed": "OIDC настраивается переменными окружения MESHCHAT_OIDC_*. Измените окружение, чтобы поменять настройки.",
+        "auth_env_managed": "Аутентификация принудительно включена через --auth или MESHCHAT_AUTH. Удалите флаг запуска или переменную окружения, чтобы отключить её.",
         "oidc_issuer_url": "URL издателя",
         "oidc_issuer_placeholder": "https://idp.example.com/application/o/meshchatx/",
         "oidc_client_id": "ID клиента",

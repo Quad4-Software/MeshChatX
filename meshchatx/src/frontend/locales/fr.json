@@ -390,6 +390,7 @@
         "oidc_enable": "Activer l'authentification unique OIDC",
         "oidc_enable_description": "Affiche un bouton de connexion pour votre fournisseur d'identite sur la page de connexion.",
         "oidc_env_managed": "OIDC est configure via les variables d'environnement MESHCHAT_OIDC_*. Modifiez l'environnement pour le changer.",
+        "auth_env_managed": "L'authentification est imposee par --auth ou MESHCHAT_AUTH. Supprimez l'option de demarrage ou la variable d'environnement pour la desactiver.",
         "oidc_issuer_url": "URL de l'emetteur",
         "oidc_issuer_placeholder": "https://idp.example.com/application/o/meshchatx/",
         "oidc_client_id": "ID client",

@@ -390,6 +390,7 @@
         "oidc_enable": "启用 OIDC 单点登录",
         "oidc_enable_description": "在登录页面显示身份提供商的登录按钮。",
         "oidc_env_managed": "OIDC 通过 MESHCHAT_OIDC_* 环境变量配置。请修改环境变量以更改。",
+        "auth_env_managed": "身份验证由 --auth 或 MESHCHAT_AUTH 强制启用。如需禁用，请移除启动参数或环境变量。",
         "oidc_issuer_url": "Issuer URL",
         "oidc_issuer_placeholder": "https://idp.example.com/application/o/meshchatx/",
         "oidc_client_id": "客户端 ID",

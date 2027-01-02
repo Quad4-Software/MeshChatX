@@ -390,6 +390,7 @@
         "oidc_enable": "OIDC tek oturum acmayi etkinlestir",
         "oidc_enable_description": "Giris sayfasinda kimlik saglayiciniz icin bir giris dugmesi gosterir.",
         "oidc_env_managed": "OIDC, MESHCHAT_OIDC_* ortam degiskenleriyle yapilandirilir. Degistirmek icin ortami duzenleyin.",
+        "auth_env_managed": "Kimlik dogrulama --auth veya MESHCHAT_AUTH ile zorunlu kilinir. Devre disi birakmak icin baslangic bayragini veya ortam degiskenini kaldirin.",
         "oidc_issuer_url": "Issuer URL",
         "oidc_issuer_placeholder": "https://idp.example.com/application/o/meshchatx/",
         "oidc_client_id": "Istemci ID",

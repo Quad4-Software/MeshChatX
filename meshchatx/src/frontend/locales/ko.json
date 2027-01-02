@@ -390,6 +390,7 @@
         "oidc_enable": "OIDC Single Sign-On 사용",
         "oidc_enable_description": "로그인 페이지에 ID 공급자 로그인 버튼을 표시합니다.",
         "oidc_env_managed": "OIDC는 MESHCHAT_OIDC_* 환경 변수로 구성됩니다. 변경하려면 환경을 편집하세요.",
+        "auth_env_managed": "인증은 --auth 또는 MESHCHAT_AUTH에 의해 강제됩니다. 비활성화하려면 시작 플래그나 환경 변수를 제거하세요.",
         "oidc_issuer_url": "Issuer URL",
         "oidc_issuer_placeholder": "https://idp.example.com/application/o/meshchatx/",
         "oidc_client_id": "클라이언트 ID",

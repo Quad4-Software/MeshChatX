@@ -390,6 +390,7 @@
         "oidc_enable": "OIDC シングルサインオンを有効化",
         "oidc_enable_description": "ログインページに IDプロバイダーのサインインボタンを表示します。",
         "oidc_env_managed": "OIDC は MESHCHAT_OIDC_* 環境変数で設定されています。変更するには環境変数を編集してください。",
+        "auth_env_managed": "認証は --auth または MESHCHAT_AUTH によって強制されています。無効にするには起動フラグまたは環境変数を削除してください。",
         "oidc_issuer_url": "Issuer URL",
         "oidc_issuer_placeholder": "https://idp.example.com/application/o/meshchatx/",
         "oidc_client_id": "クライアントID",

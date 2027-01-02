@@ -390,6 +390,7 @@
         "oidc_enable": "Ota OIDC-kertakirjautuminen kayttoon",
         "oidc_enable_description": "Nayta kirjautumispainike tunnistepalvelullesi kirjautumissivulla.",
         "oidc_env_managed": "OIDC maaritetaan MESHCHAT_OIDC_*-ymparistomuuttujilla. Muuta ymparistoa muokataksesi.",
+        "auth_env_managed": "Todennus on pakotettu --auth-valitsimella tai MESHCHAT_AUTH-ymparistomuuttujalla. Poista kaynnistysvalitsin tai ymparistomuuttuja poistaaksesi sen kaytosta.",
         "oidc_issuer_url": "Issuera-URL",
         "oidc_issuer_placeholder": "https://idp.example.com/application/o/meshchatx/",
         "oidc_client_id": "Asiakastunnus",

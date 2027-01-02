@@ -390,6 +390,7 @@
         "oidc_enable": "Activar inicio de sesion unico OIDC",
         "oidc_enable_description": "Muestra un boton de inicio de sesion en la pagina de acceso para tu proveedor de identidad.",
         "oidc_env_managed": "OIDC se configura mediante las variables de entorno MESHCHAT_OIDC_*. Edita el entorno para cambiarlo.",
+        "auth_env_managed": "La autenticacion esta forzada por --auth o MESHCHAT_AUTH. Elimina el indicador de inicio o la variable de entorno para desactivarla.",
         "oidc_issuer_url": "URL del emisor",
         "oidc_issuer_placeholder": "https://idp.example.com/application/o/meshchatx/",
         "oidc_client_id": "ID de cliente",
