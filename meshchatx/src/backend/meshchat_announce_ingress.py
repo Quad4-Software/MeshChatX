@@ -46,6 +46,16 @@ from meshchatx.src.backend.websocket_runtime import app_has_ws_topic_subscribers
 logger = logging.getLogger("meshchatx")
 
 
+def _notify_auto_propagation(ctx, app_data) -> None:
+    manager = getattr(ctx, "auto_propagation_manager", None)
+    notify = getattr(manager, "notify_propagation_announce", None)
+    if callable(notify):
+        try:
+            notify(app_data)
+        except Exception:
+            pass
+
+
 class ReticulumMeshChatAnnounceIngressMixin:
     def process_incoming_telemetry(
         self,
@@ -537,6 +547,7 @@ class ReticulumMeshChatAnnounceIngressMixin:
                 announce_packet_hash,
                 defer=True,
             )
+            _notify_auto_propagation(ctx, app_data)
             if app_has_ws_topic_subscribers(self, "announce"):
                 self._broadcast_announce_event(
                     self.build_pending_announce_dict(
@@ -558,6 +569,7 @@ class ReticulumMeshChatAnnounceIngressMixin:
             app_data,
             announce_packet_hash,
         )
+        _notify_auto_propagation(ctx, app_data)
 
         # find announce from database
         announce = ctx.database.announces.get_announce_by_hash(destination_hash.hex())

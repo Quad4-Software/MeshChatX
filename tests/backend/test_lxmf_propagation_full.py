@@ -184,6 +184,10 @@ async def test_lxmf_sync_completes_immediately_for_local_preferred_node(mock_app
 @pytest.mark.asyncio
 async def test_hosting_prop_node(mock_app):
     mock_router = mock_app.current_context.message_router
+    # A fresh router is not running propagation yet. Pin this because the
+    # enable path is now idempotent for an already-running node, and a bare
+    # MagicMock attribute reads truthy unlike the real router state.
+    mock_router.propagation_node = False
 
     await mock_app.update_config({"lxmf_local_propagation_node_enabled": True})
     mock_router.enable_propagation.assert_called_once()

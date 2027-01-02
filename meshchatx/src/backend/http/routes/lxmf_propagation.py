@@ -235,7 +235,8 @@ def register_lxmf_propagation_routes(routes, app):
     @routes.post(API_V1_PREFIX + "/lxmf/propagation-node/restart")
     async def propagation_node_restart(request):
         app.config.lxmf_local_propagation_node_enabled.set(True)
-        app.restart_local_propagation_node()
+        if not app.restart_local_propagation_node():
+            return http_error(500, "Failed to restart local propagation node")
         AsyncUtils.run_async(app.send_config_to_websocket_clients())
         return web.json_response(
             {

@@ -352,6 +352,14 @@ class AnnounceManager:
             self._peer_sets_loaded_at = time.time()
             self._peer_sets_retry_at = 0.0
 
+    def get_pending_announces(self, aspect: str | None = None) -> list[dict]:
+        """Snapshot buffered announces not yet flushed to SQLite."""
+        with self._pending_lock:
+            rows = list(self._pending.values())
+        if aspect is not None:
+            return [dict(r) for r in rows if r.get("aspect") == aspect]
+        return [dict(r) for r in rows]
+
     def flush_pending(self):
         """Commit deferred announce rows in a single transaction."""
         with self._pending_lock:

@@ -6,6 +6,9 @@
 - Android: fix telephony self-diagnostics for `LXST.filterlib` and `libopus` by checking `nativeLibraryDir`, triggering Chaquopy lazy extraction for `LXST/filterlib.so`, and reporting Opus availability accurately in `/api/v1/telephone/audio-profiles` with Codec2 fallback when `libopus` is absent.
 - Python packages: CI wheel, PyPI, `.pyz`, and `rngit` builds now run `scripts/bake_build_meta.js` before packaging, so `/api/v1/app/info` reports the real release channel and git commit instead of falling back to `local`.
 - Python packages: wheel and `.pyz` builds now bundle `CHANGELOG.md` under `meshchatx/public/CHANGELOG.md`, so `/api/v1/app/changelog` serves the release notes. Setuptools also excludes `src/backend/data/**/__pycache__` and `.pyc` files from wheels.
+- LXMF propagation: restarting or re-enabling the local propagation node deregisters any stale control destination before re-registering, avoids announcing on a missing destination when disabled early, and returns HTTP 500 from the restart API on failure.
+- LXMF propagation: auto-select wakes on fresh propagation announces and settings toggles within seconds and reads propagation announces still buffered in the pending journal before the SQLite flush.
+- LXMF messages: direct and opportunistic sends with no path to the recipient fall back to a reachable outbound propagation node when propagation fallback is enabled. Telemetry payloads never fall back.
 
 ### Changed
 

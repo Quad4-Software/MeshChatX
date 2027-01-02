@@ -384,6 +384,15 @@ class ReticulumMeshChatConfigUpdateMixin:
                 data["lxmf_preferred_propagation_node_auto_select"],
             )
             self.config.lxmf_preferred_propagation_node_auto_select.set(value)
+            if value:
+                manager = getattr(
+                    self.current_context,
+                    "auto_propagation_manager",
+                    None,
+                )
+                trigger = getattr(manager, "trigger_check", None)
+                if callable(trigger):
+                    trigger()
 
         # update Reticulum identity stamp value (applies to new identities)
         if "rns_identity_stamp_value" in data:

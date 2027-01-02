@@ -2,12 +2,31 @@
 
 
 import contextlib
+import logging
 from datetime import UTC, datetime
 
 import RNS
 
 from meshchatx.src.backend import reticulum_pathfinding
 from meshchatx.src.backend.meshchat_utils import list_inbound_deliveries
+
+logger = logging.getLogger("meshchatx")
+
+
+def _deregister_propagation_control_destination(router):
+    """Drop a stale LXMF propagation control destination before re-registering.
+
+    LXMRouter.enable_propagation() unconditionally registers its control
+    destination with RNS.Transport and never deregisters it on disable, so
+    any re-enable crashes with KeyError unless the stale entry is removed.
+    """
+    ctrl = getattr(router, "control_destination", None)
+    if ctrl is None:
+        return
+    with contextlib.suppress(Exception):
+        RNS.Transport.deregister_destination(ctrl)
+    with contextlib.suppress(Exception):
+        router.control_destination = None
 
 
 class ReticulumMeshChatPropagationMixin:
@@ -186,32 +205,56 @@ class ReticulumMeshChatPropagationMixin:
                 )
 
     # enables or disables the local lxmf propagation node
-    def enable_local_propagation_node(self, enabled: bool = True, context=None):
+    def enable_local_propagation_node(
+        self,
+        enabled: bool = True,
+        context=None,
+        force: bool = False,
+    ) -> bool:
         ctx = context or self.current_context
         if not ctx or not ctx.message_router:
-            return
+            return False
+        router = ctx.message_router
         try:
             if enabled:
-                ctx.message_router.enable_propagation()
+                already_running = (
+                    bool(getattr(router, "propagation_node", False))
+                    and getattr(router, "propagation_destination", None) is not None
+                    and getattr(router, "control_destination", None) is not None
+                )
+                if not force and already_running:
+                    return True
+                _deregister_propagation_control_destination(router)
+                router.enable_propagation()
             else:
-                ctx.message_router.disable_propagation()
+                if getattr(router, "propagation_destination", None) is not None:
+                    router.disable_propagation()
+                else:
+                    # LXMF's disable path announces through
+                    # propagation_destination even when it is None.
+                    router.propagation_node = False
+                _deregister_propagation_control_destination(router)
+            return True
         except Exception:
-            print(
-                f"failed to enable or disable propagation node for {ctx.identity_hash}",
+            logger.exception(
+                "Failed to %s local propagation node for %s",
+                "enable" if enabled else "disable",
+                ctx.identity_hash,
             )
+            return False
 
-    def stop_local_propagation_node(self, context=None):
+    def stop_local_propagation_node(self, context=None) -> bool:
         ctx = context or self.current_context
         if not ctx:
-            return
-        self.enable_local_propagation_node(False, context=ctx)
+            return False
+        return self.enable_local_propagation_node(False, context=ctx)
 
-    def restart_local_propagation_node(self, context=None):
+    def restart_local_propagation_node(self, context=None) -> bool:
         ctx = context or self.current_context
         if not ctx:
-            return
+            return False
         self.stop_local_propagation_node(context=ctx)
-        self.enable_local_propagation_node(True, context=ctx)
+        return self.enable_local_propagation_node(True, context=ctx, force=True)
 
     def get_local_propagation_node_stats(self, context=None):
         ctx = context or self.current_context

@@ -133,19 +133,84 @@ class AutoPropagationManager:
         self.database = context.database
         self.running = False
         self._check_interval = CHECK_INTERVAL_SECONDS
+        self._wake_event: asyncio.Event | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._pending_delay_handle: asyncio.TimerHandle | None = None
+        self._last_announce_trigger_monotonic: float = 0.0
         # In-process cache mirrors identity-scoped config memory.
         self._memory: dict[str, dict[str, Any]] = {}
         self._load_memory()
 
     def stop(self):
         self.running = False
+        if self._pending_delay_handle is not None:
+            with contextlib.suppress(Exception):
+                self._pending_delay_handle.cancel()
+            self._pending_delay_handle = None
+        loop = self._loop
+        event = self._wake_event
+        if loop is not None and event is not None and not loop.is_closed():
+            with contextlib.suppress(Exception):
+                loop.call_soon_threadsafe(event.set)
+
+    def trigger_check(self, delay_seconds: float = 0.0) -> None:
+        """Wake the manager loop promptly. Safe from any thread."""
+        loop = self._loop
+        event = self._wake_event
+        if loop is None or event is None:
+            return
+        try:
+            if loop.is_closed():
+                return
+        except Exception:
+            return
+        if delay_seconds <= 0:
+            with contextlib.suppress(Exception):
+                loop.call_soon_threadsafe(event.set)
+            return
+
+        def _arm():
+            if self._pending_delay_handle is not None:
+                self._pending_delay_handle.cancel()
+            self._pending_delay_handle = loop.call_later(
+                delay_seconds,
+                event.set,
+            )
+
+        with contextlib.suppress(Exception):
+            loop.call_soon_threadsafe(_arm)
+
+    def notify_propagation_announce(self, app_data) -> None:
+        """React to a fresh lxmf.propagation announce when auto-select is on."""
+        try:
+            if not self.config.lxmf_preferred_propagation_node_auto_select.get():
+                return
+            if self.config.lxmf_preferred_propagation_node_destination_hash.get():
+                return
+        except Exception:
+            return
+        node_data = parse_lxmf_propagation_node_app_data(app_data)
+        if not node_data or not node_data.get("enabled", False):
+            return
+        now = time.monotonic()
+        if now - self._last_announce_trigger_monotonic < 5.0:
+            return
+        self._last_announce_trigger_monotonic = now
+        self.trigger_check(delay_seconds=2.0)
 
     async def _run(self):
-        # Wait after startup so announces and paths can settle.
-        await asyncio.sleep(10)
+        self._loop = asyncio.get_running_loop()
+        self._wake_event = asyncio.Event()
+        # Set running before the startup wait so a stop() arriving during
+        # the wait is respected instead of being overwritten afterwards.
         self.running = True
+        # Wait after startup so announces and paths can settle, but wake
+        # immediately when a config toggle or stop() requests it.
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self._wake_event.wait(), timeout=10)
 
         while self.running and self.context.running:
+            self._wake_event.clear()
             try:
                 if self.config.lxmf_preferred_propagation_node_auto_select.get():
                     await self.check_and_update_propagation_node()
@@ -156,7 +221,11 @@ class AutoPropagationManager:
                     f"Error in AutoPropagationManager: {type(e).__name__}: {e}",
                 )
 
-            await asyncio.sleep(self._check_interval)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(
+                    self._wake_event.wait(),
+                    timeout=self._check_interval,
+                )
 
     def _load_memory(self) -> None:
         raw = None
@@ -513,10 +582,26 @@ class AutoPropagationManager:
         config = getattr(self, "config", None)
         if config is not None:
             stored_cap = int(config.announce_max_stored_lxmf_propagation.get() or 2500)
-        announces = self.database.announces.get_announces(
-            aspect="lxmf.propagation",
-            limit=max(1, min(stored_cap, 10000)),
+        announces = list(
+            self.database.announces.get_announces(
+                aspect="lxmf.propagation",
+                limit=max(1, min(stored_cap, 10000)),
+            )
+            or []
         )
+        # Buffered announces sit in the journal for up to 30s before the
+        # SQLite flush. Include them so fresh nodes are candidates at once.
+        announce_manager = getattr(self.context, "announce_manager", None)
+        get_pending = getattr(announce_manager, "get_pending_announces", None)
+        if callable(get_pending):
+            try:
+                pending = get_pending(aspect="lxmf.propagation")
+            except Exception:
+                pending = None
+            if isinstance(pending, list):
+                # Duplicate destination rows are harmless: the loop below
+                # keeps the best hop count per destination either way.
+                announces.extend(row for row in pending if isinstance(row, dict))
         best_by_hex: dict[str, int] = {}
         announced: set[str] = set()
 

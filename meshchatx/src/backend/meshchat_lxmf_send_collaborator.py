@@ -133,6 +133,14 @@ class LxmfSend(AppCollaborator):
             destination_hash_bytes,
         )
 
+        # Telemetry payloads are ephemeral. Falling back to propagation burns a
+        # stamp PoW round on every failed opportunistic send (the tracking loop
+        # fires once a minute) and only ever delivers stale location pings.
+        is_telemetry_payload = telemetry_data is not None or any(
+            isinstance(command, dict) and SidebandCommands.TELEMETRY_REQUEST in command
+            for command in (commands or [])
+        )
+
         # Direct/opportunistic need a live peer path. Propagated needs a path to
         # the preferred propagation node (not the peer).
         prop_node_bytes = None
@@ -185,6 +193,52 @@ class LxmfSend(AppCollaborator):
             # Wait on lxmf.delivery, not an identity hash or some other aspect dest.
             path_outcome = await self.app._await_transport_path(delivery_hash_bytes)
 
+        # A pathless direct or opportunistic send would otherwise die here even
+        # though a reachable propagation node could store and forward the
+        # message. When the operator opted into propagation fallback, retry
+        # the path wait against the outbound propagation node instead.
+        if (
+            not is_local_self
+            and not wants_propagated
+            and not path_outcome.path_available
+            and not is_telemetry_payload
+            and bool(ctx.config.auto_send_failed_messages_to_propagation_node.get())
+        ):
+            router = ctx.message_router
+            candidate_prop = router.get_outbound_propagation_node() if router else None
+            if (
+                isinstance(candidate_prop, (bytes, bytearray))
+                and len(candidate_prop) > 0
+            ):
+                candidate_prop_bytes = bytes(candidate_prop)
+                local_propagation_destination = getattr(
+                    router,
+                    "propagation_destination",
+                    None,
+                )
+                local_propagation_hash = getattr(
+                    local_propagation_destination,
+                    "hash",
+                    None,
+                )
+                if (
+                    isinstance(local_propagation_hash, (bytes, bytearray))
+                    and bytes(local_propagation_hash) == candidate_prop_bytes
+                ):
+                    prop_outcome = reticulum_pathfinding.OutboundPathOutcome(
+                        True,
+                        "local_propagation_node",
+                        False,
+                    )
+                else:
+                    prop_outcome = await self.app._await_transport_path(
+                        candidate_prop_bytes,
+                    )
+                if prop_outcome.path_available:
+                    wants_propagated = True
+                    prop_node_bytes = candidate_prop_bytes
+                    path_outcome = prop_outcome
+
         # Pathless sends are reported to the caller as a timeout, but the
         # message still gets built below so it can be persisted as failed and
         # picked up by announce-triggered auto-resend or a manual resend once
@@ -222,6 +276,11 @@ class LxmfSend(AppCollaborator):
                 # we will only do this if an encryption ratchet is available, so single packet delivery is more secure
                 desired_delivery_method = LXMF.LXMessage.OPPORTUNISTIC
 
+        if wants_propagated:
+            # Explicit propagated sends already resolve here. This override
+            # covers the pathless direct/opportunistic propagation fallback.
+            desired_delivery_method = LXMF.LXMessage.PROPAGATED
+
         # determine which identity to send from
         source_destination = ctx.local_lxmf_destination
         if sender_identity_hash is not None:
@@ -251,13 +310,6 @@ class LxmfSend(AppCollaborator):
         # of arriving as a copy stamped at retry time.
         if isinstance(timestamp, (int, float)) and timestamp > 0:
             lxmf_message.timestamp = float(timestamp)
-        # Telemetry payloads are ephemeral. Falling back to propagation burns a
-        # stamp PoW round on every failed opportunistic send (the tracking loop
-        # fires once a minute) and only ever delivers stale location pings.
-        is_telemetry_payload = telemetry_data is not None or any(
-            isinstance(command, dict) and SidebandCommands.TELEMETRY_REQUEST in command
-            for command in (commands or [])
-        )
         lxmf_message.try_propagation_on_fail = (
             False
             if is_telemetry_payload
