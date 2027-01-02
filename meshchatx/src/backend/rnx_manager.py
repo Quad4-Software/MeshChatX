@@ -16,6 +16,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -624,6 +625,11 @@ class RNXSession:
         try:
             process.wait(timeout=2.5)
         except Exception:
+            # Kill the whole PTY process group first so subshells spawned in
+            # the session are not orphaned when the leader refuses to die.
+            if hasattr(os, "killpg"):
+                with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+                    os.killpg(process.pid, signal.SIGKILL)
             with contextlib.suppress(Exception):
                 process.kill()
             with contextlib.suppress(Exception):
@@ -663,7 +669,12 @@ class RNXSession:
                 raise RuntimeError("Session is not running")
             fd = self._master_fd
             if fd is not None:
-                os.write(fd, data)
+                # os.write on a PTY may accept fewer bytes than requested, so
+                # loop until the full payload lands instead of truncating.
+                view = memoryview(data)
+                while len(view) > 0:
+                    written = os.write(fd, view)
+                    view = view[written:]
             else:
                 stdin = process.stdin
                 if stdin is None:

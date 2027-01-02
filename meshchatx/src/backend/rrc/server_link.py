@@ -67,7 +67,17 @@ class RRCHubServerLinkMixin:
                     detail=message,
                 )
         for lnk, _sess in targets:
-            self._queue_error(outgoing, lnk, message)
+            # Send the error immediately instead of queueing into outgoing:
+            # the teardown below would close the link before any caller had a
+            # chance to flush the queue, and the banned client would never
+            # learn why it was dropped.
+            with contextlib.suppress(Exception):
+                env = proto.make_envelope(
+                    proto.T_ERROR,
+                    src=self.identity.hash,
+                    body=message,
+                )
+                self._send_payload(lnk, proto.encode(env))
             with contextlib.suppress(Exception):
                 if hasattr(lnk, "teardown"):
                     lnk.teardown()
@@ -154,6 +164,7 @@ class RRCHubServerLinkMixin:
                     and isinstance(reg, dict)
                     and reg.get("invite_only")
                     and not self.rooms.is_room_banned(room, peer)
+                    and not self.policy.is_banned(peer)
                 ):
                     reconnect_invites.append((room, peer))
         for room, peer, nick, remaining in parted:

@@ -370,6 +370,10 @@ class ReticulumMeshChatAnnounceApiMixin:
             hash_bytes = hex_identifier_to_bytes(stripped)
             if hash_bytes:
                 identity = RNS.Identity.recall(hash_bytes)
+                if not identity:
+                    # The hash can name an identity rather than a destination;
+                    # destination-only recall misses those.
+                    identity = RNS.Identity.recall(hash_bytes, from_identity_hash=True)
                 if identity:
                     return identity
 
@@ -590,7 +594,9 @@ class ReticulumMeshChatAnnounceApiMixin:
             if not lxmf_destination_hash:
                 try:
                     identity_hash_bytes = bytes.fromhex(announce["identity_hash"])
-                    identity = RNS.Identity.recall(identity_hash_bytes)
+                    identity = RNS.Identity.recall(
+                        identity_hash_bytes, from_identity_hash=True
+                    )
                     if not identity and announce.get("identity_public_key"):
                         # Try to load from public key if recall failed
                         public_key = base64.b64decode(announce["identity_public_key"])

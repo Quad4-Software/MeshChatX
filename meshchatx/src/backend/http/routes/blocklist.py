@@ -36,6 +36,20 @@ from meshchatx.src.backend.message_blocklist import (
 logger = logging.getLogger(__name__)
 
 
+def _validated_destination_hash(value):
+    """Return normalized lowercase 32-char hex hash, or None when invalid."""
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip().lower()
+    if len(cleaned) != 32:
+        return None
+    try:
+        bytes.fromhex(cleaned)
+    except ValueError:
+        return None
+    return cleaned
+
+
 def register_blocklist_routes(routes, app):
     @routes.get(API_V1_PREFIX + "/lxmf/message-blocklist")
     async def lxmf_message_blocklist_get(request):
@@ -136,8 +150,8 @@ def register_blocklist_routes(routes, app):
             data = await read_json_limited(request)
         except PayloadTooLargeError:
             return http_payload_too_large()
-        destination_hash = data.get("destination_hash", "")
-        if not destination_hash or len(destination_hash) != 32:
+        destination_hash = _validated_destination_hash(data.get("destination_hash"))
+        if destination_hash is None:
             return http_bad_request("Invalid destination hash")
 
         try:
@@ -152,8 +166,10 @@ def register_blocklist_routes(routes, app):
     # remove blocked destination
     @routes.delete(API_V1_PREFIX + "/blocked-destinations/{destination_hash}")
     async def blocked_destinations_delete(request):
-        destination_hash = request.match_info.get("destination_hash", "")
-        if not destination_hash or len(destination_hash) != 32:
+        destination_hash = _validated_destination_hash(
+            request.match_info.get("destination_hash"),
+        )
+        if destination_hash is None:
             return http_bad_request("Invalid destination hash")
 
         try:

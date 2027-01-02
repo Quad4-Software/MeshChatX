@@ -15,6 +15,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -23,6 +24,7 @@ import time
 import uuid
 from collections import deque
 
+from meshchatx.src.backend.constants import MIN_ANNOUNCE_INTERVAL_SECONDS
 from meshchatx.src.json_store import load_json_required
 from meshchatx.src.path_utils import (
     PathJailError,
@@ -343,8 +345,27 @@ class RNSHSession:
             command.append("-l")
 
             announce_period = self.config.get("announce_period")
-            if announce_period not in (None, ""):
-                command.extend(["-b", str(announce_period)])
+            no_announce = bool(self.config.get("no_announce"))
+            if no_announce:
+                pass
+            elif announce_period in (None, ""):
+                # Announce once on startup so listeners stay discoverable
+                # across transport nodes, with zero periodic spam.
+                command.extend(["-b", "0"])
+            else:
+                if isinstance(announce_period, bool):
+                    raise ValueError("announce_period must be an integer")
+                try:
+                    period = int(announce_period)
+                except (TypeError, ValueError):
+                    raise ValueError("announce_period must be an integer") from None
+                if period < 0:
+                    pass
+                elif period == 0:
+                    command.extend(["-b", "0"])
+                else:
+                    period = max(period, MIN_ANNOUNCE_INTERVAL_SECONDS)
+                    command.extend(["-b", str(period)])
 
             allowed_hashes = self.config.get("allowed_hashes")
             if isinstance(allowed_hashes, list):
@@ -564,6 +585,11 @@ class RNSHSession:
         try:
             process.wait(timeout=2.5)
         except Exception:
+            # Kill the whole PTY process group first so subshells spawned in
+            # the session are not orphaned when the leader refuses to die.
+            if os.name == "posix":
+                with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+                    os.killpg(process.pid, signal.SIGKILL)
             with contextlib.suppress(Exception):
                 process.kill()
             with contextlib.suppress(Exception):
@@ -603,7 +629,12 @@ class RNSHSession:
                 raise RuntimeError("Session is not running")
             fd = self._master_fd
             if fd is not None:
-                os.write(fd, data)
+                # os.write on a PTY may accept fewer bytes than requested, so
+                # loop until the full payload lands instead of truncating.
+                view = memoryview(data)
+                while len(view) > 0:
+                    written = os.write(fd, view)
+                    view = view[written:]
             else:
                 stdin = process.stdin
                 if stdin is None:

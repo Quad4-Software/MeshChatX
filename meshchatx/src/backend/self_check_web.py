@@ -441,7 +441,7 @@ async def _run_web_api_probes(app: Any) -> dict[str, dict[str, str]]:
                         if msg.type not in (WSMsgType.TEXT, WSMsgType.BINARY):
                             results["websocket_good"] = _status(
                                 False,
-                                f"unexpected ws message type={msg.type}",
+                                f"unexpected ws message type={int(msg.type)} ({msg.type.name})",
                             )
                         elif msg.type == WSMsgType.TEXT:
                             try:

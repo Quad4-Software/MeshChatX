@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -271,10 +272,26 @@ def install_websocket_hook(reticulum_mesh_chat_cls: type) -> None:
         return
     orig = reticulum_mesh_chat_cls.websocket_broadcast
 
-    async def _wrapped(self, data):
-        result = await orig(self, data)
+    async def _wrapped(self, data, *args, **kwargs):
+        result = await orig(self, data, *args, **kwargs)
         try:
-            _after_websocket_broadcast(data)
+            # websocket_broadcast re-dispatches foreign-loop calls onto
+            # AsyncUtils.main_loop, which runs this wrapper again. The
+            # coalesced flush path passes _skip_coalesce for the same reason.
+            # Skip here so the notification fires exactly once.
+            should_notify = not kwargs.get("_skip_coalesce")
+            if should_notify:
+                from meshchatx.src.backend.async_utils import AsyncUtils
+
+                main_loop = getattr(AsyncUtils, "main_loop", None)
+                if (
+                    isinstance(main_loop, asyncio.AbstractEventLoop)
+                    and main_loop.is_running()
+                    and main_loop is not asyncio.get_running_loop()
+                ):
+                    should_notify = False
+            if should_notify:
+                _after_websocket_broadcast(data)
         except Exception:
             logger.debug("android ws hook post-broadcast failed", exc_info=True)
         return result

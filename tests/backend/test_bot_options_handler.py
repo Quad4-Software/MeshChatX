@@ -50,6 +50,9 @@ def test_templates_include_custom_and_rrc(temp_identity_dir):
 @patch("subprocess.Popen")
 def test_start_bot_with_icon_stores_and_sidecars(popen, temp_identity_dir):
     popen.return_value = MagicMock(pid=1)
+    # A bare MagicMock poll() returns truthy, which models an exited process.
+    # Pin the live state a real running subprocess would report.
+    popen.return_value.poll.return_value = None
     handler = BotHandler(temp_identity_dir)
     icon = {"icon_name": "robot", "fg_color": "AABBCC", "bg_color": "#112233"}
     bot_id = handler.start_bot("echo", "Icon Bot", icon=icon)

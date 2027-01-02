@@ -10,6 +10,7 @@ from collections.abc import Callable
 import RNS
 
 from meshchatx.src.backend import reticulum_pathfinding, traffic_stats
+from meshchatx.src.backend.constants import FORCED_ANNOUNCE_MIN_INTERVAL_SECONDS
 from meshchatx.src.path_utils import (
     PathJailError,
     first_component_under,
@@ -83,6 +84,21 @@ class RNCPHandler:
         self._listener_fetch_allowed = False
         self.on_receive_completed = None
         self._cancelled_transfers: set[str] = set()
+        self._last_announce_sent_at: float | None = None
+
+    def announce_receive_destination(self) -> bool:
+        """Announce the receive destination, throttled to the send floor."""
+        if self.receive_destination is None:
+            return False
+        now = time.monotonic()
+        if (
+            self._last_announce_sent_at is not None
+            and now - self._last_announce_sent_at < FORCED_ANNOUNCE_MIN_INTERVAL_SECONDS
+        ):
+            return False
+        self._last_announce_sent_at = now
+        self.receive_destination.announce()
+        return True
 
     def _emit_receive_event(self, payload):
         if self.on_receive_completed:
@@ -150,6 +166,14 @@ class RNCPHandler:
             return
         entry = self.active_transfers.get(transfer_id)
         if entry is not None:
+            resource = entry.get("resource")
+            if entry.get("status") == "completed":
+                entry["progress"] = 1.0
+            elif resource is not None:
+                try:
+                    entry["progress"] = float(resource.get_progress())
+                except Exception:
+                    entry["progress"] = float(entry.get("progress") or 0.0)
             entry.pop("resource", None)
         self.prune_terminal_transfers()
 
@@ -238,14 +262,30 @@ class RNCPHandler:
         fetch_allowed=False,
         fetch_jail=None,
         allow_overwrite=False,
+        announce=True,
     ):
         self.teardown_receive_destination()
 
         self.allowed_identity_hashes = []
         if allowed_hashes:
-            self.allowed_identity_hashes = [
-                bytes.fromhex(h) if isinstance(h, str) else h for h in allowed_hashes
-            ]
+            validated_hashes = []
+            for entry in allowed_hashes:
+                if isinstance(entry, str):
+                    cleaned = entry.strip()
+                    if not cleaned:
+                        raise ValueError("Invalid allowed identity hash")
+                    try:
+                        validated_hashes.append(bytes.fromhex(cleaned))
+                    except ValueError:
+                        raise ValueError("Invalid allowed identity hash") from None
+                elif isinstance(entry, (bytes, bytearray)):
+                    raw = bytes(entry)
+                    if not raw:
+                        raise ValueError("Invalid allowed identity hash")
+                    validated_hashes.append(raw)
+                else:
+                    raise ValueError("Invalid allowed identity hash")
+            self.allowed_identity_hashes = validated_hashes
 
         self.allow_overwrite_on_receive = allow_overwrite
         self._listener_fetch_allowed = bool(fetch_allowed)
@@ -284,6 +324,10 @@ class RNCPHandler:
                 allowed_list=self.allowed_identity_hashes,
             )
             self._listener_fetch_registered = True
+
+        if announce:
+            with contextlib.suppress(Exception):
+                self.announce_receive_destination()
 
         return self.receive_destination.hash.hex()
 
@@ -402,6 +446,24 @@ class RNCPHandler:
                             "error": str(e),
                         },
                     )
+            else:
+                # A complete resource without metadata cannot be saved under
+                # any filename. Mark it as an error instead of leaving the
+                # transfer stuck in receiving forever.
+                if transfer_id in self.active_transfers:
+                    self.active_transfers[transfer_id]["status"] = "error"
+                    self.active_transfers[transfer_id]["error"] = (
+                        "missing resource metadata"
+                    )
+                self._emit_receive_event(
+                    {
+                        "transfer_id": transfer_id,
+                        "status": "error",
+                        "saved_path": None,
+                        "filename": None,
+                        "error": "missing resource metadata",
+                    },
+                )
         elif transfer_id in self.active_transfers:
             self.active_transfers[transfer_id]["status"] = "failed"
             self._emit_receive_event(
@@ -615,6 +677,9 @@ class RNCPHandler:
             raise TimeoutError(msg)
 
         receiver_identity = RNS.Identity.recall(destination_hash)
+        if receiver_identity is None:
+            msg = "Could not recall identity for destination"
+            raise TimeoutError(msg)
         receiver_destination = RNS.Destination(
             receiver_identity,
             RNS.Destination.OUT,
@@ -693,12 +758,24 @@ class RNCPHandler:
 
             while resource.status < RNS.Resource.COMPLETE:
                 if self._is_cancelled(transfer_id):
+                    with contextlib.suppress(Exception):
+                        resource.cancel()
                     if transfer_id in self.active_transfers:
                         self.active_transfers[transfer_id]["status"] = "cancelled"
                         self._on_transfer_terminal(transfer_id)
                     traffic_stats.get_meter().transfer_finished(transfer_id)
                     msg = "Transfer cancelled"
                     raise InterruptedError(msg)
+                if (
+                    link.status == RNS.Link.CLOSED
+                    and resource.status < RNS.Resource.COMPLETE
+                ):
+                    if transfer_id in self.active_transfers:
+                        self.active_transfers[transfer_id]["status"] = "failed"
+                        self._on_transfer_terminal(transfer_id)
+                    traffic_stats.get_meter().transfer_finished(transfer_id)
+                    msg = "File was not accepted by destination"
+                    raise Exception(msg)
                 await asyncio.sleep(0.1)
                 if resource.status > RNS.Resource.COMPLETE:
                     msg = "File was not accepted by destination"
@@ -732,14 +809,18 @@ class RNCPHandler:
             traffic_stats.get_meter().transfer_finished(transfer_id)
             msg = "Transfer failed"
             raise Exception(msg)
-        except BaseException:
+        except BaseException as exc:
             if handle is not None:
                 with contextlib.suppress(OSError):
                     handle.close()
             if transfer_id is not None:
                 entry = self.active_transfers.get(transfer_id)
                 if entry is not None and entry.get("status") == "sending":
-                    entry["status"] = "cancelled"
+                    entry["status"] = (
+                        "cancelled"
+                        if isinstance(exc, (InterruptedError, asyncio.CancelledError))
+                        else "failed"
+                    )
                     self._on_transfer_terminal(transfer_id)
                 traffic_stats.get_meter().transfer_finished(transfer_id)
             raise
@@ -775,6 +856,9 @@ class RNCPHandler:
             raise TimeoutError(msg)
 
         listener_identity = RNS.Identity.recall(destination_hash)
+        if listener_identity is None:
+            msg = "Could not recall identity for destination"
+            raise TimeoutError(msg)
         listener_destination = RNS.Destination(
             listener_identity,
             RNS.Destination.OUT,
@@ -784,6 +868,7 @@ class RNCPHandler:
         )
 
         link = RNS.Link(listener_destination)
+        transfer_id: str | None = None
         try:
             timeout_after = time.time() + link_establishment_window(
                 link,
@@ -804,15 +889,17 @@ class RNCPHandler:
             resource_resolved = False
             resource_status = "unrequested"
             current_resource = None
+            meter = traffic_stats.get_meter()
+            fetch_label = os.path.basename(file_path)
 
             def request_response(request_receipt):
                 nonlocal request_resolved, request_status
-                if not request_receipt.response:
-                    request_status = "not_found"
-                elif request_receipt.response is None:
+                if request_receipt.response is None:
                     request_status = "remote_error"
                 elif request_receipt.response == self.REQ_FETCH_NOT_ALLOWED:
                     request_status = "fetch_not_allowed"
+                elif not request_receipt.response:
+                    request_status = "not_found"
                 else:
                     request_status = "found"
                 request_resolved = True
@@ -823,18 +910,43 @@ class RNCPHandler:
                 request_resolved = True
 
             def fetch_resource_started(resource):
-                nonlocal resource_status, current_resource
+                nonlocal resource_status, current_resource, transfer_id
                 current_resource = resource
-                if on_transfer_started and hasattr(resource, "hash") and resource.hash:
-                    try:
-                        on_transfer_started(resource.hash.hex())
-                    except Exception:
-                        pass
+                tid = None
+                if hasattr(resource, "hash") and resource.hash:
+                    tid = resource.hash.hex()
+                if tid:
+                    transfer_id = tid
+                    self.active_transfers[tid] = {
+                        "resource": resource,
+                        "status": "fetching",
+                        "started_at": time.time(),
+                        "file_path": file_path,
+                        "progress": 0.0,
+                    }
+                    if on_transfer_started:
+                        try:
+                            on_transfer_started(tid)
+                        except Exception:
+                            pass
 
                 def progress_callback(resource):
+                    progress = resource.get_progress()
                     if on_progress:
-                        progress = resource.get_progress()
                         on_progress(progress)
+                    if tid and tid in self.active_transfers:
+                        self.active_transfers[tid]["progress"] = float(progress)
+                        total = getattr(resource, "total_size", None)
+                        done = int(progress * total) if total else None
+                        meter.transfer_progress(
+                            tid,
+                            kind=traffic_stats.COMPONENT_RNCP,
+                            direction="rx",
+                            peer=destination_hash.hex(),
+                            done=done,
+                            total=total,
+                            label=fetch_label,
+                        )
 
                 current_resource.progress_callback(progress_callback)
                 resource_status = "started"
@@ -851,6 +963,9 @@ class RNCPHandler:
 
             def fetch_resource_concluded(resource):
                 nonlocal resource_resolved, resource_status, saved_filename, save_error
+                tid = transfer_id or (
+                    resource.hash.hex() if getattr(resource, "hash", None) else None
+                )
                 try:
                     if resource.status == RNS.Resource.COMPLETE:
                         if resource.metadata:
@@ -892,6 +1007,35 @@ class RNCPHandler:
                         resource_status = "failed"
                 finally:
                     resource_resolved = True
+                    if tid and tid in self.active_transfers:
+                        entry = self.active_transfers[tid]
+                        if resource_status == "completed":
+                            entry["status"] = "completed"
+                            entry["saved_path"] = saved_filename
+                            entry["filename"] = (
+                                os.path.basename(saved_filename)
+                                if saved_filename
+                                else None
+                            )
+                            total = getattr(resource, "total_size", None)
+                            if total:
+                                meter.transfer_progress(
+                                    tid,
+                                    kind=traffic_stats.COMPONENT_RNCP,
+                                    direction="rx",
+                                    peer=destination_hash.hex(),
+                                    done=total,
+                                    total=total,
+                                    label=fetch_label,
+                                )
+                        elif resource_status == "error":
+                            entry["status"] = "error"
+                            entry["error"] = save_error
+                        else:
+                            entry["status"] = "failed"
+                            entry["error"] = save_error
+                        meter.transfer_finished(tid)
+                        self._on_transfer_terminal(tid)
 
             link.set_resource_strategy(RNS.Link.ACCEPT_ALL)
             link.set_resource_started_callback(fetch_resource_started)
@@ -933,12 +1077,20 @@ class RNCPHandler:
                 if current_resource is not None and hasattr(current_resource, "hash"):
                     tid = getattr(current_resource, "hash", None)
                     if tid is not None and self._is_cancelled(tid.hex()):
+                        with contextlib.suppress(Exception):
+                            current_resource.cancel()
+                        tid_hex = tid.hex()
+                        if tid_hex in self.active_transfers:
+                            self.active_transfers[tid_hex]["status"] = "cancelled"
+                            self._on_transfer_terminal(tid_hex)
+                        meter.transfer_finished(tid_hex)
                         msg = "Transfer cancelled"
                         raise InterruptedError(msg)
                 await asyncio.sleep(0.1)
 
             if resource_status == "completed":
                 return {
+                    "transfer_id": transfer_id,
                     "status": "completed",
                     "file_path": saved_filename,
                 }
@@ -947,6 +1099,18 @@ class RNCPHandler:
             else:
                 msg = f"Transfer failed: {resource_status}"
             raise Exception(msg)
+        except BaseException as exc:
+            if transfer_id is not None:
+                entry = self.active_transfers.get(transfer_id)
+                if entry is not None and entry.get("status") == "fetching":
+                    entry["status"] = (
+                        "cancelled"
+                        if isinstance(exc, (InterruptedError, asyncio.CancelledError))
+                        else "failed"
+                    )
+                    self._on_transfer_terminal(transfer_id)
+                    meter.transfer_finished(transfer_id)
+            raise
         finally:
             with contextlib.suppress(Exception):
                 link.teardown()
@@ -955,15 +1119,20 @@ class RNCPHandler:
         if transfer_id in self.active_transfers:
             transfer = self.active_transfers[transfer_id]
             resource = transfer.get("resource")
-            if resource:
-                progress = resource.get_progress()
-                return {
-                    "transfer_id": transfer_id,
-                    "status": transfer["status"],
-                    "progress": progress,
-                    "file_path": transfer.get("file_path"),
-                    "saved_path": transfer.get("saved_path"),
-                    "filename": transfer.get("filename"),
-                    "error": transfer.get("error"),
-                }
+            if resource is not None:
+                try:
+                    progress = float(resource.get_progress())
+                except Exception:
+                    progress = float(transfer.get("progress") or 0.0)
+            else:
+                progress = float(transfer.get("progress") or 0.0)
+            return {
+                "transfer_id": transfer_id,
+                "status": transfer["status"],
+                "progress": progress,
+                "file_path": transfer.get("file_path"),
+                "saved_path": transfer.get("saved_path"),
+                "filename": transfer.get("filename"),
+                "error": transfer.get("error"),
+            }
         return None

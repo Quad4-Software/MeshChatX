@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: 0BSD
 
+import asyncio
 import os
 from unittest.mock import MagicMock, patch
 
@@ -548,3 +549,325 @@ def test_resolve_send_path(rncp_handler, file_path):
     parts = {part for part in real.split(os.sep) if part}
     assert not (parts & {".ssh", ".gnupg"})
     assert os.path.isfile(real)
+
+
+# --- Regression tests: terminal status retention, fetch tracking, send/HTTP validation ---
+
+
+def test_get_transfer_status_survives_terminal_resource_pop(rncp_handler):
+    resource = MagicMock()
+    resource.get_progress.return_value = 0.4
+    rncp_handler.active_transfers["tid1"] = {
+        "resource": resource,
+        "status": "failed",
+        "error": "boom",
+        "saved_path": None,
+        "file_path": "/tmp/x.bin",
+        "progress": 0.4,
+    }
+    rncp_handler._on_transfer_terminal("tid1")
+    entry = rncp_handler.active_transfers["tid1"]
+    assert "resource" not in entry
+
+    status = rncp_handler.get_transfer_status("tid1")
+    assert status is not None
+    assert status["status"] == "failed"
+    assert status["error"] == "boom"
+    assert status["progress"] == pytest.approx(0.4)
+    assert "saved_path" in status
+
+
+def test_get_transfer_status_completed_progress_is_one(rncp_handler):
+    resource = MagicMock()
+    resource.get_progress.return_value = 0.9
+    rncp_handler.active_transfers["tid2"] = {
+        "resource": resource,
+        "status": "completed",
+        "saved_path": "/tmp/done.bin",
+        "file_path": "/tmp/x.bin",
+        "progress": 0.0,
+    }
+    rncp_handler._on_transfer_terminal("tid2")
+    status = rncp_handler.get_transfer_status("tid2")
+    assert status["progress"] == pytest.approx(1.0)
+    assert status["saved_path"] == "/tmp/done.bin"
+
+
+def test_receive_resource_concluded_missing_metadata_marks_error(rncp_handler):
+    rncp_handler._emit_receive_event = MagicMock()
+    resource = MagicMock()
+    resource.status = RNS.Resource.COMPLETE
+    resource.metadata = None
+    resource.hash = b"\x01" * 16
+    transfer_id = resource.hash.hex()
+    rncp_handler.active_transfers[transfer_id] = {
+        "resource": resource,
+        "status": "receiving",
+    }
+
+    rncp_handler._receive_resource_concluded(resource)
+
+    entry = rncp_handler.active_transfers[transfer_id]
+    assert entry["status"] == "error"
+    assert entry["error"] == "missing resource metadata"
+    event = rncp_handler._emit_receive_event.call_args[0][0]
+    assert event["status"] == "error"
+    assert event["error"] == "missing resource metadata"
+
+
+def _fetch_patches(link):
+    return (
+        patch("meshchatx.src.backend.rncp_handler.RNS.Transport"),
+        patch("meshchatx.src.backend.rncp_handler.RNS.Identity"),
+        patch("meshchatx.src.backend.rncp_handler.RNS.Destination"),
+        patch("meshchatx.src.backend.rncp_handler.RNS.Link", return_value=link),
+        patch("meshchatx.src.backend.rncp_handler.RNS.Link.ACTIVE", 1),
+        patch(
+            "meshchatx.src.backend.rncp_handler.link_establishment_window",
+            return_value=1.0,
+        ),
+    )
+
+
+def _make_fetch_link(response_value, resource_factory=None):
+    link = MagicMock()
+    link.status = 1
+    concluded = {}
+
+    def capture_concluded(callback):
+        concluded["cb"] = callback
+
+    def capture_started(callback):
+        concluded["started_cb"] = callback
+
+    def request(_path, data=None, response_callback=None, failed_callback=None):
+        receipt = MagicMock()
+        receipt.response = response_value
+        response_callback(receipt)
+        if resource_factory is not None:
+            resource = resource_factory()
+            concluded["started_cb"](resource)
+            concluded["cb"](resource)
+
+    link.set_resource_concluded_callback.side_effect = capture_concluded
+    link.set_resource_started_callback.side_effect = capture_started
+    link.request.side_effect = request
+    return link
+
+
+async def _run_fetch(rncp_handler, link, dest, **kwargs):
+    patches = _fetch_patches(link)
+    with (
+        patches[0] as transport,
+        patches[1] as identity,
+        patches[2],
+        patches[3],
+        patches[4],
+        patches[5],
+    ):
+        transport.has_path.return_value = True
+        identity.recall.return_value = MagicMock()
+        return await rncp_handler.fetch_file(dest, "file.txt", timeout=0.1, **kwargs)
+
+
+@pytest.mark.asyncio
+async def test_fetch_file_response_none_is_remote_error(rncp_handler):
+    dest = b"\x44" * 16
+    link = _make_fetch_link(None)
+    with pytest.raises(Exception, match="Remote error during fetch request"):
+        await _run_fetch(rncp_handler, link, dest)
+    link.teardown.assert_called()
+
+
+@pytest.mark.asyncio
+async def test_fetch_file_response_false_is_not_found(rncp_handler):
+    dest = b"\x44" * 16
+    link = _make_fetch_link(False)
+    with pytest.raises(FileNotFoundError, match="File not found on remote"):
+        await _run_fetch(rncp_handler, link, dest)
+    link.teardown.assert_called()
+
+
+@pytest.mark.asyncio
+async def test_fetch_file_not_allowed_is_permission_error(rncp_handler):
+    dest = b"\x44" * 16
+    link = _make_fetch_link(rncp_handler.REQ_FETCH_NOT_ALLOWED)
+    with pytest.raises(PermissionError, match="not allowed"):
+        await _run_fetch(rncp_handler, link, dest)
+
+
+@pytest.mark.asyncio
+async def test_fetch_file_tracks_transfer_and_returns_id(rncp_handler, tmp_path):
+    dest = b"\x44" * 16
+    payload = tmp_path / "payload-src"
+    payload.write_bytes(b"hello")
+
+    def make_resource():
+        resource = MagicMock()
+        resource.status = RNS.Resource.COMPLETE
+        resource.metadata = {"name": b"file.txt"}
+        resource.data.name = str(payload)
+        resource.hash = b"\x99" * 16
+        resource.get_progress.return_value = 1.0
+        resource.total_size = 5
+        return resource
+
+    link = _make_fetch_link(b"ok", resource_factory=make_resource)
+    result = await _run_fetch(rncp_handler, link, dest)
+
+    expected_tid = (b"\x99" * 16).hex()
+    assert result["transfer_id"] == expected_tid
+    assert result["status"] == "completed"
+    assert os.path.isfile(result["file_path"])
+
+    status = rncp_handler.get_transfer_status(expected_tid)
+    assert status is not None
+    assert status["status"] == "completed"
+    assert status["progress"] == pytest.approx(1.0)
+    assert status["saved_path"] == result["file_path"]
+    assert "resource" not in rncp_handler.active_transfers[expected_tid]
+
+
+@pytest.mark.asyncio
+async def test_fetch_file_recall_none_raises_timeout(rncp_handler):
+    dest = b"\x44" * 16
+    link = MagicMock()
+    link.status = 1
+    with (
+        patch("meshchatx.src.backend.rncp_handler.RNS.Transport") as transport,
+        patch("meshchatx.src.backend.rncp_handler.RNS.Identity") as identity,
+    ):
+        transport.has_path.return_value = True
+        identity.recall.return_value = None
+        with pytest.raises(TimeoutError, match="Could not recall identity"):
+            await rncp_handler.fetch_file(dest, "file.txt", timeout=0.1)
+
+
+def _send_patches(link):
+    return (
+        patch("meshchatx.src.backend.rncp_handler.RNS.Transport"),
+        patch("meshchatx.src.backend.rncp_handler.RNS.Identity"),
+        patch("meshchatx.src.backend.rncp_handler.RNS.Destination"),
+        patch("meshchatx.src.backend.rncp_handler.RNS.Link", return_value=link),
+        patch("meshchatx.src.backend.rncp_handler.RNS.Link.ACTIVE", 1),
+        patch(
+            "meshchatx.src.backend.rncp_handler.link_establishment_window",
+            return_value=1.0,
+        ),
+    )
+
+
+@pytest.mark.asyncio
+async def test_send_file_recall_none_raises_timeout(rncp_handler, tmp_path):
+    dest = b"\x44" * 16
+    src = tmp_path / "src.bin"
+    src.write_bytes(b"data")
+    with (
+        patch("meshchatx.src.backend.rncp_handler.RNS.Transport") as transport,
+        patch("meshchatx.src.backend.rncp_handler.RNS.Identity") as identity,
+    ):
+        transport.has_path.return_value = True
+        identity.recall.return_value = None
+        rncp_handler._resolve_send_path = lambda p: p
+        with pytest.raises(TimeoutError, match="Could not recall identity"):
+            await rncp_handler.send_file(dest, str(src), timeout=0.1)
+
+
+@pytest.mark.asyncio
+async def test_send_file_closed_link_raises_not_accepted(rncp_handler, tmp_path):
+    dest = b"\x44" * 16
+    src = tmp_path / "src.bin"
+    src.write_bytes(b"data")
+
+    link = MagicMock()
+    link.status = 1
+
+    resource_holder = {}
+
+    real_resource_cls = RNS.Resource
+
+    class FakeResource:
+        COMPLETE = real_resource_cls.COMPLETE
+
+        def __init__(self, data, link_arg, **kwargs):
+            self.status = 0  # neither COMPLETE nor terminal
+            self.hash = b"\x07" * 16
+            resource_holder["r"] = self
+
+        def cancel(self):
+            pass
+
+    def set_link_closed():
+        link.status = RNS.Link.CLOSED
+
+    patches = _send_patches(link)
+    rncp_handler._resolve_send_path = lambda p: p
+    with (
+        patches[0] as transport,
+        patches[1] as identity,
+        patches[2],
+        patches[3],
+        patches[4],
+        patches[5],
+        patch("meshchatx.src.backend.rncp_handler.RNS.Resource", FakeResource),
+    ):
+        transport.has_path.return_value = True
+        identity.recall.return_value = MagicMock()
+
+        original_send = rncp_handler.send_file
+
+        async def run():
+            task = asyncio.create_task(original_send(dest, str(src), timeout=5.0))
+            # Let the sender enter its wait loop, then close the link.
+            await asyncio.sleep(0.3)
+            set_link_closed()
+            return await task
+
+        with pytest.raises(Exception, match="not accepted"):
+            await run()
+
+
+def _rncp_route(path, method):
+    from aiohttp import web as aio_web
+
+    from meshchatx.src.backend.http.routes.rn_tools import register_rn_tools_routes
+
+    routes = aio_web.RouteTableDef()
+    app = MagicMock()
+    register_rn_tools_routes(routes, app)
+    for route in routes:
+        if route.path == path and route.method == method:
+            return route.handler, app
+    raise AssertionError(f"route not found: {method} {path}")
+
+
+@pytest.mark.asyncio
+async def test_rncp_send_rejects_short_destination_hash():
+    from tests.backend.http_request_stubs import json_request
+
+    handler, _app = _rncp_route("/api/v1/rncp/send", "POST")
+    request = json_request({"destination_hash": "abcd", "file_path": "/tmp/x"})
+    response = await handler(request)
+    assert response.status == 400
+    assert "32 hex characters" in response.text
+
+
+@pytest.mark.asyncio
+async def test_rncp_send_rejects_empty_destination_hash():
+    from tests.backend.http_request_stubs import json_request
+
+    handler, _app = _rncp_route("/api/v1/rncp/send", "POST")
+    request = json_request({"destination_hash": "", "file_path": "/tmp/x"})
+    response = await handler(request)
+    assert response.status == 400
+
+
+@pytest.mark.asyncio
+async def test_rncp_fetch_rejects_short_destination_hash():
+    from tests.backend.http_request_stubs import json_request
+
+    handler, _app = _rncp_route("/api/v1/rncp/fetch", "POST")
+    request = json_request({"destination_hash": "aabb", "file_path": "x"})
+    response = await handler(request)
+    assert response.status == 400
+    assert "32 hex characters" in response.text

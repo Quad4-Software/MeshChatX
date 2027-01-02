@@ -264,3 +264,33 @@ def test_import_registry_sets_file_sizes(tmp_path):
     assert pairs == ["enes"]
     installed = {p["pair"]: p for p in mgr.list_installed()}
     assert installed["enes"]["size"] == 175
+
+
+def test_import_survives_selinux_xattr_copy_failure(tmp_path, monkeypatch):
+    """copy2 raises EACCES on GrapheneOS SELinux xattrs; copyfile never tries."""
+    import errno
+    import shutil
+
+    def broken_copystat(*args, **kwargs):
+        raise PermissionError(errno.EACCES, "Permission denied", "model.enes")
+
+    monkeypatch.setattr(shutil, "copystat", broken_copystat)
+    if hasattr(shutil, "_copyxattr"):
+        monkeypatch.setattr(
+            shutil,
+            "_copyxattr",
+            lambda *a, **k: (_ for _ in ()).throw(
+                PermissionError(errno.EACCES, "Permission denied"),
+            ),
+        )
+
+    mgr = TranslationPackManager(str(tmp_path))
+    entries = {
+        "enes/model.enes.npz": b"model",
+        "enes/lex.50.50.enes.s2t.bin": b"lex",
+        "enes/vocab.enes.spm": b"vocab",
+    }
+    archive = _make_zip(tmp_path, entries)
+    pairs = mgr.import_archive(str(archive))
+    assert pairs == ["enes"]
+    assert os.path.isfile(mgr.safe_file_path("enes/model.enes.npz"))

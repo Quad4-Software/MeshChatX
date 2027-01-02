@@ -97,6 +97,9 @@ class RNProbeHandler:
             raise TimeoutError(msg)
 
         server_identity = RNS.Identity.recall(destination_hash)
+        if server_identity is None:
+            msg = "Could not recall identity for destination"
+            raise TimeoutError(msg)
         request_destination = RNS.Destination(
             server_identity,
             RNS.Destination.OUT,
@@ -169,25 +172,26 @@ class RNProbeHandler:
 
                 reception_stats = {}
                 if self.reticulum.is_connected_to_shared_instance:
-                    reception_rssi = await asyncio.to_thread(
-                        self.reticulum.get_packet_rssi,
-                        receipt.proof_packet.packet_hash,
-                    )
-                    reception_snr = await asyncio.to_thread(
-                        self.reticulum.get_packet_snr,
-                        receipt.proof_packet.packet_hash,
-                    )
-                    reception_q = await asyncio.to_thread(
-                        self.reticulum.get_packet_q,
-                        receipt.proof_packet.packet_hash,
-                    )
+                    if receipt.proof_packet is not None:
+                        reception_rssi = await asyncio.to_thread(
+                            self.reticulum.get_packet_rssi,
+                            receipt.proof_packet.packet_hash,
+                        )
+                        reception_snr = await asyncio.to_thread(
+                            self.reticulum.get_packet_snr,
+                            receipt.proof_packet.packet_hash,
+                        )
+                        reception_q = await asyncio.to_thread(
+                            self.reticulum.get_packet_q,
+                            receipt.proof_packet.packet_hash,
+                        )
 
-                    if reception_rssi is not None:
-                        reception_stats["rssi"] = reception_rssi
-                    if reception_snr is not None:
-                        reception_stats["snr"] = reception_snr
-                    if reception_q is not None:
-                        reception_stats["quality"] = reception_q
+                        if reception_rssi is not None:
+                            reception_stats["rssi"] = reception_rssi
+                        if reception_snr is not None:
+                            reception_stats["snr"] = reception_snr
+                        if reception_q is not None:
+                            reception_stats["quality"] = reception_q
                 elif receipt.proof_packet:
                     if receipt.proof_packet.rssi is not None:
                         reception_stats["rssi"] = receipt.proof_packet.rssi

@@ -307,7 +307,7 @@ def test_rnsh_live_listen_connect_echo_roundtrip():
             "no_auth": True,
             "quiet": 1,
             "config_path": listen_dir,
-            "announce_period": 2,
+            "announce_period": 0,
         },
     )
     connect = RNSHSession(

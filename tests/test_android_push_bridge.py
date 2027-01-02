@@ -493,3 +493,124 @@ async def test_install_is_idempotent(monkeypatch):
     await Rmc().websocket_broadcast(json.dumps({"type": "config"}))
     assert invocations == ["orig"]
     Rmc.websocket_broadcast = unwrapped
+
+
+@pytest.mark.asyncio
+async def test_ws_hook_forwards_skip_coalesce_kwarg(monkeypatch):
+    monkeypatch.setattr(android_push_bridge, "_is_chaquopy_android", lambda: True)
+    monkeypatch.setattr(android_push_bridge, "_notify_java", lambda *a: None)
+    received = []
+
+    class Rmc:
+        async def websocket_broadcast(self, data, *args, **kwargs):
+            received.append(kwargs)
+            return "ok"
+
+    unwrapped = Rmc.websocket_broadcast
+    try:
+        install_websocket_hook(Rmc)
+        result = await Rmc().websocket_broadcast(
+            json.dumps({"type": "config"}),
+            _skip_coalesce=True,
+        )
+        assert result == "ok"
+        assert received == [{"_skip_coalesce": True}]
+        received.clear()
+        await Rmc().websocket_broadcast(
+            json.dumps({"type": "config"}),
+            _skip_coalesce=False,
+        )
+        assert received == [{"_skip_coalesce": False}]
+    finally:
+        Rmc.websocket_broadcast = unwrapped
+
+
+@pytest.mark.asyncio
+async def test_ws_hook_does_not_notify_on_skip_coalesce(monkeypatch):
+    monkeypatch.setattr(android_push_bridge, "_is_chaquopy_android", lambda: True)
+    notified = []
+    monkeypatch.setattr(
+        android_push_bridge,
+        "_after_websocket_broadcast",
+        lambda data: notified.append(data),
+    )
+
+    class Rmc:
+        async def websocket_broadcast(self, data, *args, **kwargs):
+            return None
+
+    unwrapped = Rmc.websocket_broadcast
+    try:
+        install_websocket_hook(Rmc)
+        await Rmc().websocket_broadcast("{}", _skip_coalesce=True)
+        assert notified == []
+        await Rmc().websocket_broadcast("{}", _skip_coalesce=False)
+        assert len(notified) == 1
+    finally:
+        Rmc.websocket_broadcast = unwrapped
+
+
+@pytest.mark.asyncio
+async def test_ws_hook_foreign_loop_notifies_exactly_once(monkeypatch):
+    """Cross-loop re-dispatch must not double-fire the notification.
+
+    Uses the real Websocket.websocket_broadcast re-dispatch logic with a
+    main loop running in its own thread, called from this test's loop
+    (a foreign loop), exactly what happens during check_web_stack.
+    """
+    import asyncio
+    import threading
+
+    import meshchatx.meshchat  # noqa: F401  (populates sys.modules for the mixin)
+    from meshchatx.src.backend.async_utils import AsyncUtils
+    from meshchatx.src.backend.meshchat_websocket import Websocket
+
+    monkeypatch.setattr(android_push_bridge, "_is_chaquopy_android", lambda: True)
+    notified = []
+    monkeypatch.setattr(
+        android_push_bridge,
+        "_after_websocket_broadcast",
+        lambda data: notified.append(data),
+    )
+
+    main_loop = asyncio.new_event_loop()
+    ready = threading.Event()
+
+    def run_loop():
+        asyncio.set_event_loop(main_loop)
+        ready.set()
+        main_loop.run_forever()
+
+    thread = threading.Thread(target=run_loop, daemon=True)
+    thread.start()
+    assert ready.wait(timeout=5)
+
+    previous_main_loop = getattr(AsyncUtils, "main_loop", None)
+    AsyncUtils.main_loop = main_loop
+
+    class FakeFacade:
+        websocket_broadcast = Websocket.websocket_broadcast
+
+        def __init__(self):
+            # Self-referential like the real app: the mixin re-dispatches
+            # through self.app.websocket_broadcast, which is the hooked
+            # method on the production object.
+            self.app = self
+            self.websocket_clients = []
+
+    unwrapped = FakeFacade.websocket_broadcast
+    try:
+        install_websocket_hook(FakeFacade)
+        facade = FakeFacade()
+        # This test's asyncio loop is not main_loop, so the real
+        # websocket_broadcast re-dispatches onto main_loop, where the
+        # wrapper runs a second time. The notification must fire once
+        # in total, not once per loop.
+        await facade.websocket_broadcast(json.dumps({"type": "config"}))
+        assert len(notified) == 1
+    finally:
+        FakeFacade.websocket_broadcast = unwrapped
+        AsyncUtils.main_loop = previous_main_loop
+        main_loop.call_soon_threadsafe(main_loop.stop)
+        thread.join(timeout=5)
+        main_loop.close()

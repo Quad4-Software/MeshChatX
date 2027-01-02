@@ -99,6 +99,15 @@ class LxmfDelivery(LxmfSend):
 
             if mapping:
                 # this is a reply from User C to User B (alias). Forward to User A.
+                # Only the final recipient may use the reply path. Anything
+                # else hitting the alias is spoofed or misrouted, and must not
+                # be relayed to the original sender or fall through to rules.
+                final_recipient = mapping.get("final_recipient_hash")
+                if not final_recipient or source_hash != final_recipient:
+                    print(
+                        f"Dropping spoofed alias reply from {source_hash} (expected {final_recipient})",
+                    )
+                    return
                 print(
                     f"Forwarding reply from {source_hash} back to original sender {mapping['original_sender_hash']}",
                 )
@@ -125,11 +134,47 @@ class LxmfDelivery(LxmfSend):
                 active_only=True,
             )
 
+            # Loop prevention: never forward onto the incoming source or
+            # destination, onto the local identity, or onto another alias.
+            local_lxmf_hash = None
+            ctx_dest_hash = getattr(ctx, "lxmf_destination_hash", None)
+            if isinstance(ctx_dest_hash, str) and ctx_dest_hash:
+                local_lxmf_hash = ctx_dest_hash.lower()
+            else:
+                for dest_attr in ("local_lxmf_destination", "lxmf_destination"):
+                    ctx_dest = getattr(ctx, dest_attr, None)
+                    ctx_dest_hash_bytes = getattr(ctx_dest, "hash", None)
+                    if isinstance(ctx_dest_hash_bytes, (bytes, bytearray)):
+                        local_lxmf_hash = bytes(ctx_dest_hash_bytes).hex().lower()
+                        break
+
+            alias_hashes = set()
+            forwarding_manager = getattr(ctx, "forwarding_manager", None)
+            forwarding_dests = getattr(
+                forwarding_manager, "forwarding_destinations", None
+            )
+            if isinstance(forwarding_dests, dict):
+                lock = getattr(forwarding_manager, "_lock", None)
+                if lock is not None and hasattr(lock, "__enter__"):
+                    with lock:
+                        alias_hashes = set(forwarding_dests.keys())
+                else:
+                    alias_hashes = set(forwarding_dests.keys())
+
             for rule in rules:
                 # check source filter if set
                 if (
                     rule["source_filter_hash"]
                     and rule["source_filter_hash"] != source_hash
+                ):
+                    continue
+
+                forward_to = (rule["forward_to_hash"] or "").lower()
+                if (
+                    forward_to == destination_hash
+                    or forward_to == source_hash
+                    or (local_lxmf_hash and forward_to == local_lxmf_hash)
+                    or forward_to in alias_hashes
                 ):
                     continue
 

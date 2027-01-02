@@ -61,6 +61,9 @@ def _control_watcher(bot_instance, storage_dir):
     """MeshChatX trigger file for on-demand announces (LXMFy reads bot_display_name.txt in config)."""
     announce_req = os.path.join(storage_dir, "meshchatx_request_announce")
     while True:
+        should_stop = getattr(bot_instance, "should_stop", None)
+        if callable(should_stop) and should_stop():
+            return
         time.sleep(0.6)
         try:
             if os.path.isfile(announce_req):
@@ -144,16 +147,30 @@ def main():
     if args.template == "custom":
         template_kwargs["custom"] = runtime_opts.get("custom")
     if args.template == "rrc":
-        template_kwargs = {
-            "rrc_hub": args.rrc_hub,
-            "rrc_rooms": [
-                r.strip() for r in (args.rrc_rooms or "").split(",") if r.strip()
-            ],
-            "rrc_nick": args.rrc_nick,
-            "rrc_mention_only": bool(args.rrc_mention_only),
-            "rrc_command_prefix": args.rrc_prefix,
-            "rrc_rate_seconds": args.rrc_rate,
-        }
+        template_kwargs.update(
+            {
+                "rrc_hub": args.rrc_hub,
+                "rrc_rooms": [
+                    r.strip() for r in (args.rrc_rooms or "").split(",") if r.strip()
+                ],
+                "rrc_nick": args.rrc_nick,
+                "rrc_mention_only": bool(args.rrc_mention_only),
+                "rrc_command_prefix": args.rrc_prefix,
+                "rrc_rate_seconds": args.rrc_rate,
+            },
+        )
+
+    # Written before BotCls construction so LXMFBot.__init__ picks the display
+    # name up for its initial announce.
+    with (
+        contextlib.suppress(OSError),
+        open(
+            os.path.join(config_path, "bot_display_name.txt"),
+            "w",
+            encoding="utf-8",
+        ) as f,
+    ):
+        f.write(args.name.strip())
 
     try:
         BotCls = TEMPLATE_MAP[args.template]
@@ -173,16 +190,6 @@ def main():
         except OSError:
             pass
         raise
-    with (
-        contextlib.suppress(OSError),
-        open(
-            os.path.join(config_path, "bot_display_name.txt"),
-            "w",
-            encoding="utf-8",
-        ) as f,
-    ):
-        f.write(args.name.strip())
-
     watcher = threading.Thread(
         target=_control_watcher,
         args=(bot_instance, storage_abs),
@@ -203,14 +210,20 @@ def main():
                     with open(sidecar, "w", encoding="utf-8") as f:
                         f.write(hx)
 
-    # Optional immediate announce for reachability
+    def _handle_stop_signal(signum, frame):
+        if hasattr(bot_instance, "request_stop"):
+            bot_instance.request_stop()
+        else:
+            stop_event = getattr(bot_instance, "_stop_event", None)
+            if stop_event is not None:
+                with contextlib.suppress(Exception):
+                    stop_event.set()
+
     with contextlib.suppress(Exception):
-        if hasattr(bot_instance.bot, "announce_enabled"):
-            bot_instance.bot.announce_enabled = True
-        if hasattr(bot_instance.bot, "announce_now"):
-            bot_instance.bot.announce_now(force=True)
-        elif hasattr(bot_instance.bot, "_announce"):
-            bot_instance.bot._announce()
+        signal.signal(signal.SIGTERM, _handle_stop_signal)
+    if hasattr(signal, "SIGINT"):
+        with contextlib.suppress(Exception):
+            signal.signal(signal.SIGINT, _handle_stop_signal)
 
     try:
         bot_instance.run()

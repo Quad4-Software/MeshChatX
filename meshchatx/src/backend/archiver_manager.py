@@ -38,7 +38,11 @@ class ArchiverManager:
 
         # Enforce max versions per page
         versions = self.db.misc.get_archived_page_versions(destination_hash, page_path)
-        if len(versions) > max_versions:
+        if (
+            max_versions is not None
+            and max_versions >= 0
+            and len(versions) > max_versions
+        ):
             # Delete older versions
             to_delete = versions[max_versions:]
             for version in to_delete:
@@ -51,7 +55,7 @@ class ArchiverManager:
         total_size_row = self.db.provider.fetchone(
             "SELECT SUM(LENGTH(content)) as total_size FROM archived_pages",
         )
-        total_size = total_size_row["total_size"] or 0
+        total_size = (total_size_row["total_size"] if total_size_row else 0) or 0
         max_bytes = max_storage_gb * 1024 * 1024 * 1024
 
         while total_size > max_bytes:
@@ -63,6 +67,6 @@ class ArchiverManager:
                     "DELETE FROM archived_pages WHERE id = ?",
                     (oldest["id"],),
                 )
-                total_size -= oldest["size"]
+                total_size -= oldest["size"] or 0
             else:
                 break

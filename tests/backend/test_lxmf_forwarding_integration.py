@@ -87,6 +87,7 @@ def test_handle_forwarding_reply_path_sends_to_original_sender(forwarding_app):
 
     ctx.database.messages.get_forwarding_mapping.return_value = {
         "original_sender_hash": original,
+        "final_recipient_hash": "aa" * 16,
     }
     msg = _make_lxmf_message("aa" * 16, alias)
 

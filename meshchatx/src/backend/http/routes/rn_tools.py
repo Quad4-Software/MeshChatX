@@ -7,6 +7,7 @@ import asyncio
 import contextlib
 import logging
 
+import RNS
 from aiohttp import web
 
 from meshchatx.src.backend.async_utils import AsyncUtils
@@ -206,7 +207,10 @@ def register_rn_tools_routes(routes, app):
             data = await read_json_limited(request)
         except PayloadTooLargeError:
             return http_payload_too_large()
-        session = manager.create_session(data or {})
+        try:
+            session = manager.create_session(data or {})
+        except ValueError as e:
+            return http_bad_request(str(e))
         autostart = bool((data or {}).get("autostart", True))
         if autostart:
             try:
@@ -350,9 +354,13 @@ def register_rn_tools_routes(routes, app):
         no_compress = bool(data.get("no_compress", False))
 
         try:
-            destination_hash = bytes.fromhex(destination_hash_str)
+            destination_hash = bytes.fromhex(destination_hash_str.strip())
         except Exception as e:
             return http_bad_request(f"Invalid destination hash: {e}")
+        if len(destination_hash) != RNS.Reticulum.TRUNCATED_HASHLENGTH // 8:
+            return http_bad_request(
+                "Invalid destination hash: expected 32 hex characters"
+            )
 
         transfer_id = None
 
@@ -412,9 +420,13 @@ def register_rn_tools_routes(routes, app):
         allow_overwrite = bool(data.get("allow_overwrite", False))
 
         try:
-            destination_hash = bytes.fromhex(destination_hash_str)
+            destination_hash = bytes.fromhex(destination_hash_str.strip())
         except Exception as e:
             return http_bad_request(f"Invalid destination hash: {e}")
+        if len(destination_hash) != RNS.Reticulum.TRUNCATED_HASHLENGTH // 8:
+            return http_bad_request(
+                "Invalid destination hash: expected 32 hex characters"
+            )
 
         transfer_id = None
 
@@ -448,6 +460,7 @@ def register_rn_tools_routes(routes, app):
                 app._broadcast_websocket_message(
                     {
                         "type": "rncp.fetch.completed",
+                        "transfer_id": result.get("transfer_id"),
                         "file_path": result.get("file_path"),
                         "status": "completed",
                     },
@@ -482,6 +495,7 @@ def register_rn_tools_routes(routes, app):
                 fetch_allowed=fetch_allowed,
                 fetch_jail=fetch_jail,
                 allow_overwrite=allow_overwrite,
+                announce=bool(data.get("announce", True)),
             )
             return web.json_response(
                 {
@@ -842,9 +856,13 @@ def register_rn_tools_routes(routes, app):
                 timeout = t
 
         try:
-            destination_hash = bytes.fromhex(destination_hash_str)
+            destination_hash = bytes.fromhex(destination_hash_str.strip())
         except Exception as e:
             return http_bad_request(f"Invalid destination hash: {e}")
+        if len(destination_hash) != RNS.Reticulum.TRUNCATED_HASHLENGTH // 8:
+            return http_bad_request(
+                "Invalid destination hash: expected 32 hex characters"
+            )
 
         if not full_name:
             return http_bad_request("full_name is required")

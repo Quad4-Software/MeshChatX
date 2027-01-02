@@ -404,6 +404,9 @@ class SQLiteStorage(StorageBackend):
             database_path: The path to the SQLite database file.
 
         """
+        # A directory means the caller wants the database file inside it.
+        if Path(database_path).is_dir():
+            database_path = str(Path(database_path) / "storage.db")
         self.database_path = database_path
         self.cache: dict[str, Any] = {}
         self.logger = logging.getLogger(__name__)

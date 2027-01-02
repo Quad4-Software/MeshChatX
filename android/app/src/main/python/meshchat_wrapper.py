@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: 0BSD
 
 import contextlib
+import errno
 import os
+import shutil
 import signal
 import sys
 import threading
@@ -93,6 +95,40 @@ def _patch_aiohttp_run_app_for_android():
 
     web.run_app = _safe_run_app
     return web, original_run_app
+
+
+def _patch_shutil_copyxattr_for_android():
+    """Tolerate unreadable SELinux xattrs during shutil.copy2 on Android.
+
+    Chaquopy Python 3.11's shutil._copyxattr crashes with EACCES when a
+    source file carries security.selinux, because os.listxattr itself is
+    not prepared for a permission error on GrapheneOS. File contents copy
+    fine, so dropping the xattr copy is safe.
+    """
+    copyxattr = getattr(shutil, "_copyxattr", None)
+    if copyxattr is None:
+        return None
+
+    ignored_errnos = {
+        errno.EACCES,
+        errno.EPERM,
+        errno.ENODATA,
+        errno.EINVAL,
+    }
+    enotsup = getattr(errno, "ENOTSUP", None)
+    if enotsup is not None:
+        ignored_errnos.add(enotsup)
+
+    def _safe_copyxattr(src, dst, *, follow_symlinks=True):
+        try:
+            return copyxattr(src, dst, follow_symlinks=follow_symlinks)
+        except OSError as exc:
+            if exc.errno in ignored_errnos:
+                return None
+            raise
+
+    shutil._copyxattr = _safe_copyxattr
+    return shutil, copyxattr
 
 
 def _clear_stale_storage_lock(storage_dir):
@@ -316,6 +352,7 @@ def start_server(port=8000, app_files_dir=None, activity=None):
         signal.signal = _safe_signal
         asyncio_signal_patch = _patch_asyncio_signal_handlers_for_android()
         aiohttp_run_app_patch = _patch_aiohttp_run_app_for_android()
+        shutil_copyxattr_patch = _patch_shutil_copyxattr_for_android()
         _patch_rns_panic_for_android()
         try:
             from meshchatx.src.backend.android_rns_perf import (
@@ -415,6 +452,9 @@ def start_server(port=8000, app_files_dir=None, activity=None):
             if aiohttp_run_app_patch is not None:
                 web_module, original_run_app = aiohttp_run_app_patch
                 web_module.run_app = original_run_app
+            if shutil_copyxattr_patch is not None:
+                shutil_module, original_copyxattr = shutil_copyxattr_patch
+                shutil_module._copyxattr = original_copyxattr
     except SystemExit as e:
         # Chaquopy surfaces SystemExit as PyException; re-raise as RuntimeError
         # so Java retry/error UI gets a readable message.

@@ -9,6 +9,7 @@ import shlex
 import threading
 from typing import Any
 
+from meshchatx.src.backend.meshchat_utils import json_bool
 from meshchatx.src.backend.plugin_security_scan import assess_sideband_script
 from meshchatx.src.backend.plugin_signature import verify_py_signature
 from meshchatx.src.backend.sideband_host_adapter import (
@@ -100,12 +101,12 @@ class SidebandPluginLoader:
             cfg,
             "service_plugins_enabled",
         ):
-            cfg.service_plugins_enabled.set(bool(service_plugins_enabled))
+            cfg.service_plugins_enabled.set(json_bool(service_plugins_enabled, False))
         if command_plugins_enabled is not None and hasattr(
             cfg,
             "command_plugins_enabled",
         ):
-            cfg.command_plugins_enabled.set(bool(command_plugins_enabled))
+            cfg.command_plugins_enabled.set(json_bool(command_plugins_enabled, False))
         if command_plugins_path is not None and hasattr(cfg, "command_plugins_path"):
             # HTTP-settable path selects a directory whose .py files are exec'd
             # in-process. Jail it under a dedicated storage subdir so a remote
@@ -130,6 +131,10 @@ class SidebandPluginLoader:
         with self._lock:
             return list(self.loaded_plugins)
 
+    def _app_plugins_enabled(self) -> bool:
+        # Default True so test doubles without the attribute keep working.
+        return getattr(self.app, "plugins_enabled", True) is not False
+
     def reload(self) -> dict[str, Any]:
         with self._lock:
             self._stop_all()
@@ -139,6 +144,13 @@ class SidebandPluginLoader:
             self.loaded_plugins = []
             self.host._refresh_config()
             config = self.host.config
+            if not self._app_plugins_enabled():
+                return {
+                    "config": config,
+                    "plugins": [],
+                    "loaded": 0,
+                    "disabled": True,
+                }
             if not config.get("service_plugins_enabled"):
                 return {"config": config, "plugins": [], "loaded": 0}
             path = config.get("command_plugins_path")
@@ -159,6 +171,8 @@ class SidebandPluginLoader:
 
     def handle_plugin_command(self, command_string: str, message: Any) -> bool:
         if not command_string:
+            return False
+        if not self._app_plugins_enabled():
             return False
         self.host._refresh_config()
         if not self.host.config.get("command_plugins_enabled"):

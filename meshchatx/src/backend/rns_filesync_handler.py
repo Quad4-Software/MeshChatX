@@ -8,6 +8,7 @@ import contextlib
 import os
 import tempfile
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -335,6 +336,7 @@ class RnsFilesyncHandler:
         self._sync_directory = os.path.join(self._root, "sync")
         self._monitor = True
         self._announce_interval = constants.DEFAULT_ANNOUNCE_INTERVAL_SECONDS
+        self._last_announce_sent_at: float | None = None
         self._load_settings()
         os.makedirs(self._root, exist_ok=True)
         os.makedirs(self._sync_directory, exist_ok=True)
@@ -1248,8 +1250,16 @@ class RnsFilesyncHandler:
         with self._lock:
             if self.service is None:
                 return err_result("filesync is not running")
+            now = time.monotonic()
+            if (
+                self._last_announce_sent_at is not None
+                and now - self._last_announce_sent_at
+                < constants.FORCED_ANNOUNCE_MIN_INTERVAL_SECONDS
+            ):
+                return ok_result(throttled=True)
+            self._last_announce_sent_at = now
             self.service.announce_now()
-            return ok_result()
+            return ok_result(throttled=False)
 
     def browse_peer(self, peer_id: str, timeout: float = 10.0) -> dict[str, Any]:
         with self._lock:

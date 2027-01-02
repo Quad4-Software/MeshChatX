@@ -163,13 +163,16 @@ def expected_forward_sends(
     and whose source filter is empty or equals source produces one send.
     """
     if mapping:
-        return [
-            {
-                "path": "reply",
-                "destination_hash": mapping["original_sender_hash"],
-                "sender_identity_hash": None,
-            },
-        ]
+        # Only the final recipient can legitimately reply through the alias.
+        if source_hash == mapping["final_recipient_hash"]:
+            return [
+                {
+                    "path": "reply",
+                    "destination_hash": mapping["original_sender_hash"],
+                    "sender_identity_hash": None,
+                },
+            ]
+        return []
     sends: list[dict[str, Any]] = []
     for rule in rules:
         active = rule.get("is_active")
@@ -180,6 +183,10 @@ def expected_forward_sends(
             continue
         filt = rule.get("source_filter_hash")
         if filt and filt != source_hash:
+            continue
+        forward_to = (rule.get("forward_to_hash") or "").lower()
+        if forward_to in {destination_hash.lower(), source_hash.lower(), LOCAL_LXMF}:
+            # Loops and bounce-backs are skipped by handle_forwarding.
             continue
         sends.append(
             {

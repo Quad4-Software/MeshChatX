@@ -15,6 +15,8 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
+
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _ANDROID_PY = _REPO_ROOT / "android" / "app" / "src" / "main" / "python"
 if str(_ANDROID_PY) not in sys.path:
@@ -382,3 +384,44 @@ def test_existing_config_keeps_interfaces_untouched(tmp_path):
     assert "panic_on_interface_error = No" in content
     assert "[[Custom UDP]]" in content
     assert "AutoInterface" not in content
+
+
+def test_patch_shutil_copyxattr_suppresses_selinux_errors(monkeypatch):
+    import errno
+    import shutil
+
+    import meshchat_wrapper
+
+    if getattr(shutil, "_copyxattr", None) is None:
+        pytest.skip("shutil._copyxattr not present on this platform")
+
+    def eacces_copyxattr(src, dst, *, follow_symlinks=True):
+        raise PermissionError(errno.EACCES, "Permission denied", src)
+
+    monkeypatch.setattr(shutil, "_copyxattr", eacces_copyxattr)
+    patch = meshchat_wrapper._patch_shutil_copyxattr_for_android()
+    assert patch is not None
+    module, original = patch
+    try:
+        # EACCES from SELinux xattrs is swallowed instead of crashing copy2.
+        assert shutil._copyxattr("src", "dst") is None
+
+        def enospc_copyxattr(src, dst, *, follow_symlinks=True):
+            raise OSError(errno.ENOSPC, "No space left on device", src)
+
+        # Unrelated OS errors must still propagate.
+        monkeypatch.setattr(module, "_copyxattr", enospc_copyxattr)
+        patch2 = meshchat_wrapper._patch_shutil_copyxattr_for_android()
+        assert patch2 is not None
+        try:
+            with pytest.raises(OSError) as excinfo:
+                shutil._copyxattr("src", "dst")
+            assert excinfo.value.errno == errno.ENOSPC
+        finally:
+            mod2, orig2 = patch2
+            mod2._copyxattr = orig2
+    finally:
+        module._copyxattr = original
+
+    # Restored cleanly: the wrapper no longer shadows the original.
+    assert shutil._copyxattr is eacces_copyxattr

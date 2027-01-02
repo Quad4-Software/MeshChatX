@@ -12,6 +12,7 @@ import os
 import re
 import stat
 import threading
+import time
 import uuid
 from contextlib import suppress
 from typing import Any
@@ -20,6 +21,7 @@ import RNS
 
 from meshchatx.src.backend import constants
 from meshchatx.src.backend.async_utils import call_soon_threadsafe_or_none
+from meshchatx.src.backend.constants import FORCED_ANNOUNCE_MIN_INTERVAL_SECONDS
 from meshchatx.src.backend.map_geo_sanitizer import sanitize_geo_bytes
 from meshchatx.src.backend.map_geo_validator import (
     GeoValidationError,
@@ -168,6 +170,7 @@ class MapDataManager:
         self._announce_timer = None
         self._registered_map_paths: set[str] = set()
         self._running = False
+        self._last_announce_sent_at: float | None = None
 
     def identity_hash(self) -> str:
         return self.identity.hash.hex()
@@ -521,16 +524,24 @@ class MapDataManager:
             self._announce_locked()
             return self.status()
 
-    def _announce_locked(self) -> None:
+    def _announce_locked(self) -> bool:
         dest = self._destination
         if dest is None:
             raise MapDataError("not_running")
+        now = time.monotonic()
+        if (
+            self._last_announce_sent_at is not None
+            and now - self._last_announce_sent_at < FORCED_ANNOUNCE_MIN_INTERVAL_SECONDS
+        ):
+            return False
         count = self._published_count()
         app_data = json.dumps(
             {"v": 1, "n": self._display_name(), "c": count},
             separators=(",", ":"),
         ).encode("utf-8")
+        self._last_announce_sent_at = now
         dest.announce(app_data=app_data)
+        return True
 
     def update_settings(
         self,

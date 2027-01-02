@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: 0BSD
 
+import contextlib
 import logging
+import os
+import queue
 import re
+import threading
 import time
 from datetime import UTC, datetime, timedelta
 from typing import ClassVar
@@ -15,6 +19,23 @@ logger = logging.getLogger("meshchatx.bots")
 
 # Sentinel: no icon spec supplied, fall back to the template default.
 _USE_DEFAULT_ICON = object()
+
+
+def _safe_content_text(content):
+    """Decode LXMF message content without crashing on None or bad UTF-8."""
+    if isinstance(content, (bytes, bytearray)):
+        return bytes(content).decode("utf-8", errors="replace").strip()
+    return str(content or "").strip()
+
+
+def _resolve_sqlite_db_path(storage_path, db_filename):
+    """Resolve a SQLite storage path, expanding directories to a db file inside."""
+    if storage_path and (
+        os.path.isdir(storage_path)
+        or not str(storage_path).lower().endswith((".db", ".sqlite", ".sqlite3"))
+    ):
+        return os.path.join(str(storage_path), db_filename)
+    return storage_path or f"data/{db_filename}"
 
 
 def _pack_icon_field(icon):
@@ -72,10 +93,78 @@ def _lxmf_bot_kwargs(
 
 class StoppableBot:
     def __init__(self):
-        self._stop_event = None
+        self._stop_event = threading.Event()
 
     def should_stop(self):
-        return self._stop_event and self._stop_event.is_set()
+        return bool(self._stop_event and self._stop_event.is_set())
+
+    def request_stop(self):
+        if self._stop_event is not None:
+            self._stop_event.set()
+
+    def run(self):
+        self.bot.scheduler.start()
+        last_ready_flush = 0.0
+        last_retry_flush = 0.0
+        try:
+            while not self.should_stop():
+                while True:
+                    try:
+                        lxm = self.bot.queue.get_nowait()
+                    except queue.Empty:
+                        break
+                    try:
+                        if self.bot.router:
+                            self.bot.router.handle_outbound(lxm)
+                        persist = getattr(self.bot, "_persist_queue", None)
+                        if callable(persist):
+                            persist()
+                    except Exception:
+                        logger.exception(
+                            "Outbound drain failed; requeueing message",
+                        )
+                        requeue = getattr(self.bot, "_enqueue_outbound", None)
+                        if callable(requeue):
+                            try:
+                                requeue(lxm)
+                            except Exception:
+                                logger.exception("Failed to requeue outbound message")
+                        break
+
+                now = time.monotonic()
+                if now - last_ready_flush >= 2.0:
+                    last_ready_flush = now
+                    flush_ready = getattr(self.bot, "_flush_ready_pending_sends", None)
+                    if callable(flush_ready):
+                        try:
+                            flush_ready()
+                        except Exception:
+                            logger.exception("Ready pending-send flush failed")
+
+                retry_interval = getattr(
+                    getattr(self.bot, "config", None),
+                    "pending_sends_retry",
+                    300,
+                )
+                try:
+                    retry_interval = float(retry_interval)
+                except (TypeError, ValueError):
+                    retry_interval = 300.0
+                if retry_interval > 0 and now - last_retry_flush >= retry_interval:
+                    last_retry_flush = now
+                    flush_all = getattr(self.bot, "_flush_pending_sends", None)
+                    if callable(flush_all):
+                        try:
+                            flush_all()
+                        except Exception:
+                            logger.exception("Pending-send retry flush failed")
+
+                if self._stop_event is not None and hasattr(self._stop_event, "wait"):
+                    self._stop_event.wait(1.0)
+                else:
+                    time.sleep(1.0)
+        finally:
+            self.bot.cleanup()
 
 
 class EchoBotTemplate(StoppableBot):
@@ -123,7 +212,7 @@ class EchoBotTemplate(StoppableBot):
         def echo_non_command_messages(sender, message):
             if self.should_stop():
                 return True
-            content = message.content.decode("utf-8").strip()
+            content = _safe_content_text(message.content)
             if not content:
                 return False
 
@@ -152,7 +241,7 @@ class EchoBotTemplate(StoppableBot):
         def welcome(sender, message):
             if self.should_stop():
                 return True
-            content = message.content.decode("utf-8").strip()
+            content = _safe_content_text(message.content)
             self.bot.send(
                 sender,
                 f"Hi! I'm an echo bot, You said: {content}\n\n"
@@ -160,18 +249,6 @@ class EchoBotTemplate(StoppableBot):
                 lxmf_fields=self.icon_lxmf_field,
             )
             return True
-
-    def run(self):
-        self.bot.scheduler.start()
-        try:
-            while not self.should_stop():
-                for _ in range(self.bot.queue.qsize()):
-                    lxm = self.bot.queue.get()
-                    if self.bot.router:
-                        self.bot.router.handle_outbound(lxm)
-                time.sleep(1)
-        finally:
-            self.bot.cleanup()
 
 
 class NoteBotTemplate(StoppableBot):
@@ -212,6 +289,22 @@ class NoteBotTemplate(StoppableBot):
         self.icon_lxmf_field = _resolve_icon_field(icon, self.DEFAULT_ICON)
         self.setup_commands()
 
+    @staticmethod
+    def _notes_key(sender):
+        # JSONStorage derives filenames from keys and ':' is illegal on
+        # Windows, so notes live under notes_<sender>.
+        return f"notes_{sender}"
+
+    def _get_notes(self, sender):
+        key = self._notes_key(sender)
+        notes = self.bot.storage.get(key)
+        if notes is not None:
+            return notes
+        # Read legacy colon-keyed notes written before the rename.
+        with contextlib.suppress(OSError):
+            return self.bot.storage.get(f"notes:{sender}", [])
+        return []
+
     def setup_commands(self):
         @self.bot.command(name="note", description="Save a note")
         def save_note(ctx):
@@ -227,16 +320,16 @@ class NoteBotTemplate(StoppableBot):
                 "tags": [w[1:] for w in ctx.args if w.startswith("#")],
             }
 
-            notes = self.bot.storage.get(f"notes:{ctx.sender}", [])
+            notes = self._get_notes(ctx.sender)
             notes.append(note)
-            self.bot.storage.set(f"notes:{ctx.sender}", notes)
+            self.bot.storage.set(self._notes_key(ctx.sender), notes)
             ctx.reply("Note saved!", lxmf_fields=self.icon_lxmf_field)
 
         @self.bot.command(name="notes", description="List your notes")
         def list_notes(ctx):
             if self.should_stop():
                 return
-            notes = self.bot.storage.get(f"notes:{ctx.sender}", [])
+            notes = self._get_notes(ctx.sender)
             if not notes:
                 ctx.reply(
                     "You haven't saved any notes yet!",
@@ -267,18 +360,6 @@ class NoteBotTemplate(StoppableBot):
                     response += f"{i}. {note['text']} {tags}\n"
                 ctx.reply(response, lxmf_fields=self.icon_lxmf_field)
 
-    def run(self):
-        self.bot.scheduler.start()
-        try:
-            while not self.should_stop():
-                for _ in range(self.bot.queue.qsize()):
-                    lxm = self.bot.queue.get()
-                    if self.bot.router:
-                        self.bot.router.handle_outbound(lxm)
-                time.sleep(1)
-        finally:
-            self.bot.cleanup()
-
 
 class ReminderBotTemplate(StoppableBot):
     DEFAULT_ICON: ClassVar[dict] = {
@@ -305,7 +386,7 @@ class ReminderBotTemplate(StoppableBot):
         self.bot = LXMFBot(
             **_lxmf_bot_kwargs(
                 name=name,
-                storage_path=storage_path or "data/reminders.db",
+                storage_path=_resolve_sqlite_db_path(storage_path, "reminders.db"),
                 test_mode=test_mode,
                 config_path=config_path,
                 reticulum_config_dir=reticulum_config_dir,
@@ -316,6 +397,7 @@ class ReminderBotTemplate(StoppableBot):
             ),
         )
         self.icon_lxmf_field = _resolve_icon_field(icon, self.DEFAULT_ICON)
+        self._reminders_lock = threading.Lock()
         self.setup_commands()
         self.bot.scheduler.add_task(
             "check_reminders",
@@ -356,7 +438,21 @@ class ReminderBotTemplate(StoppableBot):
                 )
                 return
 
-            remind_time = datetime.now(UTC) + timedelta(minutes=total_minutes)
+            max_minutes = 3650 * 24 * 60  # 10 years
+            if total_minutes > max_minutes:
+                ctx.reply(
+                    "Reminder duration is too large.",
+                    lxmf_fields=self.icon_lxmf_field,
+                )
+                return
+            try:
+                remind_time = datetime.now(UTC) + timedelta(minutes=total_minutes)
+            except OverflowError:
+                ctx.reply(
+                    "Reminder duration is too large.",
+                    lxmf_fields=self.icon_lxmf_field,
+                )
+                return
             reminder = {
                 "user": ctx.sender,
                 "message": message,
@@ -364,9 +460,10 @@ class ReminderBotTemplate(StoppableBot):
                 "created": time.time(),
             }
 
-            reminders = self.bot.storage.get("reminders", [])
-            reminders.append(reminder)
-            self.bot.storage.set("reminders", reminders)
+            with self._reminders_lock:
+                reminders = self.bot.storage.get("reminders", [])
+                reminders.append(reminder)
+                self.bot.storage.set("reminders", reminders)
             ctx.reply(
                 f"I'll remind you about '{message}' at {remind_time.strftime('%Y-%m-%d %H:%M:%S')}",
                 lxmf_fields=self.icon_lxmf_field,
@@ -375,10 +472,13 @@ class ReminderBotTemplate(StoppableBot):
     def _check_reminders(self):
         if self.should_stop():
             return
-        reminders = self.bot.storage.get("reminders", [])
         current_time = time.time()
-        due_reminders = [r for r in reminders if r["time"] <= current_time]
-        remaining = [r for r in reminders if r["time"] > current_time]
+        with self._reminders_lock:
+            reminders = self.bot.storage.get("reminders", [])
+            due_reminders = [r for r in reminders if r["time"] <= current_time]
+            remaining = [r for r in reminders if r["time"] > current_time]
+            if due_reminders:
+                self.bot.storage.set("reminders", remaining)
 
         for reminder in due_reminders:
             self.bot.send(
@@ -386,21 +486,6 @@ class ReminderBotTemplate(StoppableBot):
                 f"Reminder: {reminder['message']}",
                 lxmf_fields=self.icon_lxmf_field,
             )
-
-        if due_reminders:
-            self.bot.storage.set("reminders", remaining)
-
-    def run(self):
-        self.bot.scheduler.start()
-        try:
-            while not self.should_stop():
-                for _ in range(self.bot.queue.qsize()):
-                    lxm = self.bot.queue.get()
-                    if self.bot.router:
-                        self.bot.router.handle_outbound(lxm)
-                time.sleep(1)
-        finally:
-            self.bot.cleanup()
 
 
 def _human_uptime(seconds):
@@ -599,18 +684,6 @@ class RRCBotTemplate(StoppableBot):
         except Exception as exc:
             logger.warning("RRC bot reply to %s failed: %s", room, exc)
 
-    def run(self):
-        self.bot.scheduler.start()
-        try:
-            while not self.should_stop():
-                for _ in range(self.bot.queue.qsize()):
-                    lxm = self.bot.queue.get()
-                    if self.bot.router:
-                        self.bot.router.handle_outbound(lxm)
-                time.sleep(1)
-        finally:
-            self.bot.cleanup()
-
 
 class CustomBotTemplate(StoppableBot):
     """User-defined command bot with canned replies.
@@ -720,15 +793,3 @@ class CustomBotTemplate(StoppableBot):
             if self.should_stop():
                 return
             ctx.reply(_response, lxmf_fields=self.icon_lxmf_field)
-
-    def run(self):
-        self.bot.scheduler.start()
-        try:
-            while not self.should_stop():
-                for _ in range(self.bot.queue.qsize()):
-                    lxm = self.bot.queue.get()
-                    if self.bot.router:
-                        self.bot.router.handle_outbound(lxm)
-                time.sleep(1)
-        finally:
-            self.bot.cleanup()

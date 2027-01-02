@@ -21,8 +21,10 @@ class RNPathTraceHandler:
     async def trace_path(self, destination_hash_str):
         try:
             try:
-                destination_hash = bytes.fromhex(destination_hash_str)
+                destination_hash = bytes.fromhex(destination_hash_str.strip())
             except Exception:
+                return {"error": "Invalid destination hash"}
+            if len(destination_hash) != RNS.Reticulum.TRUNCATED_HASHLENGTH // 8:
                 return {"error": "Invalid destination hash"}
 
             # Request path if we don't have it

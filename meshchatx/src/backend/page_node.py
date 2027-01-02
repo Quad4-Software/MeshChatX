@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import tempfile
@@ -636,6 +637,19 @@ class PageNode:
         with open(page_path, "rb") as f:  # nosec: PTC-W6004
             return f.read()
 
+    @staticmethod
+    def _kill_process_tree(proc):
+        # start_new_session gives every script its own process group, so a
+        # group kill takes down grandchildren instead of orphaning them.
+        if os.name != "nt":
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+                return
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
+        with contextlib.suppress(Exception):
+            proc.kill()
+
     def _execute_page_bytes(
         self,
         page_path,
@@ -664,6 +678,7 @@ class PageNode:
                 )
         else:
             command = [page_path]
+            popen_kwargs["start_new_session"] = True
 
         # Bound concurrency: each request would otherwise fork a script.
         if not self._exec_page_sem.acquire(
@@ -695,6 +710,11 @@ class PageNode:
                             break
                         room = EXECUTABLE_PAGE_MAX_OUTPUT_BYTES + 1 - len(out)
                         out.extend(chunk[:room])
+                    if len(out) > EXECUTABLE_PAGE_MAX_OUTPUT_BYTES:
+                        # Runaway output: kill the tree right away instead of
+                        # blocking on a full pipe until the wait timeout.
+                        self._kill_process_tree(proc)
+                        return
                 except Exception:
                     pass
 
@@ -706,19 +726,21 @@ class PageNode:
                     proc.wait(timeout=EXECUTABLE_PAGE_TIMEOUT_SECONDS)
                 except subprocess.TimeoutExpired:
                     timed_out = True
-                    with contextlib.suppress(Exception):
-                        proc.kill()
+                    self._kill_process_tree(proc)
                     with contextlib.suppress(Exception):
                         proc.wait(timeout=5)
                 except BaseException:
                     with contextlib.suppress(Exception):
                         if proc.poll() is None:
-                            proc.kill()
+                            self._kill_process_tree(proc)
                             proc.wait(timeout=5)
                     raise
+                # Join only after the process group is dead: once every
+                # grandchild has exited, the pipe write end closes and the
+                # drain thread hits EOF instead of blocking in read1.
                 drain_thread.join(timeout=5)
             finally:
-                if proc.stdout is not None:
+                if proc.stdout is not None and not drain_thread.is_alive():
                     with contextlib.suppress(OSError):
                         proc.stdout.close()
             if len(out) > EXECUTABLE_PAGE_MAX_OUTPUT_BYTES:

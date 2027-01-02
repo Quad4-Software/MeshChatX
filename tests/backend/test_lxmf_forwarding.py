@@ -64,7 +64,7 @@ def test_reply_path_beats_rules(mock_app):
     expected = expected_forward_sends(
         mapping=dict(mapping),
         rules=rules,
-        source_hash=PEER_OTHER,
+        source_hash=PEER_FORWARD_TO,
         destination_hash=PEER_ALIAS,
     )
     assert expected == [
@@ -76,7 +76,7 @@ def test_reply_path_beats_rules(mock_app):
     ]
     app.send_message = AsyncMock()
     msg = make_inbound_lxmf(
-        source_hash=PEER_OTHER,
+        source_hash=PEER_FORWARD_TO,
         destination_hash=PEER_ALIAS,
         content="reply body",
     )

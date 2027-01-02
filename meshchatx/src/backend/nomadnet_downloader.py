@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: 0BSD
 
 import asyncio
+import contextlib
 import io
 import logging
 import threading
@@ -804,13 +805,19 @@ class NomadnetFileDownloader(NomadnetDownloader):
     def _payload_bytes(self, payload) -> bytes | None:
         cap = self._max_bytes
         if isinstance(payload, io.BufferedReader):
-            if cap is None:
-                return payload.read()
-            data = payload.read(cap + 1)
-            if len(data) > cap:
-                self._oversize = True
-                return None
-            return data
+            # The reader owns an open file descriptor. Close it on every
+            # path, success or oversize, so downloads never leak fds.
+            try:
+                if cap is None:
+                    return payload.read()
+                data = payload.read(cap + 1)
+                if len(data) > cap:
+                    self._oversize = True
+                    return None
+                return data
+            finally:
+                with contextlib.suppress(Exception):
+                    payload.close()
         if isinstance(payload, (bytes, bytearray, memoryview)):
             data = bytes(payload)
             if cap is not None and len(data) > cap:
@@ -869,6 +876,11 @@ class NomadnetFileDownloader(NomadnetDownloader):
                 return
             self.on_file_download_success(file_name, payload)
         except Exception:
+            if isinstance(response, list):
+                for element in response:
+                    if isinstance(element, io.BufferedReader):
+                        with contextlib.suppress(Exception):
+                            element.close()
             self.on_download_failure("unsupported_response")
 
     def on_download_failure(self, failure_reason):

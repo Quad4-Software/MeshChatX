@@ -424,7 +424,21 @@ class BotHandler:
 
             running = False
             if bot_id in self.running_bots:
-                running = True
+                tracked = self.running_bots[bot_id]
+                proc = tracked.get("proc")
+                tpid = tracked.get("pid") or pid
+                if proc is not None:
+                    running = proc.poll() is None
+                elif tracked.get("thread") is not None:
+                    running = tracked["thread"].is_alive()
+                elif tpid:
+                    running = self._is_pid_alive(tpid)
+                if not running:
+                    # A crashed bot must not report as running. Reap the dead
+                    # entry so the UI reflects reality on the next poll.
+                    del self.running_bots[bot_id]
+                    if tpid and entry.get("pid") == tpid:
+                        entry["pid"] = None
             elif pid:
                 running = self._is_pid_alive(pid)
 
@@ -593,6 +607,23 @@ class BotHandler:
                 entry["bot_config_dir"] = os.path.join(bot_storage_dir, "config")
             if not entry.get("reticulum_config_dir"):
                 entry["reticulum_config_dir"] = self.bot_reticulum_config_dir
+            # Never spawn a duplicate process for a bot that is still alive.
+            already_running = False
+            tracked = self.running_bots.get(bot_id) or {}
+            live_proc = tracked.get("proc")
+            if live_proc is not None and live_proc.poll() is None:
+                already_running = True
+            else:
+                existing_pid = entry.get("pid")
+                if (
+                    existing_pid
+                    and self._is_pid_alive(existing_pid)
+                    and self._pid_matches_bot(existing_pid, entry.get("storage_dir"))
+                    is not False
+                ):
+                    already_running = True
+            if already_running:
+                self.stop_bot(bot_id)
             entry["enabled"] = True
 
         if lxmf_config is not None:
@@ -765,9 +796,16 @@ class BotHandler:
                             os.killpg(pid, 15)
                         except OSError:
                             os.kill(pid, 15)
-                        # brief wait
-                        time.sleep(0.5)
-                        # optional force kill if still alive
+                        # Poll for exit instead of a fixed sleep. Normal stops
+                        # finish in a fraction of a second, while bots mid-
+                        # cleanup still get up to 2s before SIGKILL.
+                        for _ in range(20):
+                            if proc is not None and proc.pid == pid:
+                                if proc.poll() is not None:
+                                    break
+                            elif not self._is_pid_alive(pid):
+                                break
+                            time.sleep(0.1)
                         try:
                             if self._is_pid_alive(pid):
                                 try:

@@ -295,7 +295,7 @@ class TranslationPackManager:
             src = os.path.join(source_pair_dir, filename)
             if not os.path.isfile(src):
                 continue
-            shutil.copy2(src, os.path.join(dest_dir, filename))
+            shutil.copyfile(src, os.path.join(dest_dir, filename))
 
         # Write a normalised pack.json for future registry rebuilds.
         pack["id"] = pair

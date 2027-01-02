@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import math
 import time
 from queue import Full
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
+import LXMF
 import RNS
 from LXMF import LXMessage
 
@@ -32,6 +34,9 @@ class PendingSendAnnounceHandler:
     """Retries deferred outbound messages when their destination announces."""
 
     aspect_filter = "lxmf.delivery"
+    # PATH_RESPONSE packets must reach this handler. Without the flag,
+    # RNS.Transport drops them and deferred replies never flush.
+    receive_path_responses = True
 
     def __init__(self, bot: LXMFBot):
         self.bot = bot
@@ -161,9 +166,11 @@ class OutboundMixin:
                 f"Could not recall an Identity for {destination}. Requesting path...",
                 RNS.LOG_WARNING,
             )
-            RNS.Transport.request_path(dest_hash_bytes)
             should_defer = self.config.pending_sends_enabled if defer is None else defer
             if should_defer:
+                # Store the deferred send before requesting the path. A fast
+                # local or shared-instance path response can otherwise arrive
+                # and flush before the message has been recorded.
                 self._defer_pending_send(
                     destination,
                     message,
@@ -179,6 +186,8 @@ class OutboundMixin:
                     title=title,
                     reason="identity_unknown",
                 )
+            RNS.Transport.request_path(dest_hash_bytes)
+            if should_defer:
                 RNS.log(
                     f"Message for {destination} held until its identity is learned",
                     RNS.LOG_INFO,
@@ -259,6 +268,31 @@ class OutboundMixin:
         do_include_ticket = (
             self.config.include_tickets if include_ticket is None else include_ticket
         )
+
+        # On a shared Reticulum instance the identity (and its announced
+        # stamp cost) can be recallable while this router has not seen the
+        # peer announce yet, leaving outbound_stamp_costs empty. Fall back
+        # to the stamp cost cached in the destination app_data so the
+        # reply is not silently dropped by the peer.
+        if (
+            stamp_cost is None
+            and self.router is not None
+            and self.router.get_outbound_stamp_cost(dest_hash_bytes) is None
+        ):
+            recalled_cost = None
+            try:
+                app_data = RNS.Identity.recall_app_data(dest_hash_bytes)
+                if app_data:
+                    recalled_cost = LXMF.stamp_cost_from_app_data(app_data)
+            except Exception:
+                recalled_cost = None
+            if (
+                isinstance(recalled_cost, (int, float))
+                and not isinstance(recalled_cost, bool)
+                and math.isfinite(recalled_cost)
+                and 0 <= recalled_cost <= 254
+            ):
+                stamp_cost = recalled_cost
 
         lxm = LXMessage(
             lxmf_destination_obj,
@@ -527,6 +561,44 @@ class OutboundMixin:
                 )
             self.storage.set("pending_sends", pending)
 
+    def _flush_ready_pending_sends(self) -> None:
+        """Flush pending sends whose identities are already recallable.
+
+        Zero network traffic: never requests paths and never burns retry
+        attempts for destinations that are still unknown. Catches cases where
+        a shared Reticulum instance learned the identity without a local
+        announce callback firing.
+        """
+        if not self.config.pending_sends_enabled:
+            return
+        if self.config.test_mode or self.router is None:
+            return
+        with self._delivery_lock:
+            pending = self.storage.get("pending_sends", [])
+            if not isinstance(pending, list) or not pending:
+                return
+            destinations = []
+            for entry in pending:
+                if not isinstance(entry, dict):
+                    continue
+                dest = entry.get("destination")
+                if (
+                    isinstance(dest, str)
+                    and self._is_valid_destination_hex(dest)
+                    and dest not in destinations
+                ):
+                    destinations.append(dest)
+
+        for dest in destinations:
+            try:
+                if RNS.Identity.recall(bytes.fromhex(dest)) is not None:
+                    self._flush_pending_sends(dest)
+            except Exception:
+                self.logger.exception(
+                    "Failed ready-flush of pending sends for %s",
+                    dest,
+                )
+
     def _flush_pending_sends(self, destination: str | None = None) -> None:
         """Retry held messages. When destination is set, only that hash runs."""
         if not self.config.pending_sends_enabled:
@@ -581,11 +653,20 @@ class OutboundMixin:
                 )
                 continue
             entry["attempts"] = attempts
+            # JSON storage round-trips integer LXMF field keys into strings.
+            # Restore them so FIELD_ICON_APPEARANCE and friends survive a
+            # restart or cache miss.
+            raw_fields = entry.get("fields")
+            if isinstance(raw_fields, dict):
+                raw_fields = {
+                    int(k) if isinstance(k, str) and k.isdigit() else k: v
+                    for k, v in raw_fields.items()
+                }
             if self.send(
                 dest,
                 entry.get("content") or "",
                 title=entry.get("title") or "Reply",
-                lxmf_fields=entry.get("fields"),
+                lxmf_fields=raw_fields,
                 stamp_cost=entry.get("stamp_cost"),
                 method=entry.get("method"),
                 include_ticket=entry.get("include_ticket"),

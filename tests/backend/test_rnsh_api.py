@@ -645,3 +645,99 @@ def test_rnsh_allows_relative_config_under_storage(tmp_path):
         },
     )
     assert session.config["config_path"] == os.path.realpath(str(cfg))
+
+
+def _make_listen_session(monkeypatch, config_overrides):
+    from meshchatx.src.backend import rnsh_manager as rnsh_mod
+
+    monkeypatch.setattr(rnsh_mod.RNSHSession, "_rnsh_module_available", lambda: True)
+    monkeypatch.setattr(rnsh_mod.RNSHSession, "_is_frozen_executable", lambda: False)
+
+    manager = MagicMock()
+    manager.reticulum_config_dir = "/tmp/rns-config"
+    manager.storage_dir = "/tmp/rns-config"
+    manager.resolve_allowed_path = lambda p: os.path.realpath(p)
+    config = {"mode": "listen", "no_auth": True}
+    config.update(config_overrides)
+    return rnsh_mod.RNSHSession(manager, "s1", config)
+
+
+def test_rnsh_listen_defaults_to_startup_announce(monkeypatch):
+    session = _make_listen_session(monkeypatch, {})
+    command = session._build_command()
+    assert "-b" in command
+    assert command[command.index("-b") + 1] == "0"
+
+
+def test_rnsh_listen_clamps_small_positive_period(monkeypatch):
+    from meshchatx.src.backend.constants import MIN_ANNOUNCE_INTERVAL_SECONDS
+
+    session = _make_listen_session(monkeypatch, {"announce_period": 2})
+    command = session._build_command()
+    assert command[command.index("-b") + 1] == str(MIN_ANNOUNCE_INTERVAL_SECONDS)
+    assert MIN_ANNOUNCE_INTERVAL_SECONDS == 900
+
+
+def test_rnsh_listen_large_period_kept(monkeypatch):
+    session = _make_listen_session(monkeypatch, {"announce_period": 3600})
+    command = session._build_command()
+    assert command[command.index("-b") + 1] == "3600"
+
+
+def test_rnsh_listen_negative_period_omits_b(monkeypatch):
+    session = _make_listen_session(monkeypatch, {"announce_period": -1})
+    command = session._build_command()
+    assert "-b" not in command
+
+
+def test_rnsh_listen_no_announce_omits_b(monkeypatch):
+    session = _make_listen_session(monkeypatch, {"no_announce": True})
+    command = session._build_command()
+    assert "-b" not in command
+
+
+def test_rnsh_listen_zero_period_announces_once(monkeypatch):
+    session = _make_listen_session(monkeypatch, {"announce_period": 0})
+    command = session._build_command()
+    assert command[command.index("-b") + 1] == "0"
+
+
+def test_rnsh_listen_non_integer_period_raises(monkeypatch):
+    session = _make_listen_session(monkeypatch, {"announce_period": "abc"})
+    with pytest.raises(ValueError, match="announce_period must be an integer"):
+        session._build_command()
+
+
+def test_rnsh_listen_bool_period_raises(monkeypatch):
+    session = _make_listen_session(monkeypatch, {"announce_period": True})
+    with pytest.raises(ValueError, match="announce_period must be an integer"):
+        session._build_command()
+
+
+def test_rnsh_send_input_retries_partial_writes(monkeypatch):
+    from meshchatx.src.backend import rnsh_manager as rnsh_mod
+
+    manager = MagicMock()
+    session = rnsh_mod.RNSHSession(
+        manager,
+        "s1",
+        {"mode": "connect", "destination": "deadbeef"},
+    )
+    process = MagicMock()
+    process.poll.return_value = None
+    session._process = process
+    session._master_fd = 99
+
+    payload = "x" * 100
+    writes = []
+
+    def fake_write(fd, data):
+        data = bytes(data)
+        chunk = data[:30]
+        writes.append(chunk)
+        return len(chunk)
+
+    monkeypatch.setattr(rnsh_mod.os, "write", fake_write)
+    session.send_input(payload)
+    assert b"".join(writes) == payload.encode()
+    assert len(writes) > 1

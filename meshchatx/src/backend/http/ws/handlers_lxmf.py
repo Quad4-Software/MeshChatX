@@ -83,6 +83,27 @@ async def handle_lxmf_forwarding_rule_add(app, client, data):
     if source_filter_hash == "":
         source_filter_hash = None
 
+    # Reject self-forwarding rules. A rule targeting the identity it applies
+    # to (or the local LXMF address) can only loop messages back into the
+    # forwarding pipeline.
+    local_lxmf_hash = None
+    ctx = getattr(app, "current_context", None)
+    for dest in (
+        getattr(ctx, "local_lxmf_destination", None),
+        getattr(ctx, "lxmf_destination", None),
+        getattr(app, "lxmf_destination", None),
+    ):
+        dest_hash_bytes = getattr(dest, "hash", None)
+        if isinstance(dest_hash_bytes, (bytes, bytearray)):
+            local_lxmf_hash = bytes(dest_hash_bytes).hex().lower()
+            break
+    if identity_hash is not None and forward_to_hash == identity_hash:
+        print("Rejecting self-forwarding rule in lxmf.forwarding.rule.add")
+        return
+    if identity_hash is None and local_lxmf_hash and forward_to_hash == local_lxmf_hash:
+        print("Rejecting self-forwarding rule in lxmf.forwarding.rule.add")
+        return
+
     app.database.misc.create_forwarding_rule(
         identity_hash=identity_hash,
         forward_to_hash=forward_to_hash,
