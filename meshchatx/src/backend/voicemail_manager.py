@@ -170,7 +170,7 @@ class VoicemailManager:
             )
             # Text goes over stdin: a greeting starting with '-' would
             # otherwise be parsed as an espeak flag.
-            subprocess.run(cmd, input=text.encode("utf-8"), check=True)
+            subprocess.run(cmd, input=text.encode("utf-8"), check=True, timeout=30)
 
             return self.convert_to_greeting(wav_path)
         finally:

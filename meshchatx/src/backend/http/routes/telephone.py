@@ -59,7 +59,7 @@ def register_telephone_routes(routes, app):
     @routes.get(API_V1_PREFIX + "/telephone/status")
     async def telephone_status(request):
         # make sure telephone is enabled
-        if app.telephone_manager.telephone is None:
+        if not app.telephone_manager or app.telephone_manager.telephone is None:
             missed_calls_unread_count = 0
             if app.database is not None:
                 with contextlib.suppress(Exception):
@@ -148,7 +148,9 @@ def register_telephone_routes(routes, app):
                 "is_mic_muted": app.telephone_manager.transmit_muted,
                 "is_speaker_muted": app.telephone_manager.receive_muted,
                 "is_recording": app.telephone_manager.is_recording,
-                "is_voicemail": app.voicemail_manager.is_recording,
+                "is_voicemail": bool(
+                    app.voicemail_manager and app.voicemail_manager.is_recording
+                ),
                 "call_start_time": app.telephone_manager.call_start_time,
                 "is_contact": contact is not None,
                 "tx_bytes": 0,
@@ -259,7 +261,9 @@ def register_telephone_routes(routes, app):
                     "telephone_missed_call",
                 ),
                 "voicemail": {
-                    "is_recording": app.voicemail_manager.is_recording,
+                    "is_recording": bool(
+                        app.voicemail_manager and app.voicemail_manager.is_recording
+                    ),
                     "unread_count": app.database.voicemails.get_unread_count(),
                     "latest_id": app.database.voicemails.get_latest_voicemail_id(),
                 },
@@ -317,6 +321,8 @@ def register_telephone_routes(routes, app):
     # answer incoming telephone call
     @routes.post(API_V1_PREFIX + "/telephone/answer")
     async def telephone_answer(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         if app.telephone_manager.telephone is None:
             return http_bad_request("Telephone is not enabled")
         # get incoming caller identity
@@ -355,6 +361,8 @@ def register_telephone_routes(routes, app):
     # hangup active telephone call
     @routes.post(API_V1_PREFIX + "/telephone/hangup")
     async def telephone_hangup(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         app.telephone_manager.request_hangup()
 
         return web.json_response(
@@ -368,6 +376,10 @@ def register_telephone_routes(routes, app):
     # send active call to voicemail
     @routes.post(API_V1_PREFIX + "/telephone/send-to-voicemail")
     async def telephone_send_to_voicemail(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
+        if not app.voicemail_manager:
+            return http_unavailable("Voicemail manager not available")
         if app.telephone_manager.telephone is None:
             return http_bad_request("Telephone is not enabled")
         active_call = app.telephone_manager.telephone.active_call
@@ -399,11 +411,15 @@ def register_telephone_routes(routes, app):
     # mute/unmute transmit
     @routes.post(API_V1_PREFIX + "/telephone/mute-transmit")
     async def telephone_mute_transmit(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         await asyncio.to_thread(app.telephone_manager.mute_transmit)
         return web.json_response({"message": "Microphone muted"})
 
     @routes.post(API_V1_PREFIX + "/telephone/unmute-transmit")
     async def telephone_unmute_transmit(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         await asyncio.to_thread(app.telephone_manager.unmute_transmit)
         return web.json_response({"message": "Microphone unmuted"})
 
@@ -412,11 +428,15 @@ def register_telephone_routes(routes, app):
     # mute/unmute receive
     @routes.post(API_V1_PREFIX + "/telephone/mute-receive")
     async def telephone_mute_receive(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         await asyncio.to_thread(app.telephone_manager.mute_receive)
         return web.json_response({"message": "Speaker muted"})
 
     @routes.post(API_V1_PREFIX + "/telephone/unmute-receive")
     async def telephone_unmute_receive(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         await asyncio.to_thread(app.telephone_manager.unmute_receive)
         return web.json_response({"message": "Speaker unmuted"})
 
@@ -443,6 +463,8 @@ def register_telephone_routes(routes, app):
 
     @routes.post(API_V1_PREFIX + "/telephone/switch-call-mode/{mode_id}")
     async def telephone_switch_call_mode(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         mode_id = request.match_info.get("mode_id")
         try:
             if app.telephone_manager.telephone is None:
@@ -468,6 +490,8 @@ def register_telephone_routes(routes, app):
 
     @routes.post(API_V1_PREFIX + "/telephone/ptt")
     async def telephone_ptt(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         if app.telephone_manager.telephone is None:
             return http_bad_request("Telephone not initialized")
         try:
@@ -572,6 +596,8 @@ def register_telephone_routes(routes, app):
     # switch audio profile
     @routes.post(API_V1_PREFIX + "/telephone/switch-audio-profile/{profile_id}")
     async def telephone_switch_audio_profile(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         profile_id = request.match_info.get("profile_id")
         try:
             if app.telephone_manager.telephone is None:
@@ -599,6 +625,8 @@ def register_telephone_routes(routes, app):
     # Codec2 / audio backend readiness (Android packaging + LXST)
     @routes.get(API_V1_PREFIX + "/telephone/codec2/status")
     async def telephone_codec2_status(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         from meshchatx import android_codec2
 
         def _status():
@@ -626,6 +654,8 @@ def register_telephone_routes(routes, app):
     # initiate outgoing telephone call
     @routes.post(API_V1_PREFIX + "/telephone/call/{identity_hash}")
     async def telephone_call(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         # make sure telephone enabled
         if app.telephone_manager.telephone is None:
             return http_unavailable("Telephone has been disabled.")
@@ -689,6 +719,8 @@ def register_telephone_routes(routes, app):
     # serve list of available audio profiles
     @routes.get(API_V1_PREFIX + "/telephone/audio-profiles")
     async def telephone_audio_profiles(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         from LXST.Primitives.Telephony import Profiles
 
         from meshchatx import android_codec2
@@ -733,6 +765,8 @@ def register_telephone_routes(routes, app):
     # voicemail status
     @routes.get(API_V1_PREFIX + "/telephone/voicemail/status")
     async def telephone_voicemail_status(request):
+        if not app.voicemail_manager:
+            return http_unavailable("Voicemail manager not available")
         greeting_path = os.path.join(
             app.voicemail_manager.greetings_dir,
             "greeting.opus",
@@ -751,6 +785,8 @@ def register_telephone_routes(routes, app):
     # start recording greeting from mic
     @routes.post(API_V1_PREFIX + "/telephone/voicemail/greeting/record/start")
     async def telephone_voicemail_greeting_record_start(request):
+        if not app.voicemail_manager:
+            return http_unavailable("Voicemail manager not available")
         app.voicemail_manager.start_greeting_recording()
         return web.json_response({"message": "Started recording greeting"})
 
@@ -759,6 +795,8 @@ def register_telephone_routes(routes, app):
     # stop recording greeting from mic
     @routes.post(API_V1_PREFIX + "/telephone/voicemail/greeting/record/stop")
     async def telephone_voicemail_greeting_record_stop(request):
+        if not app.voicemail_manager:
+            return http_unavailable("Voicemail manager not available")
         app.voicemail_manager.stop_greeting_recording()
         return web.json_response({"message": "Stopped recording greeting"})
 
@@ -821,6 +859,8 @@ def register_telephone_routes(routes, app):
     # delete voicemail
     @routes.delete(API_V1_PREFIX + "/telephone/voicemails/{id}")
     async def telephone_voicemail_delete(request):
+        if not app.voicemail_manager:
+            return http_unavailable("Voicemail manager not available")
         voicemail_id = request.match_info.get("id")
         voicemail = app.database.voicemails.get_voicemail(voicemail_id)
         if voicemail:
@@ -839,6 +879,8 @@ def register_telephone_routes(routes, app):
     # serve greeting audio
     @routes.get(API_V1_PREFIX + "/telephone/voicemail/greeting/audio")
     async def telephone_voicemail_greeting_audio(request):
+        if not app.voicemail_manager:
+            return http_unavailable("Voicemail manager not available")
         filepath = os.path.join(
             app.voicemail_manager.greetings_dir,
             "greeting.opus",
@@ -920,6 +962,8 @@ def register_telephone_routes(routes, app):
     # serve call recording audio
     @routes.get(API_V1_PREFIX + "/telephone/recordings/{id}/audio/{side}")
     async def telephone_recording_audio(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         recording_id = request.match_info.get("id")
         try:
             recording_id = int(recording_id)
@@ -952,6 +996,8 @@ def register_telephone_routes(routes, app):
     # delete call recording
     @routes.delete(API_V1_PREFIX + "/telephone/recordings/{id}")
     async def telephone_recording_delete(request):
+        if not app.telephone_manager:
+            return http_unavailable("Telephone manager not available")
         recording_id = request.match_info.get("id")
         recording = app.database.telephone.get_call_recording(recording_id)
         if recording:
@@ -972,6 +1018,8 @@ def register_telephone_routes(routes, app):
     # generate greeting
     @routes.post(API_V1_PREFIX + "/telephone/voicemail/generate-greeting")
     async def telephone_voicemail_generate_greeting(request):
+        if not app.voicemail_manager:
+            return http_unavailable("Voicemail manager not available")
         try:
             text = app.config.voicemail_greeting.get()
             path = await asyncio.to_thread(
@@ -989,6 +1037,8 @@ def register_telephone_routes(routes, app):
     # upload greeting
     @routes.post(API_V1_PREFIX + "/telephone/voicemail/greeting/upload")
     async def telephone_voicemail_greeting_upload(request):
+        if not app.voicemail_manager:
+            return http_unavailable("Voicemail manager not available")
         try:
             reader = await request.multipart()
             field = await first_multipart_file_field(reader)
@@ -1003,13 +1053,13 @@ def register_telephone_routes(routes, app):
             # Save temp file
             with tempfile.NamedTemporaryFile(suffix=extension, delete=False) as f:
                 temp_path = f.name
-            await write_field_to_path(
-                field,
-                temp_path,
-                UPLOAD_LIMITS["audio_upload"],
-            )
 
             try:
+                await write_field_to_path(
+                    field,
+                    temp_path,
+                    UPLOAD_LIMITS["audio_upload"],
+                )
                 # Convert to greeting
                 path = await asyncio.to_thread(
                     app.voicemail_manager.convert_to_greeting,
@@ -1032,6 +1082,8 @@ def register_telephone_routes(routes, app):
     # delete greeting
     @routes.delete(API_V1_PREFIX + "/telephone/voicemail/greeting")
     async def telephone_voicemail_greeting_delete(request):
+        if not app.voicemail_manager:
+            return http_unavailable("Voicemail manager not available")
         try:
             app.voicemail_manager.remove_greeting()
             return web.json_response({"message": "Greeting deleted"})

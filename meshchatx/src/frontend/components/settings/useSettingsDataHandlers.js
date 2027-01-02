@@ -73,15 +73,23 @@ export function useSettingsDataHandlers(options = {}) {
     }
 
     async function onAuthEnabledChange(value) {
+        // --auth / MESHCHAT_AUTH=true keeps authentication enforced no
+        // matter what the setting says. The toggle is disabled in that
+        // state, but guard here too so a stale UI cannot lock anyone out.
+        if (config.auth_env_managed && !value) {
+            return;
+        }
         await updateConfig(
             {
                 auth_enabled: value,
             },
             "authentication"
         );
-        serverSecurity.auth_enabled = !!value;
+        // updateConfig refreshes config from the server response, so this
+        // reflects the authoritative effective state rather than the click.
+        serverSecurity.auth_enabled = !!config.auth_enabled;
 
-        if (value) {
+        if (value && config.auth_enabled) {
             // if enabled, redirect to setup page if password not set
             // or just to auth page in general
             resolveRouter().push({ name: "auth" });

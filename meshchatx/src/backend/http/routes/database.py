@@ -26,6 +26,7 @@ from meshchatx.src.backend.http.uploads import (
     read_json_limited,
     write_field_to_path,
 )
+from meshchatx.src.backend.meshchat_utils import json_bool
 from meshchatx.src.path_utils import safe_path_under_dir
 
 
@@ -367,7 +368,7 @@ def register_database_routes(routes, app):
                 data = {}
             if not isinstance(data, dict):
                 data = {}
-            relaunch = bool(data.get("relaunch", True))
+            relaunch = json_bool(data.get("relaunch"), True)
             result = await asyncio.to_thread(
                 app.auto_recover_database,
                 relaunch=relaunch,

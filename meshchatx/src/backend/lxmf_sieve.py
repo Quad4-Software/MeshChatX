@@ -55,13 +55,11 @@ _GROUP_OPS = frozenset(
     if op is not None
 )
 _MAXREPEAT = getattr(_re_constants, "MAXREPEAT", None)
+# NOT_LITERAL is excluded deliberately: [^a] overlaps any other literal
+# (for example b), so treating it as a disjoint first token would miss
+# backtracking blowups like ([^a]|b)+z.
 _LITERAL_OPS = frozenset(
-    op
-    for op in (
-        getattr(_re_constants, "LITERAL", None),
-        getattr(_re_constants, "NOT_LITERAL", None),
-    )
-    if op is not None
+    op for op in (getattr(_re_constants, "LITERAL", None),) if op is not None
 )
 
 
@@ -78,7 +76,13 @@ def _first_token_ops(nodes):
         while body:
             op, av = body[0]
             if op in _LITERAL_OPS:
-                keys.add(("lit", av))
+                # Patterns compile with IGNORECASE, so normalize the key.
+                # Two branches starting with the same literal overlap and
+                # can backtrack exponentially, for example (ab|cd|ab)+z.
+                key = ("lit", chr(av).lower())
+                if key in keys:
+                    return None
+                keys.add(key)
                 break
             if op in _GROUP_OPS:
                 body = list(av[-1]) + body[1:]

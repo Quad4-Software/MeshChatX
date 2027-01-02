@@ -19,6 +19,9 @@ const authI18n = {
     "auth.status_check_failed": "Failed to check authentication status",
     "auth.failed": "Authentication failed",
     "app.demo_mode_active": "Demo mode active",
+    "auth.oidc_continue": "Continue with {name}",
+    "auth.or": "or",
+    "auth.set_local_password": "Set a local password instead",
 };
 
 describe("AuthPage.vue", () => {
@@ -366,5 +369,50 @@ describe("AuthPage.vue", () => {
         await wrapper.vm.$nextTick();
 
         expect(wrapper.vm.error).toContain("Failed to check");
+    });
+
+    it("hides the password form and local password button when OIDC-only", async () => {
+        axiosMock.get.mockResolvedValueOnce({
+            data: {
+                auth_enabled: true,
+                authenticated: false,
+                password_set: false,
+                oidc_enabled: true,
+                oidc_name: "SSO",
+            },
+        });
+
+        const wrapper = mountAuthPage();
+        await wrapper.vm.$nextTick();
+        await flushPromises();
+
+        expect(wrapper.vm.oidcEnabled).toBe(true);
+        expect(wrapper.vm.passwordSet).toBe(false);
+        expect(wrapper.vm.showPasswordForm).toBe(false);
+        // The backend forbids password setup on SSO-managed instances, so
+        // the dead setup path must not be reachable from this page.
+        expect(wrapper.find('input[type="password"]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain("Set a local password instead");
+        expect(wrapper.text()).toContain("Continue with");
+    });
+
+    it("shows both SSO and password login when OIDC and a password are set", async () => {
+        axiosMock.get.mockResolvedValueOnce({
+            data: {
+                auth_enabled: true,
+                authenticated: false,
+                password_set: true,
+                oidc_enabled: true,
+                oidc_name: "SSO",
+            },
+        });
+
+        const wrapper = mountAuthPage();
+        await wrapper.vm.$nextTick();
+        await flushPromises();
+
+        expect(wrapper.vm.showPasswordForm).toBe(true);
+        expect(wrapper.text()).toContain("Continue with");
+        expect(wrapper.find('input[type="password"]').exists()).toBe(true);
     });
 });

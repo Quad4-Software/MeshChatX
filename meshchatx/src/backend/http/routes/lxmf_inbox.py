@@ -41,6 +41,7 @@ from meshchatx.src.backend.lxmf_utils import (
     lxmf_sidebar_preview_for_conversation_latest_row,
 )
 from meshchatx.src.backend.meshchat_utils import (
+    json_bool,
     message_fields_have_attachments,
     parse_bool_query_param,
     parse_lxmf_display_name,
@@ -372,7 +373,7 @@ def register_lxmf_inbox_routes(routes, app):
             data = await read_json_limited(request)
         except PayloadTooLargeError:
             return http_payload_too_large()
-        mark_all = bool(data.get("mark_all"))
+        mark_all = json_bool(data.get("mark_all"), False)
         destination_hashes = data.get("destination_hashes", [])
         if not isinstance(destination_hashes, list):
             return http_bad_request("destination_hashes must be a list")

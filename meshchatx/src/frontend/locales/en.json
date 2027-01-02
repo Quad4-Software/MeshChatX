@@ -394,6 +394,7 @@
         "oidc_enable": "Enable OIDC single sign-on",
         "oidc_enable_description": "Show a sign-in button on the login page for your identity provider.",
         "oidc_env_managed": "OIDC is configured through MESHCHAT_OIDC_* environment variables. Edit the environment to change it.",
+        "auth_env_managed": "Authentication is enforced by --auth or MESHCHAT_AUTH. Remove the startup flag or environment variable to disable it.",
         "oidc_issuer_url": "Issuer URL",
         "oidc_issuer_placeholder": "https://idp.example.com/application/o/meshchatx/",
         "oidc_client_id": "Client ID",

@@ -101,6 +101,7 @@ class ReticulumMeshChatAnnounceApiMixin:
             "crawler_requests_per_day_per_node": ctx.config.crawler_requests_per_day_per_node.get(),
             "crawler_refresh_days": ctx.config.crawler_refresh_days.get(),
             "auth_enabled": self.auth_enabled,
+            "auth_env_managed": bool(getattr(self, "auth_enabled_initial", False)),
             **{
                 "oidc_enabled": oidc_settings.enabled,
                 "oidc_ready": oidc.oidc_ready(oidc_settings),

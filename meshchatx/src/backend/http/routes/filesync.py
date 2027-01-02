@@ -25,6 +25,7 @@ from meshchatx.src.backend.http.uploads import (
     read_json_limited,
     write_field_to_path,
 )
+from meshchatx.src.backend.meshchat_utils import json_bool
 from meshchatx.src.backend.rns_filesync_handler import MANAGER_UPLOAD_MAX_BYTES
 
 logger = logging.getLogger(__name__)
@@ -453,7 +454,7 @@ def register_filesync_routes(routes, app):
                 perms=perms,
                 enforce=data.get("enforce"),
                 rules_text=data.get("rules_text"),
-                replace=bool(data.get("replace", False)),
+                replace=json_bool(data.get("replace"), False),
             )
         except Exception as e:
             return http_error_from_exception(e, key="message", fallback_status=500)

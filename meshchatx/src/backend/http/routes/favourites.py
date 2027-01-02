@@ -31,7 +31,7 @@ from meshchatx.src.backend.http.uploads import (
     read_body_limited,
     read_json_limited,
 )
-from meshchatx.src.backend.meshchat_utils import convert_db_favourite_to_dict
+from meshchatx.src.backend.meshchat_utils import convert_db_favourite_to_dict, json_bool
 from meshchatx.src.backend.nomadnet_downloader import (
     drop_cached_link,
     get_cached_active_link,
@@ -443,7 +443,7 @@ def register_favourites_routes(routes, app):
         if not isinstance(data, dict):
             return http_bad_request("Invalid request body")
 
-        enabled = bool(data.get("enabled"))
+        enabled = json_bool(data.get("enabled"), False)
         aspect = data.get("aspect") or "nomadnetwork.node"
         if not isinstance(aspect, str) or not aspect.strip():
             aspect = "nomadnetwork.node"

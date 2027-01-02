@@ -630,11 +630,13 @@ class ReticulumMeshChatConfigUpdateMixin:
 
         if "auth_enabled" in data:
             value = self._parse_bool(data["auth_enabled"])
-            previous_auth_enabled = self.config.auth_enabled.get()
+            previous_effective_auth = self.auth_enabled
             self.config.auth_enabled.set(value)
-            if value != previous_auth_enabled:
+            if self.auth_enabled != previous_effective_auth:
                 # Sessions minted under the previous auth posture must not
-                # survive the toggle.
+                # survive the toggle. When --auth / MESHCHAT_AUTH=true or
+                # env-managed OIDC keeps runtime auth enforced, the effective
+                # posture never changed and the admin session stays valid.
                 self._bump_auth_session_epoch()
 
             # if disabling auth, also remove the password hash from config

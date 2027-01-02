@@ -25,6 +25,7 @@ from meshchatx.src.backend.http.uploads import (
     PayloadTooLargeError,
     read_json_limited,
 )
+from meshchatx.src.backend.meshchat_utils import json_bool
 from meshchatx.src.backend.rnprobe_handler import RNProbeHandler
 
 logger = logging.getLogger(__name__)
@@ -125,7 +126,7 @@ def register_rn_tools_routes(routes, app):
         text = data.get("text")
         if not isinstance(text, str):
             return http_bad_request("Input text is required")
-        add_newline = bool(data.get("newline", False))
+        add_newline = json_bool(data.get("newline"), False)
         if add_newline and not text.endswith("\n"):
             text += "\n"
         try:
@@ -278,7 +279,7 @@ def register_rn_tools_routes(routes, app):
         text = data.get("text")
         if not isinstance(text, str):
             return http_bad_request("Input text is required")
-        add_newline = bool(data.get("newline", False))
+        add_newline = json_bool(data.get("newline"), False)
         if add_newline and not text.endswith("\n"):
             text += "\n"
         try:
@@ -351,7 +352,7 @@ def register_rn_tools_routes(routes, app):
             timeout = float(timeout_raw) if timeout_raw not in (None, "") else None
         except (TypeError, ValueError):
             timeout = None
-        no_compress = bool(data.get("no_compress", False))
+        no_compress = json_bool(data.get("no_compress"), False)
 
         try:
             destination_hash = bytes.fromhex(destination_hash_str.strip())
@@ -417,7 +418,7 @@ def register_rn_tools_routes(routes, app):
         except (TypeError, ValueError):
             timeout = None
         save_path = data.get("save_path")
-        allow_overwrite = bool(data.get("allow_overwrite", False))
+        allow_overwrite = json_bool(data.get("allow_overwrite"), False)
 
         try:
             destination_hash = bytes.fromhex(destination_hash_str.strip())
@@ -485,9 +486,9 @@ def register_rn_tools_routes(routes, app):
         except PayloadTooLargeError:
             return http_payload_too_large()
         allowed_hashes = data.get("allowed_hashes", [])
-        fetch_allowed = bool(data.get("fetch_allowed", False))
+        fetch_allowed = json_bool(data.get("fetch_allowed"), False)
         fetch_jail = data.get("fetch_jail")
-        allow_overwrite = bool(data.get("allow_overwrite", False))
+        allow_overwrite = json_bool(data.get("allow_overwrite"), False)
 
         try:
             destination_hash = app.rncp_handler.setup_receive_destination(
@@ -495,7 +496,7 @@ def register_rn_tools_routes(routes, app):
                 fetch_allowed=fetch_allowed,
                 fetch_jail=fetch_jail,
                 allow_overwrite=allow_overwrite,
-                announce=bool(data.get("announce", True)),
+                announce=json_bool(data.get("announce"), True),
             )
             return web.json_response(
                 {

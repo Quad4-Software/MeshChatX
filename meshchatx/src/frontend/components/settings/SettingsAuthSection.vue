@@ -13,7 +13,12 @@
         </header>
         <div class="settings-section__body space-y-3">
             <label class="setting-toggle">
-                <Toggle id="auth-enabled" v-model="config.auth_enabled" @update:model-value="onAuthEnabledChange" />
+                <Toggle
+                    id="auth-enabled"
+                    v-model="config.auth_enabled"
+                    :disabled="!!config.auth_env_managed"
+                    @update:model-value="onAuthEnabledChange"
+                />
                 <span class="setting-toggle__label">
                     <span class="setting-toggle__title">Enable Authentication</span>
                     <span class="setting-toggle__description">Protect your instance with a password.</span>
@@ -24,6 +29,9 @@
                     Authentication is currently enabled. You will be asked for your password when accessing the web
                     interface.
                 </p>
+            </div>
+            <div v-if="config.auth_env_managed" class="info-callout">
+                <p class="text-sm">{{ $t("app.auth_env_managed") }}</p>
             </div>
 
             <div class="space-y-3 border-t border-sem-border pt-4">

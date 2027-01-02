@@ -25,6 +25,7 @@ from meshchatx.src.backend.http.uploads import (
     PayloadTooLargeError,
     read_json_limited,
 )
+from meshchatx.src.backend.meshchat_utils import json_bool
 from meshchatx.src.backend.sticker_utils import (
     MAX_STICKER_BYTES,
     MAX_STICKERS_PER_PACK,
@@ -67,7 +68,7 @@ def register_stickers_routes(routes, app):
         src = data.get("source_message_hash")
         src = src if isinstance(src, str) else None
         emoji = sanitize_sticker_emoji(data.get("emoji"))
-        strict = bool(data.get("strict", False))
+        strict = json_bool(data.get("strict"), False)
         pack_id_raw = data.get("pack_id")
         pack_id = None
         if pack_id_raw is not None:
@@ -191,7 +192,7 @@ def register_stickers_routes(routes, app):
             return http_payload_too_large()
         except (json.JSONDecodeError, ValueError):
             return http_bad_request("invalid_json")
-        replace = bool(data.get("replace_duplicates", False))
+        replace = json_bool(data.get("replace_duplicates"), False)
         try:
             items = validate_export_document(data)
         except ValueError as e:
@@ -241,7 +242,7 @@ def register_stickers_routes(routes, app):
                 description=data.get("description"),
                 pack_type=data.get("pack_type"),
                 author=data.get("author"),
-                is_strict=bool(data.get("is_strict", True)),
+                is_strict=json_bool(data.get("is_strict"), True),
             )
         except ValueError as e:
             return http_bad_request(str(e))
@@ -372,7 +373,7 @@ def register_stickers_routes(routes, app):
             return http_payload_too_large()
         except (json.JSONDecodeError, ValueError):
             return http_bad_request("invalid_json")
-        replace = bool(data.get("replace_duplicates", False))
+        replace = json_bool(data.get("replace_duplicates"), False)
         try:
             parsed = sticker_pack_utils.validate_pack_document(data)
         except ValueError as e:

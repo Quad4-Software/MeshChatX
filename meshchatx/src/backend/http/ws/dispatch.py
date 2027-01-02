@@ -75,10 +75,24 @@ async def _handle_runtime_control(app, client, data, msg_type: str) -> bool:
     if msg_type == WsInboundType.SYNC_SUBSCRIBE:
         since = data.get("since_seq")
         seq_state = getattr(app, "ws_seq_state", None)
+        if since is None:
+            since = 0
+        try:
+            if isinstance(since, bool):
+                raise TypeError("bool is not a valid since_seq")
+            since = int(since)
+        except (TypeError, ValueError):
+            await send_ws_error(
+                client,
+                message="Invalid since_seq",
+                code="invalid_since_seq",
+                request_id=data.get("request_id"),
+            )
+            return True
         if seq_state is None:
             hint = {"status": "ok", "resync": False}
         else:
-            hint = seq_state.gap_hint(int(since or 0))
+            hint = seq_state.gap_hint(since)
         await client.send_str(
             json.dumps(
                 {

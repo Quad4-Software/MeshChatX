@@ -1,3 +1,17 @@
+## [5.0.3] - unreleased
+
+### Fixed
+
+- Security: LXMF sieve rules reject repeating alternation patterns whose branches can match the same prefix, closing a regex backtracking denial of service. Duplicate, case-folded, and negated-class branches count as overlapping.
+- Security: LAN access authentication fails closed while the config database is loading until a stored password hash is confirmed. The TLS certificate fingerprint reader closes its file handle with a context manager.
+- Authentication: toggling auth settings while `--auth` or `MESHCHAT_AUTH=true` keeps runtime authentication enforced preserves the active admin session, and the settings toggle disables with a notice when startup flags manage authentication.
+- Authentication: the single sign-on login page hides the local password setup button when no local password exists, matching the backend rule that forbids password setup on SSO-managed instances.
+- WebSocket: `sync.subscribe` returns an `invalid_since_seq` error for malformed `since_seq` values.
+- Telephone: voicemail and telephone API endpoints return HTTP 503 when their manager is unavailable, the status endpoint reports `enabled: false`, and failed greeting uploads delete their temporary file.
+- Translation: pack endpoints return HTTP 503 when the pack manager is unavailable, imports reject empty and dot filenames with HTTP 400, and failed imports delete partial archives.
+- Voicemail: greeting generation with `espeak-ng` enforces a 30-second subprocess timeout.
+- API: boolean fields sent as the strings `"false"` or `"0"` parse as false across RNCP, RNSh, FileSync, interfaces, favourites, inbox, database, sticker, GIF, translation, blocklist, and RNS Link endpoints.
+
 ## [5.0.2] - 2027-01-02 [released]
 
 ### Fixed

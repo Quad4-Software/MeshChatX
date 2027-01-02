@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import shutil
 
@@ -26,6 +27,7 @@ from meshchatx.src.backend.http.uploads import (
     read_json_limited,
     write_field_to_path,
 )
+from meshchatx.src.backend.meshchat_utils import json_bool
 from meshchatx.src.backend.privacy_mode import ensure_outbound_http_allowed
 from meshchatx.src.backend.translation_catalog import (
     download_pair_files,
@@ -56,6 +58,8 @@ def register_translation_routes(routes, app) -> None:
 
     @routes.get(API_V1_PREFIX + "/translation/packs")
     async def list_translation_packs(request):
+        if not app.translation_pack_manager:
+            return http_unavailable("Translation pack manager not available")
         try:
             packs = app.translation_pack_manager.list_installed()
             return web.json_response({"packs": packs})
@@ -75,24 +79,34 @@ def register_translation_routes(routes, app) -> None:
                 return http_bad_request("No file field")
 
             filename = os.path.basename(field.filename or "")
+            if not filename or filename in (".", ".."):
+                return http_bad_request("Invalid filename")
             incoming_dir = app.translation_pack_manager.incoming_dir
             os.makedirs(incoming_dir, exist_ok=True)
             archive_path = os.path.join(incoming_dir, filename)
             if not safe_path_under_dir(incoming_dir, archive_path):
                 return http_bad_request("Invalid filename")
 
-            await write_field_to_path(
-                field,
-                archive_path,
-                UPLOAD_LIMITS["translation_pack"],
-            )
+            try:
+                await write_field_to_path(
+                    field,
+                    archive_path,
+                    UPLOAD_LIMITS["translation_pack"],
+                )
 
-            # Archive extraction is synchronous and CPU/IO bound; keep it
-            # off the event loop.
-            pairs = await asyncio.to_thread(
-                app.translation_pack_manager.import_archive,
-                archive_path,
-            )
+                # Archive extraction is synchronous and CPU/IO bound; keep it
+                # off the event loop.
+                pairs = await asyncio.to_thread(
+                    app.translation_pack_manager.import_archive,
+                    archive_path,
+                )
+            except Exception:
+                # A failed upload or import must not leave a partial archive
+                # behind for the incoming-pack watcher to pick up.
+                if os.path.exists(archive_path):
+                    with contextlib.suppress(OSError):
+                        os.remove(archive_path)
+                raise
             return web.json_response({"pairs": pairs})
         except PayloadTooLargeError:
             return http_payload_too_large()
@@ -102,6 +116,8 @@ def register_translation_routes(routes, app) -> None:
 
     @routes.delete(API_V1_PREFIX + "/translation/packs/{pair}")
     async def remove_translation_pack(request):
+        if not app.translation_pack_manager:
+            return http_unavailable("Translation pack manager not available")
         pair = request.match_info.get("pair", "").lower()
         if not pair:
             return http_bad_request("Missing pair")
@@ -142,7 +158,7 @@ def register_translation_routes(routes, app) -> None:
                 app.config, feature="translation pack downloads"
             )
             data = await read_json_limited(request)
-            want_all = bool(data.get("all"))
+            want_all = json_bool(data.get("all"), False)
             pair = str(data.get("pair") or "").lower()
             if not want_all and not pair:
                 return http_bad_request("pair required")
@@ -199,6 +215,8 @@ def register_translation_routes(routes, app) -> None:
 
     @routes.get("/translation-packs/{path:.*}")
     async def serve_translation_pack_file(request):
+        if not app.translation_pack_manager:
+            return http_unavailable("Translation pack manager not available")
         path = request.match_info.get("path", "")
         file_path = app.translation_pack_manager.safe_file_path(path)
         if not file_path or not os.path.isfile(file_path):

@@ -35,6 +35,7 @@ from meshchatx.src.backend.http.uploads import (
     read_json_limited,
 )
 from meshchatx.src.backend.interface_editor import InterfaceEditor
+from meshchatx.src.backend.meshchat_utils import json_bool
 from meshchatx.src.path_utils import request_client_ip
 
 logger = logging.getLogger(__name__)
@@ -364,7 +365,7 @@ def register_reticulum_instance_routes(routes, app):
             and "default_bootstrap_only" in data
         ):
             app.current_context.config.default_bootstrap_only.set(
-                bool(data.get("default_bootstrap_only")),
+                json_bool(data.get("default_bootstrap_only"), False),
             )
 
         # discovered_interfaces_max_return is a MeshChatX-only cap on how many

@@ -4,6 +4,7 @@ import contextlib
 
 from meshchatx.src.backend.async_utils import AsyncUtils
 from meshchatx.src.backend.meshchat_rns_bootstrap import _RNS_LINK_RESPONSE_MAX_BYTES
+from meshchatx.src.backend.meshchat_utils import json_bool
 
 
 class ReticulumMeshChatRnsLinkMixin:
@@ -21,7 +22,7 @@ class ReticulumMeshChatRnsLinkMixin:
                 },
             )
             return
-        auto_identify = bool(data.get("auto_identify", False))
+        auto_identify = json_bool(data.get("auto_identify"), False)
 
         def on_phase(phase):
             AsyncUtils.run_async(

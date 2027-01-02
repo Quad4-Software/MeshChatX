@@ -131,8 +131,9 @@ def auth_gate_ok(app) -> bool:
             return False
         config = getattr(app, "config", None)
         if config is None:
-            # Config not loaded yet (deferred identity setup): fail closed.
-            return bool(getattr(app, "auth_enabled_initial", False))
+            # Config not loaded yet (deferred identity setup): fail closed
+            # until the database confirms a password hash exists.
+            return False
         return config.auth_password_hash.get() is not None
     except Exception:
         return False
@@ -143,7 +144,8 @@ def cert_fingerprint_sha256(storage_dir: str) -> str | None:
     try:
         import ssl as _ssl
 
-        pem = open(cert_path, "rb").read()
+        with open(cert_path, "rb") as handle:
+            pem = handle.read()
         der = _ssl.PEM_cert_to_DER_cert(pem.decode("ascii"))
     except Exception:
         return None

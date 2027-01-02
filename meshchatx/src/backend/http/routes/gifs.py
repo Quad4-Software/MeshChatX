@@ -23,6 +23,7 @@ from meshchatx.src.backend.http.uploads import (
     PayloadTooLargeError,
     read_json_limited,
 )
+from meshchatx.src.backend.meshchat_utils import json_bool
 
 
 def register_gifs_routes(routes, app):
@@ -164,7 +165,7 @@ def register_gifs_routes(routes, app):
             return http_payload_too_large()
         except (json.JSONDecodeError, ValueError):
             return http_bad_request("invalid_json")
-        replace = bool(data.get("replace_duplicates", False))
+        replace = json_bool(data.get("replace_duplicates"), False)
         try:
             items = gif_utils.validate_export_document(data)
         except ValueError as e:

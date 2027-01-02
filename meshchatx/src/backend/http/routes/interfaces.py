@@ -36,6 +36,7 @@ from meshchatx.src.backend.http.uploads import (
 from meshchatx.src.backend.interface_config_parser import InterfaceConfigParser
 from meshchatx.src.backend.interface_editor import InterfaceEditor
 from meshchatx.src.backend.interface_enabled_flag import apply_interface_enabled_flag
+from meshchatx.src.backend.meshchat_utils import json_bool
 from meshchatx.src.backend.serial_comports import (
     list_serial_comports,
     request_android_usb_permission,
@@ -367,7 +368,7 @@ def register_interfaces_routes(routes, app):
         if not isinstance(bitrates, dict) or not bitrates:
             return http_error(422, "bitrates object is required")
 
-        reload_stack = bool(data.get("reload", False))
+        reload_stack = json_bool(data.get("reload"), False)
         interfaces = app._get_interfaces_section()
         interfaces_before_write = app._get_interfaces_snapshot()
         updated = []
@@ -651,7 +652,7 @@ def register_interfaces_routes(routes, app):
                         data = raw.encode("utf-8")
                 elif isinstance(raw, (bytes, bytearray)):
                     data = bytes(raw)
-                overwrite = bool(body.get("overwrite", False))
+                overwrite = json_bool(body.get("overwrite"), False)
             if not data:
                 return http_bad_request("Interface module file is required")
             result = install_interface_module(

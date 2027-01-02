@@ -15,6 +15,7 @@ from meshchatx.src.backend.lxmf_sieve import (
     _pattern_is_backtracking_safe,
     _rule_scope_matches,
 )
+from meshchatx.src.backend.meshchat_utils import json_bool
 
 MAX_ENTRIES = 256
 MAX_TERM_LEN = 512
@@ -87,7 +88,7 @@ def normalize_message_blocklist(data: dict[str, Any] | None) -> dict[str, Any]:
         data = {}
 
     scope = _normalize_scope(data.get("scope"))
-    match_peer_fields = bool(data.get("match_peer_fields", False))
+    match_peer_fields = json_bool(data.get("match_peer_fields"), False)
     match_message = data.get("match_message")
     if match_message is None:
         match_message = True

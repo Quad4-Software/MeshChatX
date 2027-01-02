@@ -35,14 +35,6 @@
                             <span class="text-xs text-sem-fg-muted">{{ $t("auth.or") }}</span>
                             <div class="flex-1 border-t border-sem-border"></div>
                         </div>
-                        <button
-                            v-else
-                            type="button"
-                            class="mt-4 w-full text-center text-xs text-sem-fg-muted hover:text-sem-fg underline"
-                            @click="showPasswordForm = true"
-                        >
-                            {{ $t("auth.set_local_password") }}
-                        </button>
                     </div>
 
                     <form v-if="showPasswordForm" class="space-y-6" @submit.prevent="handleSubmit">
