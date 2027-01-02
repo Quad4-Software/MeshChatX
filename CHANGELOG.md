@@ -1,4 +1,4 @@
-## [5.0.1] - unreleased
+## [5.0.1] - 2027-01-02 [released]
 
 ### Fixed
 
