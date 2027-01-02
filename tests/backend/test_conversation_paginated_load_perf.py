@@ -62,21 +62,23 @@ class TestConversationPaginatedLoadPerf(unittest.TestCase):
     def test_before_id_pages_stay_fast_on_large_thread(self):
         rows = self.handler.get_conversation_messages("local", self.peer, limit=50)
         self.assertEqual(len(rows), 50)
-        oldest_id = min(row["id"] for row in rows)
 
         durations = []
-        cursor = oldest_id
+        cursor_ts = rows[-1]["timestamp"]
+        cursor_id = rows[-1]["id"]
         for _ in range(20):
             t0 = time.perf_counter()
             page = self.handler.get_conversation_messages(
                 "local",
                 self.peer,
                 limit=50,
-                before_id=cursor,
+                before_id=cursor_id,
+                before_timestamp=cursor_ts,
             )
             durations.append((time.perf_counter() - t0) * 1000)
             self.assertGreater(len(page), 0)
-            cursor = min(row["id"] for row in page)
+            cursor_ts = page[-1]["timestamp"]
+            cursor_id = page[-1]["id"]
 
         p95 = sorted(durations)[int(len(durations) * 0.95) - 1]
         self.assertLess(p95, 80, f"before_id page p95 {p95:.1f}ms exceeds 80ms")

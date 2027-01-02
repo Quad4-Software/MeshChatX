@@ -159,13 +159,13 @@ class TestQueryJoinPerf(unittest.TestCase):
         self.assertEqual(len(captured), 1)
         sql, params = captured[0]
         self.assertNotIn("GROUP BY", sql)
-        self.assertIn("ORDER BY s.latest_message_id DESC", sql)
+        self.assertIn("ORDER BY s.timestamp DESC, s.latest_message_id DESC", sql)
 
         plan_rows = real("EXPLAIN QUERY PLAN " + sql, params)
         plan = " ".join(str(r["detail"]) for r in plan_rows).lower()
         self.assertNotIn("group by", plan)
         self.assertTrue(
-            "idx_lxmf_conversation_summaries_latest_id" in plan or "summaries" in plan,
+            "idx_lxmf_conversation_summaries_timestamp" in plan or "summaries" in plan,
             f"expected summaries index in plan, got: {plan}",
         )
 

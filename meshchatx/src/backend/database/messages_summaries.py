@@ -27,7 +27,7 @@ class MessageSummariesMixin:
                 COALESCE(has_telemetry, 0) AS has_telemetry
             FROM lxmf_messages
             WHERE peer_hash = ?
-            ORDER BY COALESCE(timestamp, 0) DESC, id DESC
+            ORDER BY timestamp DESC, id DESC
             LIMIT 1
             """,
             (peer_hash,),

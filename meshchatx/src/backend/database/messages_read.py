@@ -158,7 +158,7 @@ class MessageReadMixin:
             SELECT {self.CONVERSATION_LIST_COLUMNS}
             FROM lxmf_conversation_summaries s
             INNER JOIN lxmf_messages m1 ON m1.id = s.latest_message_id
-            ORDER BY COALESCE(s.timestamp, 0) DESC, s.latest_message_id DESC
+            ORDER BY s.timestamp DESC, s.latest_message_id DESC
             LIMIT 10000
         """
         return self.provider.fetchall(query)

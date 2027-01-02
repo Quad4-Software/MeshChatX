@@ -82,25 +82,33 @@ class MessageHandler:
         # delivers its queue smallest-first. Keyset on (timestamp, id) so
         # paging stays exact even when arrival order is scrambled.
         if after_id is not None and after_ts is not None:
-            query += (
-                " AND (COALESCE(timestamp, 0) > ?"
-                " OR (COALESCE(timestamp, 0) = ? AND id > ?))"
-            )
+            if after_ts > 0:
+                query += " AND (timestamp > ? OR (timestamp = ? AND id > ?))"
+            else:
+                query += (
+                    " AND (timestamp > ? OR (COALESCE(timestamp, 0) = ? AND id > ?))"
+                )
             params.extend([after_ts, after_ts, after_id])
         elif after_id is not None:
             query += " AND id > ?"
             params.append(after_id)
         if before_id is not None and before_ts is not None:
-            query += (
-                " AND (COALESCE(timestamp, 0) < ?"
-                " OR (COALESCE(timestamp, 0) = ? AND id < ?))"
-            )
+            if before_ts > 0:
+                query += (
+                    " AND (timestamp < ?"
+                    " OR (timestamp = ? AND id < ?)"
+                    " OR timestamp IS NULL)"
+                )
+            else:
+                query += (
+                    " AND (timestamp < ? OR (COALESCE(timestamp, 0) = ? AND id < ?))"
+                )
             params.extend([before_ts, before_ts, before_id])
         elif before_id is not None:
             query += " AND id < ?"
             params.append(before_id)
 
-        query += " ORDER BY COALESCE(timestamp, 0) DESC, id DESC LIMIT ? OFFSET ?"
+        query += " ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?"
         params.extend([limit, offset])
 
         return self.db.provider.fetchall(query, params)
@@ -325,7 +333,7 @@ class MessageHandler:
         if where_clauses:
             query += " WHERE " + " AND ".join(where_clauses)
 
-        query += " ORDER BY COALESCE(s.timestamp, 0) DESC, s.latest_message_id DESC"
+        query += " ORDER BY s.timestamp DESC, s.latest_message_id DESC"
         query += " LIMIT ? OFFSET ?"
         params.extend([limit, offset])
 

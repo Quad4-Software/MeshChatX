@@ -61,7 +61,8 @@ class TestConversationMessages(unittest.TestCase):
 
     def test_before_id_pages_are_strictly_older_and_non_overlapping(self):
         page_size = 50
-        cursor = None
+        cursor_ts = None
+        cursor_id = None
         seen_ids = set()
         pages = 0
         while pages < 10:
@@ -69,20 +70,24 @@ class TestConversationMessages(unittest.TestCase):
                 "local",
                 self.peer,
                 limit=page_size,
-                before_id=cursor,
+                before_id=cursor_id,
+                before_timestamp=cursor_ts,
             )
             if not rows:
                 break
             ids = [row["id"] for row in rows]
-            if cursor is not None:
-                self.assertTrue(
-                    all(i < cursor for i in ids),
-                    "page must be strictly older than cursor",
-                )
+            if cursor_ts is not None:
+                for row in rows:
+                    older = (row["timestamp"], row["id"]) < (cursor_ts, cursor_id)
+                    self.assertTrue(
+                        older,
+                        "page must be strictly older in (timestamp, id) than cursor",
+                    )
             overlap = seen_ids.intersection(ids)
             self.assertFalse(overlap, f"duplicate ids across pages: {overlap}")
             seen_ids.update(ids)
-            cursor = min(ids)
+            cursor_ts = rows[-1]["timestamp"]
+            cursor_id = rows[-1]["id"]
             pages += 1
             if len(rows) < page_size:
                 break
