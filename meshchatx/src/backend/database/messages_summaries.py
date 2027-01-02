@@ -27,7 +27,7 @@ class MessageSummariesMixin:
                 COALESCE(has_telemetry, 0) AS has_telemetry
             FROM lxmf_messages
             WHERE peer_hash = ?
-            ORDER BY id DESC
+            ORDER BY COALESCE(timestamp, 0) DESC, id DESC
             LIMIT 1
             """,
             (peer_hash,),
@@ -78,8 +78,14 @@ class MessageSummariesMixin:
                 has_reaction = EXCLUDED.has_reaction,
                 has_telemetry = EXCLUDED.has_telemetry,
                 failed_count = EXCLUDED.failed_count
-            WHERE EXCLUDED.latest_message_id
-                >= lxmf_conversation_summaries.latest_message_id
+            WHERE COALESCE(EXCLUDED.timestamp, 0)
+                > COALESCE(lxmf_conversation_summaries.timestamp, 0)
+               OR (
+                   COALESCE(EXCLUDED.timestamp, 0)
+                       = COALESCE(lxmf_conversation_summaries.timestamp, 0)
+                   AND EXCLUDED.latest_message_id
+                       >= lxmf_conversation_summaries.latest_message_id
+               )
                OR NOT EXISTS (
                     SELECT 1 FROM lxmf_messages
                     WHERE id = lxmf_conversation_summaries.latest_message_id

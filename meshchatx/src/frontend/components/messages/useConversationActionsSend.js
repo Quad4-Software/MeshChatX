@@ -696,6 +696,7 @@ export function useConversationActionsSend(options = {}) {
                     state: "sending",
                     progress: 0,
                     created_at: new Date().toISOString(),
+                    timestamp: Date.now() / 1000,
                     destination_hash: job.destinationHash,
                     source_hash: job.myLxmfAddressHash,
                     fields: Object.keys(pendingFields).length > 0 ? pendingFields : undefined,

@@ -684,6 +684,7 @@ export function useConversationComposeSend(options = {}) {
                 state: "failed",
                 progress: 0,
                 created_at: new Date().toISOString(),
+                timestamp: Date.now() / 1000,
                 destination_hash: job.destinationHash,
                 source_hash: job.myLxmfAddressHash,
                 method: job.deliveryMethod || "unknown",

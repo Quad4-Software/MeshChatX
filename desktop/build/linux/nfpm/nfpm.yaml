@@ -5,7 +5,7 @@
 name: "meshchatx-desktop"
 arch: ${GOARCH}
 platform: "linux"
-version: "5.0.1"
+version: "5.0.2"
 section: "default"
 priority: "extra"
 maintainer: "Quad4 <quad4@proton.me>"

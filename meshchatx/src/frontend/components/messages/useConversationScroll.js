@@ -24,6 +24,7 @@ import {
     shouldLoadPreviousMessages,
 } from "./conversationScroll.js";
 import {
+    compareChatItemsBySentOrder,
     isTelemetryOnly as isTelemetryOnlyMessage,
     hasRenderableContent as messageHasRenderableContent,
     hasFileAttachments as messageHasFileAttachments,
@@ -247,6 +248,7 @@ export function useConversationScroll(options = {}) {
         normalizedLocaleCode,
         notifyImageSaved,
         now,
+        oldestMessageCursor,
         oldestMessageId,
         onBanishHeaderClick,
         onChatItemClick,
@@ -722,11 +724,18 @@ export function useConversationScroll(options = {}) {
             let response = prefetched ? await prefetched : null;
             const paintedFromCache = Boolean(prefetched && response);
             if (!response) {
+                // Page older than the oldest message by sent time, not by
+                // arrival id: propagated queues arrive smallest-first, so
+                // min(id) is not the oldest message the user sees.
+                const cursor =
+                    oldestMessageCursor?.value ??
+                    (oldestMessageId.value != null ? { id: oldestMessageId.value, timestamp: null } : null);
                 response = await lxmfMessagesApi.getConversation(peerHash, {
                     params: {
                         count: pageSize,
                         order: "desc",
-                        after_id: oldestMessageId.value,
+                        after_id: cursor?.id ?? null,
+                        ...(cursor?.timestamp != null ? { before_timestamp: cursor.timestamp } : {}),
                     },
                 });
             }
@@ -790,11 +799,25 @@ export function useConversationScroll(options = {}) {
 
             if (toPrepend.length > 0) {
                 toPrepend.reverse();
+                toPrepend.sort(compareChatItemsBySentOrder);
                 const prevPeerItems = selectedPeerChatItems.value.slice();
-                chatItems.value = toPrepend.concat(chatItems.value);
+                let mergedSorted = false;
+                if (
+                    chatItems.value.length === 0 ||
+                    compareChatItemsBySentOrder(toPrepend[toPrepend.length - 1], chatItems.value[0]) <= 0
+                ) {
+                    chatItems.value = toPrepend.concat(chatItems.value);
+                } else {
+                    chatItems.value = [...toPrepend, ...chatItems.value].sort(compareChatItemsBySentOrder);
+                    mergedSorted = true;
+                }
                 const allPeerItems = selectedPeerChatItems.value;
-                const newPeerItems = allPeerItems.slice(0, allPeerItems.length - prevPeerItems.length);
-                if (displayGroupsNewestFirst.value !== null && prevPeerItems.length > 0) {
+                const newPeerItems = mergedSorted
+                    ? []
+                    : allPeerItems.slice(0, allPeerItems.length - prevPeerItems.length);
+                if (mergedSorted || displayGroupsNewestFirst.value === null || prevPeerItems.length === 0) {
+                    _rebuildDisplayGroupsCache();
+                } else {
                     displayGroupsNewestFirst.value = prependDisplayGroupsNewestFirst(
                         displayGroupsNewestFirst.value,
                         newPeerItems,
@@ -802,8 +825,6 @@ export function useConversationScroll(options = {}) {
                     );
                     displayGroupsCachePeerItemCount.value = allPeerItems.length;
                     displayGroupsCacheSignature.value = _displayGroupsCacheSignature(allPeerItems);
-                } else {
-                    _rebuildDisplayGroupsCache();
                 }
             }
 
@@ -842,7 +863,19 @@ export function useConversationScroll(options = {}) {
     }
 
     function _pushChatItem(chatItem) {
-        chatItems.value.push(chatItem);
+        // Keep chatItems in sent-time order. Propagated deliveries arrive
+        // long after they were sent, so a naive append would show them
+        // below messages written later.
+        const items = chatItems.value;
+        if (items.length === 0 || compareChatItemsBySentOrder(items[items.length - 1], chatItem) <= 0) {
+            items.push(chatItem);
+        } else {
+            let idx = items.length;
+            while (idx > 0 && compareChatItemsBySentOrder(chatItem, items[idx - 1]) < 0) {
+                idx -= 1;
+            }
+            items.splice(idx, 0, chatItem);
+        }
         if (chatItems.value.length <= MAX_CHAT_ITEMS || _chatHeadTrimQueued) {
             return;
         }

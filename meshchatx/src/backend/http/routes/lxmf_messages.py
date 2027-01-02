@@ -52,7 +52,26 @@ def register_lxmf_message_routes(routes, app):
             return http_bad_request("destination_hash must be 32 hex characters")
         order = request.query.get("order", "asc")
         count = request.query.get("count")
-        after_id = request.query.get("after_id")
+
+        def _int_or_none(value):
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                return None
+
+        def _ts_or_none(value):
+            try:
+                parsed = float(value)
+            except (TypeError, ValueError):
+                return None
+            if parsed != parsed or parsed in (float("inf"), float("-inf")):
+                return None
+            return parsed
+
+        raw_after_id = request.query.get("after_id")
+        after_id = _int_or_none(raw_after_id)
+        after_ts = _ts_or_none(request.query.get("after_timestamp"))
+        before_ts = _ts_or_none(request.query.get("before_timestamp"))
 
         local_hash = app.local_lxmf_destination.hash.hex()
 
@@ -64,6 +83,8 @@ def register_lxmf_message_routes(routes, app):
                 limit=app.message_handler.clamp_conversation_messages_limit(count),
                 after_id=after_id if order == "asc" else None,
                 before_id=after_id if order == "desc" else None,
+                after_timestamp=after_ts if order == "asc" else None,
+                before_timestamp=before_ts if order == "desc" else None,
             )
         except Exception as e:
             RNS.log(f"Error in lxmf_messages_conversation: {e}", RNS.LOG_ERROR)

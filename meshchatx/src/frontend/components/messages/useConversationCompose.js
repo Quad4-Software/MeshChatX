@@ -28,6 +28,7 @@ import {
     shouldLoadPreviousMessages,
 } from "./conversationScroll.js";
 import {
+    compareChatItemsBySentOrder,
     isTelemetryOnly as isTelemetryOnlyMessage,
     hasRenderableContent as messageHasRenderableContent,
     hasFileAttachments as messageHasFileAttachments,
@@ -494,10 +495,31 @@ export function useConversationCompose(options = {}) {
         if (!Object.prototype.hasOwnProperty.call(lxmfMessage, "_pendingPathfinding")) {
             delete merged._pendingPathfinding;
         }
-        chatItems.value[chatItemIndex] = {
+        const updatedItem = {
             ...chatItem,
             lxmf_message: merged,
         };
+        chatItems.value[chatItemIndex] = updatedItem;
+        // A pending placeholder resolving to the real server row can move
+        // the message in sent-time order. Reposition it when it no longer
+        // sits between its neighbours.
+        const sentOrderChanged = prev?.timestamp !== merged?.timestamp || prev?.id !== merged?.id;
+        if (sentOrderChanged) {
+            const items = chatItems.value;
+            const before = items[chatItemIndex - 1];
+            const after = items[chatItemIndex + 1];
+            const outOfOrder =
+                (before && compareChatItemsBySentOrder(before, updatedItem) > 0) ||
+                (after && compareChatItemsBySentOrder(updatedItem, after) > 0);
+            if (outOfOrder) {
+                items.splice(chatItemIndex, 1);
+                let insertIdx = items.length;
+                while (insertIdx > 0 && compareChatItemsBySentOrder(updatedItem, items[insertIdx - 1]) < 0) {
+                    insertIdx -= 1;
+                }
+                items.splice(insertIdx, 0, updatedItem);
+            }
+        }
         _invalidateDisplayGroupsCache();
 
         if (merged.state === "failed" && prevState !== "failed" && !isOpportunisticDeferredDeliveryStatus(merged)) {

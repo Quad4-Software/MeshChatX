@@ -645,7 +645,9 @@ class ReticulumMeshChatConfigUpdateMixin:
                 # enforced, and wiping the hash in that state strands the
                 # admin's local credential while the endpoint still demands
                 # authentication.
-                if not self._oidc_ready():
+                if not self._oidc_ready() and not bool(
+                    getattr(self, "auth_enabled_initial", False)
+                ):
                     self.config.auth_password_hash.set(None)
                     self._bump_auth_session_epoch()
                     try:

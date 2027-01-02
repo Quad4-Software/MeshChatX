@@ -8,7 +8,7 @@
         :class="chatItem.is_outbound ? 'justify-end' : 'justify-start'"
     >
         <span v-if="entry.showTimestamp !== false" class="text-[9px] opacity-50 font-medium">
-            {{ cv.formatTimeAgo(chatItem.lxmf_message.created_at) }}
+            {{ cv.formatTimeAgo(messageSentTimestampIso(chatItem.lxmf_message)) }}
         </span>
         <template v-if="chatItem.is_outbound">
             <MaterialDesignIcon
@@ -46,6 +46,7 @@
 <script setup>
 // SPDX-License-Identifier: 0BSD
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
+import { messageSentTimestampIso } from "../../js/messageTimestampGrouping.js";
 
 defineOptions({ name: "ConversationImageOnlyTime" });
 

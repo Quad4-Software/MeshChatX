@@ -1,3 +1,10 @@
+## [5.0.2] - unreleased
+
+### Fixed
+
+- Authentication: starting with `--auth` or `MESHCHAT_AUTH=true` now keeps authentication on after identity setup finishes loading the config database. The config default was overriding the startup flag, leaving the UI, API, and WebSocket endpoints open without a password. Disabling auth in settings while the startup flag is active also keeps the stored password hash, so it no longer locks the user out.
+- LXMF messages: conversations now order strictly by when messages were sent instead of when they arrived locally. Propagation nodes deliver queued messages out of order, which scattered delayed messages through the history. Pagination, conversation summaries, and live resync now key off the sent timestamp, while unread detection still uses arrival order so delayed incoming messages keep marking the conversation unread. Bubble timestamps show the sent time.
+
 ## [5.0.1] - 2027-01-02 [released]
 
 ### Fixed

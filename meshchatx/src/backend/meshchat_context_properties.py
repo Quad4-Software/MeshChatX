@@ -364,9 +364,14 @@ class ReticulumMeshChatContextPropertiesMixin:
     def auth_enabled(self):
         if auth_bypass_from_env():
             return False
+        # --auth / MESHCHAT_AUTH=true is a startup decision and must survive
+        # the config database defaulting auth_enabled to False once deferred
+        # setup finishes loading it.
+        if bool(getattr(self, "auth_enabled_initial", False)):
+            return True
         if self.config:
             return self.config.auth_enabled.get() or self._oidc_ready()
-        return self.auth_enabled_initial or self._oidc_ready()
+        return self._oidc_ready()
 
     def _oidc_settings(self):
         from meshchatx.src.backend.oidc import load_oidc_settings

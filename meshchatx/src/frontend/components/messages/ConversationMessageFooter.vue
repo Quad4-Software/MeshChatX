@@ -19,7 +19,7 @@
             :class="cv.outboundBubbleFooterTimeClass(chatItem)"
             :title="cv.getMessageInfoLines(chatItem.lxmf_message, chatItem.is_outbound).join('\n')"
         >
-            {{ cv.formatTimeAgo(chatItem.lxmf_message.created_at) }}
+            {{ cv.formatTimeAgo(messageSentTimestampIso(chatItem.lxmf_message)) }}
         </span>
 
         <!-- outbound status icons -->
@@ -126,6 +126,7 @@
 <script setup>
 // SPDX-License-Identifier: 0BSD
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
+import { messageSentTimestampIso } from "../../js/messageTimestampGrouping.js";
 
 defineOptions({ name: "ConversationMessageFooter" });
 

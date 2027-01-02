@@ -4,6 +4,7 @@ import * as lxmfMessagesApi from "../../js/api/lxmfMessages.js";
 import { mergeLxmfReactionRowsIntoMessages } from "../../js/lxmfReactions";
 import { stashConversationFirstPage } from "../../js/conversationPrefetch.js";
 import { CONVERSATION_MESSAGES_PAGE_SIZE } from "./conversationDisplayGroups.js";
+import { compareMessageCursors, messageCursorForRow } from "./conversationMessageHelpers.js";
 
 export function useConversationScrollResync(options = {}) {
     const {
@@ -56,16 +57,31 @@ export function useConversationScrollResync(options = {}) {
                 ? ++lxmfMessagesResyncSequence.value
                 : ++lxmfMessagesRequestSequence.value;
             const pageSize = CONVERSATION_MESSAGES_PAGE_SIZE;
-            const tip = selectedPeerChatItems.value.reduce((latest, item) => {
-                const id = item.lxmf_message?.id;
-                return Number.isSafeInteger(id) && id > latest ? id : latest;
-            }, 0);
+            // Arrival ids and sent times diverge on propagated delivery, so
+            // track composite (timestamp, id) cursors rather than raw ids.
+            let tipCursor = null;
+            let oldestCursor = null;
+            for (const item of selectedPeerChatItems.value) {
+                const itemCursor = messageCursorForRow(item.lxmf_message);
+                if (!itemCursor) {
+                    continue;
+                }
+                if (!tipCursor || compareMessageCursors(itemCursor, tipCursor) > 0) {
+                    tipCursor = itemCursor;
+                }
+                if (!oldestCursor || compareMessageCursors(itemCursor, oldestCursor) < 0) {
+                    oldestCursor = itemCursor;
+                }
+            }
             const rawList = [];
-            let afterId;
+            let cursor;
             let firstPage;
             while (true) {
                 const params = { count: pageSize, order: "desc" };
-                if (afterId != null) params.after_id = afterId;
+                if (cursor != null) {
+                    params.after_id = cursor.id;
+                    params.before_timestamp = cursor.timestamp;
+                }
                 const { data } = await lxmfMessagesApi.getConversation(peerHash, { params });
                 if (
                     (lxmfMessagesResyncSequence
@@ -80,14 +96,14 @@ export function useConversationScrollResync(options = {}) {
                 firstPage ??= data;
                 rawList.push(...rows);
                 if (rows.length < pageSize) break;
-                if (!tip || rawList.length >= MAX_CHAT_ITEMS) {
+                if (!tipCursor || rawList.length >= MAX_CHAT_ITEMS) {
                     hasMorePrevious.value = true;
                     break;
                 }
-                const cursor = rows.at(-1)?.id;
-                if (!Number.isSafeInteger(cursor) || cursor >= afterId) return;
-                if (cursor <= tip) break;
-                afterId = cursor;
+                const lastCursor = messageCursorForRow(rows.at(-1));
+                if (!lastCursor || (cursor && compareMessageCursors(lastCursor, cursor) >= 0)) return;
+                if (compareMessageCursors(lastCursor, tipCursor) <= 0) break;
+                cursor = lastCursor;
             }
             stashConversationFirstPage(peerHash, firstPage);
             const lxmfMessages = mergeLxmfReactionRowsIntoMessages(
@@ -109,7 +125,17 @@ export function useConversationScrollResync(options = {}) {
                     onLxmfMessageUpdated(lxmfMessage);
                     continue;
                 }
-                if (tip && lxmfMessage.id <= tip) continue;
+                const msgCursor = messageCursorForRow(lxmfMessage);
+                if (
+                    hasMorePrevious.value &&
+                    oldestCursor &&
+                    msgCursor &&
+                    compareMessageCursors(msgCursor, oldestCursor) < 0
+                ) {
+                    // Older than everything loaded and older pages exist:
+                    // it belongs in unloaded scrollback, not the live window.
+                    continue;
+                }
                 const src = (lxmfMessage.source_hash || "").toLowerCase();
                 const isOutbound = myHash !== "" && myHash === src;
                 if (isOutbound) {

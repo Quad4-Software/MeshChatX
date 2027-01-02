@@ -4,6 +4,7 @@
 
 import { STORAGE_KEYS } from "../../js/constants";
 import { isStringTooLargeForInlineDisplay } from "../../js/messageDisplayLimits.js";
+import { messageSentTimestampMs } from "../../js/messageTimestampGrouping.js";
 
 /**
  * @param {object} msg
@@ -467,4 +468,54 @@ export function canSaveMessageImageAsGif(chatItem) {
         .toLowerCase()
         .replace(/^image\//, "");
     return t === "gif" || t === "webp";
+}
+
+/**
+ * Total order over chat items by sent time, then arrival id, then hash.
+ * @param {object} a
+ * @param {object} b
+ * @returns {number}
+ */
+export function compareChatItemsBySentOrder(a, b) {
+    const ma = a?.type === "lxmf_message" ? a.lxmf_message : a?.lxmf_message || a;
+    const mb = b?.type === "lxmf_message" ? b.lxmf_message : b?.lxmf_message || b;
+    const diff = messageSentTimestampMs(ma) - messageSentTimestampMs(mb);
+    if (diff !== 0) {
+        return diff;
+    }
+    const idA = typeof ma?.id === "number" ? ma.id : Number.MAX_SAFE_INTEGER;
+    const idB = typeof mb?.id === "number" ? mb.id : Number.MAX_SAFE_INTEGER;
+    if (idA !== idB) {
+        return idA - idB;
+    }
+    return String(ma?.hash || "").localeCompare(String(mb?.hash || ""));
+}
+
+/**
+ * Composite pagination cursor for one message row, or null when the row has
+ * no usable server id.
+ * @param {object} msg
+ * @returns {{ timestamp: number, id: number } | null}
+ */
+export function messageCursorForRow(msg) {
+    if (!Number.isSafeInteger(msg?.id)) {
+        return null;
+    }
+    return {
+        timestamp: typeof msg?.timestamp === "number" && Number.isFinite(msg.timestamp) ? msg.timestamp : 0,
+        id: msg.id,
+    };
+}
+
+/**
+ * Compare (timestamp, id) cursors ascending.
+ * @param {{ timestamp: number, id: number }} a
+ * @param {{ timestamp: number, id: number }} b
+ * @returns {number}
+ */
+export function compareMessageCursors(a, b) {
+    if (a.timestamp !== b.timestamp) {
+        return a.timestamp - b.timestamp;
+    }
+    return a.id - b.id;
 }

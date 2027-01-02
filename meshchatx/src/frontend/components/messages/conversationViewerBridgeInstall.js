@@ -72,6 +72,7 @@ export function installConversationViewerBridge(ctx) {
             lxmfMessagesRequestSequence: state.lxmfMessagesRequestSequence,
             lxmfMessagesResyncSequence: state.lxmfMessagesResyncSequence,
             initialLoadSequence: state.initialLoadSequence,
+            oldestMessageCursor: lateComputeds.oldestMessageCursor,
             oldestMessageId: lateComputeds.oldestMessageId,
             paperGenerateTimeout: state.paperGenerateTimeout,
             pendingPaperIngestMessageHash: plugins.pendingPaperIngestMessageHash,

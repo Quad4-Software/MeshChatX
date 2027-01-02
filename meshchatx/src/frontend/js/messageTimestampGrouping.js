@@ -18,6 +18,33 @@ export function parseMessageDate(datetimeString) {
 }
 
 /**
+ * Sent timestamp in milliseconds, falling back to the arrival time stored in
+ * created_at when the sender timestamp is missing or zero. Propagated
+ * messages arrive long after they were written, and the sent time is what
+ * the conversation order should follow.
+ * @param {unknown} msg
+ * @returns {number}
+ */
+export function messageSentTimestampMs(msg) {
+    if (typeof msg?.timestamp === "number" && Number.isFinite(msg.timestamp) && msg.timestamp > 0) {
+        return msg.timestamp * 1000;
+    }
+    return parseMessageDate(msg?.created_at)?.getTime() ?? 0;
+}
+
+/**
+ * Sent timestamp as an ISO string, falling back to created_at.
+ * @param {unknown} msg
+ * @returns {string | null}
+ */
+export function messageSentTimestampIso(msg) {
+    if (typeof msg?.timestamp === "number" && Number.isFinite(msg.timestamp) && msg.timestamp > 0) {
+        return new Date(msg.timestamp * 1000).toISOString();
+    }
+    return msg?.created_at ?? null;
+}
+
+/**
  * Local calendar day key for grouping.
  * @param {Date} d
  * @returns {string | null}
@@ -41,14 +68,14 @@ export function displayGroupSortBoundsMs(group) {
         return { min: 0, max: 0 };
     }
     if (group.type === "single") {
-        const t = parseMessageDate(group.chatItem?.lxmf_message?.created_at)?.getTime() ?? 0;
+        const t = messageSentTimestampMs(group.chatItem?.lxmf_message);
         return { min: t, max: t };
     }
     if (group.type === "imageGroup" && Array.isArray(group.items) && group.items.length > 0) {
         let minT = Infinity;
         let maxT = -Infinity;
         for (const it of group.items) {
-            const t = parseMessageDate(it?.lxmf_message?.created_at)?.getTime();
+            const t = messageSentTimestampMs(it?.lxmf_message) || undefined;
             if (t && !Number.isNaN(t)) {
                 minT = Math.min(minT, t);
                 maxT = Math.max(maxT, t);

@@ -139,7 +139,7 @@ class ReticulumMeshChatInitMixin:
         # MESHCHAT_LOG_DB=0 keeps log lines in the in-memory ring only,
         # so verbose logging cannot wear an SD card.
         memory_log_handler.db_writes_enabled = env_bool("MESHCHAT_LOG_DB", True)
-        self.auth_enabled_initial = auth_enabled
+        self.auth_enabled_initial = bool(auth_enabled)
         self.public_dir_override = public_dir
         self.gitea_base_url_override = gitea_base_url
         self._rns_loglevel_cli = rns_loglevel

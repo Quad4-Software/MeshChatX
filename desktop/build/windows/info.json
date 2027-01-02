@@ -1,10 +1,10 @@
 {
 	"fixed": {
-		"file_version": "5.0.1"
+		"file_version": "5.0.2"
 	},
 	"info": {
 		"0000": {
-			"ProductVersion": "5.0.1",
+			"ProductVersion": "5.0.2",
 			"CompanyName": "Quad4",
 			"FileDescription": "Reticulum MeshChatX",
 			"LegalCopyright": "(c) 2025, Quad4",

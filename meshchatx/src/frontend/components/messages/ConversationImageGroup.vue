@@ -257,7 +257,7 @@
                     class="text-[9px] opacity-50 font-medium"
                     :title="cv.getMessageInfoLines(entry.items[0].lxmf_message, entry.items[0].is_outbound).join('\n')"
                 >
-                    {{ cv.formatTimeAgo(entry.items[0].lxmf_message.created_at) }}
+                    {{ cv.formatTimeAgo(messageSentTimestampIso(entry.items[0].lxmf_message)) }}
                 </span>
                 <div v-if="entry.items[0].is_outbound" class="flex items-center gap-1">
                     <span
@@ -412,6 +412,7 @@
 // SPDX-License-Identifier: 0BSD
 import { computed } from "vue";
 import MaterialDesignIcon from "../MaterialDesignIcon.vue";
+import { messageSentTimestampIso } from "../../js/messageTimestampGrouping.js";
 import OutboundTransferProgressFooter from "./outbound/OutboundTransferProgressFooter.vue";
 import MessageReactionsOverlay from "./MessageReactionsOverlay.vue";
 import InViewAnimatedImg from "./InViewAnimatedImg.vue";

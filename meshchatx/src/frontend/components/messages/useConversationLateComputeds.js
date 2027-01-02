@@ -2,6 +2,8 @@
 
 import { computed } from "vue";
 
+import { compareMessageCursors, messageCursorForRow } from "./conversationMessageHelpers.js";
+
 export function useConversationLateComputeds(options) {
     const {
         pendingSendAsCommandOrRequest,
@@ -43,12 +45,12 @@ export function useConversationLateComputeds(options) {
         // which also allows attachment-only compositions.
         return Boolean(props.selectedPeer) && Boolean(newMessageText.value.trim()) && !isGeneratingPaperMessage.value;
     });
-    const oldestMessageId = computed(() => {
+    const oldestMessageCursor = computed(() => {
         if (!props.selectedPeer) {
             return null;
         }
         const peer = (props.selectedPeer.destination_hash || "").toLowerCase();
-        let minId = null;
+        let minCursor = null;
         for (const chatItem of chatItems.value) {
             if (chatItem.type !== "lxmf_message") {
                 continue;
@@ -59,16 +61,17 @@ export function useConversationLateComputeds(options) {
             if (src !== peer && dst !== peer) {
                 continue;
             }
-            const id = m.id;
-            if (id == null) {
+            const cursor = messageCursorForRow(m);
+            if (cursor == null) {
                 continue;
             }
-            if (minId == null || id < minId) {
-                minId = id;
+            if (minCursor == null || compareMessageCursors(cursor, minCursor) < 0) {
+                minCursor = cursor;
             }
         }
-        return minId;
+        return minCursor;
     });
+    const oldestMessageId = computed(() => oldestMessageCursor.value?.id ?? null);
     const telemetryModalGradientSuffix = computed(() => {
         const h = props.selectedPeer?.destination_hash || "default";
         return h.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "default";
@@ -100,6 +103,7 @@ export function useConversationLateComputeds(options) {
     return {
         canSendMessage,
         canGeneratePaperMessage,
+        oldestMessageCursor,
         oldestMessageId,
         telemetryModalGradientSuffix,
         translateTargetSelectOptions,
